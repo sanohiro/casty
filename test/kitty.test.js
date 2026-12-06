@@ -3,6 +3,7 @@ import test from 'node:test';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { readFileSync, statSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 const moduleUrl = new URL('../lib/kitty.js', import.meta.url);
@@ -99,13 +100,18 @@ test('sendFrame wraps chunked inline kitty graphics for tmux', async () => {
 test('sendFrame wraps file transfer mode for tmux', async () => {
   await withKitty({ TMUX: '/tmp/tmux-1/default,1,0', TERM_PROGRAM: 'kitty' }, (kitty) => {
     kitty.setDisplaySize(10, 5);
-    const tmpPathB64 = Buffer.from(join(tmpdir(), `casty-frame-${process.pid}.png`)).toString('base64');
     const output = captureStdout(() => kitty.sendFrame('YWJj'));
+    const tmpPathB64 = output.match(/;([A-Za-z0-9+/=]+)\x1b\x1b\\/)[1];
+    const tmpPath = Buffer.from(tmpPathB64, 'base64').toString();
 
     assert.equal(
       output,
       `${CURSOR_HOME}${tmuxWrap(`\x1b_Ga=T,f=100,t=f,q=2,C=1,i=1,c=10,r=5;${tmpPathB64}\x1b\\`)}`,
     );
+    // Frame file is private and holds the decoded image bytes
+    assert.ok(tmpPath.startsWith(tmpdir()));
+    assert.equal(readFileSync(tmpPath, 'utf8'), 'abc');
+    assert.equal(statSync(tmpPath).mode & 0o777, 0o600);
 
     kitty.cleanup();
   });

@@ -84,6 +84,28 @@ import { loadConfig } from '../lib/config.js';
 import { startMedia } from '../lib/media.js';
 import { mouseTraceFile, traceMouse } from '../lib/trace.js';
 
+// Last-resort cleanup: whatever path exits the process, never leave Chrome
+// running or the terminal in mouse-tracking / hidden-cursor state.
+let chromeProc = null;
+let mediaRef = null;
+process.on('exit', () => {
+  try { chromeProc?.kill(); } catch {}
+  try { disableMouse(); showCursor(); } catch {}
+  try { process.stdin.setRawMode(false); } catch {}
+  cleanupTmp();
+});
+process.on('uncaughtException', (err) => {
+  console.error('casty: fatal:', err?.stack || err);
+  process.exit(1);
+});
+process.on('unhandledRejection', (err) => {
+  console.error('casty: unhandled rejection:', err?.stack || err);
+  process.exit(1);
+});
+// Signals before main() installs the graceful shutdown still clean up via 'exit'
+let onSignal = () => process.exit(1);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => onSignal());
+
 const bindings = loadKeyBindings();
 const url = toURL(options.url || config.homeUrl) || config.homeUrl;
 
@@ -183,7 +205,9 @@ async function main() {
   const mediaP = config.media ? startMedia(config) : null;
   const term = await getTermInfo();
   const browser = await startBrowser(term.zoom, headlessShellPath);
+  chromeProc = browser.proc;
   const media = mediaP ? await mediaP : null;
+  mediaRef = media;
 
   // Reserve line 1 for URL bar, use the rest for browser display
   const barHeight = term.cellHeight;
@@ -259,16 +283,18 @@ async function main() {
   client.send('Page.navigate', { url }).catch(e => console.error('casty: navigate error:', e.message));
 
   let shuttingDown = false;
-  async function shutdown() {
+  async function shutdown(reason) {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.error('casty: shutting down...');
+    console.error(`casty: ${reason || 'shutting down...'}`);
     renderPaused = true;           // Stop rendering first
     for (const timer of delayedTimers) clearTimeout(timer);
-    try {
+    // Never let an unresponsive Chrome delay restoring the terminal
+    const graceful = (async () => {
       await stopScreencast(client, screencastCleanup);  // Stop screencast (disables pending captures)
       await client.send('Browser.close').catch(() => {});
-    } catch {}
+    })().catch(() => {});
+    await Promise.race([graceful, new Promise(r => setTimeout(r, 2000))]);
     client.close();
     chromeProcess.kill();
     await media?.cleanup();
@@ -280,9 +306,10 @@ async function main() {
     process.exit(0);
   }
 
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
-  process.on('SIGHUP', shutdown);
+  onSignal = () => shutdown();
+  // Chrome crashed or was killed: exit instead of freezing on the last frame
+  client.on('close', () => shutdown('browser connection closed'));
+  chromeProcess.on('exit', () => shutdown('browser exited'));
 
   // SIGWINCH: Follow resize + font size changes
   // Debounced (150ms) + guarded with pending flag to catch late resizes
@@ -303,12 +330,15 @@ async function main() {
     } catch {}
   }
 
+  let viewSize = { width: cssWidth, height: cssHeight };
   async function handleResize() {
     if (resizing) { pendingResize = true; return; }
     resizing = true;
+    let screencastStopped = false;
     try {
       // Stop old screencast FIRST to prevent stale frames
       await stopScreencast(client, screencastCleanup);
+      screencastStopped = true;
 
       const t = await getTermInfo({ keepAlive: true });
       const vh = t.height - t.cellHeight;
@@ -325,6 +355,7 @@ async function main() {
       // Input after this point must use the new geometry and queue behind the metrics update.
       urlBar.updateCellSize(t.cellWidth, t.cellHeight, t.zoom);
       await metricsUpdate;
+      viewSize = { width: cw, height: ch };
       traceMouse('viewport', { width: cw, height: ch, zoom: t.zoom, cols: t.cols, rows: t.rows, sizeSource: t.sizeSource });
 
       // Wait for Chrome to finish re-rendering by watching for a screencast frame
@@ -358,8 +389,17 @@ async function main() {
         format: screenshotFormat,
         onFrame,
       }));
+      screencastStopped = false;
     } catch (err) {
       console.error('casty: resize error:', err.message);
+      // Keep change detection alive, or the display freezes until the next resize
+      if (screencastStopped && !shuttingDown) {
+        try {
+          ({ forceCapture, cleanup: screencastCleanup } = await startScreencast(client, {
+            ...viewSize, format: screenshotFormat, onFrame,
+          }));
+        } catch (e) { console.error('casty: screencast restart error:', e.message); }
+      }
     }
     resizing = false;
     if (pendingResize) {
@@ -367,6 +407,9 @@ async function main() {
       handleResize();
     }
   }
+
+  // A resize during startup fired before the SIGWINCH listener existed
+  if (process.stdout.columns !== term.cols || process.stdout.rows !== term.rows) handleResize();
 }
 
 try {
@@ -375,8 +418,7 @@ try {
   // Restore stdin from raw mode (prevent CSI 14t response leak)
   try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
   console.error('casty: error:', err.message);
-  disableMouse();
-  showCursor();
-  cleanupTmp();
-  process.exit(1);
+  try { chromeProc?.kill(); } catch {}
+  await mediaRef?.cleanup().catch(() => {});
+  process.exit(1); // 'exit' handler restores the terminal
 }
