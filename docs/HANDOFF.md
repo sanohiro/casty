@@ -52,8 +52,10 @@ Possible directions:
   [y/N]". Remember the answer per origin.
 - Patch only the top-level frame.
 - Hand out one-time tokens: casty issues a fresh token per approved request
-  through a CDP binding (`Runtime.addBinding` works without `Runtime.enable`),
-  so the injected source contains no reusable secret.
+  through a CDP binding, so the injected source contains no reusable secret.
+  **Verify first** that `Runtime.addBinding` and `Runtime.bindingCalled` work
+  without `Runtime.enable`. Sending `Runtime.enable` is forbidden because it
+  breaks Google login.
 
 ## 3. Pointer input waits behind an in-flight screenshot (latency, by design)
 
@@ -80,3 +82,12 @@ interrupted.
 - **No alternate screen:** casty never enables `?1049h`, so quitting clears
   the user's previous terminal contents. This is a design choice; flag it if
   users complain.
+
+## 5. Not yet verified on real terminals
+
+The following changes were tested with unit tests, a fake pty terminal and
+headless Chrome, but not on real bcon or Ghostty:
+- the DA1 sentinel in the terminal size query, at startup and on resize
+- wheel merging (max 3×) and how scrolling feels
+- pipelined key events (ordering was checked in real Chrome)
+- file transfer with one file per image ID on bcon

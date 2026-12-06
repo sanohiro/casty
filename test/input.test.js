@@ -582,6 +582,13 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     const wheels = events.filter(e => e.type === 'mouseWheel').map(e => e.deltaY);
     assert.deepEqual(wheels, [100, 300]);
 
+    // A terminal reply (DA1) split across chunks is never typed
+    const before = texts().length;
+    input('\\x1b[?62');
+    input(';22c');
+    await settle();
+    assert.equal(texts().length, before);
+
     // Outside editing, Ctrl+C still quits immediately
     input('\\x03');
     assert.equal(quits, 1);

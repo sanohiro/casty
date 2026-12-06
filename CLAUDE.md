@@ -79,9 +79,10 @@ capture, pointer input, and viewport changes are serialized.
 
 ### Startup
 
-- Terminal size query (CSI 16t/14t) is followed by DA1 (CSI c). Every terminal
-  answers DA1 in order, so its reply ends the wait instead of the 1 s timeout
-  (50 ms grace if no cell size arrived; disabled under tmux).
+- Terminal size query (CSI 16t/14t) is followed by DA1 (CSI c). Terminals reply
+  in order and practically all answer DA1, so its reply ends the wait instead of
+  the 1 s timeout. A 50 ms grace covers out-of-order replies and terminals that
+  skip DA1 (a received cell size is always kept). Disabled under tmux.
 - `/json/new` requires PUT (GET returns 405); it runs in parallel with `/json/version`.
 - If a headless shell is already installed, the daily update check runs detached.
 

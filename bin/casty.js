@@ -69,7 +69,8 @@ if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
   if (findChrome()) {
     // Already installed: only the daily update check remains, which never
     // blocks startup. Run it detached instead of waiting for bash.
-    spawn('bash', [join(__bin, 'casty')], { stdio: 'ignore', detached: true, env: ensureEnv }).unref();
+    spawn('bash', [join(__bin, 'casty')], { stdio: 'ignore', detached: true, env: ensureEnv })
+      .on('error', () => {}).unref();
   } else try {
     execFileSync('bash', [join(__bin, 'casty')], {
       stdio: ['ignore', 'inherit', 'inherit'],
@@ -140,6 +141,7 @@ function queryTermSize({ keepAlive = false } = {}) {
   const wasRaw = process.stdin.isRaw;
   let fallbackTimer;
   let windowSize = null;
+  let cellSize = null;
   function finish(size) {
     clearTimeout(timeout);
     clearTimeout(fallbackTimer);
@@ -150,33 +152,35 @@ function queryTermSize({ keepAlive = false } = {}) {
     }
     resolve(size);
   }
-  const timeout = setTimeout(() => finish(windowSize), TERM_QUERY_TIMEOUT);
+  const timeout = setTimeout(() => finish(cellSize || windowSize), TERM_QUERY_TIMEOUT);
 
   if (!keepAlive) {
     process.stdin.setRawMode(true);
     process.stdin.resume();
   }
 
-  // Terminals answer queries in order and every terminal answers DA1, so its
-  // reply means every size report has arrived: finish then, instead of
-  // waiting out timeouts, and without leaving a late reply to leak into the
-  // shell. tmux answers DA1 itself, so the sentinel is unreliable there.
+  // Terminals answer queries in order and practically all answer DA1, so its
+  // reply means every size report has arrived: finish then instead of
+  // waiting out timeouts, without leaving a late reply to leak into the shell.
+  // A short grace covers terminals that answer out of order or skip DA1.
+  // tmux answers DA1 itself, so the sentinel is unreliable there.
   const useSentinel = !process.env.TMUX;
   let buf = '';
-  const sawDA1 = () => /\x1b\[\?[\d;]*c/.test(buf);
+  const grace = () => {
+    fallbackTimer ??= setTimeout(() => finish(cellSize || windowSize), TERM_SENTINEL_GRACE);
+  };
   const onData = (data) => {
     buf += data.toString();
     const cell = buf.match(/\x1b\[6;(\d+);(\d+)t/);
-    const cellSize = cell && +cell[1] > 0 && +cell[2] > 0 ? { cellHeight: +cell[1], cellWidth: +cell[2] } : null;
+    if (cell && +cell[1] > 0 && +cell[2] > 0) cellSize ??= { cellHeight: +cell[1], cellWidth: +cell[2] };
     const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
     if (useSentinel) {
-      if (cellSize && sawDA1()) finish(cellSize);
-      // No cell size yet: allow a short grace for a terminal that answers
-      // out of order (still far shorter than the full query timeout).
-      else if (sawDA1() && !fallbackTimer) {
-        fallbackTimer = setTimeout(() => finish(windowSize), TERM_SENTINEL_GRACE);
-      }
+      const da1 = /\x1b\[\?[\d;]*c/.test(buf);
+      if (da1 && cellSize) finish(cellSize);
+      else if (da1 || cellSize) grace();
+      // Window size only and no DA1: same fallback delay as without the sentinel
+      else if (windowSize) fallbackTimer ??= setTimeout(() => finish(cellSize || windowSize), TERM_PIXEL_FALLBACK_DELAY);
       return;
     }
     if (cellSize) {
