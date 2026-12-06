@@ -7,7 +7,7 @@ process.stdout.on('error', (err) => {
 });
 process.stderr.on('error', () => {});
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -65,10 +65,15 @@ try {
 // Explicit external shells do not need the managed installer or updater.
 if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
   const __bin = dirname(fileURLToPath(import.meta.url));
-  try {
+  const ensureEnv = { ...process.env, CASTY_ENSURE_CHROME: '1' };
+  if (findChrome()) {
+    // Already installed: only the daily update check remains, which never
+    // blocks startup. Run it detached instead of waiting for bash.
+    spawn('bash', [join(__bin, 'casty')], { stdio: 'ignore', detached: true, env: ensureEnv }).unref();
+  } else try {
     execFileSync('bash', [join(__bin, 'casty')], {
       stdio: ['ignore', 'inherit', 'inherit'],
-      env: { ...process.env, CASTY_ENSURE_CHROME: '1' },
+      env: ensureEnv,
     });
   } catch (err) {
     console.error(`casty: headless shell installation failed: ${err.message}`);
@@ -111,6 +116,7 @@ const url = toURL(options.url || config.homeUrl) || config.homeUrl;
 
 const TERM_QUERY_TIMEOUT = 1000;
 const TERM_PIXEL_FALLBACK_DELAY = 100;
+const TERM_SENTINEL_GRACE = 50; // Wait after DA1 when no cell size has arrived
 
 // Delayed capture timings after page navigation (ms)
 const DELAYED_CAPTURE_MS = [0, 300, 1000];
@@ -151,23 +157,39 @@ function queryTermSize({ keepAlive = false } = {}) {
     process.stdin.resume();
   }
 
+  // Terminals answer queries in order and every terminal answers DA1, so its
+  // reply means every size report has arrived: finish then, instead of
+  // waiting out timeouts, and without leaving a late reply to leak into the
+  // shell. tmux answers DA1 itself, so the sentinel is unreliable there.
+  const useSentinel = !process.env.TMUX;
   let buf = '';
+  const sawDA1 = () => /\x1b\[\?[\d;]*c/.test(buf);
   const onData = (data) => {
     buf += data.toString();
     const cell = buf.match(/\x1b\[6;(\d+);(\d+)t/);
-    if (cell && +cell[1] > 0 && +cell[2] > 0) {
-      finish({ cellHeight: +cell[1], cellWidth: +cell[2] });
+    const cellSize = cell && +cell[1] > 0 && +cell[2] > 0 ? { cellHeight: +cell[1], cellWidth: +cell[2] } : null;
+    const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
+    if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
+    if (useSentinel) {
+      if (cellSize && sawDA1()) finish(cellSize);
+      // No cell size yet: allow a short grace for a terminal that answers
+      // out of order (still far shorter than the full query timeout).
+      else if (sawDA1() && !fallbackTimer) {
+        fallbackTimer = setTimeout(() => finish(windowSize), TERM_SENTINEL_GRACE);
+      }
       return;
     }
-    const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
-    if (window && +window[1] > 0 && +window[2] > 0 && !windowSize) {
-      windowSize = { height: +window[1], width: +window[2] };
+    if (cellSize) {
+      finish(cellSize);
+      return;
+    }
+    if (windowSize && !fallbackTimer) {
       fallbackTimer = setTimeout(() => finish(windowSize), TERM_PIXEL_FALLBACK_DELAY);
     }
   };
   process.stdin.on('data', onData);
 
-  process.stdout.write('\x1b[16t\x1b[14t');
+  process.stdout.write(`\x1b[16t\x1b[14t${useSentinel ? '\x1b[c' : ''}`);
   return promise;
 }
 

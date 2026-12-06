@@ -77,6 +77,14 @@ is the floored CSS viewport multiplied by that scale. This matches screenshot
 capture geometry and prevents hover from shifting during capture. Screenshot
 capture, pointer input, and viewport changes are serialized.
 
+### Startup
+
+- Terminal size query (CSI 16t/14t) is followed by DA1 (CSI c). Every terminal
+  answers DA1 in order, so its reply ends the wait instead of the 1 s timeout
+  (50 ms grace if no cell size arrived; disabled under tmux).
+- `/json/new` requires PUT (GET returns 405); it runs in parallel with `/json/version`.
+- If a headless shell is already installed, the daily update check runs detached.
+
 ### Stealth Patches
 
 Injected via `Page.addScriptToEvaluateOnNewDocument` (no `Runtime.enable`).

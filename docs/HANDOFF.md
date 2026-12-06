@@ -1,0 +1,82 @@
+# Handoff: open issues
+
+Issues found during the December 2026 review that were left unfixed because they
+need a design decision or a larger change. Everything else from that review is
+fixed on `fix/ws-security-update`.
+
+## 1. Blocking terminal writes stall input (responsiveness)
+
+**Where:** `lib/kitty.js` (`writeFrame`, `sendFrame`)
+
+Node puts a TTY stdout into blocking mode, so `process.stdout.write()` returns
+only after the whole frame has been handed to the pty. In one measurement with a
+deliberately slow pty reader, an 8 MB write blocked the event loop for 5.2 s.
+The write then returned `true` with `writableLength === 0`.
+
+Consequences:
+- `waitingForDrain` / `pendingFrame` ("keep only the latest frame") never
+  trigger on a real terminal, so that code path is effectively dead.
+- While a large inline PNG is being written, nothing else runs: keystrokes,
+  mouse reports, SIGWINCH handling and Ctrl+Q all wait.
+- The cost scales with frame size: Retina zoom × complex page × inline base64.
+  It is negligible on local Ghostty and noticeable over SSH or slow links.
+
+Possible directions, from least to most invasive:
+1. Skip a capture while the previous frame is still being written: measure
+   write time and lower the capture rate adaptively.
+2. Write frames in slices (for example 256 KB) with `setImmediate` between
+   them, so input can be processed in between. A Kitty transfer must not be
+   interleaved with other output, so the URL bar and cursor writes have to wait
+   until the frame is finished.
+3. Make stdout non-blocking (`process.stdout._handle.setBlocking(false)`) so
+   that the existing drain logic works again. This is an internal API, and
+   partial writes must be handled carefully.
+
+Measure on bcon and on Ghostty over SSH before choosing.
+
+## 2. Media: any site gets silent camera/mic access (security)
+
+**Where:** `lib/browser.js` (stealth script, `media && mediaPort` block)
+
+When `config.media` is true:
+- Every page and iframe gets a patched `getUserMedia` that connects to the
+  relay without a prompt, and `permissions.query` reports `granted`.
+- The relay token is a literal inside the patched function, so
+  `navigator.mediaDevices.getUserMedia.toString()` reveals the port and token
+  to any script on the page.
+
+The token therefore only keeps out other local processes, not the page.
+
+Possible directions:
+- Ask before connecting, for example with a URL-bar prompt "site wants camera
+  [y/N]". Remember the answer per origin.
+- Patch only the top-level frame.
+- Hand out one-time tokens: casty issues a fresh token per approved request
+  through a CDP binding (`Runtime.addBinding` works without `Runtime.enable`),
+  so the injected source contains no reusable secret.
+
+## 3. Pointer input waits behind an in-flight screenshot (latency, by design)
+
+**Where:** `lib/cdp.js` (`VIEWPORT_COMMANDS` queue)
+
+Clicks, wheel events and pointer motion are serialized with
+`Page.captureScreenshot` to keep hover geometry stable. A click that arrives
+during a capture waits for it to finish. In local measurements that is about
+40 ms for a 1600×1000 PNG with `optimizeForSpeed`, and more for larger frames.
+
+This is a deliberate trade-off (see CLAUDE.md, Hybrid Frame Capture). If click
+latency becomes a complaint, one option is to let a press or release jump ahead
+of a capture that has not been sent yet. Captures already in flight cannot be
+interrupted.
+
+## 4. Minor
+
+- **Alt+Shift+key:** `ESC L` is treated as `alt+l`, because `toKeyName`
+  lowercases the key and does not add `shift`.
+- **Clipboard read timeout:** the OSC 52 read waits 1 s (`CLIPBOARD_TIMEOUT`).
+  A terminal that shows a permission prompt first will time out, and the paste
+  is silently dropped. Consider a longer timeout with a "Waiting for
+  clipboard…" status.
+- **No alternate screen:** casty never enables `?1049h`, so quitting clears
+  the user's previous terminal contents. This is a design choice; flag it if
+  users complain.
