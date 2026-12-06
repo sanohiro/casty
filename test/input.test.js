@@ -507,3 +507,85 @@ for (const terminal of ['ghostty', 'kitty']) {
     });
   });
 }
+
+test('address bar recognizes LAN hosts and keeps prose as a search', () => {
+  assert.equal(toURL('192.168.1.1:8080'), 'http://192.168.1.1:8080');
+  assert.equal(toURL('10.0.0.5'), 'http://10.0.0.5');
+  assert.equal(toURL('nas:5000/admin'), 'http://nas:5000/admin');
+  assert.equal(toURL('about:blank'), 'about:blank');
+  assert.equal(toURL('file:///tmp/My Docs/a.html'), 'file:///tmp/My Docs/a.html');
+  assert.match(toURL('note: something'), /^https:\/\/www\.google\.com\/search\?q=note%3A/);
+});
+
+test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', () => {
+  const source = `
+    import assert from 'node:assert/strict';
+    import { EventEmitter } from 'node:events';
+    import { setImmediate as turn } from 'node:timers/promises';
+    import { startInputHandling } from ${JSON.stringify(new URL('../lib/input.js', import.meta.url).href)};
+    process.stdout.write = () => true;
+    process.stdin.setRawMode = () => {};
+    let quits = 0;
+    process.on('SIGINT', () => quits++);
+    const client = new EventEmitter(), events = [];
+    let releaseWheel;
+    client.send = async (method, params) => {
+      if (method === 'Page.getNavigationHistory') return { entries: [], currentIndex: 0 };
+      events.push({ method, ...params });
+      if (params.type === 'mouseWheel' && !releaseWheel) await new Promise(r => releaseWheel = r);
+      return {};
+    };
+    const bindings = { 'alt+l': 'url_bar', 'ctrl+v': 'paste', 'alt+c': 'copy', 'ctrl+q': 'quit' };
+    const bar = startInputHandling(client, 10, 20, 1, bindings, () => {}, () => {});
+    const input = str => process.stdin.emit('data', Buffer.from(str));
+    const texts = () => events.filter(e => e.method === 'Input.insertText').map(e => e.text);
+    const settle = async () => { for (let i = 0; i < 5; i++) await turn(); };
+
+    // A lone Alt+] is a key, and input after it is not swallowed
+    input('\\x1b]');
+    await new Promise(r => setTimeout(r, 80));
+    input('a');
+    await settle();
+    assert.deepEqual(texts(), ['a']);
+    assert.ok(events.some(e => e.type === 'rawKeyDown' && e.key === ']' && e.modifiers === 1));
+
+    // Option-layer characters that are not bound are typed as text
+    input('ß');
+    await settle();
+    assert.equal(texts().at(-1), 'ß');
+
+    // A clipboard reply split across chunks is pasted once, never typed as base64
+    input('\\x16');
+    await settle();
+    input('\\x1b]52;c;aGVsbG8gd29y');
+    await settle();
+    input('bGQ=\\x07');
+    await settle();
+    assert.equal(texts().at(-1), 'hello world');
+    assert.ok(!texts().some(t => t.includes('aGVs') || t.includes('bGQ')));
+
+    // Ctrl+C cancels the address bar instead of quitting
+    input('\\x1bl');
+    await settle();
+    assert.equal(bar.editing, true);
+    input('\\x03');
+    await settle();
+    assert.equal(bar.editing, false);
+    assert.equal(quits, 0);
+
+    // Same-direction wheel reports merge, bounded so a stall cannot cause a huge jump
+    input('\\x1b[<65;5;5M');
+    await settle();
+    for (let i = 0; i < 6; i++) input('\\x1b[<65;5;5M');
+    releaseWheel();
+    await settle();
+    const wheels = events.filter(e => e.type === 'mouseWheel').map(e => e.deltaY);
+    assert.deepEqual(wheels, [100, 300]);
+
+    // Outside editing, Ctrl+C still quits immediately
+    input('\\x03');
+    assert.equal(quits, 1);
+    process.exit(0);
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
+});

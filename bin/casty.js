@@ -409,7 +409,7 @@ async function main() {
   }
 
   // A resize during startup fired before the SIGWINCH listener existed
-  if (process.stdout.columns !== term.cols || process.stdout.rows !== term.rows) handleResize();
+  if ((process.stdout.columns || 80) !== term.cols || (process.stdout.rows || 24) !== term.rows) handleResize();
 }
 
 try {

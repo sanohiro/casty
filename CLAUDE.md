@@ -98,7 +98,7 @@ Slow output retains only the latest pending frame.
 ### Input
 
 - SGR 1006 mouse protocol for clicks, drag, scroll
-- Pending motion and wheel reports are coalesced; stale wheel reports are discarded
+- Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 3x); stale wheel reports are discarded
 - Quit bypasses the input queue; page clicks cancel address-bar editing
 - macOS Option key: Unicode chars mapped back via rawBindings
 - Linux: ESC prefix buffering (50ms) for split Alt+Key sequences
