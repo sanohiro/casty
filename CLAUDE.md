@@ -68,9 +68,19 @@ Customizable via `~/.casty/keys.json`.
 
 ### Hybrid Frame Capture
 
-Screencast (1/4 resolution) is used only as a change-detection trigger.
+Screencast (1/4 resolution) is used as a change-detection trigger while idle.
 `Page.captureScreenshot` delivers full DPR-aware frames (~12fps).
-Screencast ignores DPR, so using it directly produces blurry output.
+A size-capped screencast is CSS-resolution and blurry, but an uncapped PNG
+screencast (maxWidth/maxHeight 4096) is DPR-aware and pixel-identical to
+captureScreenshot, except that it can be one row taller.
+
+Motion mode: on scroll/drag input (noteMotion), the screencast is restarted
+(stop first: Chrome refuses a second start) as an uncapped stream in the
+capture format, and its frames are shown directly, acked after the write.
+No captures run or are shown meanwhile. 300 ms after the last input the 1/4
+detection stream returns and one capture restores the exact frame. Measured
+in Ghostty on a photo-like page: 5.5 -> 20 fps, click lag while scrolling
+180 -> 31 ms; a single idle wheel notch costs ~30 ms more (stream switch).
 Chrome's native scale is fixed at launch. Startup and resize use the same
 viewport update: emulation scale is current DPR / native DPR, and visible size
 is the floored CSS viewport multiplied by that scale. This matches screenshot

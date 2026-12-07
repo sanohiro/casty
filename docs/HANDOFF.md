@@ -69,11 +69,14 @@ during a capture waits for it to finish. In local measurements that is about
 40 ms for a 1600×1000 PNG with `optimizeForSpeed`, and more for larger frames.
 
 On a photo-like page (`npm run bench:transport`, macOS, Retina) a capture
-takes about 110 ms, so frames run at 4-6 fps and a click during scrolling waits
-150-220 ms. This is Chrome's PNG encode, not the terminal: file transfer only
-improves it by 10-25 % over inline. Options worth measuring: a lower capture
-scale while input is active (refine after idle, as JPEG->PNG already does), or
-letting presses jump the queue as described below.
+takes about 110 ms. Motion mode removed this during scroll and drag (click lag
+while scrolling 180 -> 31 ms), but clicks and hover on an idle or animating
+page still wait behind captures. Before motion mode: frames ran at 4-6 fps
+and a click during scrolling waited 150-220 ms. This is Chrome's PNG encode, not the terminal: file transfer only
+improves it by 10-25 % over inline. A scaled capture (clip.scale 0.5) was tried and
+dropped: the clip is in page coordinates and the wheel scroll lands during the
+capture, so half the captures had to be retried, and pointer input still
+waited in the queue.
 
 This is a deliberate trade-off (see CLAUDE.md, Hybrid Frame Capture). If click
 latency becomes a complaint, one option is to let a press or release jump ahead
@@ -95,11 +98,16 @@ interrupted.
 ## 5. Ideas from forks not taken yet
 
 From jjtseng93/casty (see its commit log). The file transfer probe was taken.
-- **Low-res screencast frame first while navigating** (333bdec, 6a328db): helps
-  only where a full capture takes hundreds of ms (software rendering). On a
-  fast machine it adds a blurry frame before the sharp one, which reads as
-  flicker. The screencast is JPEG, which inline Kitty cannot display. Worth it
-  only if gated on a slow measured capture time.
+- **Screencast frames shown directly** (333bdec, 6a328db): taken for scroll
+  and drag as motion mode (see CLAUDE.md), using an uncapped PNG stream at
+  full resolution instead of the low-res one. Not used for navigation yet.
+- **Always-on full-resolution screencast** instead of captures: ~30 fps and
+  ~15 ms per change, no queue for pointer input. A redesign: costs a PNG
+  encode for every animation frame on busy pages, and hover geometry and
+  the one-row height difference need care. Decide before building.
+- **Single wheel notch**: motion mode adds ~30 ms to the first frame (the
+  stream switch). Keeping the full-resolution stream for a while after
+  motion, or starting it on hover, would hide that.
 - **16 ms minimum capture interval** (e66c958; casty uses 50 ms): more frames
   during scrolling, but each extra capture also delays pointer input
   (section 3) and adds terminal writes (section 1). Measure on bcon first.

@@ -281,14 +281,14 @@ async function main() {
   }
 
   // Phase 3: Start screencast
-  let { forceCapture, cleanup: screencastCleanup } = await startScreencast(client, {
+  let { forceCapture, noteMotion, cleanup: screencastCleanup } = await startScreencast(client, {
     width: cssWidth,
     height: cssHeight,
     format: screenshotFormat,
     onFrame,
   });
 
-  urlBar = startInputHandling(client, cssCellW, cssCellH, term.zoom, bindings, pauseRender, () => forceCapture());
+  urlBar = startInputHandling(client, cssCellW, cssCellH, term.zoom, bindings, pauseRender, () => forceCapture(), () => noteMotion());
   urlBar.render();
 
   // Force capture on page load events (debounced — multiple events fire close together)
@@ -412,7 +412,7 @@ async function main() {
       urlBar.render();
 
       // Restart screencast for ongoing change detection
-      ({ forceCapture, cleanup: screencastCleanup } = await startScreencast(client, {
+      ({ forceCapture, noteMotion, cleanup: screencastCleanup } = await startScreencast(client, {
         width: cw,
         height: ch,
         format: screenshotFormat,
@@ -424,7 +424,7 @@ async function main() {
       // Keep change detection alive, or the display freezes until the next resize
       if (screencastStopped && !shuttingDown) {
         try {
-          ({ forceCapture, cleanup: screencastCleanup } = await startScreencast(client, {
+          ({ forceCapture, noteMotion, cleanup: screencastCleanup } = await startScreencast(client, {
             ...viewSize, format: screenshotFormat, onFrame,
           }));
         } catch (e) { console.error('casty: screencast restart error:', e.message); }
