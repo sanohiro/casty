@@ -3,6 +3,26 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cellToPixel, pixelToViewport } from '../lib/input.js';
 import { toURL } from '../lib/urlbar.js';
+import { HistorySwipe } from '../lib/swipe.js';
+
+test('a horizontal gesture counts consecutive edge reports and latches through momentum', () => {
+  const swipe = new HistorySwipe();
+  function scroll(time, direction, count, atEdge = true, area = 'page') {
+    swipe.update(time, direction, area);
+    return swipe.accumulate(atEdge, count);
+  }
+  assert.equal(scroll(0, -1, 3), false);
+  assert.equal(scroll(30, -1, 2, false), false, 'the page consumed the wheel');
+  assert.equal(scroll(60, -1, 3), false);
+  assert.equal(scroll(90, 1, 2), false, 'direction change');
+  assert.equal(scroll(120, 1, 2, true, 'bar'), false, 'area change');
+  assert.equal(scroll(150, 1, 2, true, 'bar'), true);
+  swipe.navigated = true;
+  assert.equal(scroll(220, -1, 8), false, 'rebound after navigation');
+  swipe.update(600, 0, 'page');
+  assert.equal(scroll(620, -1, 8), false, 'diagonal scroll');
+  assert.equal(scroll(1000, -1, 4), true, 'new gesture');
+});
 
 test('terminal cells map to CSS coordinates before and after a font-size change', () => {
   assert.deepEqual(cellToPixel(26, 12, 10, 20, 1.25), { x: 204, y: 168 });

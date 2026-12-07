@@ -13,6 +13,7 @@ import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
 import { dispatchClick } from '../lib/click.js';
 import { HintMode } from '../lib/hints.js';
 import { printableKey, dispatchKey } from '../lib/input.js';
+import { observeHorizontalWheel } from '../lib/swipe.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
@@ -59,6 +60,33 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { clearTimeout(timer); }
   };
   await navigate();
+
+  await t.test('horizontal wheels respect nested scroll areas, CSS boundaries and canceled events', async () => {
+    await evaluate(`document.body.innerHTML = '<div id="scroller" style="width:120px;height:80px;overflow:auto"><div style="width:800px;height:60px"></div></div>'`);
+    const wheel = async direction => {
+      const boundary = observeHorizontalWheel(client, 40, 30, direction);
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel', x: 40, y: 30, deltaX: direction * 40, deltaY: 0,
+      });
+      return boundary;
+    };
+    assert.equal(await wheel(-1), true);
+    assert.equal(await wheel(1), false);
+    await delay(100);
+    assert.ok(await evaluate('scroller.scrollLeft > 0'));
+    await evaluate('scroller.scrollLeft = scroller.scrollWidth');
+    assert.equal(await wheel(1), true);
+    await evaluate('scroller.style.overscrollBehaviorX = "contain"');
+    assert.equal(await wheel(1), false);
+    await evaluate('scroller.style.overscrollBehaviorX = "auto"; scroller.style.direction = "rtl"; scroller.scrollLeft = 0');
+    assert.equal(await wheel(1), true);
+    assert.equal(await wheel(-1), false);
+    await evaluate('scroller.addEventListener("wheel", e => e.preventDefault(), { passive: false }); scroller.scrollLeft = 0');
+    assert.equal(await wheel(1), false);
+    await evaluate(`document.body.innerHTML = '<iframe src="about:blank"></iframe>'`);
+    assert.equal(await wheel(1), false);
+    await navigate();
+  });
 
   await t.test('captures retain DPR resolution and clicks hit after zoom changes', async () => {
     for (const zoom of [1.25, 2, 0.75]) {

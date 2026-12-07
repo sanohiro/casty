@@ -146,6 +146,10 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 **Alt+L** to open. Type a URL or search query. `/b query` searches bookmarks.
 
+Right-click the address bar for **Back**, **Forward**, **Reload**, or **Home**. Click an item, or use the arrow keys and Enter. Esc closes the menu.
+
+Mouse side buttons go back and forward in terminals that report them. A horizontal swipe over the address bar also moves one history entry. Over the page, horizontal scrolling takes priority. At the scroll boundary, continuing to scroll horizontally can move one history entry. A tilt wheel sends the same input as a trackpad.
+
 Page alerts and confirmations appear in the address bar. Long messages show the current page and total beside the action keys (e.g. `1/3 →`). Press **← / →** to turn the page or **Home / End** to jump to the beginning or end. **Enter** accepts a confirmation and **Esc** cancels it from any page. Either key closes an alert.
 
 ### Bookmarks
