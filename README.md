@@ -79,12 +79,22 @@ fonts-noto-color-emoji`. Then select `/usr/bin/chromium-headless-shell` as above
 
 ### tmux
 
-If you run casty inside tmux, enable passthrough so Kitty graphics escape
-sequences can reach your terminal:
+casty runs inside tmux **3.3 or later** (`allow-passthrough` is needed for
+Kitty graphics). Add to `~/.tmux.conf`:
 
 ```tmux
-set -g allow-passthrough on
+set -g allow-passthrough on      # required: images (tmux >= 3.3)
+set -g set-clipboard on          # Ctrl+V paste reads the clipboard
+set -g get-clipboard request     # paste from the system clipboard (tmux >= 3.5)
 ```
+
+- Without `allow-passthrough on` no page is shown.
+- Copy (Alt+C) works with passthrough alone.
+- Paste (Ctrl+V) needs `set-clipboard on`. On tmux 3.3–3.4, which lack
+  `get-clipboard`, it pastes the tmux buffer instead of the system clipboard.
+- Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty
+  (`TERM=xterm-ghostty`), copy it once:
+  `infocmp -x xterm-ghostty | ssh SERVER -- tic -x -`.
 
 ## Usage
 
@@ -106,6 +116,27 @@ casty   # opens home page
 | Ctrl+Q | Quit |
 
 Customizable via `~/.casty/keys.json`.
+
+### From a Mac over SSH
+
+When you use casty on a Linux server over SSH from a Mac, some keys stop
+working: Alt+L, Alt+F, Alt+C and Alt+Left / Right. The Mac sends the
+Option key as characters (Option+L is `¬`), and casty on the server cannot
+tell that the keyboard is a Mac's. Start casty with `--mac-option` there:
+
+```bash
+casty --mac-option https://google.com
+```
+
+If that is tedious, add an alias on the server, for example in `~/.bashrc`:
+
+```bash
+alias mcasty='casty --mac-option'
+```
+
+Running casty on the Mac itself needs nothing. Neither does a terminal set
+to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
+`macos_option_as_alt yes`).
 
 ### Hint Mode
 
@@ -148,8 +179,6 @@ Create `~/.casty/bookmarks.json`:
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file transfer; otherwise PNG) | `auto` (bcon file→jpeg adaptive, others→png) |
 | `mouseMode` | `1002` (button-event) or `1003` (any-event) | `1003` (hover enabled) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
-
-Over SSH from a Mac, the remote casty cannot tell that the keyboard is a Mac's, so Option+L types `¬` instead of opening the address bar. Run `casty --mac-option` there (an alias makes it permanent). (Terminals that send Option as Alt, such as Ghostty's `macos-option-as-alt`, do not need it.)
 
 Ghostty uses pixel-level mouse coordinates for precise hover and clicks. Inside tmux, casty uses cell coordinates.
 
