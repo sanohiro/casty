@@ -126,3 +126,24 @@ test('motion mode shows stream frames only and drops captures from before it', a
     assert.equal(captures.length, 2);
   } finally { capture.cleanup(); }
 });
+
+test('a motion stream start rejected during a navigation commit is retried', async () => {
+  const client = new EventEmitter();
+  const starts = [];
+  let reject = 2;
+  client.send = async (method, params) => {
+    if (method === 'Page.startScreencast') {
+      starts.push(params);
+      if (params.maxWidth === 4096 && reject-- > 0) throw new Error('Not attached to an active page');
+    }
+    return {};
+  };
+  const frames = [];
+  const capture = await startScreencast(client, { width: 800, height: 600, onFrame: f => frames.push(f) });
+  try {
+    await capture.noteMotion();
+    assert.equal(starts.filter(p => p.maxWidth === 4096).length, 3);
+    client.emit('Page.screencastFrame', { data: 'new page', sessionId: 1 });
+    assert.deepEqual(frames, ['new page']);
+  } finally { capture.cleanup(); }
+});
