@@ -91,6 +91,94 @@ test('input preserves button holds, short drags, event ordering, and address-bar
   execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
 });
 
+test('page dialogs can be read and answered while page input is blocked', () => {
+  const source = `
+    import assert from 'node:assert/strict';
+    import { EventEmitter } from 'node:events';
+    import { setImmediate as turn, setTimeout as delay } from 'node:timers/promises';
+    import { startInputHandling } from ${JSON.stringify(new URL('../lib/input.js', import.meta.url).href)};
+    let output = '';
+    process.stdout.write = value => { output += value; return true; };
+    process.stdin.setRawMode = () => {};
+    const client = new EventEmitter();
+    const answers = [], pageText = [], mouse = [];
+    let releasePress;
+    client.send = async (method, params) => {
+      if (method === 'Page.getNavigationHistory') return { entries: [], currentIndex: 0 };
+      if (method === 'Input.dispatchMouseEvent') {
+        mouse.push(params);
+        if (params.type === 'mousePressed') await new Promise(resolve => { releasePress = resolve; });
+      }
+      if (method === 'Input.insertText') pageText.push(params.text);
+      if (method === 'Page.handleJavaScriptDialog') {
+        answers.push(params.accept);
+        client.emit('Page.javascriptDialogClosed');
+        releasePress();
+      }
+      return {};
+    };
+    const bar = startInputHandling(client, 10, 20, 1, {}, () => {}, () => {});
+    bar.setUrl('https://example.com/');
+    const input = str => process.stdin.emit('data', Buffer.from(str));
+    for (const [key, accept] of [['\\x1b', false], ['\\r', true]]) {
+      releasePress = undefined;
+      mouse.length = 0;
+      const up = '\\x1b[<0;12;6m';
+      // One release is already queued, the other arrives while the dialog is visible.
+      input('\\x1b[<0;10;5M' + (accept ? '' : up));
+      await turn();
+      assert.equal(typeof releasePress, 'function');
+      if (accept) releasePress(); // Also cover dialogs with no blocked CDP command.
+      output = '';
+      client.emit('Page.javascriptDialogOpening', {
+        type: 'confirm', message: 'Continue?\\n\\tCheck this \\x1b[2J',
+      });
+      assert.match(output, /\\[Enter\\] OK  \\[Esc\\] Cancel  Continue\\? Check this/);
+      assert.ok(!output.includes('\\x1b[2J'), 'terminal escape must be stripped');
+      if (accept) input(up);
+      input('\\x1b[<2;4;3M\\x1b[<2;4;3m\\x1b[<0;4;3M\\x1b[<0;4;3m');
+      await turn();
+      assert.deepEqual(mouse.map(e => e.type), ['mousePressed']);
+      input('ignored');
+      input(key);
+      await delay(80);
+      assert.equal(answers.at(-1), accept);
+      assert.deepEqual(mouse.map(e => [e.type, e.button, e.buttons]), [
+        ['mousePressed', 'left', 1], ['mouseReleased', 'left', 0],
+      ]);
+      assert.ok(mouse[1].x > mouse[0].x && mouse[1].y > mouse[0].y);
+      assert.match(output, /https:\\/\\/example\\.com\\//);
+    }
+    assert.deepEqual(answers, [false, true]);
+    for (const key of ['\\r', '\\x1b']) {
+      input('\\x1b[<0;10;5M');
+      await turn();
+      output = '';
+      client.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'はじめ' + '本文'.repeat(40) + 'おわり' });
+      assert.match(output, /Close  1\\/\\d+ → +はじめ/);
+      assert.ok(!output.includes('おわり'));
+      input('\\x1b[<0;5;1M\\x1b[<0;5;1m');
+      output = '';
+      input('\\x1b[C');
+      assert.match(output, /Close/);
+      assert.ok(!output.includes('はじめ'));
+      output = '';
+      input('\\x1b[4~');
+      assert.match(output, /おわり/);
+      input(key);
+      await delay(80);
+      assert.match(output, /https:\\/\\/example\\.com\\//);
+    }
+    assert.deepEqual(answers, [false, true, true, true]);
+    assert.deepEqual(pageText, []);
+    input('allowed');
+    await turn();
+    assert.deepEqual(pageText, ['allowed']);
+    process.exit(0);
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
+});
+
 for (const terminal of ['ghostty', 'kitty']) {
   test(`address editing preserves URLs and searches with split keys and scrolled clicks (${terminal})`, () => {
     const source = `
