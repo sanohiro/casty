@@ -592,6 +592,10 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     // A late Kitty graphics reply (file transfer probe) is never typed
     input('\\x1b_Gi=510551;OK\\x1b\\\\');
     await settle();
+    input('\\x1b_Gi=510551;O');
+    input('K\\x1b');
+    input('\\\\');
+    await new Promise(r => setTimeout(r, 80));
     assert.equal(texts().length, before);
 
     // Outside editing, Ctrl+C still quits immediately
