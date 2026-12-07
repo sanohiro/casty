@@ -99,3 +99,22 @@ Input is injected through a pty relay (`scripts/e2e/relay.py`), so no
 Accessibility permission is needed and no keystrokes reach other apps. The
 terminal running the script needs the Screen Recording permission. The window
 takes focus while the check runs. Screenshots and reports go to `outDir`.
+
+## bcon in a Parallels VM (manual driver)
+
+The guest mounts `~/Projects` as `~/prj`, so it runs this working tree.
+Keys come from the host via `prlctl send-key-event` (see bcon's
+`tests/automation/prl_checks.py`); screens via `prlctl capture`.
+For the mouse, `scripts/e2e/bcon-mouse.py` runs in the guest and creates a
+uinput absolute pointer, which bcon reads through libinput like a real mouse.
+Start it once on the bcon VT (root only to create the device, then it drops to
+the invoking user):
+
+```sh
+sudo -b python3 -I -B ~/prj/casty/scripts/e2e/bcon-mouse.py ~/prj/bcon/work/prl/mouse
+```
+
+The host appends commands (`move X Y`, `down`, `up`, `wheel N`, `sleep MS`,
+`quit`) to `mouse/cmd` and waits for the count in `mouse/ack`. Page state can
+be read with a second CDP client started in the guest next to casty, and
+timings from `CASTY_TRACE_MOUSE=1`.
