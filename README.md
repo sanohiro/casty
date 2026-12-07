@@ -160,7 +160,7 @@ A long swipe can move more than one history entry. Use the side buttons or **Alt
 
 Opening a second tab shows a single tab row at the bottom. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it. Closing the last tab with **Ctrl+W** quits casty.
 
-Each tab has its own history and shows the site's favicon when available. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
+Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
 
 ### Page alerts and confirmations
 

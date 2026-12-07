@@ -289,16 +289,19 @@ async function main() {
       }
     }).catch(() => {});
   }
-  function loaded(tab) {
-    if (tab === active) delayedCapture();
+  function readTitle(tab) {
     const url = tab.url;
     tab.client.send('Runtime.evaluate', { expression: 'document.title.slice(0, 256)', returnByValue: true }, 1500)
       .then(({ result }) => {
-        if (tab.url === url && typeof result.value === 'string' && result.value) {
+        if (tab.url === url && typeof result.value === 'string' && result.value !== tab.title) {
           tab.title = result.value;
           drawTabs();
         }
       }).catch(() => {});
+  }
+  function loaded(tab) {
+    if (tab === active) delayedCapture();
+    readTitle(tab);
     loadIcon(tab);
   }
   function delayedCapture() {
@@ -313,13 +316,15 @@ async function main() {
       tab.title = '';
     }
     tab.url = url;
-    if (title && (title !== url || !tab.title)) tab.title = title;
+    // Headless Chrome can report a shortened URL as its target title on activation.
+    if (title && title !== tab.title && tab.client) readTitle(tab);
   }
   async function prepare(tab) {
     const { pixels } = viewport();
+    const existingTarget = tab?.id;
     const prepared = await setupPage(browser, {
       width: geometry.width, height: pixels, zoom: geometry.zoom,
-      nativeScale: term.zoom, targetId: tab?.id, mediaPort: media?.port || 0, mediaToken: media?.token || '',
+      nativeScale: term.zoom, targetId: existingTarget, mediaPort: media?.port || 0, mediaToken: media?.token || '',
       onConnect(client, id) {
         tab ??= { id, url: 'about:blank' };
         tabs.set(id, tab);
@@ -344,6 +349,8 @@ async function main() {
       },
     });
     tab.view = { width: prepared.cssWidth, height: prepared.cssHeight, zoom: geometry.zoom };
+    // A popup may have finished loading before Page.enable subscribed to its events.
+    if (existingTarget) readTitle(tab);
     return prepared;
   }
   async function stopStream() {

@@ -20,12 +20,36 @@ test('narrow tab strips keep the selection, close and new tab in bounds', () => 
     assert.doesNotMatch(line, /\x1b\[2J/);
     assert.deepEqual(bar.action(plus, false), { name: 'tab_new' });
     if (cols < 4) continue;
+    assert.ok(line.includes('…'));
     const active = hits.find(tab => tab.id === 10);
     assert.deepEqual(bar.action(active.start, false), { name: 'tab_select', id: 10 });
     assert.deepEqual(bar.action(active.start, true), { name: 'tab_close', id: 10 });
     if (active.close) assert.deepEqual(bar.action(active.close, false), { name: 'tab_close', id: 10 });
     assert.ok(hits.at(-1).end < plus);
   }
+});
+
+test('favicon loading preserves tab widths and click targets', () => {
+  const tabs = new Map([[1, { id: 1, title: '日本語' }], [2, { id: 2, title: 'A long title for the other tab' }]]);
+  const layout = () => layoutTabs(tabs, tabs.get(1), 80);
+  const before = layout();
+  const icons = bar => [...bar.images.values()].filter(image => image.cells === 2);
+  const { width, height, data: fallback } = icons(before)[0].art;
+  assert.equal(icons(before)[1].art.data, fallback);
+  const rgba = Buffer.from(fallback, 'base64');
+  assert.equal(rgba.length, width * height * 4);
+  assert.equal(rgba[3], 0);
+  assert.ok(rgba[(height / 2 * width + width / 2) * 4 + 3] > 0);
+  for (let i = 0; i < rgba.length; i += 4) {
+    assert.equal(rgba[i], rgba[i + 1]);
+    assert.equal(rgba[i], rgba[i + 2]);
+  }
+  tabs.get(2).icon = Buffer.alloc(16 * 16 * 4, 255).toString('base64');
+  const after = layout();
+  assert.deepEqual(after.hits, before.hits);
+  assert.equal(after.plus, before.plus);
+  assert.deepEqual(icons(after).map(image => image.art.data), [fallback, tabs.get(2).icon]);
+  assert.equal(icons(layoutTabs(tabs, tabs.get(1), 8)).length, 0);
 });
 
 // Replay the Kitty image lifecycle, including the final chunk of each PNG.
@@ -64,13 +88,14 @@ test('switching Chrome tabs retains the previous frame through every replacement
       res.writeHead(200, { 'content-type': 'image/svg+xml' });
       return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#008c52"/></svg>');
     }
+    if (path === '/favicon.ico') return res.writeHead(404).end();
     if (path === '/answer' || path === '/loaded') {
       visits.push(req.url);
       return res.writeHead(204).end();
     }
     const page = path === '/two' ? 'two' : 'one';
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(`<title>${page}</title><link rel="icon" href="/icon.svg">
+    res.end(`<title>${page === 'one' ? 'one' : '二枚目'}</title>${page === 'one' ? '<link rel="icon" href="/icon.svg">' : ''}
       <style>html{background:rgb(${colors[page]})}body{margin:0}a,button{display:block;height:64px;width:100%}</style>
       <a href="/two">link</a><form action="/two" target="_blank"><button>new tab</button></form>
       <script>fetch('/loaded?${page}'); onkeydown = e => {
@@ -123,8 +148,15 @@ test('switching Chrome tabs retains the previous frame through every replacement
   };
   mouse(0, 6, 8);
   await waitFor(() => events().at(-1) === colors.two, 4000, 'new form tab');
-  const icon = await waitFor(() => output.match(/f=32,s=16,v=16[^;]*;([A-Za-z0-9+/=]+)/), 4000, 'tab favicon');
-  assert.deepEqual([...Buffer.from(icon[1], 'base64').subarray(0, 4)], [0, 140, 82, 255]);
+  const one = { id: 1, title: 'one' }, two = { id: 2, title: 'two' };
+  const tabs = new Map([[1, one], [2, two]]);
+  const layout = layoutTabs(tabs, two, 80);
+  const tabIcons = () => new Map(Array.from(output.matchAll(/f=32,[^;]*?i=(\d+),c=2,r=1;([A-Za-z0-9+/=]+)/g),
+    match => [Number(match[1]), match[2]]));
+  const [site, missing] = [...layout.images].filter(([, image]) => image.cells === 2);
+  await waitFor(() => Buffer.from(tabIcons().get(site[0]) || '', 'base64')
+    .subarray(0, 4).equals(Buffer.from([0, 140, 82, 255])), 4000, 'site favicon');
+  assert.equal(tabIcons().get(missing[0]), missing[1].art.data);
   cli.stdin.write('d');
   await waitFor(() => output.includes('Keep going?'), 4000, 'tab confirmation');
   cli.stdin.write('\x1b[1;3A');
@@ -140,10 +172,12 @@ test('switching Chrome tabs retains the previous frame through every replacement
   mouse(16, 6, 3);
   await waitFor(() => visits.slice(mark).includes('/loaded?two'), 4000, 'background link');
   assert.equal(events().at(-1), colors.one);
-  // Labels, caps and favicon cover nine cells per tab at this width.
-  mouse(0, 13, 24);
+  const second = layout.hits[1];
+  const beforeSelect = output.length;
+  mouse(0, second.start + 1, 24);
   await waitFor(() => events().at(-1) === colors.two, 4000, 'select via bottom row');
-  mouse(0, 17, 24);
+  await waitFor(() => output.slice(beforeSelect).includes('二枚目'), 4000, 'selected tab title');
+  mouse(0, second.close, 24);
   await waitFor(() => events().at(-1) === colors.one, 4000, 'close via ×');
 
   const [port, path] = readFileSync(join(home, '.casty/profile/DevToolsActivePort'), 'utf8').trim().split('\n');
