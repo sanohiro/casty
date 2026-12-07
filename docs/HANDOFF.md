@@ -105,9 +105,10 @@ From jjtseng93/casty (see its commit log). The file transfer probe was taken.
   ~15 ms per change, no queue for pointer input. A redesign: costs a PNG
   encode for every animation frame on busy pages, and hover geometry and
   the one-row height difference need care. Decide before building.
-- **Single wheel notch**: motion mode adds ~30 ms to the first frame (the
-  stream switch). Keeping the full-resolution stream for a while after
-  motion, or starting it on hover, would hide that.
+- **Single wheel notch**: now ~120 ms after idle (was ~150). The floor is
+  Chrome rendering and encoding one full-resolution PNG (~100 ms on a
+  photo-like Retina page). Racing a capture against the stream made both
+  slower; only a smaller or cheaper first frame would go lower.
 - **16 ms minimum capture interval** (e66c958; casty uses 50 ms): more frames
   during scrolling, but each extra capture also delays pointer input
   (section 3) and adds terminal writes (section 1). Measure on bcon first.

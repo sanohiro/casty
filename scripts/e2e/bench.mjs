@@ -5,7 +5,9 @@
 // Same window, page and input for both transports (CASTY_TRANSPORT), run
 // alternately. The page is a tall noise canvas, so every frame is a large
 // PNG, like a photo-heavy site. Measures, per run:
-//   idle wheel -> frame : time from one wheel report to casty's next frame
+//   idle wheel -> frame : one wheel report after 2.5 s of no input, to casty's
+//                         next frame; "warm" moves the pointer 300 ms before
+//                         (as a hand on the mouse does), "cold" does not
 //   fps, frame size     : while wheel reports arrive every 50 ms for 4 s
 //   input lag           : during that scroll, clicks with unique coordinates
 //                         are injected; lag = injection -> casty handles it
@@ -46,10 +48,12 @@ async function measure(transport) {
     if (s.info.transport !== transport) throw new Error(`asked ${transport}, casty chose ${s.info.transport}`);
     await sleep(1500); // let the canvas paint and captures settle
 
-    const idle = [];
-    for (let i = 0; i < 5; i++) {
-      idle.push(await s.inputToFrame(s.mouse(i % 2 ? 64 : 65, 0.5, 0.5)));
-      await sleep(600);
+    const cold = [], warm = [];
+    for (let i = 0; i < 6; i++) {
+      await sleep(2500);
+      const isWarm = i % 2 === 1;
+      if (isWarm) { s.input(s.mouse(35, 0.5, 0.45)); await sleep(300); }
+      (isWarm ? warm : cold).push(await s.inputToFrame(s.mouse(i % 4 < 2 ? 65 : 64, 0.5, 0.5)));
     }
 
     const start = Date.now();
@@ -77,7 +81,7 @@ async function measure(transport) {
     });
     return {
       transport, firstFrameMs: s.firstFrameMs,
-      idleWheelToFrameMs: median(idle),
+      wheelToFrameMs: { cold: median(cold), warm: median(warm) },
       fps: +(sent.length / ((end - start) / 1000)).toFixed(1),
       frameKB: Math.round(median(sent.map(e => e.bytes)) / 1024),
       inputLagMs: { median: median(lags.filter(x => x !== null)), p95: p95(lags.filter(x => x !== null)), lost: lags.filter(x => x === null).length },

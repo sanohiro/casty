@@ -86,7 +86,7 @@ test('unchanged screencast frames do not start redundant screenshots', async () 
   } finally { capture.cleanup(); }
 });
 
-test('motion mode shows screencast frames directly and drops captures from before it', async () => {
+test('motion mode shows stream frames only and drops captures from before it', async () => {
   const client = new EventEmitter();
   const captures = [], casts = [], log = [];
   client.send = async (method, params) => {
@@ -109,15 +109,20 @@ test('motion mode shows screencast frames directly and drops captures from befor
     client.emit('Page.screencastFrame', { data: 'cast 1', sessionId: 7 });
     await nextTurn();
     assert.deepEqual(log, ['ack 6', 'cast 1', 'ack 7'], 'old stream dropped, shown before ack, stale capture dropped');
-    await capture.forceCapture();
+    void capture.forceCapture();
+    await nextTurn();
     assert.equal(captures.length, 1, 'no captures during motion');
 
     // Motion ends: the detection stream returns and one exact capture is shown
-    await delay(350);
+    await delay(2100);
     assert.equal(casts.at(-1).format, 'jpeg');
     assert.equal(captures.length, 2);
     captures[1]({ data: 'exact frame' });
     await nextTurn();
     assert.equal(log.at(-1), 'exact frame');
+    // The first detection frame shows that same state: no second capture
+    client.emit('Page.screencastFrame', { data: 'detect', sessionId: 8 });
+    await delay(80);
+    assert.equal(captures.length, 2);
   } finally { capture.cleanup(); }
 });
