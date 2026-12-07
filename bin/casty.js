@@ -83,7 +83,7 @@ if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
 }
 
 import { startBrowser, setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
-import { sendFrame, resetFrameCache, clearScreen, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, disableDedup } from '../lib/kitty.js';
+import { sendFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, disableDedup } from '../lib/kitty.js';
 import { enableMouse, disableMouse, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
 import { loadKeyBindings } from '../lib/keys.js';
 import { loadConfig } from '../lib/config.js';
@@ -340,44 +340,44 @@ async function main() {
   client.on('close', () => shutdown('browser connection closed'));
   chromeProcess.on('exit', () => shutdown('browser exited'));
 
-  // SIGWINCH: Follow resize + font size changes
-  // Debounced (150ms) + guarded with pending flag to catch late resizes
+  // SIGWINCH: Follow resize + font size changes. A lone change (font size)
+  // is handled at once; a burst (dragging the window edge) is debounced
+  // (150 ms), and a resize in progress picks up the latest size afterwards.
   let resizeTimer = null;
   let resizing = false;
   let pendingResize = false;
+  let lastWinch = 0;
   process.on('SIGWINCH', () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(handleResize, 150);
+    const now = Date.now(), burst = now - lastWinch < 300;
+    lastWinch = now;
+    if (burst || resizing) resizeTimer = setTimeout(handleResize, 150);
+    else handleResize();
   });
-  // Direct screenshot — bypasses screencast's capturing flag
-  const screenshotOpts = { format: screenshotFormat, optimizeForSpeed: true, captureBeyondViewport: false };
-  if (screenshotFormat === 'jpeg') screenshotOpts.quality = 85;
-  async function directCapture() {
-    try {
-      const { data } = await client.send('Page.captureScreenshot', screenshotOpts);
-      if (data) onFrame(data);
-    } catch {}
-  }
 
   let viewSize = { width: cssWidth, height: cssHeight };
+  let appliedGeometry = `${term.cols}x${term.rows}/${term.cellWidth}x${term.cellHeight}`;
   async function handleResize() {
     if (resizing) { pendingResize = true; return; }
     resizing = true;
     let screencastStopped = false;
     try {
-      // Stop old screencast FIRST to prevent stale frames
+      const t = await getTermInfo({ keepAlive: true });
+      // kitty signals a font size change twice: nothing to do the second time
+      const geometry = `${t.cols}x${t.rows}/${t.cellWidth}x${t.cellHeight}`;
+      if (geometry === appliedGeometry) return;
+      // Stop old screencast before the viewport changes: no stale frames
       await stopScreencast(client, screencastCleanup);
       screencastStopped = true;
 
-      const t = await getTermInfo({ keepAlive: true });
       const vh = t.height - t.cellHeight;
       const cw = Math.round(t.width / t.zoom);
       const ch = Math.round(vh / t.zoom);
       setDisplaySize(t.cols, t.rows - 1);
       console.error(`casty: resize ${cw}x${ch} (dev:${t.width}x${vh}) cell:${t.cellWidth}x${t.cellHeight} size:${t.sizeSource} zoom:${t.zoom.toFixed(2)}`);
 
-      clearScreen();
-      resetFrameCache();
+      clearForResize();      // The old image stays until the new frame replaces it
+      urlBar.render();
       disableDedup(3000); // Force re-send for 3s (bcon may not display first frame)
 
       const metricsUpdate = client.setViewport({ width: cw, height: ch, zoom: t.zoom, nativeScale: term.zoom });
@@ -386,39 +386,19 @@ async function main() {
       await metricsUpdate;
       viewSize = { width: cw, height: ch };
       traceMouse('viewport', { width: cw, height: ch, zoom: t.zoom, cols: t.cols, rows: t.rows, sizeSource: t.sizeSource });
-
-      // Wait for Chrome to finish re-rendering by watching for a screencast frame
-      await new Promise(resolve => {
-        const onFirstFrame = ({ sessionId }) => {
-          client.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
-          client.removeListener('Page.screencastFrame', onFirstFrame);
-          resolve();
-        };
-        client.on('Page.screencastFrame', onFirstFrame);
-        client.send('Page.startScreencast', {
-          format: 'jpeg', quality: 10,
-          maxWidth: Math.round(cw / 4), maxHeight: Math.round(ch / 4),
-          everyNthFrame: 1,
-        }).catch(() => resolve());
-        setTimeout(() => {
-          client.removeListener('Page.screencastFrame', onFirstFrame);
-          resolve();
-        }, 2000);
-      });
-      await client.send('Page.stopScreencast').catch(() => {});
-
-      // Capture hi-res frame (Chrome has finished rendering)
-      await directCapture();
       urlBar.render();
 
-      // Restart screencast for ongoing change detection
+      // Restart in motion mode: the full-resolution stream's first frame shows
+      // the re-rendered page, and the exact capture follows when it settles
       ({ forceCapture, noteMotion, cleanup: screencastCleanup } = await startScreencast(client, {
         width: cw,
         height: ch,
         format: screenshotFormat,
         onFrame,
+        motion: true,
       }));
       screencastStopped = false;
+      appliedGeometry = geometry;
     } catch (err) {
       console.error('casty: resize error:', err.message);
       // Keep change detection alive, or the display freezes until the next resize
@@ -429,11 +409,12 @@ async function main() {
           }));
         } catch (e) { console.error('casty: screencast restart error:', e.message); }
       }
-    }
-    resizing = false;
-    if (pendingResize) {
-      pendingResize = false;
-      handleResize();
+    } finally {
+      resizing = false;
+      if (pendingResize) {
+        pendingResize = false;
+        handleResize();
+      }
     }
   }
 

@@ -82,7 +82,12 @@ write. No captures run or are shown meanwhile (running both slows both). 2 s
 after the last input the 1/4 detection stream returns and one capture
 restores the exact frame. A screencast started at the same moment as a
 navigation never delivers frames, so casty-initiated navigation awaits
-noteMotion() (the stream switch) before navigating. Measured in Ghostty on a photo-like page
+noteMotion() (the stream switch) before navigating.
+Resize: a lone SIGWINCH (font size change) is handled at once, bursts are
+debounced; an unchanged geometry is skipped (kitty signals twice). Text is
+erased with ED 0, which keeps the old image (ED 2 deletes images), and the
+screencast restarts in motion mode, so the old frame stays until the first
+new one replaces it (kitty: ~270 -> ~80 ms from the font change, no black). Measured in Ghostty on a photo-like page
 (`npm run bench:transport`): 5.5 -> 20 fps while scrolling, click lag while
 scrolling 170 -> 32 ms, a single wheel notch after idle 149 -> 116-122 ms.
 Chrome's native scale is fixed at launch. Startup and resize use the same
