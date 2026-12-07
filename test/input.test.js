@@ -538,7 +538,8 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     const bindings = { 'alt+l': 'url_bar', 'ctrl+v': 'paste', 'alt+c': 'copy', 'ctrl+q': 'quit' };
     const bar = startInputHandling(client, 10, 20, 1, bindings, () => {}, () => {});
     const input = str => process.stdin.emit('data', Buffer.from(str));
-    const texts = () => events.filter(e => e.method === 'Input.insertText').map(e => e.text);
+    // Typed text: inserted, or a key press carrying text (printable ASCII)
+    const texts = () => events.filter(e => e.method === 'Input.insertText' || e.type === 'char').map(e => e.text);
     const settle = async () => { for (let i = 0; i < 5; i++) await turn(); };
 
     // A lone Alt+] is a key, and input after it is not swallowed
@@ -547,6 +548,7 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     input('a');
     await settle();
     assert.deepEqual(texts(), ['a']);
+    assert.ok(events.some(e => e.type === 'rawKeyDown' && e.key === 'a' && e.code === 'KeyA'), 'ASCII is a real key press');
     assert.ok(events.some(e => e.type === 'rawKeyDown' && e.key === ']' && e.modifiers === 1));
 
     // Option-layer characters that are not bound are typed as text

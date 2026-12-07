@@ -136,6 +136,11 @@ Slow output retains only the latest pending frame.
 - macOS Option key: Unicode chars mapped back via rawBindings
 - Linux: ESC prefix buffering (50ms) for split Alt+Key sequences
 - OSC 52 for clipboard read/write
+- Printable ASCII is sent as key events (US-layout virtual key codes) so page
+  shortcuts see keydown; other text uses `Input.insertText`
+- Esc also calls `exitFullscreen` (headless has no browser UI to do it)
+- The emulated screen equals the viewport (headless default screen is tiny,
+  which breaks fullscreen players and looks like headless)
 
 ## Usage
 

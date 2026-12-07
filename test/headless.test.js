@@ -12,6 +12,7 @@ import { launchChrome } from '../lib/chrome.js';
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
 import { dispatchClick } from '../lib/click.js';
 import { HintMode } from '../lib/hints.js';
+import { printableKey, dispatchKey } from '../lib/input.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
@@ -176,6 +177,18 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     const clicks = await evaluate('clicks');
     assert.equal(clicks.length, 1);
     assert.equal(clicks[0].id, 'L59');
+  });
+
+  await t.test('printable ASCII is typed as key presses: exact text, keydown events, "." is not Delete', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML='<input id="field" value="ab">';
+      window.keys=[]; field.addEventListener('keydown', e => keys.push(e.key));
+      field.focus(); field.setSelectionRange(1, 1);`);
+    let ascii = '';
+    for (let c = 0x21; c <= 0x7e; c++) ascii += String.fromCharCode(c);
+    for (const ch of ascii) await dispatchKey(client, printableKey(ch));
+    assert.equal(await evaluate('field.value'), 'a' + ascii + 'b');
+    assert.equal((await evaluate('keys')).join(''), ascii);
   });
 
   await t.test('fast local navigation delivers a new frame without waiting for an abandoned capture', async () => {

@@ -120,6 +120,17 @@ kitty: hover 44/105/38, click 35/86/29, click without prior movement
   a slow response, a timer redirect, a hint-selected link and the address
   bar all show a frame 5-32 ms after the new page appears.
 
+### Video playback (YouTube, Ghostty)
+
+Playback works: autoplay, click pause/play, `k`, `f`, Esc (exits fullscreen),
+arrow seek, scroll and resize while playing. A playing video counts as idle,
+so it is shown through the capture loop: ~15 fps (8-10 fps in fullscreen).
+While the motion stream runs (pointer moving), the same video shows at
+30 fps (42 fps fullscreen). Keeping the stream on while a `<video>` plays
+(detected without `Runtime.enable`, e.g. by polling `Runtime.evaluate` or by
+screencast frame rate) would double video fps; costs: the stream frame can be
+one row taller and is the last frame shown until the hold ends.
+
 ## 4. Minor
 
 - **Alt+Shift+key:** `ESC L` is treated as `alt+l`, because `toKeyName`

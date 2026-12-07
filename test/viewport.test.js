@@ -26,7 +26,7 @@ test('viewport updates set capture scale and visible size before pointer input',
   await turn();
   assert.equal(commands.length, 1);
   assert.deepEqual(commands[0].params, {
-    width: 800, height: 600, deviceScaleFactor: 0.75, mobile: false, scale: 0.6, dontSetVisibleSize: true,
+    width: 800, height: 600, deviceScaleFactor: 0.75, mobile: false, scale: 0.6, dontSetVisibleSize: true, screenWidth: 800, screenHeight: 600,
   });
   reply(commands[0]);
   await turn();
