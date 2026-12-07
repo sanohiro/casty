@@ -146,11 +146,24 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 **Alt+L** to open. Type a URL or search query. `/b query` searches bookmarks.
 
-Right-click the address bar for **Back**, **Forward**, **Reload**, or **Home**. Click an item, or use the arrow keys and Enter. Esc closes the menu.
+Right-click the address bar to show **Back**, **Forward**, **Reload**, and **Home** on the same row. Home opens your configured home page. Click an item, or select it with **← / →** and press **Enter**. **Esc** closes the menu.
 
-Mouse side buttons go back and forward in terminals that report them. A horizontal swipe over the address bar also moves one history entry. Over the page, horizontal scrolling takes priority. At the scroll boundary, continuing to scroll horizontally can move one history entry. A tilt wheel sends the same input as a trackpad.
+### Mouse and trackpad navigation
 
-Page alerts and confirmations appear in the address bar. Long messages show the current page and total beside the action keys (e.g. `1/3 →`). Press **← / →** to turn the page or **Home / End** to jump to the beginning or end. **Enter** accepts a confirmation and **Esc** cancels it from any page. Either key closes an alert.
+Use the mouse's Back and Forward buttons to move one history entry at a time in terminals that report side buttons. If your terminal reports horizontal scrolling, you can also use a trackpad or tilt wheel. Scroll horizontally over the address bar to navigate history. Over the page, the content scrolls first. Continuing in the same direction at its edge can navigate history.
+
+A long swipe can move more than one history entry. Use the side buttons or **Alt+Left / Alt+Right** to move one entry at a time.
+
+### Page alerts and confirmations
+
+When a web page opens `alert()` or `confirm()`, its message appears in the address bar at the top of the terminal.
+
+| Dialog | Enter | Esc |
+|--------|-------|-----|
+| Alert (`alert`) | Dismiss | Dismiss |
+| Confirmation (`confirm`) | OK | Cancel |
+
+Read long messages one row at a time with **← / →**, or jump to the beginning or end with **Home / End**. When space permits, a counter such as `1/3 →` shows your place. **Enter** and **Esc** work from any page of the message.
 
 ### Bookmarks
 
@@ -228,6 +241,14 @@ lib/bookmarks.js   Bookmark search
 </details>
 
 ## Troubleshooting
+
+### Only the address bar appears in bcon
+
+When bcon runs as root, it can reject file transfers for page images. To send the images directly to the terminal for one session, start casty with this command.
+
+```sh
+CASTY_TRANSPORT=inline casty http://info.cern.ch/
+```
 
 ### Videos fail to load on ARM64 Linux
 
