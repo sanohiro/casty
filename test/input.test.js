@@ -607,3 +607,11 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
   `;
   execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
 });
+
+test('key names normalize; an unknown modifier never binds the plain key', async () => {
+  const { normalizeKeyName } = await import('../lib/keys.js');
+  assert.equal(normalizeKeyName('Shift+Ctrl+R'), 'ctrl+shift+r');
+  assert.equal(normalizeKeyName('alt+left'), 'alt+left');
+  assert.equal(normalizeKeyName('cmd+left'), null);
+  assert.equal(normalizeKeyName('super+left'), null);
+});

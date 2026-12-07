@@ -79,8 +79,9 @@ hints, address-bar and history navigation; noteMotion), the screencast
 is restarted (stop first: Chrome refuses a second start) as an uncapped stream
 in the capture format, and its frames are shown directly, acked after the
 write. No captures run or are shown meanwhile (running both slows both). 2 s
-after the last input the 1/4 detection stream returns and one capture
-restores the exact frame. A screencast started at the same moment as a
+after the last input the 1/4 detection stream returns, and once it runs one
+capture restores the exact frame (its first frame is not skipped: it may
+show a change painted after that capture). A screencast started at the same moment as a
 navigation never delivers frames, so casty-initiated navigation awaits
 noteMotion() (the stream switch) before navigating.
 Resize: a lone SIGWINCH (font size change) is handled at once, bursts are
