@@ -71,6 +71,9 @@ export function isolatedHome({ config = {}, bookmarks = [], keys = {} } = {}) {
   writeFileSync(join(home, '.casty', 'config.json'), JSON.stringify(config));
   writeFileSync(join(home, '.casty', 'bookmarks.json'), JSON.stringify(bookmarks));
   writeFileSync(join(home, '.casty', 'keys.json'), JSON.stringify(keys));
+  // A fresh stamp skips bin/casty's daily update check: no network, and no
+  // install or pruning in the shared browsers directory
+  writeFileSync(join(home, '.casty', '.update-check'), '');
   return home;
 }
 

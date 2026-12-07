@@ -1,7 +1,7 @@
 // Functional checks of pointer accuracy, drag, clipboard, hints and the
 // address bar in a real terminal on macOS.
 //
-//   node scripts/e2e/checks.mjs [--terminal ghostty|kitty] [--only name,...] [outDir]
+//   node scripts/e2e/checks.mjs [--terminal ghostty|kitty] [--font-size N] [--only name,...] [outDir]
 //
 // casty runs with a throwaway HOME (own profile, config, bookmarks), and a
 // local search URL, so nothing reaches the network. Test pages report what
@@ -25,6 +25,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : def; };
 const terminal = opt('--terminal', 'ghostty');
 const only = opt('--only', '')?.split(',').filter(Boolean);
+const fontSize = +opt('--font-size', 14);
 const outDir = args[0];
 if (outDir) mkdirSync(outDir, { recursive: true });
 const mac = process.platform === 'darwin';
@@ -40,7 +41,7 @@ const MARK = `const mark = (d) => fetch('/mark?d=' + encodeURIComponent(JSON.str
 
 // Six 20 px squares per viewport-high band: four corners, centre, bottom middle.
 const targets = `<!doctype html><meta charset="utf-8"><title>targets</title>
-<style>body{margin:0;background:#fff;height:4000px}.sq{position:absolute;width:20px;height:20px}</style>
+<style>html{scrollbar-width:none}body{margin:0;background:#fff;height:4000px}.sq{position:absolute;width:20px;height:20px}</style>
 <script>${MARK}
 const SPOTS = [['red',0,0],['green',1,0],['blue',0,1],['yellow',1,1],['magenta',.5,.5],['cyan',.5,1]];
 const COLORS = ${JSON.stringify(Object.fromEntries(Object.entries(PALETTE).map(([k, v]) => [k, hex(v)])))};
@@ -151,9 +152,11 @@ function findGrid(img, geo) {
   }
   throw new Error('address bar not found in capture');
 }
-// Compact blobs of each palette colour inside the page area
+// Each palette colour's largest run of consecutive rows inside the page area
+// (a stray line elsewhere, e.g. the stream frame's extra bottom row, does not
+// count), with its bounding box and centre
 function findBlobs(img, grid, geo) {
-  const acc = {};
+  const rowsOf = {};
   const names = Object.keys(PALETTE), cols = Object.values(PALETTE);
   const y0 = Math.ceil(grid.oy + grid.ch), y1 = Math.floor(grid.oy + geo.rows * grid.ch), x1 = Math.floor(grid.ox + grid.width);
   for (let y = y0; y < y1; y++) for (let x = grid.ox; x < x1; x++) {
@@ -165,15 +168,30 @@ function findBlobs(img, grid, geo) {
       if (d < best) { best = d; k = i; }
     }
     if (k < 0) continue;
-    const a = acc[names[k]] ??= { n: 0, sx: 0, sy: 0, x0: x, x1: x, y0: y, y1: y };
-    a.n++; a.sx += x; a.sy += y;
-    a.x0 = Math.min(a.x0, x); a.x1 = Math.max(a.x1, x); a.y0 = Math.min(a.y0, y); a.y1 = Math.max(a.y1, y);
+    const r = (rowsOf[names[k]] ??= new Map()).get(y) ?? { n: 0, sx: 0, x0: x, x1: x };
+    r.n++; r.sx += x; r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x);
+    rowsOf[names[k]].set(y, r);
   }
-  return Object.fromEntries(Object.entries(acc).map(([k, a]) => {
-    const w = a.x1 - a.x0 + 1, h = a.y1 - a.y0 + 1;
+  const out = {};
+  for (const [k, rows] of Object.entries(rowsOf)) {
+    let best = null, cur = null;
+    for (const y of [...rows.keys()].sort((a, b) => a - b)) {
+      if (!cur || y !== cur.y1 + 1) cur = { y0: y, y1: y, rows: [] };
+      cur.y1 = y; cur.rows.push([y, rows.get(y)]);
+      if (!best || cur.rows.reduce((a, [, r]) => a + r.n, 0) > best.rows.reduce((a, [, r]) => a + r.n, 0)) best = cur;
+    }
+    const n = best.rows.reduce((a, [, r]) => a + r.n, 0);
+    const x0 = Math.min(...best.rows.map(([, r]) => r.x0)), xe = Math.max(...best.rows.map(([, r]) => r.x1));
+    const w = xe - x0 + 1, h = best.y1 - best.y0 + 1;
     // +0.5: pixel i covers [i, i+1), so the area centre is half a pixel on
-    return [k, { ...a, w, h, x: a.sx / a.n + 0.5, y: a.sy / a.n + 0.5, solid: a.n / (w * h) }];
-  }));
+    out[k] = {
+      n, w, h, x0, x1: xe, y0: best.y0, y1: best.y1, solid: n / (w * h),
+      x: best.rows.reduce((a, [, r]) => a + r.sx, 0) / n + 0.5,
+      y: best.rows.reduce((a, [y, r]) => a + y * r.n, 0) / n + 0.5,
+      edge: best.y0 <= y0 || best.y1 >= y1 - 1, // cut by the top or bottom of the page area
+    };
+  }
+  return out;
 }
 // Mouse report for a capture point; returns the report and the capture point it stands for
 function reportAt(s, grid, geo, sx, sy, cb = 0, up = false) {
@@ -205,9 +223,13 @@ const click = (s, rep) => s.input(rep.str + rep.str.replace(/M$/, 'm'));
 // Click every whole square on screen where it is drawn; error in CSS px
 async function accuracy(s, label, { tolerance = 1.6 } = {}) {
   const { geo, grid, blobs } = await look(s, label);
-  const errs = [], wrong = [];
+  const errs = [], wrong = [], skipped = [];
   for (const [color, b] of Object.entries(blobs)) {
-    if (b.solid < 0.85 || Math.abs(b.w - b.h) > 3 || b.n < 50) continue; // partly off screen or doubled
+    if (b.solid < 0.85 || Math.abs(b.w - b.h) > 3 || b.n < 50) {
+      // Partly scrolled out is expected; a whole square drawn wrong is not
+      skipped.push({ color, w: b.w, h: b.h, solid: +b.solid.toFixed(2), edge: b.edge });
+      continue;
+    }
     const rep = reportAt(s, grid, geo, b.x, b.y);
     const t0 = Date.now();
     click(s, rep);
@@ -221,8 +243,10 @@ async function accuracy(s, label, { tolerance = 1.6 } = {}) {
   if (errs.length + wrong.length < 3) throw new Error(`only ${errs.length + wrong.length} targets found on screen`);
   const worst = Math.max(...errs.map(e => Math.max(Math.abs(e.dx), Math.abs(e.dy))));
   if (wrong.length) throw new Error(`clicked the wrong element: ${JSON.stringify(wrong)}`);
+  const odd = skipped.filter(k => !k.edge);
+  if (odd.length) throw new Error(`targets drawn misshapen: ${JSON.stringify(odd)}`);
   if (worst > tolerance) throw new Error(`off by up to ${worst} CSS px: ${JSON.stringify(errs)}`);
-  return { targets: errs.length, worstPx: worst, mean: { dx: +(errs.reduce((a, e) => a + e.dx, 0) / errs.length).toFixed(2), dy: +(errs.reduce((a, e) => a + e.dy, 0) / errs.length).toFixed(2) } };
+  return { targets: errs.length, skipped: skipped.map(k => k.color).join(',') || undefined, worstPx: worst, mean: { dx: +(errs.reduce((a, e) => a + e.dx, 0) / errs.length).toFixed(2), dy: +(errs.reduce((a, e) => a + e.dy, 0) / errs.length).toFixed(2) } };
 }
 
 async function navigateBar(s, text) {
@@ -244,7 +268,7 @@ const home = isolatedHome({
 });
 let s;
 try {
-  s = await launch({ terminal, url: `${base}/t`, outDir, env: { HOME: home } });
+  s = await launch({ terminal, url: `${base}/t`, outDir, fontSize, env: { HOME: home } });
   await sleep(1500);
 
   // -- Pointer accuracy --

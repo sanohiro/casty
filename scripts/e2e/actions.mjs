@@ -29,7 +29,7 @@ body { margin: 0; font: 20px sans-serif; height: 6000px; background: #eee }
 #hov { position: fixed; left: 55vw; top: 8vh; width: 40vw; height: 22vh; background: #06c }
 #hov:hover { background: #0a0 }
 #inp { position: fixed; left: 5vw; top: 40vh; width: 60vw; height: 8vh; font-size: 4vh }
-#lnk { position: fixed; left: 5vw; top: 60vh; font-size: 5vh }
+#lnk { position: fixed; left: 5vw; top: 58vh; width: 30vw; height: 10vh; display: block; font-size: 5vh }
 #spin { position: fixed; left: 80vw; top: 60vh; width: 8vw; height: 8vw; background: #f80; animation: s 1s linear infinite }
 @keyframes s { to { transform: rotate(360deg) } }
 </style>

@@ -89,23 +89,27 @@ Median ms until the first frame after the input (light / photo-like / busy),
 Ghostty: hover 27/85/38, click 27/79/22, click without prior pointer movement
 40/96/77, typing 24/72/25, PageDown 41/82/76, PageUp 34/31/45, hints
 26/80/19, link 33/44/189, back 42/117/124, address bar Enter 30/43/25.
-kitty is similar (hints and address bar measured before they used the
-stream): click without prior movement on the busy page 132 ms, of which
-48 ms is waiting behind a capture before the page gets the press.
+kitty: hover 44/105/38, click 35/86/29, click without prior movement
+57/101/99, typing 22/67/34, PageDown 36/94/76, PageUp 33/47/48, hints
+36/90/23, link 42/52/160, back 46/142/112, address bar Enter 32/54/26.
 - On photo-like pages most actions sit at 65-100 ms: one full-resolution PNG
   encode. Going lower needs smaller frames (e.g. sending only the changed
   region as a separate Kitty placement), which is a redesign.
 - A click with no pointer movement on a busy page still waits 10-50 ms behind
   an in-flight capture before reaching the page.
-- Back on photo-like/busy pages: ~70 ms is Chrome restoring the page; a link
-  from the busy page takes ~170 ms before the next page shows (Chrome, the
-  same with motion mode off).
+- Back on photo-like/busy pages: ~70 ms is Chrome restoring the page. A link
+  from the busy page takes 130-170 ms before the next page shows; it was
+  already ~195 ms to the first frame before motion mode, but the split
+  between Chrome and casty was not measured.
 - Motion mode now keeps the full-resolution stream for 2 s after any input.
   CPU use while interacting was not measured.
-- A screencast started in the same moment as a navigation never delivers
-  frames (the address bar showed nothing new for 2 s). Address-bar
-  navigation, back and forward now wait for the stream to run before
-  navigating; clicks and Enter in a form start it early enough (checked).
+- `Page.startScreencast` is rejected ("Not attached to an active page") when
+  it lands while a navigation commits. The error was ignored, so after Enter
+  in the address bar nothing new was shown for 2 s. Starts are now retried,
+  and address-bar navigation, back and forward start the stream before
+  navigating. Checked in Ghostty and kitty: same-site and cross-site links,
+  a slow response, a timer redirect, a hint-selected link and the address
+  bar all show a frame 5-32 ms after the new page appears.
 
 ## 4. Minor
 
@@ -149,7 +153,8 @@ From vroby65/casty: tabs and JS dialogs are open as PRs #13/#14.
 
 `scripts/e2e/checks.mjs` covers, in Ghostty and kitty on macOS: click accuracy
 where targets are drawn (within 1 CSS px, also after scroll, resize, kitty
-font size changes and back), drag selection and copy, double click, a slider,
+font size changes and back, and Ghostty at font sizes 10, 14 and 20), drag
+selection and copy, double click, a slider,
 paste over OSC 52, hints, and the address bar. Mouse reports are injected, so
 each terminal's own pointer-to-report mapping (padding, pixel origin) is not
 covered; neither is live font zoom in Ghostty (it was launched at one size).
