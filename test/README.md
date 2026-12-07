@@ -62,3 +62,18 @@ CASTY_TRACE_MOUSE=1 CASTY_TRACE_DIR="$PWD/.local-logs" ./bin/casty https://githu
 
 The stderr log and `casty-mouse-*.jsonl` trace are both saved in `.local-logs/`,
 which is ignored by Git. Standard output remains attached to the terminal.
+
+## End-to-end check in real Ghostty (macOS)
+
+```sh
+npm run e2e:ghostty -- [outDir]
+```
+
+Opens a Ghostty window running casty on a local test page and checks, from
+captures of that window only: the startup frame and file transfer, a click,
+scrolling without blank frames, resize, address-bar navigation, and quit.
+Input is injected through a pty relay (`scripts/e2e-ghostty/relay.py`), so no
+Accessibility permission is needed and no keystrokes reach other apps. The
+terminal running the script needs the Screen Recording permission. The window
+takes focus for about 15 s. Screenshots and `report.json` (with input-to-frame
+timings) are written to `outDir`.
