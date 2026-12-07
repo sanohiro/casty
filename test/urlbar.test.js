@@ -56,13 +56,37 @@ test('dialog paging preserves wide text, fits the row, and resets for the next d
     assert.equal(draw(() => bar.render()).text.trimEnd(), label + message);
     process.stdout.columns = 8;
     const narrow = draw(() => bar.setDialog('alert', 'あいうえお')).text;
-    assert.equal(narrow, '1/3 あい');
-    assert.equal(draw(() => bar.scrollDialog('\x1b[F')).text.trimEnd(), '3/3 お');
-    assert.equal(draw(() => bar.setDialog('alert', 'あいうえ')).text, 'あいうえ');
+    assert.equal(narrow, '!1/5 あ ');
+    assert.equal(draw(() => bar.scrollDialog('\x1b[F')).text.trimEnd(), '!5/5 お');
+    assert.equal(draw(() => bar.setDialog('alert', 'あいう')).text, '!あいう ');
     process.stdout.columns = 3;
-    assert.equal(draw(() => bar.render()).text, 'あ ');
-    assert.equal(draw(() => bar.scrollDialog('\x1b[F')).text, 'え ');
+    assert.equal(draw(() => bar.render()).text, '!あ');
+    assert.equal(draw(() => bar.scrollDialog('\x1b[F')).text, '!う');
   });
+});
+
+test('narrow dialogs identify their actions on every page of a Japanese message', () => {
+  const message = '変更した内容を保存します。注意事項を最後まで読んでから応答してください。';
+  for (const cols of [20, 24, 30]) {
+    withBar(cols, LONG_URL, ({ bar, draw }) => {
+      bar.cancelEditing();
+      for (const type of ['alert', 'confirm']) {
+        const label = type === 'alert' ? /^↵(?:\/Esc )?Close / : /^↵OK Esc(?::No|×) /;
+        const first = draw(() => bar.setDialog(type, message)).text;
+        const total = Number(first.match(/1\/(\d+)/)?.[1]);
+        assert.ok(total > 1 && total <= Math.ceil(message.length / 2));
+        let body = '';
+        for (let page = 1; page <= total; page++) {
+          const line = page === 1 ? first : draw(() => bar.scrollDialog('\x1b[C')).text;
+          assert.match(line, label);
+          assert.ok(line.includes(page + '/' + total));
+          assert.equal([...line].reduce((n, ch) => n + charWidth(ch.codePointAt(0)), 0), cols);
+          body += line.replace(label, '').replace(/^[←→\d/ ]+/, '').trimEnd();
+        }
+        assert.equal(body, message);
+      }
+    });
+  }
 });
 
 test('dialog page totals include the space taken by double-digit page numbers', () => {

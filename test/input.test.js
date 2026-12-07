@@ -101,12 +101,13 @@ test('page dialogs can be read and answered while page input is blocked', () => 
     process.stdout.write = value => { output += value; return true; };
     process.stdin.setRawMode = () => {};
     const client = new EventEmitter();
-    const answers = [], pageText = [];
+    const answers = [], pageText = [], mouse = [];
     let releasePress;
     client.send = async (method, params) => {
       if (method === 'Page.getNavigationHistory') return { entries: [], currentIndex: 0 };
-      if (method === 'Input.dispatchMouseEvent' && params.type === 'mousePressed') {
-        await new Promise(resolve => { releasePress = resolve; });
+      if (method === 'Input.dispatchMouseEvent') {
+        mouse.push(params);
+        if (params.type === 'mousePressed') await new Promise(resolve => { releasePress = resolve; });
       }
       if (method === 'Input.insertText') pageText.push(params.text);
       if (method === 'Page.handleJavaScriptDialog') {
@@ -121,19 +122,31 @@ test('page dialogs can be read and answered while page input is blocked', () => 
     const input = str => process.stdin.emit('data', Buffer.from(str));
     for (const [key, accept] of [['\\x1b', false], ['\\r', true]]) {
       releasePress = undefined;
-      input('\\x1b[<0;10;5M');
+      mouse.length = 0;
+      const up = '\\x1b[<0;12;6m';
+      // One release is already queued, the other arrives while the dialog is visible.
+      input('\\x1b[<0;10;5M' + (accept ? '' : up));
       await turn();
       assert.equal(typeof releasePress, 'function');
+      if (accept) releasePress(); // Also cover dialogs with no blocked CDP command.
       output = '';
       client.emit('Page.javascriptDialogOpening', {
         type: 'confirm', message: 'Continue?\\n\\tCheck this \\x1b[2J',
       });
       assert.match(output, /\\[Enter\\] OK  \\[Esc\\] Cancel  Continue\\? Check this/);
       assert.ok(!output.includes('\\x1b[2J'), 'terminal escape must be stripped');
+      if (accept) input(up);
+      input('\\x1b[<2;4;3M\\x1b[<2;4;3m\\x1b[<0;4;3M\\x1b[<0;4;3m');
+      await turn();
+      assert.deepEqual(mouse.map(e => e.type), ['mousePressed']);
       input('ignored');
       input(key);
       await delay(80);
       assert.equal(answers.at(-1), accept);
+      assert.deepEqual(mouse.map(e => [e.type, e.button, e.buttons]), [
+        ['mousePressed', 'left', 1], ['mouseReleased', 'left', 0],
+      ]);
+      assert.ok(mouse[1].x > mouse[0].x && mouse[1].y > mouse[0].y);
       assert.match(output, /https:\\/\\/example\\.com\\//);
     }
     assert.deepEqual(answers, [false, true]);
