@@ -168,7 +168,10 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     const hints = new HintMode();
     await hints.start(client);
     assert.equal(hints._hints.length, 60);
-    assert.ok(hints._hints.every(h => h.label.length === 3));
+    const labels = hints._hints.map(h => h.label);
+    // Prefix-free, and mostly two letters (47 of 60)
+    assert.ok(labels.every(a => labels.every(b => a === b || !b.startsWith(a))));
+    assert.equal(labels.filter(l => l.length === 2).length, 47);
     for (const c of hints._hints.at(-1).label) await hints.handleInput(c);
     const clicks = await evaluate('clicks');
     assert.equal(clicks.length, 1);
