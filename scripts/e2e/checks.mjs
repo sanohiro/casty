@@ -1,7 +1,7 @@
 // Functional checks of pointer accuracy, drag, clipboard, hints and the
 // address bar in a real terminal on macOS.
 //
-//   node scripts/e2e/checks.mjs [--terminal ghostty|kitty] [--font-size N] [--only name,...] [outDir]
+//   node scripts/e2e/checks.mjs [--terminal ghostty|kitty] [--font-size N] [--wrap tmux [--tmux-conf 'set -g x y; ...']] [--only name,...] [outDir]
 //
 // casty runs with a throwaway HOME (own profile, config, bookmarks), and a
 // local search URL, so nothing reaches the network. Test pages report what
@@ -26,6 +26,8 @@ const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args.
 const terminal = opt('--terminal', 'ghostty');
 const only = opt('--only', '')?.split(',').filter(Boolean);
 const fontSize = +opt('--font-size', 14);
+const wrap = opt('--wrap');
+const tmuxConf = (opt('--tmux-conf', '') || '').split(';').map(l => l.trim() + '\n').join('');
 const outDir = args[0];
 if (outDir) mkdirSync(outDir, { recursive: true });
 const mac = process.platform === 'darwin';
@@ -268,7 +270,7 @@ const home = isolatedHome({
 });
 let s;
 try {
-  s = await launch({ terminal, url: `${base}/t`, outDir, fontSize, env: { HOME: home } });
+  s = await launch({ terminal, url: `${base}/t`, outDir, fontSize, env: { HOME: home }, wrap, tmuxConf });
   await sleep(1500);
 
   // -- Pointer accuracy --

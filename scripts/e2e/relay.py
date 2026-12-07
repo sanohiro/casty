@@ -35,7 +35,10 @@ override = None  # (dcols, drows) set by the harness, relative to the real size
 def on_winch(*_):
     r, c, x, y = winsize(1)
     if override:
-        c, r = c + override[0], r + override[1]
+        # Pixels shrink with the cells, as in a real smaller window or pane
+        nc, nr = c + override[0], r + override[1]
+        x, y = x * nc // c if c else x, y * nr // r if r else y
+        c, r = nc, nr
     set_winsize(master, r, c, x, y)
     os.kill(pid, signal.SIGWINCH)
 

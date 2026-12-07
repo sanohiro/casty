@@ -107,7 +107,9 @@ const TERMINALS = {
 
 // Launch casty at url in a new window. env: extra variables for casty
 // (a throwaway HOME unless given: never the user's profile or config).
-export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, rows = 32, fontSize = 14, outDir }) {
+// wrap: 'tmux' runs casty inside a private tmux server (own socket and config;
+// tmuxConf adds lines to it)
+export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, rows = 32, fontSize = 14, outDir, wrap, tmuxConf = '' }) {
   env = { HOME: env.HOME ?? isolatedHome(), ...env };
   const work = mkdtempSync(join(tmpdir(), 'casty-e2e-'));
   outDir ??= join(work, 'out');
@@ -119,7 +121,13 @@ export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, 
   const python = execFileSync('which', ['python3'], { encoding: 'utf8' }).trim();
   const vars = Object.entries({ CASTY_TRACE_MOUSE: '1', CASTY_TRACE_DIR: work, ...env })
     .map(([k, v]) => `${k}='${v}'`).join(' ');
-  const inner = `exec env ${vars} '${process.execPath}' '${CASTY}' '${url}' 2>'${logFile}'`;
+  let inner = `exec env ${vars} '${process.execPath}' '${CASTY}' '${url}' 2>'${logFile}'`;
+  if (wrap === 'tmux') {
+    const conf = join(work, 'tmux.conf');
+    writeFileSync(conf, 'set -g allow-passthrough on\nset -g status off\nset -g escape-time 0\n' + tmuxConf);
+    const cmd = inner.replace(/^exec /, '').replaceAll("'", `'\\''`);
+    inner = `exec tmux -L casty-e2e-${process.pid} -f '${conf}' new-session '${cmd}'`;
+  }
   const launchedAt = performance.now();
   const socket = join(work, 'kitty.sock');
   TERMINALS[terminal]({ title, cols, rows, fontSize, socket }, [python, join(HERE, 'relay.py'), fifo, '--', '/bin/sh', '-c', inner]);

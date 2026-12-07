@@ -1,6 +1,6 @@
 // Response time of everyday actions in a real terminal on macOS.
 //
-//   node scripts/e2e/actions.mjs [--terminal ghostty|kitty] [--reps N] [outDir]
+//   node scripts/e2e/actions.mjs [--terminal ghostty|kitty] [--reps N] [--wrap tmux] [--transport inline|file] [outDir]
 //
 // For each action, from the injected terminal input:
 //   page  : until the page's event handler ran (input delivery)
@@ -17,6 +17,8 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : def; };
 const terminal = opt('--terminal', 'ghostty');
 const reps = +opt('--reps', 5);
+const wrap = opt('--wrap');
+const transport = opt('--transport');
 const outDir = args[0];
 if (outDir) mkdirSync(outDir, { recursive: true });
 
@@ -68,7 +70,7 @@ const median = (a) => { const s = a.filter(x => x != null).sort((x, y) => x - y)
 const max = (a) => { const s = a.filter(x => x != null); return s.length ? Math.max(...s) : null; };
 
 async function runVariant(variant) {
-  const s = await launch({ terminal, url: `${base}/?v=${variant}`, outDir });
+  const s = await launch({ terminal, url: `${base}/?v=${variant}`, outDir, wrap, env: transport ? { CASTY_TRANSPORT: transport } : {} });
   // Page area starts on terminal row 2: map viewport fractions to the grid
   const at = (fx, fy) => [fx, (1 + fy * (s.rows - 1)) / s.rows];
   const move = (fx, fy) => s.mouse(35, ...at(fx, fy));
