@@ -32,6 +32,35 @@ function withBar(cols, url, run) {
   }
 }
 
+test('dialog paging preserves wide text, fits the row, and resets for the next dialog', () => {
+  withBar(38, LONG_URL, ({ bar, draw }) => {
+    bar.cancelEditing();
+    const message = '最初です。次の画面で設定を確認します。最後です。';
+    const label = '[Enter] OK  [Esc] Cancel  ';
+    const first = draw(() => bar.setDialog('confirm', message)).text;
+    let line = first, read = '';
+    for (;;) {
+      assert.equal([...line].reduce((width, ch) => width + charWidth(ch.codePointAt(0)), 0), 38);
+      read += line.slice(label.length, -3).trimEnd();
+      if (!line.endsWith('→')) break;
+      line = draw(() => bar.scrollDialog('\x1bOC')).text;
+    }
+    assert.equal(read, message);
+    const last = line;
+    assert.equal(draw(() => bar.scrollDialog('\x1b[C')).text, '');
+    assert.match(draw(() => bar.scrollDialog('\x1bOD')).text, /←→$/);
+    assert.equal(draw(() => bar.scrollDialog('\x1b[1~')).text, first);
+    assert.equal(draw(() => bar.scrollDialog('\x1bOF')).text, last);
+    process.stdout.columns = 80;
+    assert.equal(draw(() => bar.render()).text.trimEnd(), label + message);
+    process.stdout.columns = 8;
+    const narrow = draw(() => bar.setDialog('alert', 'あいうえお')).text;
+    assert.ok(narrow.startsWith('あい') && narrow.endsWith('→'));
+    assert.ok(draw(() => bar.scrollDialog('\x1b[F')).text.includes('お'));
+    assert.equal(draw(() => bar.setDialog('alert', 'あいうえ')).text, 'あいうえ');
+  });
+});
+
 test('long URLs scroll with the cursor and edits retain the entire URL', () => {
   withBar(20, LONG_URL, ({ bar, draw, initial }) => {
     assert.deepEqual(initial, { text: ' > ' + LONG_URL.slice(-16) + ' ', col: 20 });

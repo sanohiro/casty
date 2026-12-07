@@ -91,7 +91,7 @@ test('input preserves button holds, short drags, event ordering, and address-bar
   execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
 });
 
-test('native confirms can be answered while page input is blocked', () => {
+test('page dialogs can be read and answered while page input is blocked', () => {
   const source = `
     import assert from 'node:assert/strict';
     import { EventEmitter } from 'node:events';
@@ -137,6 +137,26 @@ test('native confirms can be answered while page input is blocked', () => {
       assert.match(output, /https:\\/\\/example\\.com\\//);
     }
     assert.deepEqual(answers, [false, true]);
+    for (const key of ['\\r', '\\x1b']) {
+      input('\\x1b[<0;10;5M');
+      await turn();
+      output = '';
+      client.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'はじめ' + '本文'.repeat(40) + 'おわり' });
+      assert.match(output, /Close  はじめ/);
+      assert.ok(!output.includes('おわり'));
+      input('\\x1b[<0;5;1M\\x1b[<0;5;1m');
+      output = '';
+      input('\\x1b[C');
+      assert.match(output, /Close/);
+      assert.ok(!output.includes('はじめ'));
+      output = '';
+      input('\\x1b[4~');
+      assert.match(output, /おわり/);
+      input(key);
+      await delay(80);
+      assert.match(output, /https:\\/\\/example\\.com\\//);
+    }
+    assert.deepEqual(answers, [false, true, true, true]);
     assert.deepEqual(pageText, []);
     input('allowed');
     await turn();
