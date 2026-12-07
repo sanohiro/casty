@@ -589,6 +589,11 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     await settle();
     assert.equal(texts().length, before);
 
+    // A late Kitty graphics reply (file transfer probe) is never typed
+    input('\\x1b_Gi=510551;OK\\x1b\\\\');
+    await settle();
+    assert.equal(texts().length, before);
+
     // Outside editing, Ctrl+C still quits immediately
     input('\\x03');
     assert.equal(quits, 1);

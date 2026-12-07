@@ -83,7 +83,7 @@ if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
 }
 
 import { startBrowser, setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
-import { sendFrame, resetFrameCache, clearScreen, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, setDisplaySize, disableDedup } from '../lib/kitty.js';
+import { sendFrame, resetFrameCache, clearScreen, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, disableDedup } from '../lib/kitty.js';
 import { enableMouse, disableMouse, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
 import { loadKeyBindings } from '../lib/keys.js';
 import { loadConfig } from '../lib/config.js';
@@ -165,6 +165,8 @@ function queryTermSize({ keepAlive = false } = {}) {
   // A short grace covers terminals that answer out of order or skip DA1.
   // tmux answers DA1 itself, so the sentinel is unreliable there.
   const useSentinel = !process.env.TMUX;
+  // The Kitty file transfer probe rides on the same sentinel (startup only)
+  const probe = useSentinel && !keepAlive ? fileProbeQuery() : '';
   let buf = '';
   const grace = () => {
     fallbackTimer ??= setTimeout(() => finish(cellSize || windowSize), TERM_SENTINEL_GRACE);
@@ -176,6 +178,7 @@ function queryTermSize({ keepAlive = false } = {}) {
     const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
     if (useSentinel) {
+      if (probe) checkFileProbeReply(buf);
       const da1 = /\x1b\[\?[\d;]*c/.test(buf);
       if (da1 && cellSize) finish(cellSize);
       else if (da1 || cellSize) grace();
@@ -193,7 +196,7 @@ function queryTermSize({ keepAlive = false } = {}) {
   };
   process.stdin.on('data', onData);
 
-  process.stdout.write(`\x1b[16t\x1b[14t${useSentinel ? '\x1b[c' : ''}`);
+  process.stdout.write(`\x1b[16t\x1b[14t${probe}${useSentinel ? '\x1b[c' : ''}`);
   return promise;
 }
 

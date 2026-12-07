@@ -265,6 +265,38 @@ for (const terminal of ['ghostty', 'kitty']) {
 }
 
 
+test('auto transport probes unknown terminals and switches to file on OK', async () => {
+  await withKitty({ TMUX: undefined, TERM_PROGRAM: 'ghostty' }, async (kitty) => {
+    assert.equal(kitty.transport, 'inline');
+    const query = kitty.fileProbeQuery();
+    const m = query.match(/^\x1b_Ga=q,t=f,f=100,i=(\d+);([A-Za-z0-9+/=]+)\x1b\\$/);
+    assert.ok(m, JSON.stringify(query));
+    const file = Buffer.from(m[2], 'base64').toString();
+    assert.equal(readFileSync(file).subarray(1, 4).toString(), 'PNG');
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+
+    kitty.checkFileProbeReply(`\x1b_Gi=${m[1]};ENOENT:no such file\x1b\\\x1b[?62c`);
+    assert.equal(kitty.transport, 'inline');
+    kitty.checkFileProbeReply(`\x1b[6;20;10t\x1b_Gi=${m[1]};OK\x1b\\\x1b[?62c`);
+    assert.equal(kitty.transport, 'file');
+    const output = captureStdout(() => kitty.sendFrame(Buffer.from('frame').toString('base64')));
+    assert.match(output, /\x1b_Ga=T,f=100,t=f,/);
+    kitty.cleanup();
+  });
+});
+
+test('known terminals and tmux skip the transport probe', async () => {
+  await withKitty({ TMUX: undefined, TERM_PROGRAM: 'bcon' }, async (kitty) => {
+    assert.equal(kitty.transport, 'file');
+    assert.equal(kitty.fileProbeQuery(), '');
+  });
+  await withKitty({ TMUX: '/tmp/tmux-1/default,1,0', TERM_PROGRAM: 'ghostty' }, async (kitty) => {
+    assert.equal(kitty.fileProbeQuery(), '');
+    kitty.checkFileProbeReply('\x1b_Gi=510551;OK\x1b\\');
+    assert.equal(kitty.transport, 'inline');
+  });
+});
+
 test('capture format uses PNG unless the terminal supports JPEG file decoding', async () => {
   await withKitty({}, kitty => {
     for (const terminal of ['kitty', 'ghostty', 'bcon', '']) {

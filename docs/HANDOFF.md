@@ -19,7 +19,9 @@ Consequences:
 - While a large inline PNG is being written, nothing else runs: keystrokes,
   mouse reports, SIGWINCH handling and Ctrl+Q all wait.
 - The cost scales with frame size: Retina zoom × complex page × inline base64.
-  It is negligible on local Ghostty and noticeable over SSH or slow links.
+  Local Ghostty now uses file transfer (startup probe), which cut the
+  blocking write for a 3 MB frame from 25 ms to 2 ms. The problem remains for
+  inline transfer: SSH, tmux and terminals without file support.
 
 Possible directions, from least to most invasive:
 1. Skip a capture while the previous frame is still being written: measure
@@ -83,7 +85,27 @@ interrupted.
   the user's previous terminal contents. This is a design choice; flag it if
   users complain.
 
-## 5. Not yet verified on real terminals
+## 5. Ideas from forks not taken yet
+
+From jjtseng93/casty (see its commit log). The file transfer probe was taken.
+- **Low-res screencast frame first while navigating** (333bdec, 6a328db): helps
+  only where a full capture takes hundreds of ms (software rendering). On a
+  fast machine it adds a blurry frame before the sharp one, which reads as
+  flicker. The screencast is JPEG, which inline Kitty cannot display. Worth it
+  only if gated on a slow measured capture time.
+- **16 ms minimum capture interval** (e66c958; casty uses 50 ms): more frames
+  during scrolling, but each extra capture also delays pointer input
+  (section 3) and adds terminal writes (section 1). Measure on bcon first.
+- **3 s timeout for input commands** (3c54395): a hung page costs one event
+  instead of 10 s per queued event. Quit already bypasses the queue.
+- **Keep rendering while editing the address bar** (3f2cb44): needs the edit
+  cursor restored after every frame.
+- **Kitty keyboard protocol** (a5dedc0): would fix Alt+Shift (section 4).
+- **SGR-Pixels mouse (1016)** (eaef20b), right click, horizontal wheel.
+
+From vroby65/casty: tabs and JS dialogs are open as PRs #13/#14.
+
+## 6. Not yet verified on real terminals
 
 The following changes were tested with unit tests, a fake pty terminal and
 headless Chrome, but not on real bcon or Ghostty:
@@ -91,3 +113,5 @@ headless Chrome, but not on real bcon or Ghostty:
 - wheel merging (max 3×) and how scrolling feels
 - pipelined key events (ordering was checked in real Chrome)
 - file transfer with one file per image ID on bcon
+- the file transfer probe was checked on Ghostty 1.4 and kitty (macOS); not yet
+  on bcon (unaffected: bcon skips the probe) or over SSH (should stay inline)

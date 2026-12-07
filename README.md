@@ -144,7 +144,7 @@ Create `~/.casty/bookmarks.json`:
 | `homeUrl` | Start page | `https://github.com/sanohiro/casty` |
 | `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
 | `searchUrl` | Search engine URL | `https://www.google.com/search?q=` |
-| `transport` | Image transfer: `auto`, `file`, `inline` | `auto` (bcon/kitty→file, others→inline) |
+| `transport` | Image transfer: `auto`, `file`, `inline` | `auto` (bcon/kitty→file; others→file if a startup probe succeeds, e.g. local Ghostty, else inline) |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file transfer; otherwise PNG) | `auto` (bcon file→jpeg adaptive, others→png) |
 | `mouseMode` | `1002` (button-event) or `1003` (any-event) | `1003` (hover enabled) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |

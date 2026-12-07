@@ -97,7 +97,12 @@ UA is unified to macOS Chrome with matching platform string.
 
 Two transfer modes:
 - **File transfer (t=f)**: fast, sends file path only (bcon, kitty)
-- **Inline (t=d)**: sends base64 data in 4096B chunks (Ghostty, others)
+- **Inline (t=d)**: sends base64 data in 4096B chunks (SSH, tmux, others)
+
+`auto` uses file transfer for bcon/kitty. Other terminals are probed at
+startup: an `a=q,t=f` query with a 1×1 PNG rides on the DA1 sentinel, and an
+`OK` reply switches to file transfer (local Ghostty). Over SSH the file is not
+readable, so it stays inline. A late reply is dropped by the input tokenizer.
 
 Adaptive format: JPEG during rapid updates, PNG refinement after idle (bcon file transfer).
 Other terminals and inline transfers always use PNG (Kitty protocol has no JPEG format code).
