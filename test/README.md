@@ -108,6 +108,16 @@ takes focus while the check runs. Screenshots and reports go to `outDir`.
 Verified: Ghostty and kitty, status line off or at the bottom. A status line
 on top draws correctly, but the checks' screen analysis does not handle it.
 
+### Over SSH
+
+`--wrap ssh` runs casty on another machine (`--wrap ssh-tmux`: inside tmux
+there), configured by `CASTY_E2E_SSH`, `CASTY_E2E_SSH_KEY`,
+`CASTY_E2E_SSH_KNOWN_HOSTS`, `CASTY_E2E_SSH_SHARE=/local=/remote` (a folder
+both sides see, for logs and traces), optional `CASTY_E2E_SSH_WORK` (a folder
+inside it) and `CASTY_E2E_SSH_HOSTIP` (this machine as the remote sees it; the
+test pages are served there). The remote HOME is a copy in its /tmp. Alt goes
+as an ESC prefix (a terminal set to send Option as Alt).
+
 ## bcon in a Parallels VM (manual driver)
 
 The guest mounts `~/Projects` as `~/prj`, so it runs this working tree.

@@ -19,7 +19,7 @@ import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { launch, isolatedHome, sleep, waitFor } from './harness.mjs';
+import { launch, isolatedHome, sleep, waitFor, ssh } from './harness.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : def; };
@@ -27,10 +27,14 @@ const terminal = opt('--terminal', 'ghostty');
 const only = opt('--only', '')?.split(',').filter(Boolean);
 const fontSize = +opt('--font-size', 14);
 const wrap = opt('--wrap');
+// Over SSH the remote browser loads the pages from this machine's address
+const host = wrap?.startsWith('ssh') ? ssh.hostIp : '127.0.0.1';
 const tmuxConf = (opt('--tmux-conf', '') || '').split(';').map(l => l.trim() + '\n').join('');
 const outDir = args[0];
 if (outDir) mkdirSync(outDir, { recursive: true });
-const mac = process.platform === 'darwin';
+// Option produces these characters only for casty on macOS; a remote casty
+// gets Alt as an ESC prefix (a terminal set to send Option as Alt)
+const mac = process.platform === 'darwin' && !wrap?.startsWith('ssh');
 const OPT = { l: mac ? '¬' : '\x1bl', c: mac ? 'ç' : '\x1bc', f: mac ? 'ƒ' : '\x1bf' };
 
 // ---- Pages ----
@@ -125,9 +129,9 @@ const server = createServer((req, res) => {
   const pages = { '/t': targets, '/w': widgets, '/two': pageTwo, '/h': hintsPage };
   res.end(pages[u.pathname] ?? `<!doctype html><title>${u.pathname.length}</title><body style="background:#cfc"><script>${MARK} mark({ e: 'other', len: location.href.length })</script>`);
 });
-await new Promise(r => server.listen(0, '127.0.0.1', r));
+await new Promise(r => server.listen(0, host, r));
 const port = server.address().port;
-const base = `http://127.0.0.1:${port}`;
+const base = `http://${host}:${port}`;
 const markAfter = (t0, pred, ms = 4000, what = 'mark') =>
   waitFor(() => marks.find(m => m.t >= t0 - 5 && pred(m)), ms, what);
 
@@ -170,8 +174,12 @@ function findBlobs(img, grid, geo) {
       if (d < best) { best = d; k = i; }
     }
     if (k < 0) continue;
-    const r = (rowsOf[names[k]] ??= new Map()).get(y) ?? { n: 0, sx: 0, x0: x, x1: x };
-    r.n++; r.sx += x; r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x);
+    // Per row, only the longest run (gaps up to 3 px) counts: colour fringes
+    // of subpixel-antialiased text elsewhere in the row (Linux) do not
+    const r = (rowsOf[names[k]] ??= new Map()).get(y) ?? { n: 0, sx: 0, x0: x, x1: x, run: null };
+    if (!r.run || x - r.run.x1 > 4) r.run = { n: 0, sx: 0, x0: x, x1: x };
+    r.run.n++; r.run.sx += x; r.run.x1 = x;
+    if (r.run.n > r.n) Object.assign(r, { n: r.run.n, sx: r.run.sx, x0: r.run.x0, x1: r.run.x1 });
     rowsOf[names[k]].set(y, r);
   }
   const out = {};
@@ -267,7 +275,7 @@ clip.saved = pbpaste();
 const home = isolatedHome({
   config: { searchUrl: `${base}/search?q=`, homeUrl: `${base}/t` },
   bookmarks: [{ name: 'Widgets page', url: `${base}/w` }, { name: 'Hints page', url: `${base}/h` }],
-});
+}, { remote: !!wrap?.startsWith('ssh') });
 let s;
 try {
   s = await launch({ terminal, url: `${base}/t`, outDir, fontSize, env: { HOME: home }, wrap, tmuxConf });
@@ -305,7 +313,7 @@ try {
 
   // -- Address bar navigation, link, back --
   await check('address bar: host:port/path', async () => {
-    const t0 = await navigateBar(s, `127.0.0.1:${port}/w`);
+    const t0 = await navigateBar(s, `${host}:${port}/w`);
     await markAfter(t0, m => m.e === 'show' && m.path === '/w', 5000, 'widgets page');
     return { ms: Date.now() - t0 };
   });

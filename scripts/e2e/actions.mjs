@@ -11,7 +11,7 @@
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launch, sleep, waitFor } from './harness.mjs';
+import { launch, sleep, waitFor, ssh } from './harness.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : def; };
@@ -63,8 +63,11 @@ const server = createServer((req, res) => {
   res.setHeader('content-type', 'text/html');
   res.end(u.pathname === '/two' ? pageTwo : page(u.searchParams.get('v') || 'light'));
 });
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${server.address().port}`;
+// Option characters only reach a casty running on macOS (not over SSH)
+const macOption = process.platform === 'darwin' && !wrap?.startsWith('ssh');
+const host = wrap?.startsWith('ssh') ? ssh.hostIp : '127.0.0.1';
+await new Promise(r => server.listen(0, host, r));
+const base = `http://${host}:${server.address().port}`;
 
 const median = (a) => { const s = a.filter(x => x != null).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
 const max = (a) => { const s = a.filter(x => x != null); return s.length ? Math.max(...s) : null; };
@@ -117,7 +120,7 @@ async function runVariant(variant) {
   }
   for (let i = 0; i < reps; i++) {
     // macOS: Option+F arrives as 'ƒ' (ESC f is Option+Right, i.e. forward)
-    await measure('hints (Alt+F)', process.platform === 'darwin' ? 'ƒ' : '\x1bf', null, { settle: 300 });
+    await measure('hints (Alt+F)', macOption ? 'ƒ' : '\x1bf', null, { settle: 300 });
     s.input('\x1b'); await sleep(1200);
   }
   for (let i = 0; i < Math.min(reps, 3); i++) {
@@ -125,7 +128,7 @@ async function runVariant(variant) {
     await measure('back (Alt+Left)', '\x1b[1;3D', 'show', { settle: 2500 });
   }
   for (let i = 0; i < Math.min(reps, 3); i++) {
-    s.input(process.platform === 'darwin' ? '¬' : '\x1bl'); await sleep(300);
+    s.input(macOption ? '¬' : '\x1bl'); await sleep(300);
     s.input(`${base}/two`); await sleep(200);
     await measure('address bar Enter', '\r', 'show2', { settle: 1500 });
     s.input('\x1b[1;3D'); await sleep(2500);
