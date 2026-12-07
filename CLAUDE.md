@@ -74,7 +74,8 @@ A size-capped screencast is CSS-resolution and blurry, but an uncapped PNG
 screencast (maxWidth/maxHeight 4096) is DPR-aware and pixel-identical to
 captureScreenshot, except that it can be one row taller.
 
-Motion mode: on scroll, drag or pointer movement (noteMotion), the screencast
+Motion mode: on any page input (keys, clicks, scroll, drag, pointer movement;
+noteMotion), the screencast
 is restarted (stop first: Chrome refuses a second start) as an uncapped stream
 in the capture format, and its frames are shown directly, acked after the
 write. No captures run or are shown meanwhile (running both slows both). 2 s

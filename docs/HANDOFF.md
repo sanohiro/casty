@@ -83,6 +83,21 @@ latency becomes a complaint, one option is to let a press or release jump ahead
 of a capture that has not been sent yet. Captures already in flight cannot be
 interrupted.
 
+### Action timings after motion mode (`npm run bench:actions`, Ghostty)
+
+Median ms until the first frame after the input (light / photo-like / busy):
+hover 41/90/44, click 32/65/28, click without prior pointer movement
+42/88/70, typing 31/75/18, PageDown 29/83/85, PageUp 30/35/38, hints
+66/101/67, link 39/51/199, back 44/127/129.
+- On photo-like pages most actions sit at 65-100 ms: one full-resolution PNG
+  encode. Going lower needs smaller frames (e.g. sending only the changed
+  region as a separate Kitty placement), which is a redesign.
+- A click with no pointer movement on a busy page still waits ~20 ms behind
+  an in-flight capture before reaching the page.
+- Back on photo-like/busy pages: ~75 ms is Chrome restoring the page.
+- Motion mode now keeps the full-resolution stream for 2 s after any input.
+  CPU use while interacting was not measured.
+
 ## 4. Minor
 
 - **Alt+Shift+key:** `ESC L` is treated as `alt+l`, because `toKeyName`

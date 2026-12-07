@@ -68,6 +68,7 @@ which is ignored by Git. Standard output remains attached to the terminal.
 ```sh
 npm run e2e -- [--terminal ghostty|kitty] [outDir]
 npm run bench:transport -- [--terminal ghostty|kitty] [--runs N] [outDir]
+npm run bench:actions -- [--terminal ghostty|kitty] [--reps N] [outDir]
 ```
 
 `e2e` opens a terminal window running casty on a local test page and checks,
@@ -75,7 +76,10 @@ from captures of that window only: the startup frame and file transfer, a
 click, scrolling without blank frames, resize, address-bar navigation, and
 quit. `bench:transport` runs casty with `CASTY_TRANSPORT=inline` and `file`
 alternately on a photo-like page and reports idle wheel-to-frame time, frame
-rate, and input lag while scrolling.
+rate, and input lag while scrolling. `bench:actions` times hover, clicks,
+typing, PageUp/PageDown, hints, link navigation and back on a light, a
+photo-like and a busy (animated) page, split into input delivery (the page
+reports its event handler time) and the first frame after it.
 
 Input is injected through a pty relay (`scripts/e2e/relay.py`), so no
 Accessibility permission is needed and no keystrokes reach other apps. The
