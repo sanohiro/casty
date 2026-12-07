@@ -111,6 +111,8 @@ casty   # opens home page
 | Alt+L | Address bar |
 | Alt+F | Hint mode (Vimium-style) |
 | Alt+Left / Right | Back / Forward |
+| Ctrl+T / Ctrl+W | Open a new tab / Close the current tab |
+| Alt+Up / Alt+Down | Previous tab / Next tab (also Ctrl+PageUp / Ctrl+PageDown) |
 | Alt+C | Copy selected text |
 | Ctrl+V | Paste |
 | Ctrl+Q | Quit |
@@ -153,6 +155,12 @@ Right-click the address bar to show **Back**, **Forward**, **Reload**, and **Hom
 Use the mouse's Back and Forward buttons to move one history entry at a time in terminals that report side buttons. If your terminal reports horizontal scrolling, you can also use a trackpad or tilt wheel. Scroll horizontally over the address bar to navigate history. Over the page, the content scrolls first. Continuing in the same direction at its edge can navigate history.
 
 A long swipe can move more than one history entry. Use the side buttons or **Alt+Left / Alt+Right** to move one entry at a time.
+
+### Tabs
+
+Opening a second tab shows a single tab row at the bottom. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it. Closing the last tab with **Ctrl+W** quits casty.
+
+Each tab has its own history and shows the site's favicon when available. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
 
 ### Page alerts and confirmations
 

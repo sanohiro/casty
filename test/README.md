@@ -37,6 +37,12 @@ as well as image pixels: taking a screenshot must not switch the viewport size.
 Viewport queue tests also check that input waits for both metrics and visible
 size updates, and that navigation restores the complete viewport.
 
+With an explicit shell, the tab regression also runs the CLI in an isolated
+profile. It decodes every inline page frame while opening, switching and
+closing two solid-color pages, and checks for a cleared display or an
+intermediate blank frame. The test also exercises background links, tabs
+opened by Chrome, per-tab confirmations, favicons, and bottom-row clicks.
+
 These tests check the input-to-image bridge. Native terminal mouse reporting and
 Kitty rendering still require a check in the target terminal on its actual OS.
 
