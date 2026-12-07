@@ -351,6 +351,7 @@ async function main() {
     clearTimeout(resizeTimer);
     const now = Date.now(), burst = now - lastWinch < 300;
     lastWinch = now;
+    traceMouse('winch', { burst, resizing });
     if (burst || resizing) resizeTimer = setTimeout(handleResize, 150);
     else handleResize();
   });
