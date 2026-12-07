@@ -29,6 +29,35 @@ test('narrow tab strips keep the selection, close and new tab in bounds', () => 
   }
 });
 
+test('overflow arrows select the nearest hidden tab and stay clear of tab and new-tab actions', () => {
+  const tabs = new Map(Array.from({ length: 12 }, (_, id) => [id, { id, title: 'T' + id }]));
+  const bar = new TabBar();
+  for (let cols = 4; cols <= 112; cols++) {
+    for (const active of tabs.values()) {
+      bar.layout = layoutTabs(tabs, active, cols);
+      const { hits, line, plus } = bar.layout;
+      const row = line.replace(/\x1b\[[\d;]*m/g, '');
+      assert.ok(row.length <= cols);
+      assert.ok(hits.some(hit => hit.id === active.id));
+      assert.equal(row[plus - 1], '+');
+      assert.deepEqual(bar.action(plus, false), { name: 'tab_new' });
+      assert.equal(bar.action(plus, true), null);
+      const overflow = tabs.size > Math.max(1, Math.floor((cols - 2) / 9));
+      assert.equal(hits.length < tabs.size, overflow);
+      for (const [glyph, id] of [['‹', hits[0].id - 1], ['›', hits.at(-1).id + 1]]) {
+        const col = row.indexOf(glyph) + 1;
+        assert.equal(col > 0, tabs.has(id));
+        if (col) {
+          assert.deepEqual(bar.action(col, false), { name: 'tab_select', id });
+          assert.equal(bar.action(col, true), null);
+        }
+      }
+      if (overflow && hits[0].id === 0) assert.equal(bar.action(1, false), null);
+      if (overflow && hits.at(-1).id === 11) assert.equal(bar.action(plus - 1, false), null);
+    }
+  }
+});
+
 test('favicon loading preserves tab widths and click targets', () => {
   const tabs = new Map([[1, { id: 1, title: '日本語' }], [2, { id: 2, title: 'A long title for the other tab' }]]);
   const layout = () => layoutTabs(tabs, tabs.get(1), 80);
