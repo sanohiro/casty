@@ -74,13 +74,15 @@ A size-capped screencast is CSS-resolution and blurry, but an uncapped PNG
 screencast (maxWidth/maxHeight 4096) is DPR-aware and pixel-identical to
 captureScreenshot, except that it can be one row taller.
 
-Motion mode: on any page input (keys, clicks, scroll, drag, pointer movement;
-noteMotion), the screencast
+Motion mode: on any page input (keys, clicks, scroll, drag, pointer movement,
+hints, address-bar and history navigation; noteMotion), the screencast
 is restarted (stop first: Chrome refuses a second start) as an uncapped stream
 in the capture format, and its frames are shown directly, acked after the
 write. No captures run or are shown meanwhile (running both slows both). 2 s
 after the last input the 1/4 detection stream returns and one capture
-restores the exact frame. Measured in Ghostty on a photo-like page
+restores the exact frame. A screencast started at the same moment as a
+navigation never delivers frames, so casty-initiated navigation awaits
+noteMotion() (the stream switch) before navigating. Measured in Ghostty on a photo-like page
 (`npm run bench:transport`): 5.5 -> 20 fps while scrolling, click lag while
 scrolling 170 -> 32 ms, a single wheel notch after idle 149 -> 116-122 ms.
 Chrome's native scale is fixed at launch. Startup and resize use the same

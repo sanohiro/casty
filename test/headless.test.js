@@ -161,6 +161,20 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(await evaluate("document.querySelectorAll('[data-casty-hint-id]').length"), 0);
   });
 
+  await t.test('hints label every visible link when there are more than 49', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML=Array.from({length:60},(_,i)=>'<a id="L'+i+'" href="#" style="display:inline-block;width:90px;margin:2px">'+i+'</a>').join('')
+      + '<a id="below" href="#" style="position:absolute;top:5000px">below</a>'; clicks=[];`);
+    const hints = new HintMode();
+    await hints.start(client);
+    assert.equal(hints._hints.length, 60);
+    assert.ok(hints._hints.every(h => h.label.length === 3));
+    for (const c of hints._hints.at(-1).label) await hints.handleInput(c);
+    const clicks = await evaluate('clicks');
+    assert.equal(clicks.length, 1);
+    assert.equal(clicks[0].id, 'L59');
+  });
+
   await t.test('fast local navigation delivers a new frame without waiting for an abandoned capture', async () => {
     for (let i = 0; i < 5; i++) {
       let loaded = false, frameReady;
