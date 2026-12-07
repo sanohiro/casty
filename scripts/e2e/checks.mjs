@@ -34,8 +34,11 @@ const outDir = args[0];
 if (outDir) mkdirSync(outDir, { recursive: true });
 // Option produces these characters only for casty on macOS; a remote casty
 // gets Alt as an ESC prefix (a terminal set to send Option as Alt)
-const mac = process.platform === 'darwin' && !wrap?.startsWith('ssh');
-const OPT = { l: mac ? '¬' : '\x1bl', c: mac ? 'ç' : '\x1bc', f: mac ? 'ƒ' : '\x1bf' };
+// Alt as casty expects it from this keyboard: Mac Option characters when it
+// takes the keyboard for a Mac (locally on macOS, or a terminal reporting
+// macOS over SSH), else an ESC prefix (a terminal sending Option as Alt)
+const OPT = {};
+const setOpt = mac => Object.assign(OPT, { l: mac ? '¬' : '\x1bl', c: mac ? 'ç' : '\x1bc', f: mac ? 'ƒ' : '\x1bf' });
 
 // ---- Pages ----
 const PALETTE = {
@@ -279,6 +282,7 @@ const home = isolatedHome({
 let s;
 try {
   s = await launch({ terminal, url: `${base}/t`, outDir, fontSize, env: { HOME: home }, wrap, tmuxConf });
+  setOpt(s.info.macOption);
   await sleep(1500);
 
   // -- Pointer accuracy --
@@ -327,7 +331,11 @@ try {
     return {};
   });
   await sleep(600);
-  for (const [name, seq] of [['back (ESC b)', '\x1bb'], ['forward (ESC f)', '\x1bf'], ['back (CSI 1;3D)', '\x1b[1;3D']]) {
+  // ESC b / ESC f are Mac Option+arrows; from another keyboard they are Alt+B / Alt+F
+  const history = s.info.macOption
+    ? [['back (ESC b)', '\x1bb'], ['forward (ESC f)', '\x1bf'], ['back (CSI 1;3D)', '\x1b[1;3D']]
+    : [['back (CSI 1;3D)', '\x1b[1;3D'], ['forward (CSI 1;3C)', '\x1b[1;3C'], ['back again (CSI 1;3D)', '\x1b[1;3D']];
+  for (const [name, seq] of history) {
     await check(name, async () => {
       const t0 = Date.now();
       s.input(seq);

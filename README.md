@@ -149,6 +149,8 @@ Create `~/.casty/bookmarks.json`:
 | `mouseMode` | `1002` (button-event) or `1003` (any-event) | `1003` (hover enabled) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
 
+Over SSH from a Mac, the remote casty cannot tell that the keyboard is a Mac's, so Option+L types `¬` instead of opening the address bar. Run `casty --mac-option` there (an alias makes it permanent). (Terminals that send Option as Alt, such as Ghostty's `macos-option-as-alt`, do not need it.)
+
 Ghostty uses pixel-level mouse coordinates for precise hover and clicks. Inside tmux, casty uses cell coordinates.
 
 ## Comparison

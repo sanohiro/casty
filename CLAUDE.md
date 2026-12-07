@@ -143,7 +143,9 @@ Slow output retains only the latest pending frame.
 - SGR 1006 mouse protocol for clicks, drag, scroll
 - Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 3x); stale wheel reports are discarded
 - Quit bypasses the input queue; page clicks cancel address-bar editing
-- macOS Option key: Unicode chars mapped back via rawBindings
+- Mac Option key: Unicode chars (and ESC b/f arrows) mapped back via rawBindings,
+  on macOS only; over SSH from a Mac via `--mac-option`
+  (the remote side cannot detect the client keyboard)
 - Linux: ESC prefix buffering (50ms) for split Alt+Key sequences
 - OSC 52 for clipboard read/write
 - Printable ASCII is sent as key events (US-layout virtual key codes) so page

@@ -188,7 +188,7 @@ export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, 
 
   const id = await waitFor(() => windowId(title), 20000, `${terminal} window`);
   const m = await waitFor(() => log().match(/cell=(\d+)x(\d+) .*zoom=([\d.]+) mouse=(\w+) .*transport=(\w+) format=(\w+)/), 20000, 'casty startup log');
-  const info = { cellW: +m[1], cellH: +m[2], mouse: m[4], transport: m[5], format: m[6] };
+  const info = { cellW: +m[1], cellH: +m[2], mouse: m[4], transport: m[5], format: m[6], macOption: / macOption=true/.test(log()) };
   await waitFor(() => frames() > 0, 20000, 'first frame');
   const firstFrameMs = Math.round(performance.now() - launchedAt);
 

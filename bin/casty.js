@@ -36,6 +36,7 @@ Options:
   --help, -h       Show this help
   --version, -v    Show version
   --headless-shell PATH  Use an external headless shell (overrides config)
+  --mac-option     Treat Option as Alt over SSH from a Mac
 
 Key bindings:
   Alt+L            Address bar
@@ -130,6 +131,10 @@ const REF_CELL_WIDTH = 8;
 function calcZoom(cellWidth) {
   return cellWidth / REF_CELL_WIDTH;
 }
+
+// Mac Option arrives as characters (¬ for Option+L) that casty maps to Alt
+// only for a Mac keyboard: locally the platform, over SSH --mac-option
+const macOption = options.macOption || process.platform === 'darwin';
 
 // Query exact cell size via CSI 16t, with CSI 14t as a fallback.
 // keepAlive: true when called during operation (SIGWINCH) — don't touch stdin state
@@ -265,7 +270,7 @@ async function main() {
   // Standard Kitty output uses PNG; bcon also supports adaptive JPEG files.
   const screenshotFormat = selectCaptureFormat(config.format);
 
-  console.error(`casty: ${term.width}x${term.height} cell=${term.cellWidth.toFixed(0)}x${term.cellHeight.toFixed(0)} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat}${screenshotFormat === 'jpeg' ? ' (adaptive)' : ''}`);
+  console.error(`casty: ${term.width}x${term.height} cell=${term.cellWidth.toFixed(0)}x${term.cellHeight.toFixed(0)} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat}${screenshotFormat === 'jpeg' ? ' (adaptive)' : ''} macOption=${macOption}`);
   if (mouseTraceFile) console.error(`casty: mouse trace ${mouseTraceFile}`);
   traceMouse('mouse-geometry', { cellWidth: term.cellWidth, cellHeight: term.cellHeight, zoom: term.zoom });
   traceMouse('viewport', { width: cssWidth, height: cssHeight, zoom: term.zoom, cols: term.cols, rows: term.rows, sizeSource: term.sizeSource });
@@ -291,7 +296,7 @@ async function main() {
     onFrame,
   });
 
-  urlBar = startInputHandling(client, cssCellW, cssCellH, term.zoom, bindings, pauseRender, () => forceCapture(), () => noteMotion());
+  urlBar = startInputHandling(client, cssCellW, cssCellH, term.zoom, bindings, pauseRender, () => forceCapture(), () => noteMotion(), { macOption });
   urlBar.render();
 
   // Force capture on page load events (debounced — multiple events fire close together)
