@@ -1,0 +1,153 @@
+// Shared pieces of the real-terminal checks: launch casty behind the pty
+// relay in a new Ghostty or kitty window, inject input, read casty's log and
+// mouse trace, and capture that window only.
+import { spawn, spawnSync, execFileSync, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, openSync, closeSync, constants } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { inflateSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const CASTY = join(HERE, '..', '..', 'bin', 'casty.js');
+export const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+export async function waitFor(fn, timeout, what) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const v = fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timeout: ${what}`);
+    await sleep(15);
+  }
+}
+
+// ---- PNG decoding (8-bit RGB/RGBA, non-interlaced: what screencapture writes)
+export function decodePng(buf) {
+  let pos = 8, width, height, type;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos), kind = buf.toString('latin1', pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    if (kind === 'IHDR') {
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4); type = data[9];
+      if (data[8] !== 8 || data[12]) throw new Error('unsupported PNG');
+    }
+    if (kind === 'IDAT') idat.push(data);
+    pos += 12 + len;
+  }
+  const bpp = type === 6 ? 4 : 3, stride = width * bpp;
+  const raw = inflateSync(Buffer.concat(idat)), px = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, dst = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? px[dst + x - bpp] : 0, b = y ? px[dst + x - stride] : 0;
+      const c = x >= bpp && y ? px[dst + x - stride - bpp] : 0;
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
+      px[dst + x] = (raw[src + x] + pred) & 255;
+    }
+  }
+  return {
+    width, height,
+    at: (fx, fy) => {
+      const i = Math.floor(fy * height) * stride + Math.floor(fx * width) * bpp;
+      return [px[i], px[i + 1], px[i + 2]];
+    },
+  };
+}
+
+let windowIdBin = null;
+function windowId(title) {
+  if (!windowIdBin) {
+    windowIdBin = join(mkdtempSync(join(tmpdir(), 'casty-winid-')), 'window-id');
+    execFileSync('swiftc', ['-O', join(HERE, 'window-id.swift'), '-o', windowIdBin]);
+  }
+  return execFileSync(windowIdBin, [title], { encoding: 'utf8' }).trim();
+}
+
+const TERMINALS = {
+  ghostty: (title, cols, rows, cmd) => spawn('open', ['-na', '/Applications/Ghostty.app', '--args',
+    `--title=${title}`, `--window-width=${cols}`, `--window-height=${rows}`, '--font-size=14',
+    '--quit-after-last-window-closed=true', '--confirm-close-surface=false', '--window-save-state=never',
+    '-e', ...cmd], { stdio: 'ignore' }),
+  kitty: (title, cols, rows, cmd) => {
+    const env = { ...process.env };
+    delete env.TERM_PROGRAM; // kitty does not set it; do not inherit ours
+    return spawn('/Applications/kitty.app/Contents/MacOS/kitty', ['--title', title,
+      '-o', 'font_size=14', '-o', `initial_window_width=${cols}c`, '-o', `initial_window_height=${rows}c`,
+      '-o', 'remember_window_size=no', '-o', 'confirm_os_window_close=0', '-o', 'macos_quit_when_last_window_closed=yes', ...cmd],
+      { stdio: 'ignore', env, detached: true });
+  },
+};
+
+// Launch casty at url in a new window. env: extra variables for casty.
+export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, rows = 32, outDir }) {
+  const work = mkdtempSync(join(tmpdir(), 'casty-e2e-'));
+  outDir ??= join(work, 'out');
+  mkdirSync(outDir, { recursive: true });
+  const fifo = join(work, 'control');
+  const logFile = join(work, 'casty.log');
+  const title = `casty-e2e-${process.pid}-${Date.now()}`;
+  spawnSync('mkfifo', [fifo]);
+  const python = execFileSync('which', ['python3'], { encoding: 'utf8' }).trim();
+  const vars = Object.entries({ CASTY_TRACE_MOUSE: '1', CASTY_TRACE_DIR: work, ...env })
+    .map(([k, v]) => `${k}='${v}'`).join(' ');
+  const inner = `exec env ${vars} '${process.execPath}' '${CASTY}' '${url}' 2>'${logFile}'`;
+  const launchedAt = performance.now();
+  TERMINALS[terminal](title, cols, rows, [python, join(HERE, 'relay.py'), fifo, '--', '/bin/sh', '-c', inner]);
+
+  const log = () => existsSync(logFile) ? readFileSync(logFile, 'utf8') : '';
+  const traceName = () => readdirSync(work).find(f => f.startsWith('casty-mouse-'));
+  // Trace times are relative to the timestamp in the file name (Date.now() clock)
+  const trace = () => {
+    const name = traceName();
+    if (!name) return [];
+    const base = +name.match(/-(\d+)\.jsonl$/)[1];
+    return readFileSync(join(work, name), 'utf8').split('\n').filter(Boolean)
+      .map(l => { const e = JSON.parse(l); e.at = base + e.ms; return e; });
+  };
+  const frames = () => trace().filter(e => e.event === 'frame-sent').length;
+  // Non-blocking: throws ENXIO instead of hanging when the relay is not running
+  const send = (msg) => {
+    const fd = openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK);
+    try { writeFileSync(fd, JSON.stringify(msg) + '\n'); } finally { closeSync(fd); }
+  };
+
+  const id = await waitFor(() => windowId(title), 20000, `${terminal} window`);
+  const m = await waitFor(() => log().match(/cell=(\d+)x(\d+) .*zoom=([\d.]+) mouse=(\w+) .*transport=(\w+) format=(\w+)/), 20000, 'casty startup log');
+  const info = { cellW: +m[1], cellH: +m[2], mouse: m[4], transport: m[5], format: m[6] };
+  await waitFor(() => frames() > 0, 20000, 'first frame');
+  const firstFrameMs = Math.round(performance.now() - launchedAt);
+
+  let shots = 0;
+  return {
+    terminal, info, firstFrameMs, outDir, cols, rows, log, trace, frames, send,
+    input: (str) => send({ input: str }),
+    resize: (c, r) => send({ resize: [c, r] }),
+    // SGR mouse report at a fraction of the terminal grid
+    mouse(cb, fx, fy, up = false) {
+      const col = Math.round(cols * fx), row = Math.round(rows * fy);
+      const [x, y] = info.mouse === 'pixels' ? [col * info.cellW, row * info.cellH] : [col, row];
+      return `\x1b[<${cb};${x};${y}${up ? 'm' : 'M'}`;
+    },
+    // Time from injected input to the first frame casty writes afterwards
+    async inputToFrame(str) {
+      const before = frames(), t0 = performance.now();
+      send({ input: str });
+      await waitFor(() => frames() > before, 5000, 'frame after input');
+      return Math.round(performance.now() - t0);
+    },
+    async screenshot(label) {
+      const file = join(outDir, `${terminal}-${String(++shots).padStart(2, '0')}-${label}.png`);
+      await promisify(execFile)('screencapture', ['-x', '-o', '-l', id, file]);
+      return { file, img: decodePng(readFileSync(file)) };
+    },
+    async quit() {
+      try { send({ input: '\x11' }); } catch {}
+      try { await waitFor(() => !windowId(title), 8000, 'window to close'); }
+      finally { spawnSync('pkill', ['-f', work]); }
+    },
+  };
+}

@@ -68,6 +68,13 @@ Clicks, wheel events and pointer motion are serialized with
 during a capture waits for it to finish. In local measurements that is about
 40 ms for a 1600×1000 PNG with `optimizeForSpeed`, and more for larger frames.
 
+On a photo-like page (`npm run bench:transport`, macOS, Retina) a capture
+takes about 110 ms, so frames run at 4-6 fps and a click during scrolling waits
+150-220 ms. This is Chrome's PNG encode, not the terminal: file transfer only
+improves it by 10-25 % over inline. Options worth measuring: a lower capture
+scale while input is active (refine after idle, as JPEG->PNG already does), or
+letting presses jump the queue as described below.
+
 This is a deliberate trade-off (see CLAUDE.md, Hybrid Frame Capture). If click
 latency becomes a complaint, one option is to let a press or release jump ahead
 of a capture that has not been sent yet. Captures already in flight cannot be

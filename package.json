@@ -15,7 +15,8 @@
     "start": "./bin/casty",
     "test": "node --test",
     "postinstall": "echo 'Run casty to auto-install Chrome Headless Shell to ~/.casty/browsers/'",
-    "e2e:ghostty": "node scripts/e2e-ghostty/run.mjs"
+    "e2e": "node scripts/e2e/run.mjs",
+    "bench:transport": "node scripts/e2e/bench.mjs"
   },
   "keywords": [
     "browser",

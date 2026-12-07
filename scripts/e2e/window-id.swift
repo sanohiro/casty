@@ -3,7 +3,7 @@
 import CoreGraphics
 
 let title = CommandLine.arguments[1]
-let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
 for w in windows where (w[kCGWindowName as String] as? String) == title {
   if let id = w[kCGWindowNumber as String] as? Int { print(id); break }
 }
