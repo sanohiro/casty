@@ -92,15 +92,24 @@ Ghostty: hover 27/85/38, click 27/79/22, click without prior pointer movement
 kitty: hover 44/105/38, click 35/86/29, click without prior movement
 57/101/99, typing 22/67/34, PageDown 36/94/76, PageUp 33/47/48, hints
 36/90/23, link 42/52/160, back 46/142/112, address bar Enter 32/54/26.
-- On photo-like pages most actions sit at 65-100 ms: one full-resolution PNG
-  encode. Going lower needs smaller frames (e.g. sending only the changed
-  region as a separate Kitty placement), which is a redesign.
-- A click with no pointer movement on a busy page still waits 10-50 ms behind
-  an in-flight capture before reaching the page.
-- Back on photo-like/busy pages: ~70 ms is Chrome restoring the page. A link
-  from the busy page takes 130-170 ms before the next page shows; it was
-  already ~195 ms to the first frame before motion mode, but the split
-  between Chrome and casty was not measured.
+- On photo-like pages most actions sit at 65-100 ms. Measured in bare
+  Chrome at the same size (1568x957, noise): key to stream frame 69 ms as
+  PNG (1.6 MB) vs 39 ms as JPEG; a capture with optimizeForSpeed takes
+  100 ms. So the stream is already the faster path and the rest is Chrome's
+  PNG encode (screencast has no optimizeForSpeed). Kitty graphics has no
+  JPEG (bcon does, and gets it). Lower would need a CSS-resolution stream
+  while moving (about 1/3 of the pixels, blurrier until the exact frame) or
+  sending only changed regions.
+- A click with no pointer movement on a busy page waits for the capture in
+  flight (0-80 ms). Chrome cannot take input during a capture: a
+  dispatchMouseEvent sent around the queue never completed (10 s timeout).
+  It used to wait for two captures (link from the busy page 175 ms to the
+  next page): noteMotion ran after the press, so one more capture started
+  and queued ahead of the release. noteMotion now runs before the press
+  (175 -> 14 ms). Keeping animating pages on the stream would remove the
+  rest, at the cost of encoding every animation frame.
+- Back on photo-like/busy pages: ~75 ms is the test page itself (its script
+  generates the noise image on load).
 - Motion mode now keeps the full-resolution stream for 2 s after any input.
   CPU use while interacting was not measured.
 - `Page.startScreencast` is rejected ("Not attached to an active page") when
