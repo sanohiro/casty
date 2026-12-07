@@ -107,10 +107,10 @@ if (results[0].ok) {
   });
 
   await step('resize', async () => {
-    s.resize(s.cols - 30, s.rows - 8);
+    s.resize(-30, -8);
     await sleep(1500);
     const small = colorsOf((await s.screenshot('resize-small')).img, [[0.2, 0.4], [0.4, 0.5]]);
-    s.resize(s.cols, s.rows);
+    s.resize();
     await sleep(1500);
     const restored = colorsOf((await s.screenshot('resize-restored')).img);
     const bad = [...small, ...restored].filter(c => c.startsWith('other'));

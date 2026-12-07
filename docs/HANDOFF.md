@@ -83,20 +83,29 @@ latency becomes a complaint, one option is to let a press or release jump ahead
 of a capture that has not been sent yet. Captures already in flight cannot be
 interrupted.
 
-### Action timings after motion mode (`npm run bench:actions`, Ghostty)
+### Action timings after motion mode (`npm run bench:actions`)
 
-Median ms until the first frame after the input (light / photo-like / busy):
-hover 41/90/44, click 32/65/28, click without prior pointer movement
-42/88/70, typing 31/75/18, PageDown 29/83/85, PageUp 30/35/38, hints
-66/101/67, link 39/51/199, back 44/127/129.
+Median ms until the first frame after the input (light / photo-like / busy),
+Ghostty: hover 27/85/38, click 27/79/22, click without prior pointer movement
+40/96/77, typing 24/72/25, PageDown 41/82/76, PageUp 34/31/45, hints
+26/80/19, link 33/44/189, back 42/117/124, address bar Enter 30/43/25.
+kitty is similar (hints and address bar measured before they used the
+stream): click without prior movement on the busy page 132 ms, of which
+48 ms is waiting behind a capture before the page gets the press.
 - On photo-like pages most actions sit at 65-100 ms: one full-resolution PNG
   encode. Going lower needs smaller frames (e.g. sending only the changed
   region as a separate Kitty placement), which is a redesign.
-- A click with no pointer movement on a busy page still waits ~20 ms behind
+- A click with no pointer movement on a busy page still waits 10-50 ms behind
   an in-flight capture before reaching the page.
-- Back on photo-like/busy pages: ~75 ms is Chrome restoring the page.
+- Back on photo-like/busy pages: ~70 ms is Chrome restoring the page; a link
+  from the busy page takes ~170 ms before the next page shows (Chrome, the
+  same with motion mode off).
 - Motion mode now keeps the full-resolution stream for 2 s after any input.
   CPU use while interacting was not measured.
+- A screencast started in the same moment as a navigation never delivers
+  frames (the address bar showed nothing new for 2 s). Address-bar
+  navigation, back and forward now wait for the stream to run before
+  navigating; clicks and Enter in a form start it early enough (checked).
 
 ## 4. Minor
 
@@ -137,6 +146,13 @@ From jjtseng93/casty (see its commit log). The file transfer probe was taken.
 From vroby65/casty: tabs and JS dialogs are open as PRs #13/#14.
 
 ## 6. Not yet verified on real terminals
+
+`scripts/e2e/checks.mjs` covers, in Ghostty and kitty on macOS: click accuracy
+where targets are drawn (within 1 CSS px, also after scroll, resize, kitty
+font size changes and back), drag selection and copy, double click, a slider,
+paste over OSC 52, hints, and the address bar. Mouse reports are injected, so
+each terminal's own pointer-to-report mapping (padding, pixel origin) is not
+covered; neither is live font zoom in Ghostty (it was launched at one size).
 
 The following changes were tested with unit tests, a fake pty terminal and
 headless Chrome, but not on real bcon or Ghostty:

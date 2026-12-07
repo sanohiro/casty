@@ -122,6 +122,12 @@ async function runVariant(variant) {
     await measure('link click', press(0.1, 0.62) + release(0.1, 0.62), 'show2', { settle: 1500 });
     await measure('back (Alt+Left)', '\x1b[1;3D', 'show', { settle: 2500 });
   }
+  for (let i = 0; i < Math.min(reps, 3); i++) {
+    s.input(process.platform === 'darwin' ? '¬' : '\x1bl'); await sleep(300);
+    s.input(`${base}/two`); await sleep(200);
+    await measure('address bar Enter', '\r', 'show2', { settle: 1500 });
+    s.input('\x1b[1;3D'); await sleep(2500);
+  }
   await s.quit();
   return Object.fromEntries(Object.entries(results).map(([k, v]) => [k, {
     pageMs: median(v.map(x => x.page)),

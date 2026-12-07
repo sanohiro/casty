@@ -5,7 +5,8 @@ The e2e harness injects input through a control FIFO (one JSON object per
 line) instead of synthesizing OS key events, so it needs no Accessibility
 permission and never touches the user's focused window:
   {"input": "<string>"}            bytes for the child, as if typed
-  {"resize": [cols, rows]}         resize the child pty (sends SIGWINCH)
+  {"resize": [dcols, drows]}       resize the child pty relative to the real
+                                   size (sends SIGWINCH); null restores it
 Terminal replies (size queries, DA1, Kitty graphics) flow back unchanged.
 Usage: relay.py CONTROL_FIFO -- command [args...]
 """
@@ -28,13 +29,13 @@ if pid == 0:
     os.execvp(cmd[0], cmd)
 
 set_winsize(master, rows, cols, xpix, ypix)
-override = None  # (cols, rows) set by the harness; wins over the real size
+override = None  # (dcols, drows) set by the harness, relative to the real size
 
 
 def on_winch(*_):
     r, c, x, y = winsize(1)
     if override:
-        c, r = override
+        c, r = c + override[0], r + override[1]
     set_winsize(master, r, c, x, y)
     os.kill(pid, signal.SIGWINCH)
 
@@ -69,7 +70,7 @@ try:
                 if 'input' in msg:
                     os.write(master, msg['input'].encode())
                 if 'resize' in msg:
-                    override = tuple(msg['resize'])
+                    override = msg['resize'] and tuple(msg['resize'])
                     on_winch()
 finally:
     termios.tcsetattr(0, termios.TCSADRAIN, saved)

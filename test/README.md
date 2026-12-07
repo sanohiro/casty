@@ -69,6 +69,7 @@ which is ignored by Git. Standard output remains attached to the terminal.
 npm run e2e -- [--terminal ghostty|kitty] [outDir]
 npm run bench:transport -- [--terminal ghostty|kitty] [--runs N] [outDir]
 npm run bench:actions -- [--terminal ghostty|kitty] [--reps N] [outDir]
+npm run e2e:checks -- [--terminal ghostty|kitty] [--only name,...] [outDir]
 ```
 
 `e2e` opens a terminal window running casty on a local test page and checks,
@@ -80,6 +81,19 @@ rate, and input lag while scrolling. `bench:actions` times hover, clicks,
 typing, PageUp/PageDown, hints, link navigation and back on a light, a
 photo-like and a busy (animated) page, split into input delivery (the page
 reports its event handler time) and the first frame after it.
+`e2e:checks` checks correctness: clicks land where targets are drawn (located
+in a capture of the window; error in CSS px) when idle, while frames come from
+the motion stream, after scrolling, resizing, kitty font size changes and
+back; drag selection, double click, copy, OSC 52 paste, a slider; hints
+(including more than 49 links, input focus and Esc); and the address bar
+(search, Japanese, long URLs, bookmarks, edit keys, click to place the cursor,
+paste/copy, emoji, resize while editing). In kitty it also reads the screen
+text over remote control.
+
+Every run uses a throwaway HOME (its own profile, config and bookmarks; only
+the downloaded headless shell is shared) and local pages, so nothing reaches
+the network. The clipboard is saved and restored around the checks; the test
+windows allow OSC 52 reads without a prompt.
 
 Input is injected through a pty relay (`scripts/e2e/relay.py`), so no
 Accessibility permission is needed and no keystrokes reach other apps. The
