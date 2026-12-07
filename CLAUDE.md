@@ -68,14 +68,43 @@ Customizable via `~/.casty/keys.json`.
 
 ### Hybrid Frame Capture
 
-Screencast (1/4 resolution) is used only as a change-detection trigger.
+Screencast (1/4 resolution) is used as a change-detection trigger while idle.
 `Page.captureScreenshot` delivers full DPR-aware frames (~12fps).
-Screencast ignores DPR, so using it directly produces blurry output.
+A size-capped screencast is CSS-resolution and blurry, but an uncapped PNG
+screencast (maxWidth/maxHeight 4096) is DPR-aware and pixel-identical to
+captureScreenshot, except that it can be one row taller.
+
+Motion mode: on any page input (keys, clicks, scroll, drag, pointer movement,
+hints, address-bar and history navigation; noteMotion), the screencast
+is restarted (stop first: Chrome refuses a second start) as an uncapped stream
+in the capture format, and its frames are shown directly, acked after the
+write. No captures run or are shown meanwhile (running both slows both). 2 s
+after the last input the 1/4 detection stream returns and one capture
+restores the exact frame. A screencast started at the same moment as a
+navigation never delivers frames, so casty-initiated navigation awaits
+noteMotion() (the stream switch) before navigating.
+Resize: a lone SIGWINCH (font size change) is handled at once, bursts are
+debounced; an unchanged geometry is skipped (kitty signals twice). Text is
+erased with ED 0, which keeps the old image (ED 2 deletes images), and the
+screencast restarts in motion mode, so the old frame stays until the first
+new one replaces it (kitty: ~270 -> ~80 ms from the font change, no black). Measured in Ghostty on a photo-like page
+(`npm run bench:transport`): 5.5 -> 20 fps while scrolling, click lag while
+scrolling 170 -> 32 ms, a single wheel notch after idle 149 -> 116-122 ms.
 Chrome's native scale is fixed at launch. Startup and resize use the same
 viewport update: emulation scale is current DPR / native DPR, and visible size
 is the floored CSS viewport multiplied by that scale. This matches screenshot
 capture geometry and prevents hover from shifting during capture. Screenshot
 capture, pointer input, and viewport changes are serialized.
+
+### Startup
+
+- Terminal size query (CSI 16t/14t) is followed by DA1 (CSI c). Terminals reply
+  in order and practically all answer DA1, so its reply ends the wait instead of
+  the 1 s timeout. A 50 ms grace covers out-of-order replies and terminals that
+  skip DA1 (a received cell size is always kept). tmux answers DA1 itself, so
+  there the sentinel (startup only) is wrapped in passthrough for the outer terminal.
+- `/json/new` requires PUT (GET returns 405); it runs in parallel with `/json/version`.
+- If a headless shell is already installed, the daily update check runs detached.
 
 ### Stealth Patches
 
@@ -88,7 +117,21 @@ UA is unified to macOS Chrome with matching platform string.
 
 Two transfer modes:
 - **File transfer (t=f)**: fast, sends file path only (bcon, kitty)
-- **Inline (t=d)**: sends base64 data in 4096B chunks (Ghostty, others)
+- **Inline (t=d)**: sends base64 data in 4096B chunks (SSH, others)
+
+`auto` uses file transfer for bcon/kitty. Other terminals are probed at
+startup: an `a=q,t=f` query with a 1×1 PNG rides on the DA1 sentinel, and an
+`OK` reply switches to file transfer (local Ghostty). Over SSH the file is not
+readable, so it stays inline. A late reply is dropped by the input tokenizer.
+
+tmux (needs `allow-passthrough on`): graphics, the probe and its sentinel go
+through DCS passthrough, and tmux delivers the outer terminal's replies, so
+local tmux gets file transfer (inline through tmux stalls for seconds on busy
+pages). Each frame carries its own cursor move inside the passthrough, in outer
+coordinates from `tmux display` (pane offset, top status line), refreshed on
+resize: tmux syncs the outer cursor only when it redraws. OSC 52 writes also go
+through passthrough (tmux drops them by default); reads stay plain, since tmux
+consumes the outer reply: they need `set-clipboard on` and `get-clipboard request`.
 
 Adaptive format: JPEG during rapid updates, PNG refinement after idle (bcon file transfer).
 Other terminals and inline transfers always use PNG (Kitty protocol has no JPEG format code).
@@ -98,11 +141,18 @@ Slow output retains only the latest pending frame.
 ### Input
 
 - SGR 1006 mouse protocol for clicks, drag, scroll
-- Pending motion and wheel reports are coalesced; stale wheel reports are discarded
+- Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 3x); stale wheel reports are discarded
 - Quit bypasses the input queue; page clicks cancel address-bar editing
-- macOS Option key: Unicode chars mapped back via rawBindings
+- Mac Option key: Unicode chars (and ESC b/f arrows) mapped back via rawBindings,
+  on macOS only; over SSH from a Mac via `--mac-option`
+  (the remote side cannot detect the client keyboard)
 - Linux: ESC prefix buffering (50ms) for split Alt+Key sequences
 - OSC 52 for clipboard read/write
+- Printable ASCII is sent as key events (US-layout virtual key codes) so page
+  shortcuts see keydown; other text uses `Input.insertText`
+- Esc also calls `exitFullscreen` (headless has no browser UI to do it)
+- The emulated screen equals the viewport (headless default screen is tiny,
+  which breaks fullscreen players and looks like headless)
 
 ## Usage
 

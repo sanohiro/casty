@@ -62,3 +62,77 @@ CASTY_TRACE_MOUSE=1 CASTY_TRACE_DIR="$PWD/.local-logs" ./bin/casty https://githu
 
 The stderr log and `casty-mouse-*.jsonl` trace are both saved in `.local-logs/`,
 which is ignored by Git. Standard output remains attached to the terminal.
+
+## End-to-end check in a real terminal (macOS)
+
+```sh
+npm run e2e -- [--terminal ghostty|kitty] [outDir]
+npm run bench:transport -- [--terminal ghostty|kitty] [--runs N] [outDir]
+npm run bench:actions -- [--terminal ghostty|kitty] [--reps N] [outDir]
+npm run e2e:checks -- [--terminal ghostty|kitty] [--only name,...] [outDir]
+```
+
+`e2e` opens a terminal window running casty on a local test page and checks,
+from captures of that window only: the startup frame and file transfer, a
+click, scrolling without blank frames, resize, address-bar navigation, and
+quit. `bench:transport` runs casty with `CASTY_TRANSPORT=inline` and `file`
+alternately on a photo-like page and reports idle wheel-to-frame time, frame
+rate, and input lag while scrolling. `bench:actions` times hover, clicks,
+typing, PageUp/PageDown, hints, link navigation and back on a light, a
+photo-like and a busy (animated) page, split into input delivery (the page
+reports its event handler time) and the first frame after it.
+`e2e:checks` checks correctness: clicks land where targets are drawn (located
+in a capture of the window; error in CSS px) when idle, while frames come from
+the motion stream, after scrolling, resizing, kitty font size changes and
+back; drag selection, double click, copy, OSC 52 paste, a slider; hints
+(including more than 49 links, input focus and Esc); and the address bar
+(search, Japanese, long URLs, bookmarks, edit keys, click to place the cursor,
+paste/copy, emoji, resize while editing). In kitty it also reads the screen
+text over remote control.
+
+Every run uses a throwaway HOME (its own profile, config and bookmarks; only
+the downloaded headless shell is shared) and local pages, so nothing reaches
+the network. The clipboard is saved and restored around the checks; the test
+windows allow OSC 52 reads without a prompt.
+
+Input is injected through a pty relay (`scripts/e2e/relay.py`), so no
+Accessibility permission is needed and no keystrokes reach other apps. The
+terminal running the script needs the Screen Recording permission. The window
+takes focus while the check runs. Screenshots and reports go to `outDir`.
+
+### Inside tmux
+
+`--wrap tmux` (checks and actions) runs casty in a private tmux server with
+`allow-passthrough on`; `--tmux-conf 'set -g x y; ...'` adds options, e.g.
+`set -s set-clipboard on; set -s get-clipboard request` for OSC 52 reads.
+Verified: Ghostty and kitty, status line off or at the bottom. A status line
+on top draws correctly, but the checks' screen analysis does not handle it.
+
+### Over SSH
+
+`--wrap ssh` runs casty on another machine (`--wrap ssh-tmux`: inside tmux
+there), configured by `CASTY_E2E_SSH`, `CASTY_E2E_SSH_KEY`,
+`CASTY_E2E_SSH_KNOWN_HOSTS`, `CASTY_E2E_SSH_SHARE=/local=/remote` (a folder
+both sides see, for logs and traces), optional `CASTY_E2E_SSH_WORK` (a folder
+inside it) and `CASTY_E2E_SSH_HOSTIP` (this machine as the remote sees it; the
+test pages are served there). The remote HOME is a copy in its /tmp. Alt goes
+as an ESC prefix (a terminal set to send Option as Alt).
+
+## bcon in a Parallels VM (manual driver)
+
+The guest mounts `~/Projects` as `~/prj`, so it runs this working tree.
+Keys come from the host via `prlctl send-key-event` (see bcon's
+`tests/automation/prl_checks.py`); screens via `prlctl capture`.
+For the mouse, `scripts/e2e/bcon-mouse.py` runs in the guest and creates a
+uinput absolute pointer, which bcon reads through libinput like a real mouse.
+Start it once on the bcon VT (root only to create the device, then it drops to
+the invoking user):
+
+```sh
+sudo -b python3 -I -B ~/prj/casty/scripts/e2e/bcon-mouse.py ~/prj/bcon/work/prl/mouse
+```
+
+The host appends commands (`move X Y`, `down`, `up`, `wheel N`, `sleep MS`,
+`quit`) to `mouse/cmd` and waits for the count in `mouse/ack`. Page state can
+be read with a second CDP client started in the guest next to casty, and
+timings from `CASTY_TRACE_MOUSE=1`.

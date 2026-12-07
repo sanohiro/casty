@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { UrlBar } from '../lib/urlbar.js';
+import { UrlBar, charWidth } from '../lib/urlbar.js';
 
 const LONG_URL = 'https://example.com/abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -158,5 +158,33 @@ test('URLs and status messages also stay on one line outside edit mode', () => {
     assert.equal(frame.text, '   https://e');
     bar.setStatus('あいうえおかきくけこ');
     assert.equal(draw(() => bar.render()).text, '   あいうえ ');
+  });
+});
+
+test('navigating replaces a passing message but keeps a lasting status', () => {
+  withBar(40, 'https://a.example/', ({ bar, draw }) => {
+    draw(() => bar.cancelEditing());
+    bar.flash('Bookmark not found', 2000);
+    bar.setUrl('https://b.example/');
+    assert.equal(draw(() => bar.render()).text.trim(), 'https://b.example/');
+    bar.setStatus('Downloading: file.zip');
+    bar.setUrl('https://c.example/');
+    assert.equal(draw(() => bar.render()).text.trim(), 'Downloading: file.zip');
+    bar.clearStatus();
+  });
+});
+
+test('emoji take two columns like the terminal draws them; variation selectors none', () => {
+  const width = (s) => [...s].reduce((w, ch) => w + charWidth(ch.codePointAt(0)), 0);
+  assert.equal(width('🎉✅🚀'), 6);
+  assert.equal(width('a日本'), 5);
+  assert.equal(width('☺️'), 1);
+  // The cursor follows the drawn text, and the line never exceeds the width
+  withBar(20, '', ({ bar, draw }) => {
+    const frame = draw(() => bar.handleInput('🎉✅ ab'));
+    assert.equal(frame.col, 4 + 7);
+    assert.equal(width(frame.text), 20);
+    const long = draw(() => bar.handleInput('🚀'.repeat(20)));
+    assert.equal(width(long.text), 20);
   });
 });

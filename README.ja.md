@@ -143,7 +143,7 @@ casty   # ホームページを開く
 | `homeUrl` | スタートページ | `https://github.com/sanohiro/casty` |
 | `headlessShellPath` | 外部の standalone headless shell の実行ファイル | 空（自動取得版） |
 | `searchUrl` | 検索エンジン URL | `https://www.google.com/search?q=` |
-| `transport` | 画像転送方式: `auto`, `file`, `inline` | `auto` (bcon/kitty→file、他→inline) |
+| `transport` | 画像転送方式: `auto`, `file`, `inline` | `auto` (bcon/kitty→file、他は起動時の確認で読めれば file（ローカルの Ghostty など）、だめなら inline) |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file 転送のみ。他は PNG） | `auto` (bcon の file→jpeg adaptive、他→png) |
 | `mouseMode` | `1002` (ボタンイベント) or `1003` (全イベント) | `1003` (ホバー有効) |
 | `media` | WebRTC 用カメラ/マイク有効化（実験的、`ffmpeg` 必要） | `false` |

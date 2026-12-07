@@ -12,6 +12,7 @@ import { launchChrome } from '../lib/chrome.js';
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
 import { dispatchClick } from '../lib/click.js';
 import { HintMode } from '../lib/hints.js';
+import { printableKey, dispatchKey } from '../lib/input.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
@@ -159,6 +160,35 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(clicks.length, 1);
     assert.equal(clicks[0].id, 'wrapped');
     assert.equal(await evaluate("document.querySelectorAll('[data-casty-hint-id]').length"), 0);
+  });
+
+  await t.test('hints label every visible link when there are more than 49', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML=Array.from({length:60},(_,i)=>'<a id="L'+i+'" href="#" style="display:inline-block;width:90px;margin:2px">'+i+'</a>').join('')
+      + '<a id="below" href="#" style="position:absolute;top:5000px">below</a>'; clicks=[];`);
+    const hints = new HintMode();
+    await hints.start(client);
+    assert.equal(hints._hints.length, 60);
+    const labels = hints._hints.map(h => h.label);
+    // Prefix-free, and mostly two letters (47 of 60)
+    assert.ok(labels.every(a => labels.every(b => a === b || !b.startsWith(a))));
+    assert.equal(labels.filter(l => l.length === 2).length, 47);
+    for (const c of hints._hints.at(-1).label) await hints.handleInput(c);
+    const clicks = await evaluate('clicks');
+    assert.equal(clicks.length, 1);
+    assert.equal(clicks[0].id, 'L59');
+  });
+
+  await t.test('printable ASCII is typed as key presses: exact text, keydown events, "." is not Delete', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML='<input id="field" value="ab">';
+      window.keys=[]; field.addEventListener('keydown', e => keys.push(e.key));
+      field.focus(); field.setSelectionRange(1, 1);`);
+    let ascii = '';
+    for (let c = 0x21; c <= 0x7e; c++) ascii += String.fromCharCode(c);
+    for (const ch of ascii) await dispatchKey(client, printableKey(ch));
+    assert.equal(await evaluate('field.value'), 'a' + ascii + 'b');
+    assert.equal((await evaluate('keys')).join(''), ascii);
   });
 
   await t.test('fast local navigation delivers a new frame without waiting for an abandoned capture', async () => {

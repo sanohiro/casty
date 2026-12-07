@@ -24,7 +24,7 @@ async function until(check) {
 }
 
 // Replace every device probe and capture process; never open real camera/mic devices.
-async function fixture(t, { ignoreTerm = false, listAudio = false } = {}) {
+async function fixture(t, { ignoreTerm = false, listAudio = false, crash = '' } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'casty-media-test-'));
   const bin = join(dir, 'bin');
   const log = join(dir, 'capture.log');
@@ -42,6 +42,13 @@ if (!args.includes('pipe:1')) process.exit(1);
 writeFileSync(${JSON.stringify(join(dir, 'capture-args.json'))}, JSON.stringify(args));
 const log = ${JSON.stringify(log)};
 appendFileSync(log, 'start ' + process.pid + '\\n');
+// crash=always: device never opens; crash=once: first capture dies after output
+const crashMarker = ${JSON.stringify(join(dir, 'crashed'))};
+if (${JSON.stringify(crash)} === 'always') process.exit(1);
+if (${JSON.stringify(crash)} === 'once' && !require('node:fs').existsSync(crashMarker)) {
+  writeFileSync(crashMarker, '');
+  setTimeout(() => process.exit(1), 250);
+}
 process.on('SIGTERM', () => {
   if (${ignoreTerm}) return;
   appendFileSync(log, 'stop ' + process.pid + '\\n');
@@ -167,6 +174,27 @@ test('media relay authenticates before starting capture and rotates session toke
   assert.equal((await f.counts()).stops, 0);
   other.close();
   await until(async () => (await f.counts()).stops === 1);
+});
+
+test('a capture process that dies mid-session is restarted', { timeout: 10000 }, async t => {
+  const f = await fixture(t, { crash: 'once' });
+  const media = await f.start();
+  const ws = f.connect(media, `/${media.token}`);
+  await once(ws, 'message');
+  await until(async () => (await f.counts()).starts === 2);
+  // Data keeps flowing from the replacement process
+  const [data] = await once(ws, 'message');
+  assert.equal(data[0], 2);
+  ws.close();
+});
+
+test('a capture device that keeps failing ends the page media session', { timeout: 10000 }, async t => {
+  const f = await fixture(t, { crash: 'always' });
+  const media = await f.start();
+  const ws = f.connect(media, `/${media.token}`);
+  await once(ws, 'open');
+  await once(ws, 'close'); // Server gives up after its restart budget
+  assert.equal((await f.counts()).starts, 4); // First attempt + 3 restarts
 });
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;

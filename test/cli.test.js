@@ -14,6 +14,11 @@ test('external shell path can precede or follow the URL', () => {
   assert.deepEqual(parseArgs(['--headless-shell', expected.headlessShellPath]), { headlessShellPath: expected.headlessShellPath });
 });
 
+test('--mac-option is a flag before or after the URL', () => {
+  assert.deepEqual(parseArgs(['--mac-option', 'example.com']), { macOption: true, url: 'example.com' });
+  assert.deepEqual(parseArgs(['example.com', '--mac-option']), { url: 'example.com', macOption: true });
+});
+
 test('invalid command-line arguments fail rather than selecting a different browser', () => {
   for (const args of [['--headless-shell'], ['--headless-shell='], ['--headless-shell', '--help'], ['--unknown'], ['a', 'b']]) {
     assert.throws(() => parseArgs(args));

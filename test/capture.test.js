@@ -85,3 +85,65 @@ test('unchanged screencast frames do not start redundant screenshots', async () 
     assert.equal(screenshots, initial + 2);
   } finally { capture.cleanup(); }
 });
+
+test('motion mode shows stream frames only and drops captures from before it', async () => {
+  const client = new EventEmitter();
+  const captures = [], casts = [], log = [];
+  client.send = async (method, params) => {
+    if (method === 'Page.startScreencast') casts.push(params);
+    if (method === 'Page.screencastFrameAck') log.push(`ack ${params.sessionId}`);
+    if (method !== 'Page.captureScreenshot') return {};
+    return new Promise(resolve => captures.push(resolve));
+  };
+  const capture = await startScreencast(client, { width: 800, height: 600, onFrame: f => log.push(f) });
+  try {
+    // The startup capture is in flight when scrolling starts
+    capture.noteMotion();
+    // A detection frame arriving during the switch is never shown
+    client.emit('Page.screencastFrame', { data: 'old jpeg', sessionId: 6 });
+    await delay(5);
+    assert.equal(casts.at(-1).format, 'png');
+    assert.ok(casts.at(-1).maxWidth > 800 * 4, 'motion frames keep native resolution');
+    captures[0]({ data: 'stale capture' });
+    await nextTurn();
+    client.emit('Page.screencastFrame', { data: 'cast 1', sessionId: 7 });
+    await nextTurn();
+    assert.deepEqual(log, ['ack 6', 'cast 1', 'ack 7'], 'old stream dropped, shown before ack, stale capture dropped');
+    void capture.forceCapture();
+    await nextTurn();
+    assert.equal(captures.length, 1, 'no captures during motion');
+
+    // Motion ends: the detection stream returns and one exact capture is shown
+    await delay(2100);
+    assert.equal(casts.at(-1).format, 'jpeg');
+    assert.equal(captures.length, 2);
+    captures[1]({ data: 'exact frame' });
+    await nextTurn();
+    assert.equal(log.at(-1), 'exact frame');
+    // The first detection frame shows that same state: no second capture
+    client.emit('Page.screencastFrame', { data: 'detect', sessionId: 8 });
+    await delay(80);
+    assert.equal(captures.length, 2);
+  } finally { capture.cleanup(); }
+});
+
+test('a motion stream start rejected during a navigation commit is retried', async () => {
+  const client = new EventEmitter();
+  const starts = [];
+  let reject = 2;
+  client.send = async (method, params) => {
+    if (method === 'Page.startScreencast') {
+      starts.push(params);
+      if (params.maxWidth === 4096 && reject-- > 0) throw new Error('Not attached to an active page');
+    }
+    return {};
+  };
+  const frames = [];
+  const capture = await startScreencast(client, { width: 800, height: 600, onFrame: f => frames.push(f) });
+  try {
+    await capture.noteMotion();
+    assert.equal(starts.filter(p => p.maxWidth === 4096).length, 3);
+    client.emit('Page.screencastFrame', { data: 'new page', sessionId: 1 });
+    assert.deepEqual(frames, ['new page']);
+  } finally { capture.cleanup(); }
+});

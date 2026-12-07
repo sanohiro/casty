@@ -7,7 +7,7 @@ process.stdout.on('error', (err) => {
 });
 process.stderr.on('error', () => {});
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -36,6 +36,7 @@ Options:
   --help, -h       Show this help
   --version, -v    Show version
   --headless-shell PATH  Use an external headless shell (overrides config)
+  --mac-option     Treat Option as Alt over SSH from a Mac
 
 Key bindings:
   Alt+L            Address bar
@@ -65,10 +66,16 @@ try {
 // Explicit external shells do not need the managed installer or updater.
 if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
   const __bin = dirname(fileURLToPath(import.meta.url));
-  try {
+  const ensureEnv = { ...process.env, CASTY_ENSURE_CHROME: '1' };
+  if (findChrome()) {
+    // Already installed: only the daily update check remains, which never
+    // blocks startup. Run it detached instead of waiting for bash.
+    spawn('bash', [join(__bin, 'casty')], { stdio: 'ignore', detached: true, env: ensureEnv })
+      .on('error', () => {}).unref();
+  } else try {
     execFileSync('bash', [join(__bin, 'casty')], {
       stdio: ['ignore', 'inherit', 'inherit'],
-      env: { ...process.env, CASTY_ENSURE_CHROME: '1' },
+      env: ensureEnv,
     });
   } catch (err) {
     console.error(`casty: headless shell installation failed: ${err.message}`);
@@ -77,18 +84,41 @@ if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
 }
 
 import { startBrowser, setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
-import { sendFrame, resetFrameCache, clearScreen, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, setDisplaySize, disableDedup } from '../lib/kitty.js';
+import { sendFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, disableDedup, wrapKitty } from '../lib/kitty.js';
 import { enableMouse, disableMouse, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
 import { loadKeyBindings } from '../lib/keys.js';
 import { loadConfig } from '../lib/config.js';
 import { startMedia } from '../lib/media.js';
 import { mouseTraceFile, traceMouse } from '../lib/trace.js';
 
+// Last-resort cleanup: whatever path exits the process, never leave Chrome
+// running or the terminal in mouse-tracking / hidden-cursor state.
+let chromeProc = null;
+let mediaRef = null;
+process.on('exit', () => {
+  try { chromeProc?.kill(); } catch {}
+  try { disableMouse(); showCursor(); } catch {}
+  try { process.stdin.setRawMode(false); } catch {}
+  cleanupTmp();
+});
+process.on('uncaughtException', (err) => {
+  console.error('casty: fatal:', err?.stack || err);
+  process.exit(1);
+});
+process.on('unhandledRejection', (err) => {
+  console.error('casty: unhandled rejection:', err?.stack || err);
+  process.exit(1);
+});
+// Signals before main() installs the graceful shutdown still clean up via 'exit'
+let onSignal = () => process.exit(1);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => onSignal());
+
 const bindings = loadKeyBindings();
 const url = toURL(options.url || config.homeUrl) || config.homeUrl;
 
 const TERM_QUERY_TIMEOUT = 1000;
 const TERM_PIXEL_FALLBACK_DELAY = 100;
+const TERM_SENTINEL_GRACE = 50; // Wait after DA1 when no cell size has arrived
 
 // Delayed capture timings after page navigation (ms)
 const DELAYED_CAPTURE_MS = [0, 300, 1000];
@@ -102,6 +132,10 @@ function calcZoom(cellWidth) {
   return cellWidth / REF_CELL_WIDTH;
 }
 
+// Mac Option arrives as characters (¬ for Option+L) that casty maps to Alt
+// only for a Mac keyboard: locally the platform, over SSH --mac-option
+const macOption = options.macOption || process.platform === 'darwin';
+
 // Query exact cell size via CSI 16t, with CSI 14t as a fallback.
 // keepAlive: true when called during operation (SIGWINCH) — don't touch stdin state
 function queryTermSize({ keepAlive = false } = {}) {
@@ -112,6 +146,7 @@ function queryTermSize({ keepAlive = false } = {}) {
   const wasRaw = process.stdin.isRaw;
   let fallbackTimer;
   let windowSize = null;
+  let cellSize = null;
   function finish(size) {
     clearTimeout(timeout);
     clearTimeout(fallbackTimer);
@@ -122,30 +157,54 @@ function queryTermSize({ keepAlive = false } = {}) {
     }
     resolve(size);
   }
-  const timeout = setTimeout(() => finish(windowSize), TERM_QUERY_TIMEOUT);
+  const timeout = setTimeout(() => finish(cellSize || windowSize), TERM_QUERY_TIMEOUT);
 
   if (!keepAlive) {
     process.stdin.setRawMode(true);
     process.stdin.resume();
   }
 
+  // Terminals answer queries in order and practically all answer DA1, so its
+  // reply means every size report has arrived: finish then instead of
+  // waiting out timeouts, without leaving a late reply to leak into the shell.
+  // A short grace covers terminals that answer out of order or skip DA1.
+  // tmux answers DA1 itself, so in tmux the sentinel goes through passthrough
+  // to the outer terminal, after the file probe it orders (startup only).
+  const tmux = !!process.env.TMUX;
+  const useSentinel = !tmux || !keepAlive;
+  // The Kitty file transfer probe rides on the same sentinel (startup only)
+  const probe = useSentinel && !keepAlive ? fileProbeQuery() : '';
   let buf = '';
+  const grace = () => {
+    fallbackTimer ??= setTimeout(() => finish(cellSize || windowSize), TERM_SENTINEL_GRACE);
+  };
   const onData = (data) => {
     buf += data.toString();
     const cell = buf.match(/\x1b\[6;(\d+);(\d+)t/);
-    if (cell && +cell[1] > 0 && +cell[2] > 0) {
-      finish({ cellHeight: +cell[1], cellWidth: +cell[2] });
+    if (cell && +cell[1] > 0 && +cell[2] > 0) cellSize ??= { cellHeight: +cell[1], cellWidth: +cell[2] };
+    const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
+    if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
+    if (useSentinel) {
+      if (probe) checkFileProbeReply(buf);
+      const da1 = /\x1b\[\?[\d;]*c/.test(buf);
+      if (da1 && cellSize) finish(cellSize);
+      else if (da1 || cellSize) grace();
+      // Window size only and no DA1: same fallback delay as without the sentinel
+      else if (windowSize) fallbackTimer ??= setTimeout(() => finish(cellSize || windowSize), TERM_PIXEL_FALLBACK_DELAY);
       return;
     }
-    const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
-    if (window && +window[1] > 0 && +window[2] > 0 && !windowSize) {
-      windowSize = { height: +window[1], width: +window[2] };
+    if (cellSize) {
+      finish(cellSize);
+      return;
+    }
+    if (windowSize && !fallbackTimer) {
       fallbackTimer = setTimeout(() => finish(windowSize), TERM_PIXEL_FALLBACK_DELAY);
     }
   };
   process.stdin.on('data', onData);
 
-  process.stdout.write('\x1b[16t\x1b[14t');
+  const sentinel = !useSentinel ? '' : tmux ? wrapKitty('\x1b[c') : '\x1b[c';
+  process.stdout.write(`\x1b[16t\x1b[14t${probe}${sentinel}`);
   return promise;
 }
 
@@ -183,7 +242,9 @@ async function main() {
   const mediaP = config.media ? startMedia(config) : null;
   const term = await getTermInfo();
   const browser = await startBrowser(term.zoom, headlessShellPath);
+  chromeProc = browser.proc;
   const media = mediaP ? await mediaP : null;
+  mediaRef = media;
 
   // Reserve line 1 for URL bar, use the rest for browser display
   const barHeight = term.cellHeight;
@@ -209,7 +270,7 @@ async function main() {
   // Standard Kitty output uses PNG; bcon also supports adaptive JPEG files.
   const screenshotFormat = selectCaptureFormat(config.format);
 
-  console.error(`casty: ${term.width}x${term.height} cell=${term.cellWidth.toFixed(0)}x${term.cellHeight.toFixed(0)} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat}${screenshotFormat === 'jpeg' ? ' (adaptive)' : ''}`);
+  console.error(`casty: ${term.width}x${term.height} cell=${term.cellWidth.toFixed(0)}x${term.cellHeight.toFixed(0)} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat}${screenshotFormat === 'jpeg' ? ' (adaptive)' : ''} macOption=${macOption}`);
   if (mouseTraceFile) console.error(`casty: mouse trace ${mouseTraceFile}`);
   traceMouse('mouse-geometry', { cellWidth: term.cellWidth, cellHeight: term.cellHeight, zoom: term.zoom });
   traceMouse('viewport', { width: cssWidth, height: cssHeight, zoom: term.zoom, cols: term.cols, rows: term.rows, sizeSource: term.sizeSource });
@@ -228,14 +289,14 @@ async function main() {
   }
 
   // Phase 3: Start screencast
-  let { forceCapture, cleanup: screencastCleanup } = await startScreencast(client, {
+  let { forceCapture, noteMotion, cleanup: screencastCleanup } = await startScreencast(client, {
     width: cssWidth,
     height: cssHeight,
     format: screenshotFormat,
     onFrame,
   });
 
-  urlBar = startInputHandling(client, cssCellW, cssCellH, term.zoom, bindings, pauseRender, () => forceCapture());
+  urlBar = startInputHandling(client, cssCellW, cssCellH, term.zoom, bindings, pauseRender, () => forceCapture(), () => noteMotion(), { macOption });
   urlBar.render();
 
   // Force capture on page load events (debounced — multiple events fire close together)
@@ -259,16 +320,18 @@ async function main() {
   client.send('Page.navigate', { url }).catch(e => console.error('casty: navigate error:', e.message));
 
   let shuttingDown = false;
-  async function shutdown() {
+  async function shutdown(reason) {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.error('casty: shutting down...');
+    console.error(`casty: ${reason || 'shutting down...'}`);
     renderPaused = true;           // Stop rendering first
     for (const timer of delayedTimers) clearTimeout(timer);
-    try {
+    // Never let an unresponsive Chrome delay restoring the terminal
+    const graceful = (async () => {
       await stopScreencast(client, screencastCleanup);  // Stop screencast (disables pending captures)
       await client.send('Browser.close').catch(() => {});
-    } catch {}
+    })().catch(() => {});
+    await Promise.race([graceful, new Promise(r => setTimeout(r, 2000))]);
     client.close();
     chromeProcess.kill();
     await media?.cleanup();
@@ -280,93 +343,92 @@ async function main() {
     process.exit(0);
   }
 
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
-  process.on('SIGHUP', shutdown);
+  onSignal = () => shutdown();
+  // Chrome crashed or was killed: exit instead of freezing on the last frame
+  client.on('close', () => shutdown('browser connection closed'));
+  chromeProcess.on('exit', () => shutdown('browser exited'));
 
-  // SIGWINCH: Follow resize + font size changes
-  // Debounced (150ms) + guarded with pending flag to catch late resizes
+  // SIGWINCH: Follow resize + font size changes. A lone change (font size)
+  // is handled at once; a burst (dragging the window edge) is debounced
+  // (150 ms), and a resize in progress picks up the latest size afterwards.
   let resizeTimer = null;
   let resizing = false;
   let pendingResize = false;
+  let lastWinch = 0;
   process.on('SIGWINCH', () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(handleResize, 150);
+    const now = Date.now(), burst = now - lastWinch < 300;
+    lastWinch = now;
+    traceMouse('winch', { burst, resizing });
+    if (burst || resizing) resizeTimer = setTimeout(handleResize, 150);
+    else handleResize();
   });
-  // Direct screenshot — bypasses screencast's capturing flag
-  const screenshotOpts = { format: screenshotFormat, optimizeForSpeed: true, captureBeyondViewport: false };
-  if (screenshotFormat === 'jpeg') screenshotOpts.quality = 85;
-  async function directCapture() {
-    try {
-      const { data } = await client.send('Page.captureScreenshot', screenshotOpts);
-      if (data) onFrame(data);
-    } catch {}
-  }
 
+  let viewSize = { width: cssWidth, height: cssHeight };
+  let appliedGeometry = `${term.cols}x${term.rows}/${term.cellWidth}x${term.cellHeight}`;
   async function handleResize() {
     if (resizing) { pendingResize = true; return; }
     resizing = true;
+    let screencastStopped = false;
     try {
-      // Stop old screencast FIRST to prevent stale frames
-      await stopScreencast(client, screencastCleanup);
-
       const t = await getTermInfo({ keepAlive: true });
+      // kitty signals a font size change twice: nothing to do the second time
+      const geometry = `${t.cols}x${t.rows}/${t.cellWidth}x${t.cellHeight}`;
+      if (geometry === appliedGeometry) return;
+      // Stop old screencast before the viewport changes: no stale frames
+      await stopScreencast(client, screencastCleanup);
+      screencastStopped = true;
+
       const vh = t.height - t.cellHeight;
       const cw = Math.round(t.width / t.zoom);
       const ch = Math.round(vh / t.zoom);
       setDisplaySize(t.cols, t.rows - 1);
       console.error(`casty: resize ${cw}x${ch} (dev:${t.width}x${vh}) cell:${t.cellWidth}x${t.cellHeight} size:${t.sizeSource} zoom:${t.zoom.toFixed(2)}`);
 
-      clearScreen();
-      resetFrameCache();
+      clearForResize();      // The old image stays until the new frame replaces it
+      urlBar.render();
       disableDedup(3000); // Force re-send for 3s (bcon may not display first frame)
 
       const metricsUpdate = client.setViewport({ width: cw, height: ch, zoom: t.zoom, nativeScale: term.zoom });
       // Input after this point must use the new geometry and queue behind the metrics update.
       urlBar.updateCellSize(t.cellWidth, t.cellHeight, t.zoom);
       await metricsUpdate;
+      viewSize = { width: cw, height: ch };
       traceMouse('viewport', { width: cw, height: ch, zoom: t.zoom, cols: t.cols, rows: t.rows, sizeSource: t.sizeSource });
-
-      // Wait for Chrome to finish re-rendering by watching for a screencast frame
-      await new Promise(resolve => {
-        const onFirstFrame = ({ sessionId }) => {
-          client.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
-          client.removeListener('Page.screencastFrame', onFirstFrame);
-          resolve();
-        };
-        client.on('Page.screencastFrame', onFirstFrame);
-        client.send('Page.startScreencast', {
-          format: 'jpeg', quality: 10,
-          maxWidth: Math.round(cw / 4), maxHeight: Math.round(ch / 4),
-          everyNthFrame: 1,
-        }).catch(() => resolve());
-        setTimeout(() => {
-          client.removeListener('Page.screencastFrame', onFirstFrame);
-          resolve();
-        }, 2000);
-      });
-      await client.send('Page.stopScreencast').catch(() => {});
-
-      // Capture hi-res frame (Chrome has finished rendering)
-      await directCapture();
       urlBar.render();
 
-      // Restart screencast for ongoing change detection
-      ({ forceCapture, cleanup: screencastCleanup } = await startScreencast(client, {
+      // Restart in motion mode: the full-resolution stream's first frame shows
+      // the re-rendered page, and the exact capture follows when it settles
+      ({ forceCapture, noteMotion, cleanup: screencastCleanup } = await startScreencast(client, {
         width: cw,
         height: ch,
         format: screenshotFormat,
         onFrame,
+        motion: true,
       }));
+      screencastStopped = false;
+      appliedGeometry = geometry;
     } catch (err) {
       console.error('casty: resize error:', err.message);
-    }
-    resizing = false;
-    if (pendingResize) {
-      pendingResize = false;
-      handleResize();
+      // Keep change detection alive, or the display freezes until the next resize
+      if (screencastStopped && !shuttingDown) {
+        try {
+          ({ forceCapture, noteMotion, cleanup: screencastCleanup } = await startScreencast(client, {
+            ...viewSize, format: screenshotFormat, onFrame,
+          }));
+        } catch (e) { console.error('casty: screencast restart error:', e.message); }
+      }
+    } finally {
+      resizing = false;
+      if (pendingResize) {
+        pendingResize = false;
+        handleResize();
+      }
     }
   }
+
+  // A resize during startup fired before the SIGWINCH listener existed
+  if ((process.stdout.columns || 80) !== term.cols || (process.stdout.rows || 24) !== term.rows) handleResize();
 }
 
 try {
@@ -375,8 +437,7 @@ try {
   // Restore stdin from raw mode (prevent CSI 14t response leak)
   try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
   console.error('casty: error:', err.message);
-  disableMouse();
-  showCursor();
-  cleanupTmp();
-  process.exit(1);
+  try { chromeProc?.kill(); } catch {}
+  await mediaRef?.cleanup().catch(() => {});
+  process.exit(1); // 'exit' handler restores the terminal
 }
