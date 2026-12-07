@@ -146,7 +146,7 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 **Alt+L** to open. Type a URL or search query. `/b query` searches bookmarks.
 
-Page alerts and confirmations appear in the address bar. Press **← / →** to read a long message one page at a time, or **Home / End** to jump to the beginning or end. **Enter** accepts a confirmation and **Esc** cancels it. Either key closes an alert.
+Page alerts and confirmations appear in the address bar. Long messages show the current page and total beside the action keys (e.g. `1/3 →`). Press **← / →** to turn the page or **Home / End** to jump to the beginning or end. **Enter** accepts a confirmation and **Esc** cancels it from any page. Either key closes an alert.
 
 ### Bookmarks
 

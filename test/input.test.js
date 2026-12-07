@@ -142,7 +142,7 @@ test('page dialogs can be read and answered while page input is blocked', () => 
       await turn();
       output = '';
       client.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'はじめ' + '本文'.repeat(40) + 'おわり' });
-      assert.match(output, /Close  はじめ/);
+      assert.match(output, /Close  1\\/\\d+ → +はじめ/);
       assert.ok(!output.includes('おわり'));
       input('\\x1b[<0;5;1M\\x1b[<0;5;1m');
       output = '';
