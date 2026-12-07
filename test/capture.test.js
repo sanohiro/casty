@@ -113,17 +113,17 @@ test('motion mode shows stream frames only and drops captures from before it', a
     await nextTurn();
     assert.equal(captures.length, 1, 'no captures during motion');
 
-    // Motion ends: the detection stream returns and one exact capture is shown
+    // Motion ends: once the detection stream runs, one exact capture is shown
     await delay(2100);
     assert.equal(casts.at(-1).format, 'jpeg');
     assert.equal(captures.length, 2);
     captures[1]({ data: 'exact frame' });
     await nextTurn();
     assert.equal(log.at(-1), 'exact frame');
-    // The first detection frame shows that same state: no second capture
+    // The first detection frame may show a later state: it is not skipped
     client.emit('Page.screencastFrame', { data: 'detect', sessionId: 8 });
     await delay(80);
-    assert.equal(captures.length, 2);
+    assert.equal(captures.length, 3);
   } finally { capture.cleanup(); }
 });
 
