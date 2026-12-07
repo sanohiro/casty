@@ -101,7 +101,8 @@ capture, pointer input, and viewport changes are serialized.
 - Terminal size query (CSI 16t/14t) is followed by DA1 (CSI c). Terminals reply
   in order and practically all answer DA1, so its reply ends the wait instead of
   the 1 s timeout. A 50 ms grace covers out-of-order replies and terminals that
-  skip DA1 (a received cell size is always kept). Disabled under tmux.
+  skip DA1 (a received cell size is always kept). tmux answers DA1 itself, so
+  there the sentinel (startup only) is wrapped in passthrough for the outer terminal.
 - `/json/new` requires PUT (GET returns 405); it runs in parallel with `/json/version`.
 - If a headless shell is already installed, the daily update check runs detached.
 
@@ -116,12 +117,21 @@ UA is unified to macOS Chrome with matching platform string.
 
 Two transfer modes:
 - **File transfer (t=f)**: fast, sends file path only (bcon, kitty)
-- **Inline (t=d)**: sends base64 data in 4096B chunks (SSH, tmux, others)
+- **Inline (t=d)**: sends base64 data in 4096B chunks (SSH, others)
 
 `auto` uses file transfer for bcon/kitty. Other terminals are probed at
 startup: an `a=q,t=f` query with a 1×1 PNG rides on the DA1 sentinel, and an
 `OK` reply switches to file transfer (local Ghostty). Over SSH the file is not
 readable, so it stays inline. A late reply is dropped by the input tokenizer.
+
+tmux (needs `allow-passthrough on`): graphics, the probe and its sentinel go
+through DCS passthrough, and tmux delivers the outer terminal's replies, so
+local tmux gets file transfer (inline through tmux stalls for seconds on busy
+pages). Each frame carries its own cursor move inside the passthrough, in outer
+coordinates from `tmux display` (pane offset, top status line), refreshed on
+resize: tmux syncs the outer cursor only when it redraws. OSC 52 writes also go
+through passthrough (tmux drops them by default); reads stay plain, since tmux
+consumes the outer reply: they need `set-clipboard on` and `get-clipboard request`.
 
 Adaptive format: JPEG during rapid updates, PNG refinement after idle (bcon file transfer).
 Other terminals and inline transfers always use PNG (Kitty protocol has no JPEG format code).

@@ -100,6 +100,14 @@ Accessibility permission is needed and no keystrokes reach other apps. The
 terminal running the script needs the Screen Recording permission. The window
 takes focus while the check runs. Screenshots and reports go to `outDir`.
 
+### Inside tmux
+
+`--wrap tmux` (checks and actions) runs casty in a private tmux server with
+`allow-passthrough on`; `--tmux-conf 'set -g x y; ...'` adds options, e.g.
+`set -s set-clipboard on; set -s get-clipboard request` for OSC 52 reads.
+Verified: Ghostty and kitty, status line off or at the bottom. A status line
+on top draws correctly, but the checks' screen analysis does not handle it.
+
 ## bcon in a Parallels VM (manual driver)
 
 The guest mounts `~/Projects` as `~/prj`, so it runs this working tree.

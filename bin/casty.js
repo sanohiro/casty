@@ -83,7 +83,7 @@ if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
 }
 
 import { startBrowser, setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
-import { sendFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, disableDedup } from '../lib/kitty.js';
+import { sendFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, disableDedup, wrapKitty } from '../lib/kitty.js';
 import { enableMouse, disableMouse, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
 import { loadKeyBindings } from '../lib/keys.js';
 import { loadConfig } from '../lib/config.js';
@@ -163,8 +163,10 @@ function queryTermSize({ keepAlive = false } = {}) {
   // reply means every size report has arrived: finish then instead of
   // waiting out timeouts, without leaving a late reply to leak into the shell.
   // A short grace covers terminals that answer out of order or skip DA1.
-  // tmux answers DA1 itself, so the sentinel is unreliable there.
-  const useSentinel = !process.env.TMUX;
+  // tmux answers DA1 itself, so in tmux the sentinel goes through passthrough
+  // to the outer terminal, after the file probe it orders (startup only).
+  const tmux = !!process.env.TMUX;
+  const useSentinel = !tmux || !keepAlive;
   // The Kitty file transfer probe rides on the same sentinel (startup only)
   const probe = useSentinel && !keepAlive ? fileProbeQuery() : '';
   let buf = '';
@@ -196,7 +198,8 @@ function queryTermSize({ keepAlive = false } = {}) {
   };
   process.stdin.on('data', onData);
 
-  process.stdout.write(`\x1b[16t\x1b[14t${probe}${useSentinel ? '\x1b[c' : ''}`);
+  const sentinel = !useSentinel ? '' : tmux ? wrapKitty('\x1b[c') : '\x1b[c';
+  process.stdout.write(`\x1b[16t\x1b[14t${probe}${sentinel}`);
   return promise;
 }
 

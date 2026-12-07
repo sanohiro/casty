@@ -285,15 +285,18 @@ test('auto transport probes unknown terminals and switches to file on OK', async
   });
 });
 
-test('known terminals and tmux skip the transport probe', async () => {
+test('known terminals skip the transport probe; tmux probes through passthrough', async () => {
   await withKitty({ TMUX: undefined, TERM_PROGRAM: 'bcon' }, async (kitty) => {
     assert.equal(kitty.transport, 'file');
     assert.equal(kitty.fileProbeQuery(), '');
   });
-  await withKitty({ TMUX: '/tmp/tmux-1/default,1,0', TERM_PROGRAM: 'ghostty' }, async (kitty) => {
-    assert.equal(kitty.fileProbeQuery(), '');
-    kitty.checkFileProbeReply('\x1b_Gi=510551;OK\x1b\\');
+  await withKitty({ TMUX: '/tmp/tmux-1/default,1,0', TERM_PROGRAM: 'tmux' }, async (kitty) => {
+    const query = kitty.fileProbeQuery();
+    // Wrapped for the outer terminal, every ESC doubled inside the envelope
+    assert.match(query, /^\x1bPtmux;\x1b\x1b_Ga=q,t=f,f=100,i=510551;[A-Za-z0-9+/=]+\x1b\x1b\\\x1b\\$/);
     assert.equal(kitty.transport, 'inline');
+    kitty.checkFileProbeReply('\x1b_Gi=510551;OK\x1b\\');
+    assert.equal(kitty.transport, 'file');
   });
 });
 
