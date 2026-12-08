@@ -152,7 +152,10 @@ Slow output retains only the latest pending frame.
   (the remote side cannot detect the client keyboard)
 - Each casty window decodes its stdin stream once, across tab switches. An ambiguous
   Esc prefix has a single 50 ms deadline for distinguishing a key from a split sequence.
-  Tabs receive decoded input. Paste stays attached to the field or document where it began.
+  Pending keystrokes belong to the document, editor, menu or dialog that received them.
+  A focus change invalidates the old keystroke while the decoder still consumes the
+  complete sequence. A mouse release finishes the original press. Paste stays attached
+  to the field or document where it began.
 - OSC 52 for clipboard read/write
 - Printable ASCII is sent as key events (US-layout virtual key codes) so page
   shortcuts see keydown; other text uses `Input.insertText`

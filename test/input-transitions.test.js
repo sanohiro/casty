@@ -44,8 +44,9 @@ test('a committed Escape leaves punctuation and terminal-like typing alone', () 
   }
 }));
 
-test('split arrows and pointer reports stay intact across active tabs', () => terminal(async () => {
-  const first = tab(), next = tab();
+test('a tab switch consumes old partial keys and clicks, and releases the original drag', () => terminal(async () => {
+  const tabs = { releaseOwners: new Map(), row: () => 0, hasDialog: () => false };
+  const first = tab({ tabs }), next = tab({ tabs });
   assert.equal(process.stdin.listenerCount('data'), 1);
   next.bar.setActive(false);
   for (const [start, end] of [['\x1b[', 'A'], ['\x1b[<0;1', '0;20M'], ['\x1bO', 'D']]) {
@@ -54,8 +55,12 @@ test('split arrows and pointer reports stay intact across active tabs', () => te
     next.bar.setActive(false); first.bar.setActive(true);
   }
   assert.equal(next.text(), '');
-  assert.deepEqual(next.events.filter(e => e.type === 'rawKeyDown').map(e => e.key), ['ArrowUp', 'ArrowLeft']);
-  assert.ok(next.events.some(e => e.type === 'mousePressed'));
+  assert.ok(!next.events.some(e => e.type === 'rawKeyDown' || e.type === 'mousePressed'));
+  input('\x1b[<0;10;20M'); await turn();
+  input('\x1b[<0;10;'); first.bar.setActive(false); next.bar.setActive(true);
+  input('20m\x1b[A'); await turn();
+  assert.ok(first.events.some(e => e.type === 'mouseReleased'));
+  assert.ok(next.events.some(e => e.key === 'ArrowUp'));
 }));
 
 test('address pastes survive a page redirect and wait for queued keyboard or mouse focus', () => terminal(async () => {
@@ -208,6 +213,61 @@ test('an ambiguous Escape cannot turn ordinary typing on the next tab into a sho
   await wait(85); input('l'); await turn();
   assert.equal(next.bar.editing, false);
   assert.equal(next.text(), 'l');
+}));
+
+test('a pending Escape stays with the input surface that received it', () => terminal(async () => {
+  const { bar, client, events } = tab();
+  const dialog = type => client.emit('Page.javascriptDialogOpening', { type, message: 'Continue?' });
+  const close = () => client.emit('Page.javascriptDialogClosed', {});
+  const navigate = () => client.emit('Page.frameNavigated', { frame: { id:'main', url:'https://next.test/' } });
+  const answers = () => events.filter(e => e.method === 'Page.handleJavaScriptDialog');
+
+  input('\x1b'); dialog('confirm'); await wait(80);
+  assert.equal(answers().length, 0);
+  input('\x1b'); await wait(80);
+  assert.deepEqual(answers().map(e => e.accept), [false]);
+  close();
+
+  input('\x1b'); dialog('prompt'); input('l'); await turn();
+  assert.equal(bar.text, 'l');
+  close();
+  input('\x1bO');
+  const permission = bar.requestMedia('https://home.test', ['video']);
+  input('Q'); await turn();
+  assert.equal(bar.hasDialog, true);
+  input('\x1b'); await wait(80);
+  assert.equal(await permission, false);
+  input('\x1b'); navigate(); await wait(80);
+  assert.ok(!events.some(e => e.key === 'Escape'));
+
+  input('\x1bl'); await turn(); input('\x1b'); navigate(); await wait(80);
+  assert.equal(bar.editing, false);
+  input('\x1b['); bar.setStatus('Loading'); input('A'); await turn();
+  assert.ok(events.some(e => e.key === 'ArrowUp'));
+}));
+
+test('ordinary typing buffered after a truncated clipboard reply stays out of a new prompt', () => terminal(async () => {
+  const { bar, client } = tab();
+  input('\x16'); await turn();
+  input('\x1b]52;c;YQ'); await wait(1100);
+  input('old');
+  client.emit('Page.javascriptDialogOpening', { type:'prompt', message:'Name?', defaultPrompt:'Guest' });
+  await wait(80);
+  assert.equal(bar.text, 'Guest');
+  input('new'); await turn();
+  assert.equal(bar.text, 'new');
+}));
+
+test('an Escape following a queued address-bar action belongs to the editor', () => terminal(async () => {
+  let unblock;
+  const { bar, events } = tab({}, (_method, p) =>
+    p.type === 'mouseWheel' ? new Promise(resolve => { unblock = resolve; }) : {});
+  input('\x1b[<65;3;2M'); await turn();
+  input('\x1bl\x1b'); unblock({}); await turn();
+  assert.equal(bar.editing, true);
+  await wait(80);
+  assert.equal(bar.editing, false);
+  assert.ok(!events.some(e => e.key === 'Escape'));
 }));
 
 test('a timed-out Alt+[ does not consume the next key', () => terminal(async () => {
