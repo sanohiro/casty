@@ -250,14 +250,20 @@ async function getTermInfo({ keepAlive = false } = {}) {
 async function main() {
   // Phase 1: Read the initial zoom before launching Chrome; media starts in parallel.
   // getTermInfo() must complete fully before input handling starts.
-  const mediaP = config.media ? startMedia(config) : null;
+  const tabs = new Map();
+  let mediaActivity = '';
+  const mediaP = config.media ? startMedia(config, kinds => {
+    mediaActivity = kinds.length ? '[' + kinds.map(k => k === 'audio' ? 'Mic' : 'Cam').join('+') + '] ' : '';
+    for (const tab of tabs.values()) {
+      if (tab.input) { tab.input.mediaActivity = mediaActivity; tab.input.render(); }
+    }
+  }) : null;
   const term = await getTermInfo();
   const browser = await startBrowser(term.zoom, headlessShellPath);
   chromeProc = browser.proc;
   const media = mediaP ? await mediaP : null;
   mediaRef = media;
 
-  const tabs = new Map();
   const strip = new TabBar();
   const sessions = new Map();
   const releaseOwners = new Map();
@@ -357,14 +363,17 @@ async function main() {
   async function prepare(tab) {
     const { pixels } = viewport();
     const existingTarget = tab?.id;
+    const mediaTab = media?.createTab?.((origin, kinds) =>
+      active === tab && tab.input.requestMedia(origin, kinds));
     const prepared = await setupPage(browser, {
       width: geometry.width, height: pixels, zoom: geometry.zoom,
       nativeScale: term.zoom, targetId: existingTarget, session: sessions.get(existingTarget),
-      mediaPort: media?.port || 0, mediaToken: media?.token || '',
+      mediaPort: media?.port || 0, mediaTab,
       onConnect(client, id) {
         tab ??= { id, url: 'about:blank' };
         tabs.set(id, tab);
         tab.client = client;
+        tab.mediaTab = mediaTab;
         client.on('error', err => diagnostic('casty: page CDP error:', err.message));
         tab.input = startInputHandling(client, geometry.cellWidth, geometry.cellHeight, geometry.zoom, bindings,
           (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
@@ -381,10 +390,12 @@ async function main() {
               };
             },
             forward: str => active?.input.receive(str) } });
+        tab.input.mediaActivity = mediaActivity;
         tab.input.setActive(false);
         tab.input.setFrame({ id, url: tab.url || 'about:blank' });
         client.on('Page.frameNavigated', ({ frame }) => {
           if (frame.parentId) return;
+          tab.input.cancelMedia();
           tab.titleWatch = null;
           tab.title = '';
           tab.iconRequest = null;
@@ -462,6 +473,8 @@ async function main() {
     const before = tabRow();
     tabs.delete(id);
     sessions.delete(id);
+    tab.input?.cancelMedia();
+    tab.mediaTab?.close();
     tab.input?.releaseOwnership();
     if (!tabs.size) return shutdown();
     if (active === tab) await display(tabs.get(ids[index + 1] || ids[index - 1]));
@@ -629,6 +642,6 @@ try {
   try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
   diagnostic('casty: error:', err.message);
   try { chromeProc?.kill(); } catch {}
-  await mediaRef?.cleanup().catch(() => {});
+  try { await mediaRef?.cleanup(); } catch {}
   process.exit(1); // 'exit' handler restores the terminal
 }
