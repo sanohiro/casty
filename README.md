@@ -146,7 +146,7 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 ### Address Bar
 
-**Alt+L** to open. Type a URL or search query. `/b query` searches bookmarks.
+Press **Alt+L** to enter a URL or search query. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
 
 Right-click the address bar to show **Back**, **Forward**, **Reload**, and **Home** on the same row. Home opens your configured home page. Click an item, or select it with **← / →** and press **Enter**. **Esc** closes the menu.
 
@@ -185,7 +185,7 @@ Read long messages one row at a time with **← / →**, or jump to the beginnin
 
 ### Bookmarks
 
-Create `~/.casty/bookmarks.json`:
+Open `casty://bookmarks` (or enter `/b` in the address bar) to filter, add, edit, or delete bookmarks. The page uses the same `~/.casty/bookmarks.json` file you can edit by hand.
 
 ```json
 {
@@ -196,7 +196,11 @@ Create `~/.casty/bookmarks.json`:
 
 ### Configuration
 
-`~/.casty/config.json`:
+Open `casty://settings` to edit your preferences. The home page and search URL take effect when you select **Save changes**. Settings under **Browser and terminal** take effect the next time you start casty. **Restore defaults** previews the default values. Select **Save changes** to apply them.
+
+Under **Browser cache**, select **Clear cache…** and confirm on the same line to remove cached images and files for all sites. Cookies, site storage, and bookmarks are kept.
+
+You can also edit `~/.casty/config.json` directly.
 
 ```json
 {
@@ -212,6 +216,7 @@ Create `~/.casty/bookmarks.json`:
 | `homeUrl` | Start page | `https://github.com/sanohiro/casty` |
 | `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
 | `searchUrl` | Search engine URL | `https://www.google.com/search?q=` |
+| `language` | Browser language, such as `ja-JP` | System locale |
 | `transport` | Image transfer: `auto`, `file`, `inline` | `auto` (bcon/kitty→file; others→file if a startup probe succeeds, e.g. local Ghostty, else inline) |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file transfer; otherwise PNG) | `auto` (bcon file→jpeg adaptive, others→png) |
 | `mouseMode` | `1002` (button-event) or `1003` (any-event) | `1003` (hover enabled) |
