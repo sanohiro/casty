@@ -37,6 +37,8 @@ If you're working over SSH on a headless server and need to check a web page, yo
 
 Camera and microphone can be streamed to WebRTC sites like Google Meet, Zoom, etc. via ffmpeg. Requires `ffmpeg` installed. Background effects are not available since the video is captured directly from the device. See [Configuration](#configuration) to enable.
 
+When the current site requests a camera or microphone, the address bar shows the site and requested devices. Press **F2** to allow or **Esc** to deny, or click the displayed action. casty remembers each allowed device for that site until you quit. Only requested devices start. **[Mic]** and **[Cam]** in the address bar show capture activity across tabs.
+
 ## Installation
 
 ```bash
