@@ -8,7 +8,6 @@ process.stdout.on('error', (err) => {
 process.stderr.on('error', () => {});
 
 import { diagnostic } from '../lib/terminal-text.js';
-import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -47,7 +46,7 @@ Key bindings:
   Alt+Left/Right   Back / Forward
   Ctrl+T / Ctrl+W  New tab / Close tab
   Alt+Up / Down    Previous / Next tab
-  Ctrl+Q           Quit
+  Ctrl+Q           Close this window and its tabs
 
 Address bar:
   Type a URL or search query, then Enter
@@ -63,49 +62,26 @@ https://github.com/sanohiro/casty`);
 }
 
 const config = loadConfig();
-const headlessShellPath = options.headlessShellPath ?? config.headlessShellPath;
+let headlessShellPath = options.headlessShellPath ?? config.headlessShellPath;
 try {
-  if (headlessShellPath !== '') findChrome(headlessShellPath);
+  if (headlessShellPath !== '') headlessShellPath = findChrome(headlessShellPath).bin;
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
-// Explicit external shells do not need the managed installer or updater.
-if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
-  const __bin = dirname(fileURLToPath(import.meta.url));
-  const ensureEnv = { ...process.env, CASTY_ENSURE_CHROME: '1' };
-  if (findChrome()) {
-    // Already installed: only the daily update check remains, which never
-    // blocks startup. Run it detached instead of waiting for bash.
-    spawn('bash', [join(__bin, 'casty')], { stdio: 'ignore', detached: true, env: ensureEnv })
-      .on('error', () => {}).unref();
-  } else try {
-    execFileSync('bash', [join(__bin, 'casty')], {
-      stdio: ['ignore', 'inherit', 'inherit'],
-      env: ensureEnv,
-    });
-  } catch (err) {
-    diagnostic(`casty: headless shell installation failed: ${err.message}`);
-    process.exit(err.status || 1);
-  }
-}
-
-import { startBrowser, setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
+import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
 import { sendFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, disableDedup, wrapKitty } from '../lib/kitty.js';
 import { enableMouse, disableMouse, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
 import { createInternalPages } from '../lib/internal-pages.js';
-import { CDPClient } from '../lib/cdp.js';
+import { connectWindow, WindowPage } from '../lib/window-session.js';
 import { TabBar, nextPageTitle, pageIcon, windowTitle } from '../lib/tabbar.js';
 import { loadKeyBindings } from '../lib/keys.js';
 import { loadConfig } from '../lib/config.js';
-import { startMedia } from '../lib/media.js';
 import { mouseTraceFile, traceMouse } from '../lib/trace.js';
 
-// Last-resort cleanup: whatever path exits the process, never leave Chrome
-// running or the terminal in mouse-tracking / hidden-cursor state.
-let chromeProc = null;
-let mediaRef = null;
+// Disconnect this window and restore its terminal even on an early exit.
+let windowPeer;
 let terminalTitle = null;
 process.on('exit', () => {
-  try { chromeProc?.kill(); } catch {}
+  windowPeer?.socket.destroy();
   // Reset to the terminal default, then pop the original title if the terminal saved it.
   try { if (terminalTitle !== null) process.stdout.write('\x1b]2;\x1b\\\x1b[23;2t'); } catch {}
   try { disableMouse(); showCursor(); } catch {}
@@ -125,7 +101,6 @@ let onSignal = () => process.exit(1);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => onSignal());
 
 const bindings = loadKeyBindings();
-const url = toURL(options.url || config.homeUrl) || config.homeUrl;
 
 const TERM_QUERY_TIMEOUT = 1000;
 const TERM_PIXEL_FALLBACK_DELAY = 100;
@@ -248,33 +223,49 @@ async function getTermInfo({ keepAlive = false } = {}) {
 }
 
 async function main() {
-  // Phase 1: Read the initial zoom before launching Chrome; media starts in parallel.
-  // getTermInfo() must complete fully before input handling starts.
+  const term = await getTermInfo();
   const tabs = new Map();
+  let settings;
+  function applySettings(next) {
+    if (settings && next.revision <= settings.revision) return;
+    settings = next;
+    Object.assign(config, next.preferences);
+    // Keep settings data on the private management origin. A navigation can
+    // replace the document between the URL check and the CDP command.
+    for (const tab of tabs.values()) if (tab.url === 'casty://settings') {
+      tab.client?.send('Runtime.evaluate', {
+        expression: `if (location.origin + location.pathname === ${JSON.stringify(pages.settingsUrl)})
+          window.dispatchEvent(new Event('casty-settings-changed'))`,
+      }).catch(() => {});
+    }
+  }
+  const { peer, browser } = await connectWindow({ zoom: term.zoom, headlessShellPath }, applySettings);
+  windowPeer = peer;
+  applySettings(browser.settings);
+  const url = toURL(options.url || config.homeUrl) || config.homeUrl;
+  const strip = new TabBar();
+  const releaseOwners = new Map();
   let mediaActivity = '';
-  const mediaP = config.media ? startMedia(config, kinds => {
+  function setActivity(kinds) {
     mediaActivity = kinds.length ? '[' + kinds.map(k => k === 'audio' ? 'Mic' : 'Cam').join('+') + '] ' : '';
     for (const tab of tabs.values()) {
       if (tab.input) { tab.input.mediaActivity = mediaActivity; tab.input.render(); }
     }
-  }) : null;
-  const term = await getTermInfo();
-  const browser = await startBrowser(term.zoom, headlessShellPath);
-  chromeProc = browser.proc;
-  const media = mediaP ? await mediaP : null;
-  mediaRef = media;
-
-  const strip = new TabBar();
-  const sessions = new Map();
-  const releaseOwners = new Map();
-  let backgroundLink = null;
-  const control = new CDPClient();
-  await control.connect(browser.wsUrl);
+  }
+  setActivity(browser.activity);
+  peer.on('activity', setActivity);
+  peer.on('pageEvent', ({ id, method, params }) => {
+    tabs.get(id)?.client?.receiveEvent(method, params);
+  });
+  peer.handle = (method, { id, origin, kinds }) =>
+    method === 'permission' && active?.id === id && active.input?.requestMedia(origin, kinds);
   let geometry = term, active = null, stream = null;
   let shuttingDown = false, transition = Promise.resolve();
   let delayedTimers = [];
   const screenshotFormat = selectCaptureFormat(config.format);
   const pages = createInternalPages({
+    getSettings: cached => cached ? settings : peer.request('readSettings'),
+    save: (kind, edit) => peer.request('save', { kind, edit }),
     clearCache: () => active.client.send('Network.clearBrowserCache'),
     async openBookmark(url, requestId) {
       const tab = active;
@@ -362,18 +353,17 @@ async function main() {
   }
   async function prepare(tab) {
     const { pixels } = viewport();
-    const existingTarget = tab?.id;
-    const mediaTab = media?.createTab?.((origin, kinds) =>
-      active === tab && tab.input.requestMedia(origin, kinds));
+    const id = tab.id;
+    const mediaTab = browser.mediaPort && { navigate: origin => peer.request('document', { id, origin }) };
+    const session = new WindowPage(peer, id);
+    await session.connect(`ws://127.0.0.1:${browser.port}/devtools/page/${id}`);
     const prepared = await setupPage(browser, {
       width: geometry.width, height: pixels, zoom: geometry.zoom,
-      nativeScale: term.zoom, targetId: existingTarget, session: sessions.get(existingTarget),
-      mediaPort: media?.port || 0, mediaTab,
-      onConnect(client, id) {
-        tab ??= { id, url: 'about:blank' };
+      nativeScale: browser.nativeScale, targetId: id, mediaPort: browser.mediaPort, mediaTab,
+      session,
+      onConnect(client) {
         tabs.set(id, tab);
         tab.client = client;
-        tab.mediaTab = mediaTab;
         client.on('error', err => diagnostic('casty: page CDP error:', err.message));
         tab.input = startInputHandling(client, geometry.cellWidth, geometry.cellHeight, geometry.zoom, bindings,
           (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
@@ -381,17 +371,11 @@ async function main() {
           () => tab === active && stream?.noteMotion(),
           { macOption, pages, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
             hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
-            backgroundLink(url) {
-              const request = backgroundLink = { url, opener: id };
-              // Drain target notifications caused by this click before forgetting its disposition.
-              return () => {
-                if (backgroundLink === request) control.send('Target.getTargets', { filter: [] })
-                  .catch(() => {}).finally(() => { if (backgroundLink === request) backgroundLink = null; });
-              };
-            },
-            forward: str => active?.input.receive(str) } });
+            beginLink: background => peer.request('beginLink', { id, background }),
+            endLink: () => peer.request('endLink', { id }).catch(() => {}),
+            forward: str => active?.input?.receive(str) } });
         tab.input.mediaActivity = mediaActivity;
-        tab.input.setActive(false);
+        tab.input.setActive(tab === active);
         tab.input.setFrame({ id, url: tab.url || 'about:blank' });
         client.on('Page.frameNavigated', ({ frame }) => {
           if (frame.parentId) return;
@@ -421,7 +405,7 @@ async function main() {
     if (!stream) return;
     const previous = stream;
     stream = null;
-    await stopScreencast(active.client, previous.cleanup);
+    await stopScreencast(previous.client, previous.cleanup);
   }
   async function startStream(tab, motion) {
     stream = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
@@ -431,30 +415,36 @@ async function main() {
         tab.input.renderIfDirty();
       },
     });
+    stream.client = tab.client;
     stream.forceCapture();
   }
   async function display(tab, resize = false) {
     if (!tab || (!resize && tab === active)) return;
     const { rows, width, height } = viewport();
     const previous = active;
+    const stopped = stopStream();
+    // A popup's first script can show a dialog and block setup replies. Give
+    // it the keyboard as soon as its input handlers attach so it can be answered.
+    if (previous !== tab) {
+      previous?.input.setActive(false);
+      active = tab;
+      tab.input?.setActive(true);
+    }
     if (!tab.client) await prepare(tab);
     if (!tabs.has(tab.id) || shuttingDown) return;
-    if (previous !== tab) await control.send('Target.activateTarget', { targetId: tab.id });
-    await stopStream();
-    if (previous !== tab) previous?.input.setActive(false);
-    active = tab;
+    if (previous !== tab) await peer.request('activate', { id: tab.id });
+    await stopped;
     setDisplaySize(geometry.cols, rows);
     if (!previous) clearScreen();
     else if (resize === 'terminal') clearForResize();
     else resetFrameCache(); // Keep the visible Kitty image until its replacement arrives.
     tab.input.updateCellSize(geometry.cellWidth, geometry.cellHeight, geometry.zoom);
-    tab.input.setActive(true);
     tab.input.render();
     drawTabs(resize === 'terminal');
     if (tab.view.width !== width || tab.view.height !== height || tab.view.zoom !== geometry.zoom) {
       const view = { width, height, zoom: geometry.zoom };
       try {
-        await tab.client.setViewport({ ...view, nativeScale: term.zoom });
+        await tab.client.setViewport({ ...view, nativeScale: browser.nativeScale });
         tab.view = view;
       } catch (error) {
         // A rejected resize must not leave the page without a live stream.
@@ -472,16 +462,14 @@ async function main() {
     const tab = tabs.get(id);
     const before = tabRow();
     tabs.delete(id);
-    sessions.delete(id);
     tab.input?.cancelMedia();
-    tab.mediaTab?.close();
     tab.input?.releaseOwnership();
+    tab.input?.setActive(false);
+    tab.client?.close();
     if (!tabs.size) return shutdown();
     if (active === tab) await display(tabs.get(ids[index + 1] || ids[index - 1]));
     else if (before !== tabRow()) await display(active, 'layout');
     else drawTabs();
-    tab.input?.setActive(false);
-    tab.client?.close();
   }
   function act(name, id) {
     return changeView(async () => {
@@ -489,13 +477,13 @@ async function main() {
       if (name === 'tab_new') {
         const url = id || toURL(config.homeUrl) || 'about:blank';
         const targetUrl = await pages.resolve(url);
-        const { targetId } = await control.send('Target.createTarget', { url: 'about:blank' });
+        const targetId = await peer.request('create');
         const tab = tabs.get(targetId) || { id: targetId, url: 'about:blank' };
         tabs.set(targetId, tab);
         try {
           await prepare(tab);
         } catch (err) {
-          await control.send('Target.closeTarget', { targetId }).catch(() => {});
+          await peer.request('closeTab', { id: targetId }).catch(() => {});
           await remove(targetId);
           throw err;
         }
@@ -516,7 +504,7 @@ async function main() {
         const targetId = id || active.id;
         if (!tabs.has(targetId)) return;
         if (tabs.size === 1) return shutdown();
-        await control.send('Target.closeTarget', { targetId });
+        await peer.request('closeTab', { id: targetId });
         await remove(targetId);
       } else if (name === 'tab_select') await display(tabs.get(id));
       else if (name === 'tab_previous' || name === 'tab_next') {
@@ -527,21 +515,8 @@ async function main() {
   }
 
   onSignal = () => shutdown();
-  const first = await prepare();
-  const firstTab = tabs.get(first.targetId);
-  control.on('Target.attachedToTarget', ({ targetInfo: info, sessionId, waitingForDebugger }) => {
-    if (!waitingForDebugger || info.subtype) {
-      void control.send('Target.detachFromTarget', { sessionId }).catch(() => {});
-      return;
-    }
-    const session = control.session(sessionId);
-    sessions.set(info.targetId, session);
-    const background = backgroundLink && (!info.openerId || info.openerId === backgroundLink.opener)
-      && (!info.url || info.url === backgroundLink.url);
-    if (background) backgroundLink = null;
+  peer.on('opened', ({ info, background }) => {
     void changeView(async () => {
-      // A casty-created target is prepared by the tab command already in the queue.
-      if (tabs.has(info.targetId)) return;
       const row = tabRow();
       const tab = { id: info.targetId, title: info.title, url: pages.display(info.url) };
       tabs.set(tab.id, tab);
@@ -553,22 +528,20 @@ async function main() {
           else drawTabs();
         }
       } catch (err) {
-        await session.send('Runtime.runIfWaitingForDebugger').catch(() => {});
+        await peer.request('closeTab', { id: tab.id }).catch(() => {});
         await remove(tab.id);
         throw err;
       }
     });
   });
-  control.on('Target.targetInfoChanged', ({ targetInfo: info }) => {
+  peer.on('changed', info => {
     const tab = tabs.get(info.targetId);
     if (tab) { update(tab, info.url); drawTabs(); }
   });
-  control.on('Target.targetDestroyed', ({ targetId }) => { void changeView(() => remove(targetId)); });
-  control.on('close', () => shutdown('browser connection closed'));
-  browser.proc.on('exit', () => shutdown('browser exited'));
-  await control.send('Target.setDiscoverTargets', { discover: true, filter: [{ type: 'page' }] });
-  await control.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true,
-    flatten: true, filter: [{ type: 'page' }, { exclude: true }] });
+  peer.on('destroyed', id => { void changeView(() => remove(id)); });
+  peer.on('close', () => { void shutdown('browser connection closed'); });
+  const firstTab = { id: await peer.request('create'), url: 'about:blank' };
+  await prepare(firstTab);
 
   diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat} macOption=${macOption}`);
   if (mouseTraceFile) diagnostic(`casty: mouse trace ${mouseTraceFile}`);
@@ -583,18 +556,10 @@ async function main() {
     pages.close();
     diagnostic(`casty: ${reason || 'shutting down...'}`);
     void stopStream().catch(() => {});
-    const proc = browser.proc;
-    if (proc.exitCode === null && proc.signalCode === null) {
-      // Browser.close can acknowledge before Chrome flushes the profile.
-      await new Promise(resolve => {
-        const timer = setTimeout(() => proc.kill('SIGKILL'), 5000);
-        proc.once('exit', () => { clearTimeout(timer); resolve(); });
-        void control.send('Browser.close').catch(() => {});
-      });
-    }
+    await peer.request('leave').catch(() => {});
     for (const tab of tabs.values()) tab.client?.close();
-    control.close();
-    await media?.cleanup();
+    peer.socket.end();
+    strip.draw(tabs, active, geometry.cols, 0);
     disableMouse();
     showCursor();
     try { process.stdin.setRawMode(false); } catch {}
@@ -641,7 +606,6 @@ try {
   // Restore stdin from raw mode (prevent CSI 14t response leak)
   try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
   diagnostic('casty: error:', err.message);
-  try { chromeProc?.kill(); } catch {}
-  try { await mediaRef?.cleanup(); } catch {}
+  windowPeer?.socket.destroy();
   process.exit(1); // 'exit' handler restores the terminal
 }

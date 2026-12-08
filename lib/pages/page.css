@@ -41,7 +41,7 @@ li { display: flex; align-items: center; justify-content: space-between; gap: .6
 fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
 legend { padding: 0; } details, .cache { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.25rem; }
 summary { cursor: pointer; } details .hint, .cache p { margin: .45rem 0 .8rem; }
-.pair { align-items: start; } .pair label { flex: 1; min-width: 0; }
+.pair { align-items: start; } .pair > div { flex: 1; min-width: 0; }
 .check { display: flex; align-items: center; gap: .5rem; } .check input { accent-color: var(--accent); }
 #status:not(:empty) { padding: .45rem .65rem; margin: .5rem 0; border-left: 3px solid var(--accent); background: var(--tint); }
 #status[data-error=true] { color: var(--danger); border-color: var(--danger); }
@@ -56,3 +56,7 @@ footer { justify-content: flex-end; margin-top: 1rem; }
 .inline-confirm { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 #defaults, #cache-status:not(:empty) { margin-top: .8rem; }
 #status button { margin-left: .7rem; padding: .1rem .45rem; }
+
+.setting-conflict { display: flex; flex-wrap: wrap; gap: .35rem; margin: -.35rem 0 .65rem; }
+.setting-conflict small { flex-basis: 100%; color: var(--danger); overflow-wrap: anywhere; }
+.setting-conflict button { font-size: .82rem; padding: .15rem .45rem; }

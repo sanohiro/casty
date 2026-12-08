@@ -41,6 +41,8 @@ bin/casty.js         Entry point, terminal setup, main loop
 lib/browser.js       CDP browser control, hybrid frame capture, stealth patches
 lib/cdp.js           Lightweight CDP WebSocket client
 lib/chrome.js        Chrome binary detection and process launch
+lib/window-host.js   Shared Chrome lifetime, tab ownership, media and settings writes
+lib/window-session.js Private terminal-to-host socket and per-tab CDP routing
 lib/input.js         Keyboard/mouse input handling, key bindings, clipboard
 lib/kitty.js         Kitty graphics protocol output (file/inline transfer)
 lib/urlbar.js        Address bar (always visible on line 1)
@@ -54,7 +56,7 @@ lib/bookmarks.js     Bookmark search (~/.casty/bookmarks.json)
 
 | Key       | Action        |
 |-----------|---------------|
-| Ctrl+Q    | Quit          |
+| Ctrl+Q    | Close window  |
 | Alt+Left  | Back          |
 | Alt+Right | Forward       |
 | Alt+L     | Address bar   |
@@ -104,7 +106,7 @@ capture, pointer input, and viewport changes are serialized.
   the 1 s timeout. A 50 ms grace covers out-of-order replies and terminals that
   skip DA1 (a received cell size is always kept). tmux answers DA1 itself, so
   there the sentinel (startup only) is wrapped in passthrough for the outer terminal.
-- `/json/new` requires PUT (GET returns 405); it runs in parallel with `/json/version`.
+- Each terminal is a window. A detached host starts one Chrome per profile and assigns new page targets to their originating window. Each terminal streams its own active tab directly. Closing the last window shuts down Chrome.
 - If a headless shell is already installed, the daily update check runs detached.
 
 ### Stealth Patches
