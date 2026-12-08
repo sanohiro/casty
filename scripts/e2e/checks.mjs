@@ -633,7 +633,13 @@ try {
   await check('address bar: resize while editing', async () => {
     s.input(OPT.l); await sleep(200);
     s.input('resize test'); await sleep(100);
-    s.resize(-20, -4); await sleep(1500);
+    const from = s.trace().length;
+    s.resize(-20, -4);
+    await waitFor(() => {
+      const events = s.trace().slice(from);
+      const viewport = events.findIndex(e => e.event === 'viewport');
+      return viewport >= 0 && events.slice(viewport + 1).some(e => e.event === 'frame-sent');
+    }, 4000, 'resized page frame while the address bar is still editing');
     const text = await screenText(s);
     const t0 = Date.now();
     s.input('\r');

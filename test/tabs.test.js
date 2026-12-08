@@ -289,9 +289,11 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   await waitFor(() => events().at(-1) === colors.one, 4000, 'select tab with a site icon');
   cli.stdin.write('i');
   await waitFor(() => tabIcons().get(site[0]) === missing[1].art.data, 4000, 'changed icon falls back to globe');
+  const beforeLostRelease = visits.filter(v => v === '/answer?up=one').length;
   cli.stdin.write('\x1b[<0;40;10M\x1b[1;3B');
   await waitFor(() => events().at(-1) === colors.two, 4000, 'select reloaded tab');
   cli.stdin.write('\x1b[<35;6;3M'); // Button released outside the terminal.
+  await waitFor(() => visits.filter(v => v === '/answer?up=one').length > beforeLostRelease, 3000, 'Chrome received the lost release');
   mouse(0, layout.hits[0].start + 1, 24);
   await waitFor(() => events().at(-1) === colors.one, 4000, 'first tab click after a lost release');
   cli.stdin.write('\x1b[1;3B');
@@ -300,6 +302,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   await waitFor(() => output.includes('Keep going?'), 4000, 'tab confirmation');
   cli.stdin.write('\x1b[1;3A');
   await waitFor(() => events().at(-1) === colors.one, 4000, 'switch away from dialog');
+  assert.ok(output.includes('! 二枚目'), 'the waiting dialog is marked on the background tab');
   cli.stdin.write('\x1b[1;3B');
   // An open modal can hold screenshot requests until the user answers.
   cli.stdin.write('\r');

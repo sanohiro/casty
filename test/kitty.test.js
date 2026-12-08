@@ -86,6 +86,19 @@ test('sendFrame emits raw inline kitty graphics outside tmux', async () => {
   });
 });
 
+test('frame output preserves a visible prompt cursor and cleanup releases the cached frame', async () => {
+  await withKitty({}, kitty => {
+    captureStdout(() => kitty.showCursor());
+    const output = captureStdout(() => kitty.sendFrame('frame'));
+    assert.ok(output.startsWith('\x1b7' + CURSOR_HOME));
+    assert.ok(output.endsWith('\x1b8'));
+    assert.equal(captureStdout(() => kitty.sendFrame('frame')), '');
+    kitty.cleanup();
+    assert.notEqual(captureStdout(() => kitty.sendFrame('frame')), '');
+    kitty.cleanup();
+  });
+});
+
 test('sendFrame wraps chunked inline kitty graphics for tmux', async () => {
   await withKitty({ TMUX: '/tmp/tmux-1/default,1,0' }, (kitty) => {
     kitty.setDisplaySize(10, 5);

@@ -240,3 +240,65 @@ test('concurrent terminal windows share storage and own their tabs until the las
   key(recovered, '\x17'); assert.equal((await recovered.exit)[0], 0);
   assert.deepEqual(claims(), []);
 });
+
+test('quit works during a foreground popup handshake and a late connection leaves the terminal restored', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-popup-exit-'));
+  // Hold the actual popup connection and the leave acknowledgement independently.
+  const source = `
+    import { WindowPage, WindowConnection } from './lib/window-session.js';
+    process.stdin.setRawMode = raw => process.send({ raw });
+    const connect = WindowPage.prototype.connect;
+    let first = true;
+    WindowPage.prototype.connect = async function(url) {
+      if (!first) {
+        process.send('popup waiting');
+        await new Promise(r => process.once('message', r));
+      }
+      first = false;
+      await connect.call(this, url);
+      process.send('connected');
+    };
+    const request = WindowConnection.prototype.request;
+    WindowConnection.prototype.request = async function(method, ...args) {
+      if (method === 'leave') {
+        process.send('leaving');
+        await new Promise(resolve => {
+          const listener = msg => {
+            if (msg === 'leave') { process.off('message', listener); resolve(); }
+          };
+          process.on('message', listener);
+        });
+      }
+      return request.call(this, method, ...args);
+    };
+    process.argv.splice(1, 0, 'bin/casty.js');
+    await import('./bin/casty.js');
+  `;
+  const url = 'data:text/html,' + encodeURIComponent('<title>Ready</title><script>onkeydown = () => window.open("about:blank")</script>');
+  const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', '--headless-shell', shell, url], {
+    env: { ...process.env, HOME: home, TERM_PROGRAM: 'kitty', TMUX: '' }, stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
+  });
+  const exit = once(cli, 'exit');
+  t.after(async () => {
+    if (cli.exitCode === null && cli.signalCode === null) cli.kill('SIGTERM');
+    await exit;
+    rmSync(home, { recursive: true, force: true });
+  });
+  let screen = '';
+  const messages = [];
+  cli.on('message', m => messages.push(m));
+  cli.stdout.setEncoding('utf8').on('data', bytes => { screen += bytes; });
+  cli.stderr.resume();
+  await waitFor(() => screen.includes('Ready | casty'), 6000, 'first tab');
+  cli.stdin.write('o');
+  await waitFor(() => messages.includes('popup waiting'), 3000, 'foreground popup is connecting');
+  cli.stdin.write('\x11');
+  await waitFor(() => messages.includes('leaving'), 1000, 'Ctrl+Q restores the terminal before the handshake');
+  const restored = messages.length;
+  cli.send('connect');
+  await waitFor(() => messages.filter(m => m === 'connected').length === 2, 2000, 'late popup connection');
+  cli.send('leave');
+  assert.equal((await exit)[0], 0);
+  assert.ok(messages.some(m => m.raw === false));
+  assert.ok(!messages.slice(restored).some(m => m.raw === true));
+});

@@ -70,7 +70,7 @@ try {
 
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
 import { sendFrame, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty } from '../lib/kitty.js';
-import { enableMouse, disableMouse, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
+import { enableMouse, disableMouse, deferResizeDuringPaste, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
 import { createInternalPages } from '../lib/internal-pages.js';
 import { connectWindow, WindowPage } from '../lib/window-session.js';
 import { TabBar, nextTabMetadata, pageIcon, windowTitle } from '../lib/tabbar.js';
@@ -91,10 +91,12 @@ process.on('exit', () => {
   cleanupTmp();
 });
 process.on('uncaughtException', (err) => {
+  try { restoreDisplay?.(); } catch {}
   diagnostic('casty: fatal:', err?.stack || err);
   process.exit(1);
 });
 process.on('unhandledRejection', (err) => {
+  try { restoreDisplay?.(); } catch {}
   diagnostic('casty: unhandled rejection:', err?.stack || err);
   process.exit(1);
 });
@@ -264,7 +266,7 @@ async function main() {
   });
   peer.handle = (method, { id, origin, kinds }) =>
     method === 'permission' && active?.id === id && active.input?.requestMedia(origin, kinds);
-  let geometry = term, active = null, stream = null;
+  let geometry = term, active = null, stream = null, queryingSize = false;
   let shuttingDown = false, transition = Promise.resolve();
   let delayedTimers = [], openingTimer;
   const screenshotFormat = selectCaptureFormat(config.format);
@@ -291,7 +293,7 @@ async function main() {
   // Target events, tab commands and resizes share one active screencast.
   function changeView(fn) {
     const result = transition.then(() => !shuttingDown && fn());
-    transition = result.catch(err => diagnostic('casty: view error:', err.message));
+    transition = result.catch(err => { if (!shuttingDown) diagnostic('casty: view error:', err.message); });
     return transition;
   }
   const tabRow = () => tabs.size > 1 && geometry.rows >= 3 ? geometry.rows : 0;
@@ -351,10 +353,12 @@ async function main() {
     finally { if (tab.metadataWatch === watch) tab.metadataWatch = null; }
   }
   function loaded(tab) {
+    if (shuttingDown) return;
     if (tab === active) delayedCapture();
     void watchMetadata(tab);
   }
   function delayedCapture() {
+    if (shuttingDown) return;
     for (const t of delayedTimers) clearTimeout(t);
     delayedTimers = DELAYED_CAPTURE_MS.filter(Boolean).map(ms => setTimeout(() => stream?.forceCapture(), ms));
     stream?.forceCapture();
@@ -367,49 +371,51 @@ async function main() {
     const { pixels } = viewport();
     const id = tab.id;
     const mediaTab = browser.mediaPort && { navigate: origin => peer.request('document', { id, origin }) };
-    const session = new WindowPage(peer, id);
-    await session.connect(`ws://127.0.0.1:${browser.port}/devtools/page/${id}`);
+    if (shuttingDown) throw new Error('Window closed');
+    const client = new WindowPage(peer, id);
+    tabs.set(id, tab);
+    tab.client = client;
+    client.on('error', err => diagnostic('casty: page CDP error:', err.message));
+    tab.input = startInputHandling(client, geometry.cellWidth, geometry.cellHeight, geometry.zoom, bindings,
+      (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
+      () => { if (tab === active) stream?.forceCapture(); },
+      () => tab === active && stream?.noteMotion(),
+      { macOption, pages, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
+        dialogChanged: () => drawTabs(),
+        hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
+        beginLink: background => peer.request('beginLink', { id, background }),
+        endLink: () => peer.request('endLink', { id }).catch(() => {}),
+        forward: str => active?.input?.receive(str) } });
+    tab.input.mediaActivity = mediaActivity;
+    tab.input.setActive(tab === active);
+    tab.input.setFrame({ id, url: tab.url || 'about:blank' });
+    client.on('Page.frameNavigated', ({ frame }) => {
+      if (frame.parentId) return;
+      tab.input.cancelMedia();
+      tab.metadataWatch = null;
+      tab.title = '';
+      tab.iconUrl = undefined;
+      tab.iconRequest = null;
+      tab.icon = null;
+      if (frame.url !== 'about:blank') tab.opening = false;
+      update(tab, frame.url + (frame.urlFragment || ''));
+      void watchMetadata(tab);
+      if (tab === active) delayedCapture();
+      drawTabs();
+    });
+    client.on('Page.domContentEventFired', () => loaded(tab));
+    client.on('Page.loadEventFired', () => loaded(tab));
+    client.on('Page.navigatedWithinDocument', () => { if (tab === active) delayedCapture(); });
+    await client.connect(`ws://127.0.0.1:${browser.port}/devtools/page/${id}`);
+    if (shuttingDown) throw new Error('Window closed');
     const prepared = await setupPage(browser, {
       width: geometry.width, height: pixels, zoom: geometry.zoom,
       nativeScale: browser.nativeScale, targetId: id, mediaPort: browser.mediaPort, mediaTab,
-      session,
-      onConnect(client) {
-        tabs.set(id, tab);
-        tab.client = client;
-        client.on('error', err => diagnostic('casty: page CDP error:', err.message));
-        tab.input = startInputHandling(client, geometry.cellWidth, geometry.cellHeight, geometry.zoom, bindings,
-          (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
-          () => { if (tab === active) stream?.forceCapture(); },
-          () => tab === active && stream?.noteMotion(),
-          { macOption, pages, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
-            hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
-            beginLink: background => peer.request('beginLink', { id, background }),
-            endLink: () => peer.request('endLink', { id }).catch(() => {}),
-            forward: str => active?.input?.receive(str) } });
-        tab.input.mediaActivity = mediaActivity;
-        tab.input.setActive(tab === active);
-        tab.input.setFrame({ id, url: tab.url || 'about:blank' });
-        client.on('Page.frameNavigated', ({ frame }) => {
-          if (frame.parentId) return;
-          tab.input.cancelMedia();
-          tab.metadataWatch = null;
-          tab.title = '';
-          tab.iconUrl = undefined;
-          tab.iconRequest = null;
-          tab.icon = null;
-          if (frame.url !== 'about:blank') tab.opening = false;
-          update(tab, frame.url + (frame.urlFragment || ''));
-          void watchMetadata(tab);
-          if (tab === active) delayedCapture();
-          drawTabs();
-        });
-        client.on('Page.domContentEventFired', () => loaded(tab));
-        client.on('Page.loadEventFired', () => loaded(tab));
-        client.on('Page.navigatedWithinDocument', () => { if (tab === active) delayedCapture(); });
-      },
+      session: client,
     });
-
+    if (shuttingDown) throw new Error('Window closed');
     tab.view = { width: prepared.cssWidth, height: prepared.cssHeight, zoom: geometry.zoom };
+    tab.input.ready();
     return prepared;
   }
   async function stopStream() {
@@ -422,18 +428,21 @@ async function main() {
     await stopScreencast(previous.client, previous.cleanup);
   }
   async function startStream(tab, motion) {
-    stream = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
+    const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
       onFrame(data) {
-        if (shuttingDown || active !== tab || tab.paused || tab.opening) return;
+        if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;
+        tab.repaintPaused = false;
         sendFrame(data);
         tab.input.renderIfDirty();
       },
     });
+    if (shuttingDown) return stopScreencast(tab.client, next.cleanup);
+    stream = next;
     stream.client = tab.client;
     stream.forceCapture();
   }
   async function display(tab, resize = false) {
-    if (!tab || (!resize && tab === active && stream)) return;
+    if (shuttingDown || !tab || (!resize && tab === active && stream)) return;
     const { rows, width, height } = viewport();
     const previous = active;
     const stopped = stopStream();
@@ -448,6 +457,7 @@ async function main() {
       if (!tabs.has(tab.id) || shuttingDown) return;
       if (previous !== tab) await peer.request('activate', { id: tab.id });
       await stopped;
+      if (shuttingDown) return;
       setDisplaySize(geometry.cols, rows, !previous || resize === 'terminal');
       if (!previous) clearScreen();
       else if (resize === 'terminal') clearForResize();
@@ -466,6 +476,8 @@ async function main() {
         tab.view = view;
       }
       traceMouse('viewport', { width, height, zoom: geometry.zoom, cols: geometry.cols, rows: geometry.rows, sizeSource: geometry.sizeSource });
+      if (shuttingDown) return;
+      tab.repaintPaused = !!resize && tab.paused;
       await startStream(tab, !!resize);
     } catch (err) {
       await stopped;
@@ -485,6 +497,7 @@ async function main() {
     for (const item of tabs.values()) loadIcon(item);
   }
   async function remove(id) {
+    if (shuttingDown) return;
     const ids = [...tabs.keys()], index = ids.indexOf(id);
     if (index < 0) return;
     const tab = tabs.get(id);
@@ -569,7 +582,9 @@ async function main() {
   peer.on('destroyed', id => { void changeView(() => remove(id)); });
   peer.on('close', () => { void shutdown('browser connection closed'); });
   const firstTab = { id: await peer.request('create'), url: 'about:blank' };
-  await prepare(firstTab);
+  try { await prepare(firstTab); }
+  catch (err) { if (shuttingDown) return; throw err; }
+  if (shuttingDown) return;
 
   diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat} macOption=${macOption}`);
   if (mouseTraceFile) diagnostic(`casty: mouse trace ${mouseTraceFile}`);
@@ -581,6 +596,7 @@ async function main() {
   hideCursor();
   enableMouse();
   await changeView(() => display(firstTab));
+  if (shuttingDown) return;
   firstTab.client.send('Page.navigate', { url: await pages.resolve(url) }).catch(e => diagnostic('casty: navigate error:', e.message));
 
   async function shutdown(reason) {
@@ -588,13 +604,13 @@ async function main() {
     shuttingDown = true;
     onSignal = () => process.exit(0);
     pages.close();
-    diagnostic(`casty: ${reason || 'shutting down...'}`);
     void stopStream().catch(() => {});
     active?.input?.setActive(false);
     restoreDisplay?.();
     disableMouse();
     showCursor();
     try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
+    diagnostic(`casty: ${reason || 'shutting down...'}`);
     await peer.request('leave', {}, 6500).catch(() => {});
     for (const tab of tabs.values()) tab.client?.close();
     peer.socket.end();
@@ -602,11 +618,16 @@ async function main() {
   }
   let resizeTimer, lastWinch = 0, resizeQueued = false;
   function resize() {
-    if (resizeQueued) return;
+    if (shuttingDown || resizeQueued) return;
     resizeQueued = true;
     return changeView(async () => {
       resizeQueued = false; // Read the latest geometry when this resize reaches the queue.
-      const t = await getTermInfo({ keepAlive: true });
+      if (deferResizeDuringPaste(resize)) return;
+      queryingSize = true;
+      let t;
+      try { t = await getTermInfo({ keepAlive: true }); }
+      finally { queryingSize = false; }
+      if (shuttingDown) return;
       if (['cols', 'rows', 'cellHeight', 'cellWidth'].every(k => t[k] === geometry[k])) {
         if (refreshFrameOrigin()) { resetFrameCache(); drawTabs(true); void stream?.forceCapture(); }
         return;
@@ -618,6 +639,7 @@ async function main() {
       disableDedup(3000);
       try { await display(active, 'terminal'); }
       catch (error) {
+        if (shuttingDown) return;
         geometry = previous;
         setDisplaySize(previous.cols, viewport().rows);
         active?.input?.updateCellSize(previous.cellWidth, previous.cellHeight, previous.zoom);
@@ -649,6 +671,7 @@ try {
 } catch (err) {
   // Restore stdin from raw mode (prevent CSI 14t response leak)
   try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
+  try { restoreDisplay?.(); } catch {}
   diagnostic('casty: error:', err.message);
   windowPeer?.socket.destroy();
   process.exit(1); // 'exit' handler restores the terminal
