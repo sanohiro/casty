@@ -167,3 +167,131 @@ test('an abandoned paste releases its payload and a delayed tail stays out of th
   await turn();
   assert.equal(text(), 'typed');
 }));
+
+test('keystrokes and both halves of a paste follow an explicit tab switch in order', () => terminal(async () => {
+  bindings['ctrl+t'] = 'tab_new';
+  let activate, active;
+  const controls = {
+    row: () => 24, hit: () => ({name:'tab_select', id:'next'}), hasDialog: () => false,
+    act: (_action, _id, selected) => new Promise(resolve => {
+      activate = () => {
+        const next = active === first ? second : first;
+        active.bar.setActive(false);
+        active = next;
+        active.bar.setActive(true);
+        selected?.(active.bar);
+        resolve();
+      };
+    }),
+    forward: item => active.bar.receive(item),
+  };
+  const first = tab({tabs:controls}), second = tab({tabs:controls});
+  active = first; second.bar.setActive(false);
+  for (const [switchKey, split] of [['\x14', false], ['\x1b[<0;3;24M\x1b[<0;3;24m', true]]) {
+    input(switchKey + '\x1bl\x1b[200~new address');
+    if (!split) input('\x1b[201~');
+    await turn(); activate(); await turn();
+    if (split) input('\x1b[201~');
+    input('!'); await turn();
+    assert.equal(active.bar.text, 'new address!');
+    assert.equal(active.text(), '');
+    input('\x03'); await turn();
+  }
+}));
+
+test('an ambiguous Escape cannot turn ordinary typing on the next tab into a shortcut', () => terminal(async () => {
+  const first = tab(), next = tab();
+  next.bar.setActive(false);
+  input('\x1b');
+  first.bar.setActive(false); next.bar.setActive(true);
+  await wait(85); input('l'); await turn();
+  assert.equal(next.bar.editing, false);
+  assert.equal(next.text(), 'l');
+}));
+
+test('a timed-out Alt+[ does not consume the next key', () => terminal(async () => {
+  const { events, text } = tab();
+  for (const next of ['a', 'A']) {
+    input('\x1b['); await wait(85);
+    input(next); await turn();
+  }
+  assert.equal(text(), 'aA');
+  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown' && e.modifiers === 1).map(e => e.key), ['[', '[']);
+}));
+
+test('pointer motion cannot extend a stalled paste or keep quit from working', () => terminal(async () => {
+  let now = Date.now(), quits = 0;
+  Date.now = () => now;
+  process.on('SIGINT', () => quits++);
+  const {text} = tab();
+  input('\x1b[200~draft');
+  for (let i = 0; i < 5; i++) {
+    now += 300;
+    input('\x1b'); input('[<35;'); input('7;9M');
+  }
+  input('\x1b[<35;7;9M\x11\x1b[<35;7;9M');
+  assert.equal(quits, 1);
+  assert.equal(text(), '');
+}));
+
+test('discarding a paste immediately resumes resize and drains the remaining bytes', () => terminal(async () => {
+  const {client,text} = tab();
+  let resized = 0;
+  input('\x1b[200~old');
+  assert.equal(deferResizeDuringPaste(() => resized++), true);
+  client.emit('Page.frameNavigated', {frame:{id:'main',url:'https://next.test/'}});
+  await turn(); assert.equal(resized, 1);
+  input('old tail\x1b[201~new'); await turn();
+  assert.equal(text(), 'new');
+  assert.equal(resized, 1);
+}));
+
+test('queued editor cancellation and menu dismissal route a paste to the page', () => terminal(async () => {
+  let unblock;
+  const {bar,text} = tab({}, async (_method, p) => {
+    if (p.type === 'mouseWheel') await new Promise(resolve => { unblock = resolve; });
+    return {};
+  });
+  for (const keys of ['\x1bl\x03', '\x1b[<2;2;1M\x1b[<0;75;1M']) {
+    input('\x1b[<65;5;6M'); await turn();
+    input(keys + '\x1b[200~ok\x1b[201~');
+    unblock(); await turn();
+    assert.equal(bar.editing, false);
+  }
+  assert.equal(text(), 'okok');
+}));
+
+test('plain terminal paste with a trailing newline leaves the address ready to submit', () => terminal(async () => {
+  const {bar,events} = tab();
+  input('\x1bl'); input('https://paste.test/\r\n'); await turn();
+  assert.equal(bar.editing, true);
+  assert.equal(bar.text, 'https://paste.test/');
+  assert.ok(!events.some(e => e.method === 'Page.navigate'));
+  input('\r'); await turn();
+  assert.ok(events.some(e => e.method === 'Page.navigate' && e.url === 'https://paste.test/'));
+}));
+
+test('a hidden editor cannot change the active cursor and a canceled press still releases through a menu', () => terminal(async () => {
+  const {bar,client,events} = tab();
+  input('\x1bl'); await turn();
+  bar.setHidden(true); output = '';
+  bar.cancelEditing(); await turn();
+  assert.ok(!output.includes('\x1b[?25l'));
+  bar.setHidden(false);
+  input('\x1b[<0;2;3M'); await turn();
+  client.emit('Page.javascriptDialogOpening', { type:'alert', message:'pressed' });
+  bar.cancelPress(1);
+  bar.setMenu(0);
+  client.emit('Page.javascriptDialogClosed', {});
+  await turn();
+  assert.equal(events.filter(e => e.type === 'mouseReleased').length, 1);
+}));
+
+test('a delayed clipboard header from the old tab cannot become text after a switch', () => terminal(async () => {
+  const first = tab(), next = tab();
+  next.bar.setActive(false);
+  input('\x16'); await turn(); input('\x1b');
+  first.bar.setActive(false); next.bar.setActive(true);
+  await wait(85); input(']52;c;b2xk\x07typed'); await turn();
+  assert.equal(next.text(), 'typed');
+}));

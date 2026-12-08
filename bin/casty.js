@@ -354,6 +354,7 @@ async function main() {
   }
   function loaded(tab) {
     if (shuttingDown) return;
+    if (!tab.opening) tab.input.waitForDocument(false);
     if (tab === active) delayedCapture();
     void watchMetadata(tab);
   }
@@ -415,7 +416,6 @@ async function main() {
     });
     if (shuttingDown) throw new Error('Window closed');
     tab.view = { width: prepared.cssWidth, height: prepared.cssHeight, zoom: geometry.zoom };
-    tab.input.ready();
     return prepared;
   }
   async function stopStream() {
@@ -441,7 +441,7 @@ async function main() {
     stream.client = tab.client;
     stream.forceCapture();
   }
-  async function display(tab, resize = false) {
+  async function display(tab, resize = false, selected) {
     if (shuttingDown || !tab || (!resize && tab === active && stream)) return;
     const { rows, width, height } = viewport();
     const previous = active;
@@ -450,10 +450,13 @@ async function main() {
     if (previous !== tab) {
       previous?.input?.setActive(false);
       active = tab;
+      tab.input?.ready(false);
       tab.input?.setActive(true);
     }
     try {
-      if (!tab.client) await prepare(tab);
+      const preparing = !tab.client && prepare(tab);
+      selected?.(tab.input);
+      if (preparing) await preparing;
       if (!tabs.has(tab.id) || shuttingDown) return;
       if (previous !== tab) await peer.request('activate', { id: tab.id });
       await stopped;
@@ -478,7 +481,9 @@ async function main() {
       traceMouse('viewport', { width, height, zoom: geometry.zoom, cols: geometry.cols, rows: geometry.rows, sizeSource: geometry.sizeSource });
       if (shuttingDown) return;
       tab.repaintPaused = !!resize && tab.paused;
-      await startStream(tab, !!resize);
+      // A paused editor needs a screenshot of the committed viewport.
+      await startStream(tab, !!resize && !tab.paused);
+      tab.input.ready();
     } catch (err) {
       await stopped;
       if (previous !== tab && previous?.view && tabs.has(previous.id) && !shuttingDown) {
@@ -489,14 +494,16 @@ async function main() {
         previous.input.render();
         drawTabs(true);
         await startStream(previous, false);
+        previous.input.ready();
       } else if (resize !== 'terminal' && tab.view && !shuttingDown) {
         await startStream(tab, false);
+        tab.input.ready();
       }
       throw err;
     }
     for (const item of tabs.values()) loadIcon(item);
   }
-  async function remove(id) {
+  async function remove(id, selected) {
     if (shuttingDown) return;
     const ids = [...tabs.keys()], index = ids.indexOf(id);
     if (index < 0) return;
@@ -508,11 +515,11 @@ async function main() {
     tab.input?.setActive(false);
     tab.client?.close();
     if (!tabs.size) return shutdown();
-    if (active === tab) await display(tabs.get(ids[index + 1] || ids[index - 1]));
+    if (active === tab) await display(tabs.get(ids[index + 1] || ids[index - 1]), false, selected);
     else if (before !== tabRow()) await display(active, 'layout');
     else drawTabs();
   }
-  function act(name, id) {
+  function act(name, id, selected) {
     return changeView(async () => {
       const ids = [...tabs.keys()];
       if (name === 'tab_new') {
@@ -524,8 +531,12 @@ async function main() {
         try {
           await prepare(tab);
           tab.opening = url !== 'about:blank' && Date.now();
-          if (tab.opening) { tab.input.loading = true; tab.input.setUrl(pages.display(url)); }
-          await display(tab);
+          if (tab.opening) {
+            tab.input.waitForDocument(true);
+            tab.input.loading = true;
+            tab.input.setUrl(pages.display(url));
+          }
+          await display(tab, false, selected);
         } catch (err) {
           await peer.request('closeTab', { id: targetId }).catch(() => {});
           await remove(targetId);
@@ -535,10 +546,11 @@ async function main() {
         const finishOpening = () => {
           if (!tab.opening) return;
           tab.opening = false;
+          tab.input.waitForDocument(false);
           tab.input.loading = false;
           if (tab === active) delayedCapture();
         };
-        tab.client.send('Page.navigate', { url: targetUrl }, 0).then(({ errorText, loaderId, isDownload }) => {
+        tab.client.send('Page.navigate', { url: targetUrl }, 120_000).then(({ errorText, loaderId, isDownload }) => {
           if (errorText || !loaderId || isDownload) finishOpening();
         }, finishOpening);
       } else if (name === 'tab_close') {
@@ -546,11 +558,11 @@ async function main() {
         if (!tabs.has(targetId)) return;
         if (tabs.size === 1) return shutdown();
         await peer.request('closeTab', { id: targetId });
-        await remove(targetId);
-      } else if (name === 'tab_select') await display(tabs.get(id));
+        await remove(targetId, selected);
+      } else if (name === 'tab_select') await display(tabs.get(id), false, selected);
       else if (name === 'tab_previous' || name === 'tab_next') {
         const delta = name === 'tab_previous' ? -1 : 1;
-        await display(tabs.get(ids[(ids.indexOf(active.id) + delta + ids.length) % ids.length]));
+        await display(tabs.get(ids[(ids.indexOf(active.id) + delta + ids.length) % ids.length]), false, selected);
       }
     });
   }

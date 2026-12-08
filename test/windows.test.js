@@ -241,7 +241,7 @@ test('concurrent terminal windows share storage and own their tabs until the las
   assert.deepEqual(claims(), []);
 });
 
-test('quit works during a foreground popup handshake and a late connection leaves the terminal restored', { skip: !shell, timeout: 15000 }, async t => {
+test('foreground popup handshakes preserve early hint input and restore the terminal on quit', { skip: !shell, timeout: 15000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), 'casty-popup-exit-'));
   // Hold the actual popup connection and the leave acknowledgement independently.
   const source = `
@@ -251,6 +251,7 @@ test('quit works during a foreground popup handshake and a late connection leave
     let first = true;
     WindowPage.prototype.connect = async function(url) {
       if (!first) {
+        process.stdin.once('data', () => process.send('popup input'));
         process.send('popup waiting');
         await new Promise(r => process.once('message', r));
       }
@@ -274,8 +275,14 @@ test('quit works during a foreground popup handshake and a late connection leave
     process.argv.splice(1, 0, 'bin/casty.js');
     await import('./bin/casty.js');
   `;
-  const url = 'data:text/html,' + encodeURIComponent('<title>Ready</title><script>onkeydown = () => window.open("about:blank")</script>');
-  const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', '--headless-shell', shell, url], {
+  const url = 'data:text/html,' + encodeURIComponent(`<title>Ready</title><script>onkeydown = () => {
+    const popup = window.open('about:blank');
+    const button = popup.document.createElement('button');
+    button.textContent = 'Select';
+    button.onclick = () => { popup.document.title = 'Selected'; };
+    popup.document.body.append(button);
+  }</script>`);
+  const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', '--no-mac-option', '--headless-shell', shell, url], {
     env: { ...process.env, HOME: home, TERM_PROGRAM: 'kitty', TMUX: '' }, stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
   });
   const exit = once(cli, 'exit');
@@ -292,11 +299,20 @@ test('quit works during a foreground popup handshake and a late connection leave
   await waitFor(() => screen.includes('Ready | casty'), 6000, 'first tab');
   cli.stdin.write('o');
   await waitFor(() => messages.includes('popup waiting'), 3000, 'foreground popup is connecting');
+  cli.stdin.write('\x1bfa');
+  await waitFor(() => messages.includes('popup input'), 1000, 'hint keys received before the handshake');
+  cli.send('connect');
+  await waitFor(() => screen.includes('Selected | casty'), 3000, 'early hint selected the popup button');
+  const selectedAt = screen.length;
+  cli.stdin.write('\x17');
+  await waitFor(() => screen.slice(selectedAt).includes('Ready | casty'), 3000, 'popup closed');
+  cli.stdin.write('o');
+  await waitFor(() => messages.filter(m => m === 'popup waiting').length === 2, 3000, 'second popup is connecting');
   cli.stdin.write('\x11');
   await waitFor(() => messages.includes('leaving'), 1000, 'Ctrl+Q restores the terminal before the handshake');
   const restored = messages.length;
   cli.send('connect');
-  await waitFor(() => messages.filter(m => m === 'connected').length === 2, 2000, 'late popup connection');
+  await waitFor(() => messages.filter(m => m === 'connected').length === 3, 2000, 'late popup connection');
   cli.send('leave');
   assert.equal((await exit)[0], 0);
   assert.ok(messages.some(m => m.raw === false));

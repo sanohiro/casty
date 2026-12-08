@@ -194,7 +194,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   writeFileSync(join(home, '.casty/config.json'), JSON.stringify({ homeUrl: base + '/slow', language: 'fr-FR' }));
   const cli = spawn(process.execPath, ['--input-type=module', '-e',
     "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
-    '--', '--headless-shell', shell, base + '/one'], {
+    '--', '--no-mac-option', '--headless-shell', shell, base + '/one'], {
     env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline' }, stdio: 'pipe',
   });
   const exited = once(cli, 'exit');
@@ -247,7 +247,10 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   cli.stdin.write('t');
   await waitFor(() => titles().at(-1) === '更新 済 | casty', 4000, 'updated and sanitized window title');
   const start = events().length;
-  cli.stdin.write('\x14');
+  const editAt = output.length;
+  cli.stdin.write('\x14\x1bl\x1b[200~new tab draft\x1b[201~');
+  await waitFor(() => output.slice(editAt).includes('new tab draft'), 4000, 'immediate paste into the new tab address bar');
+  cli.stdin.write('\x03');
   await waitFor(() => slowResponse, 4000, 'pending response headers');
   await waitFor(() => events().slice(start).includes('clear'), 3000, 'stale page image hidden during the slow navigation');
   const fastSwitchStart = events().length;
@@ -266,6 +269,13 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   const transitions = events().slice(fastSwitchStart);
   assert.equal(missingIcons, 1, 'switching tabs never repeats the failed lookup');
   assert.ok(transitions.every(color => Object.values(colors).includes(color)), transitions.join(' → '));
+  slowResponse = null;
+  cli.stdin.write('\x14\x1bfa');
+  await waitFor(() => slowResponse, 4000, 'new tab waiting for its hint document');
+  slowResponse.writeHead(200, { 'content-type': 'text/html' }).end(`<button onclick="fetch('/answer?early-hint')">Choose</button>`);
+  await waitFor(() => visits.includes('/answer?early-hint'), 4000, 'early hint selection on the new document');
+  cli.stdin.write('\x17');
+  await waitFor(() => events().at(-1) === colors.one, 4000, 'back to the original tab');
   // A real submitted form creates the target, and window.close destroys it.
   const mouse = (button, col, row) => {
     const prefix = `\x1b[<${button};${col};${row}`;
