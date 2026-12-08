@@ -153,6 +153,8 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
       fetch('/loaded?${page}'); onkeydown = e => {
         if (e.key === 'c') { cancelLink = !cancelLink; fetch('/answer?cancel=' + cancelLink); }
         if (e.key === 'v') fetch('/answer?key=${page}');
+        if (e.key === 'p') fetch('/answer?prompt=' + encodeURIComponent(prompt('Your name?', 'Guest')));
+        if (e.key === 'b') { onbeforeunload = event => event.preventDefault(); location.href = '/leaving'; }
         if (e.key === 'o') window.open('/popup');
         if (e.key === 'm') onmousedown = () => {
           cancelLink = true;
@@ -302,6 +304,29 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
     await browser.send('Target.closeTarget', { targetId });
     await waitFor(() => events().at(-1) === colors.one, 4000, 'external close');
   } finally { browser.close(); }
+
+  cli.stdin.write('p');
+  await waitFor(() => output.includes('Your name?'), 4000, 'editable prompt');
+  cli.stdin.write('日本語\r');
+  await waitFor(() => visits.includes('/answer?prompt=' + encodeURIComponent('日本語')), 4000, 'prompt response');
+  let dialogOffset = output.length;
+  cli.stdin.write('p');
+  await waitFor(() => output.slice(dialogOffset).includes('Guest'), 4000, 'default prompt value');
+  cli.stdin.write('\x1b');
+  await waitFor(() => visits.includes('/answer?prompt=null'), 4000, 'prompt cancellation');
+  for (const key of ['\x1b', '\r']) {
+    dialogOffset = output.length;
+    cli.stdin.write('b');
+    await waitFor(() => output.slice(dialogOffset).includes('Leave this page?'), 4000, 'unsaved changes');
+    dialogOffset = output.length;
+    cli.stdin.write(key);
+    if (key === '\x1b') {
+      await waitFor(() => output.slice(dialogOffset).includes(base + '/one'), 4000, 'navigation canceled');
+      const count = visits.length;
+      cli.stdin.write('v');
+      await waitFor(() => visits.slice(count).includes('/answer?key=one'), 4000, 'stay on the page');
+    } else await waitFor(() => output.slice(dialogOffset).includes('/leaving'), 4000, 'leave the page');
+  }
 
   cli.stdin.write('\x11');
   const [code] = await exited;
