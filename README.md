@@ -158,7 +158,7 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 ### Address Bar
 
-Press **Alt+L** to enter a URL or search query. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
+Press **Alt+L** to enter a URL or search query. While editing, Ctrl+W deletes the word to the left of the cursor. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
 
 Right-click the address bar to show **Back**, **Forward**, **Reload**, and **Home** on the same row. Home opens your configured home page. Click an item, or select it with **← / →** and press **Enter**. **Esc** closes the menu.
 
@@ -172,7 +172,7 @@ A long swipe can move more than one history entry. Use the side buttons or **Alt
 
 ### Tabs
 
-Run `casty` in another terminal tab, window, or tmux pane to open a second browser window. Each invocation has its own active tab, viewport, and keyboard and mouse input. Windows using the same profile on this computer share one Chrome process and the same site data. Ctrl+Q closes the current window. Closing the last tab with Ctrl+W also closes that window. Chrome exits when the last window closes.
+Run `casty` in another terminal tab, window, or tmux pane to open a second browser window. An invocation without an explicit headless shell joins the shell already running for that profile. Each invocation has its own active tab, viewport, and keyboard and mouse input. Windows using the same profile on this computer share one Chrome process and the same site data. Ctrl+Q closes the current window. Closing the last tab with Ctrl+W also closes that window. Chrome exits when the last window closes.
 
 The terminal window title shows `Page title | casty` for the active page. On exit, casty restores the previous title on terminals with a title stack and resets to the terminal default elsewhere. Opening a second tab shows a single tab row at the bottom. If more tabs are open than fit on the row, click **‹** or **›** to select the first hidden tab on that side. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it.
 

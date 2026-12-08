@@ -1,8 +1,6 @@
 #!/bin/bash
 # casty - TTY web browser
-# シェルラッパー: Chrome for Testing 管理 + 本体起動
-
-# シンボリックリンクを解決して実際のパスを取得
+# Resolve the package directory through npm bin symlinks.
 SOURCE="${BASH_SOURCE[0]}"
 while [ -L "$SOURCE" ]; do
   DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
@@ -19,14 +17,14 @@ fi
 BROWSERS_DIR="$HOME/.casty/browsers"
 STAMP="$HOME/.casty/.update-check"
 
-# プラットフォーム自動検出
+# Select a Chrome for Testing platform.
 detect_platform() {
   local os=$(uname -s)
   local arch=$(uname -m)
   case "$os" in
     Linux)
       case "$arch" in
-        aarch64|arm64) echo "linux-arm64" ;;  # Chrome for Testing にはないが検出用
+        aarch64|arm64) echo "linux-arm64" ;;
         *)             echo "linux64" ;;
       esac ;;
     Darwin)
@@ -38,44 +36,34 @@ detect_platform() {
   esac
 }
 
-# ARM64 Linux か判定 (Chrome for Testing にはバイナリがない)
+# Chrome for Testing does not publish a Linux ARM64 shell.
 is_arm64_linux() {
   [ "$(detect_platform)" = "linux-arm64" ]
 }
 
-# Playwright 経由で chromium-headless-shell をインストール (ARM64 Linux 用)
 install_chromium_playwright() {
   echo "casty: Installing Chrome Headless Shell via Playwright..." >&2
-  if PLAYWRIGHT_BROWSERS_PATH="$BROWSERS_DIR" npx -y playwright install chromium-headless-shell 2>&1 >&2; then
+  if PLAYWRIGHT_SKIP_BROWSER_GC=1 PLAYWRIGHT_BROWSERS_PATH="$BROWSERS_DIR" npx -y playwright install chromium-headless-shell; then
     touch "$STAMP"
-    # 古いバージョンを削除 (最新1つだけ残す)
-    local dirs=$(ls -t -d "$BROWSERS_DIR"/chromium_headless_shell-*/ 2>/dev/null)
-    local count=$(echo "$dirs" | wc -l)
-    if [ "$count" -gt 1 ]; then
-      echo "$dirs" | tail -n +2 | while read -r d; do rm -rf "$d"; done
-    fi
-    # Playwright が入れる ffmpeg も古いのを削除
-    local ffdirs=$(ls -t -d "$BROWSERS_DIR"/ffmpeg-*/ 2>/dev/null)
-    local ffcount=$(echo "$ffdirs" | wc -l)
-    if [ "$ffcount" -gt 1 ]; then
-      echo "$ffdirs" | tail -n +2 | while read -r d; do rm -rf "$d"; done
-    fi
+    cleanup_old_browsers chromium_headless_shell
+    cleanup_old_browsers ffmpeg
+  else
+    return 1
   fi
 }
 
-# Chrome for Testing API から chrome-headless-shell をダウンロード・インストール
+# Install a verified executable before publishing its directory.
 install_chromium() {
   local platform=$(detect_platform)
   local json_url="https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json"
 
-  # JSON API から最新バージョンの URL を取得
   local json=$(curl -fsSL "$json_url" 2>/dev/null)
   if [ -z "$json" ]; then
     echo "casty: Failed to fetch Chrome version info" >&2
     return 1
   fi
 
-  # jq がなくても動くよう node で JSON パース
+  # Node is already required, so the installer does not need jq.
   local download_url=$(node -e "
     const d = JSON.parse(process.argv[1]);
     const hs = d.channels.Stable.downloads['chrome-headless-shell'];
@@ -88,15 +76,14 @@ install_chromium() {
     return 1
   fi
 
-  # バージョン番号を抽出
   local version=$(node -e "
     const d = JSON.parse(process.argv[1]);
     console.log(d.channels.Stable.version);
   " "$json" 2>/dev/null)
 
+  [[ "$version" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || return 1
   local dest_dir="$BROWSERS_DIR/chrome-headless-shell-${version}"
 
-  # 既にインストール済みならスキップ
   if [ -f "$dest_dir/chrome-headless-shell" ]; then
     touch "$STAMP"
     return 0
@@ -104,8 +91,8 @@ install_chromium() {
 
   echo "casty: Installing Chrome Headless Shell ${version}..." >&2
 
-  local tmp_zip=$(mktemp /tmp/casty-chrome.XXXXXX)
-  # プログレスバー付きダウンロード (TTY ならバー表示、パイプなら非表示)
+  staging=$(mktemp -d "$BROWSERS_DIR/.install.XXXXXXXX") || return 1
+  local tmp_zip="$staging/chrome.zip"
   if [ -t 2 ]; then
     curl -fL --progress-bar "$download_url" -o "$tmp_zip" 2>&1 >&2
   else
@@ -117,82 +104,36 @@ install_chromium() {
     return 1
   fi
 
-  mkdir -p "$BROWSERS_DIR"
-  # zip 内は chrome-headless-shell-<platform>/ ディレクトリに入っている
-  local tmp_dir=$(mktemp -d /tmp/casty-extract-XXXXXX)
-  if ! unzip -q "$tmp_zip" -d "$tmp_dir" 2>/dev/null; then
-    rm -f "$tmp_zip"
-    rm -rf "$tmp_dir"
-    echo "casty: Extraction failed (disk full?)" >&2
-    return 1
-  fi
-  rm -f "$tmp_zip"
-
-  # 展開されたディレクトリを見つけてリネーム
-  local extracted=$(ls -d "$tmp_dir"/chrome-headless-shell-* 2>/dev/null | head -1)
-  if [ -z "$extracted" ] || [ ! -f "$extracted/chrome-headless-shell" ]; then
-    rm -rf "$tmp_dir"
+  if ! unzip -q "$tmp_zip" -d "$staging"; then
     echo "casty: Extraction failed" >&2
     return 1
   fi
-
-  mv "$extracted" "$dest_dir"
-  rm -rf "$tmp_dir"
-  chmod +x "$dest_dir/chrome-headless-shell"
-
-  # Verify binary is functional (catches truncated/corrupt downloads)
-  if ! "$dest_dir/chrome-headless-shell" --version &>/dev/null; then
-    echo "casty: Downloaded headless-shell is broken, removing..." >&2
-    rm -rf "$dest_dir"
-    return 1
-  fi
-
+  local extracted="$staging/chrome-headless-shell-$platform"
+  chmod +x "$extracted/chrome-headless-shell" &&
+    "$extracted/chrome-headless-shell" --version &>/dev/null || return 1
+  # rename(2) cannot nest the staging directory inside an existing installation.
+  node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$extracted" "$dest_dir" || return 1
   touch "$STAMP"
   echo "casty: Installed Chrome Headless Shell ${version}" >&2
 }
 
-# 古いブラウザバージョンを削除 (最新2つを残す)
-# Running casty may still use the previous version, so keep 2 to avoid
-# breaking a live session. The older one gets cleaned up on next update.
+# Retain two generations. A long-running host may still use an older binary.
 cleanup_old_browsers() {
-  local dirs=$(ls -t -d "$BROWSERS_DIR"/chrome-headless-shell-*/ 2>/dev/null)
-  local count=$(echo "$dirs" | wc -l)
-  [ "$count" -le 2 ] && return
-  echo "$dirs" | tail -n +3 | while read -r d; do rm -rf "$d"; done
+  compgen -G "$HOME/.casty/profile/.casty-running/*-active" >/dev/null && return
+  local dirs
+  dirs=$(ls -td "$BROWSERS_DIR"/"$1"-*/ 2>/dev/null) || return 0
+  echo "$dirs" | tail -n +3 | while IFS= read -r d; do rm -rf "$d"; done
 }
 
-# 初回: ブラウザがなければインストール (ブロッキング)
 has_chrome() {
-  # Chrome for Testing 形式 (ARM64 Linux はスキップ — x86_64 バイナリなので動かない)
   if ! is_arm64_linux; then
     ls "$BROWSERS_DIR"/chrome-headless-shell-*/chrome-headless-shell &>/dev/null && return 0
   fi
-  # Playwright 形式 — 再帰的に探索 (バイナリ名: chrome-headless-shell or headless_shell)
+  # Playwright has used both executable names.
   find "$BROWSERS_DIR"/chromium_headless_shell-* \( -name 'chrome-headless-shell' -o -name 'headless_shell' \) -type f 2>/dev/null | grep -q . && return 0
   return 1
 }
 
-if ! has_chrome; then
-  # unzip が必要 (Chrome for Testing は zip 配布)
-  if ! is_arm64_linux && ! command -v unzip >/dev/null 2>&1; then
-    echo "casty: 'unzip' is required to install Chrome Headless Shell." >&2
-    echo "casty: Install with: sudo apt install unzip" >&2
-    exit 1
-  fi
-  if is_arm64_linux; then
-    # ARM64 Linux: Chrome for Testing にバイナリがないので Playwright 経由でインストール
-    install_chromium_playwright
-  else
-    install_chromium
-  fi
-  if ! has_chrome; then
-    echo "casty: Headless shell installation failed." >&2
-    echo "casty: To use an existing headless shell, specify --headless-shell /path/to/chromium-headless-shell." >&2
-    exit 1
-  fi
-fi
-
-# 1日1回だけバックグラウンドで更新チェック
 needs_update() {
   [ ! -f "$STAMP" ] && return 0
   local last=$(stat -c %Y "$STAMP" 2>/dev/null || stat -f %m "$STAMP" 2>/dev/null || echo 0)
@@ -200,10 +141,49 @@ needs_update() {
   [ $(( now - last )) -gt 86400 ]
 }
 
-if needs_update; then
-  if is_arm64_linux; then
-    (install_chromium_playwright) &>/dev/null &
-  else
-    (install_chromium && cleanup_old_browsers) &>/dev/null &
-  fi
+if has_chrome && ! needs_update; then exit 0; fi
+
+# The host already detaches daily checks. The shell PID owns the update claim
+# until publication and cleanup finish, including across host restarts.
+mkdir -p "$BROWSERS_DIR" || exit 1
+claim=$(node --input-type=module - "$CASTY_DIR" "$BROWSERS_DIR" "$$" <<'NODE'
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+const [root, browsers, pid] = process.argv.slice(2);
+const { claimDirectory, findChrome } = await import(pathToFileURL(join(root, 'lib/chrome.js')));
+const deadline = Date.now() + 120000;
+for (;;) {
+  try {
+    const claim = await claimDirectory(join(browsers, '.updating'), Number(pid),
+      () => Object.assign(new Error('Chrome update already in progress'), { busy: true }));
+    console.log(claim.path);
+    break;
+  } catch (err) {
+    if (err.busy && findChrome()) process.exit(2);
+    if (!err.busy || Date.now() >= deadline) { console.error(err.message); process.exit(1); }
+    await delay(200);
+  }
+}
+NODE
+)
+result=$?
+if [ "$result" -ne 0 ]; then
+  if [ "$result" -eq 2 ] && has_chrome; then exit 0; fi
+  exit 1
+fi
+staging=''
+cleanup_install() {
+  if [ -n "$staging" ]; then rm -rf "$staging"; fi
+  rmdir "$claim"
+}
+trap cleanup_install EXIT
+trap 'exit 1' HUP INT TERM
+if has_chrome && ! needs_update; then exit 0; fi
+if is_arm64_linux; then
+  install_chromium_playwright || exit 1
+else
+  command -v unzip >/dev/null || { echo "casty: unzip is required to install Chrome Headless Shell" >&2; exit 1; }
+  install_chromium || exit 1
+  cleanup_old_browsers chrome-headless-shell
 fi

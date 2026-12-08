@@ -30,6 +30,12 @@ test('concurrent terminal windows share storage and own their tabs until the las
         req.onsuccess = () => resolve(req.result);
       });
       onkeydown = async e => {
+        if (['g', 'j', 'k'].includes(e.key)) {
+          const a = document.querySelector('a');
+          a.href = e.key === 'g' ? '/from-dialog' : e.key === 'j' ? '/while-dialog' : '/same';
+          if (e.key === 'g') a.addEventListener('mouseup', () => { report('dialog-open'); alert('Wait'); }, { once: true });
+          report('armed-' + e.key);
+        }
         if (e.key === 'o') window.open('/popup', '_blank', 'popup,width=320,height=200');
         if (e.key === 's') {
           document.cookie = 'signed=yes; Path=/';
@@ -92,6 +98,11 @@ test('concurrent terminal windows share storage and own their tabs until the las
   const claims = () => readdirSync(join(profile, '.casty-running')).filter(f => f.endsWith('-active'));
   assert.equal(claims().length, 1);
   const chromePid = Number(claims()[0].split('-')[0]);
+  // Editing the last tab must delete a word and keep the window open.
+  key(left, '\x1bl' + base + '/edited word\x17\r');
+  await title(left, 'edited');
+  key(left, '\x1bl' + base + '/left\r');
+  await title(left, 'left');
   key(left, 's'); await event('left', 'written');
   key(right, 'v');
   const read = await event('right', 'read');
@@ -104,8 +115,20 @@ test('concurrent terminal windows share storage and own their tabs until the las
   assert.equal(right.title, 'right | casty');
   key(left, '\x17'); await title(left, 'left');
 
-  // The two native middle clicks create identical URLs without CDP opener IDs.
   const click = '\x1b[<1;6;3M\x1b[<1;6;3m';
+  key(left, 'g'); key(right, 'j');
+  await Promise.all([event('left', 'armed-g'), event('right', 'armed-j')]);
+  key(left, click); await event('left', 'dialog-open');
+  key(right, click); await event('while-dialog', 'loaded');
+  key(left, '\r'); await event('from-dialog', 'loaded');
+  key(left, '\x1b[1;3B'); key(right, '\x1b[1;3B');
+  await Promise.all([title(left, 'from-dialog'), title(right, 'while-dialog')]);
+  key(left, '\x17'); key(right, '\x17');
+  await Promise.all([title(left, 'left'), title(right, 'right')]);
+  key(left, 'k'); key(right, 'k');
+  await Promise.all([event('left', 'armed-k'), event('right', 'armed-k')]);
+
+  // The two native middle clicks create identical URLs without CDP opener IDs.
   key(left, click); key(right, click);
   await waitFor(() => events.filter(e => e.get('name') === 'same' && e.get('key') === 'loaded').length === 2,
     7000, 'both background links');

@@ -690,6 +690,23 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     assert.equal(texts().at(-1), 'hello world');
     assert.ok(!texts().some(t => t.includes('aGVs') || t.includes('bGQ')));
 
+    const beforeLate = texts().length;
+    input('\\x1b]52;c;YW');
+    input('Jj\\x07');
+    await settle();
+    assert.equal(texts().length, beforeLate, 'a split unsolicited or late reply is terminal traffic');
+
+    client.emit('Page.javascriptDialogOpening', { type: 'prompt', message: 'Value?', defaultPrompt: '' });
+    input('\\x16\\x16');
+    await settle();
+    input('\\x1b]52;c;YQ==\\x07');
+    await settle();
+    assert.equal(bar.text, 'a');
+    input('\\x1b]52;;Yg==\\x07');
+    await settle();
+    assert.equal(bar.text, 'ab');
+    client.emit('Page.javascriptDialogClosed', {});
+
     // Ctrl+C cancels the address bar instead of quitting
     input('\\x1bl');
     await settle();
