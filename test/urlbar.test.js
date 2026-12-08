@@ -292,3 +292,14 @@ test('emoji take two columns like the terminal draws them; variation selectors n
     assert.equal(width(long.text), 20);
   });
 });
+
+test('terminal diagnostics and URL display preserve text and remove control characters', async () => {
+  const { diagnostic } = await import('../lib/terminal-text.js');
+  const original = console.error;
+  let line;
+  try {
+    console.error = (...parts) => { line = parts.join(' '); };
+    diagnostic('casty: hint click failed:', '失敗\x1b\u009b\u202e\nend');
+    assert.equal(line, 'casty: hint click failed: 失敗    end');
+  } finally { console.error = original; }
+});

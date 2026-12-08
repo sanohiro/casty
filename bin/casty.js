@@ -7,6 +7,7 @@ process.stdout.on('error', (err) => {
 });
 process.stderr.on('error', () => {});
 
+import { diagnostic } from '../lib/terminal-text.js';
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ import { toURL } from '../lib/urlbar.js';
 
 let options;
 try { options = parseArgs(process.argv.slice(2)); }
-catch (err) { console.error(`casty: ${err.message}`); process.exit(1); }
+catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 // --version / -v
 if (options.version) {
@@ -65,7 +66,7 @@ const config = loadConfig();
 const headlessShellPath = options.headlessShellPath ?? config.headlessShellPath;
 try {
   if (headlessShellPath !== '') findChrome(headlessShellPath);
-} catch (err) { console.error(`casty: ${err.message}`); process.exit(1); }
+} catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 // Explicit external shells do not need the managed installer or updater.
 if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
@@ -82,7 +83,7 @@ if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
       env: ensureEnv,
     });
   } catch (err) {
-    console.error(`casty: headless shell installation failed: ${err.message}`);
+    diagnostic(`casty: headless shell installation failed: ${err.message}`);
     process.exit(err.status || 1);
   }
 }
@@ -112,11 +113,11 @@ process.on('exit', () => {
   cleanupTmp();
 });
 process.on('uncaughtException', (err) => {
-  console.error('casty: fatal:', err?.stack || err);
+  diagnostic('casty: fatal:', err?.stack || err);
   process.exit(1);
 });
 process.on('unhandledRejection', (err) => {
-  console.error('casty: unhandled rejection:', err?.stack || err);
+  diagnostic('casty: unhandled rejection:', err?.stack || err);
   process.exit(1);
 });
 // Signals before main() installs the graceful shutdown still clean up via 'exit'
@@ -285,7 +286,7 @@ async function main() {
   // Target events, tab commands and resizes share one active screencast.
   function changeView(fn) {
     const result = transition.then(() => !shuttingDown && fn());
-    transition = result.catch(err => console.error('casty: view error:', err.message));
+    transition = result.catch(err => diagnostic('casty: view error:', err.message));
     return transition;
   }
   const tabRow = () => tabs.size > 1 && geometry.rows >= 3 ? geometry.rows : 0;
@@ -364,7 +365,7 @@ async function main() {
         tab ??= { id, url: 'about:blank' };
         tabs.set(id, tab);
         tab.client = client;
-        client.on('error', err => console.error('casty: page CDP error:', err.message));
+        client.on('error', err => diagnostic('casty: page CDP error:', err.message));
         tab.input = startInputHandling(client, geometry.cellWidth, geometry.cellHeight, geometry.zoom, bindings,
           (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
           () => { if (tab === active) stream?.forceCapture(); },
@@ -556,18 +557,18 @@ async function main() {
   await control.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true,
     flatten: true, filter: [{ type: 'page' }, { exclude: true }] });
 
-  console.error(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat} macOption=${macOption}`);
-  if (mouseTraceFile) console.error(`casty: mouse trace ${mouseTraceFile}`);
+  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat} macOption=${macOption}`);
+  if (mouseTraceFile) diagnostic(`casty: mouse trace ${mouseTraceFile}`);
   hideCursor();
   enableMouse();
   await changeView(() => display(firstTab));
-  firstTab.client.send('Page.navigate', { url: await pages.resolve(url) }).catch(e => console.error('casty: navigate error:', e.message));
+  firstTab.client.send('Page.navigate', { url: await pages.resolve(url) }).catch(e => diagnostic('casty: navigate error:', e.message));
 
   async function shutdown(reason) {
     if (shuttingDown) return;
     shuttingDown = true;
     pages.close();
-    console.error(`casty: ${reason || 'shutting down...'}`);
+    diagnostic(`casty: ${reason || 'shutting down...'}`);
     void stopStream().catch(() => {});
     const proc = browser.proc;
     if (proc.exitCode === null && proc.signalCode === null) {
@@ -599,7 +600,7 @@ async function main() {
       const previous = geometry;
       geometry = t;
       const v = viewport();
-      console.error(`casty: resize ${v.width}x${v.height} (dev:${t.width}x${v.pixels}) cell:${t.cellWidth}x${t.cellHeight} size:${t.sizeSource} zoom:${t.zoom.toFixed(2)}`);
+      diagnostic(`casty: resize ${v.width}x${v.height} (dev:${t.width}x${v.pixels}) cell:${t.cellWidth}x${t.cellHeight} size:${t.sizeSource} zoom:${t.zoom.toFixed(2)}`);
       disableDedup(3000);
       try { await display(active, 'terminal'); }
       catch (error) {
@@ -626,7 +627,7 @@ try {
 } catch (err) {
   // Restore stdin from raw mode (prevent CSI 14t response leak)
   try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
-  console.error('casty: error:', err.message);
+  diagnostic('casty: error:', err.message);
   try { chromeProc?.kill(); } catch {}
   await mediaRef?.cleanup().catch(() => {});
   process.exit(1); // 'exit' handler restores the terminal
