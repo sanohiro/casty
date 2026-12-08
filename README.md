@@ -111,6 +111,8 @@ casty   # opens home page
 | Alt+L | Address bar |
 | Alt+F | Hint mode (Vimium-style) |
 | Alt+Left / Right | Back / Forward |
+| Ctrl+T / Ctrl+W | Open a new tab / Close the current tab |
+| Alt+Up / Alt+Down | Previous tab / Next tab (also Ctrl+PageUp / Ctrl+PageDown) |
 | Alt+C | Copy selected text |
 | Ctrl+V | Paste |
 | Ctrl+Q | Quit |
@@ -148,15 +150,31 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 Right-click the address bar to show **Back**, **Forward**, **Reload**, and **Home** on the same row. Home opens your configured home page. Click an item, or select it with **← / →** and press **Enter**. **Esc** closes the menu.
 
+![Address bar menu with Back, Forward, Reload, and Home](docs/screenshot-address-menu.png)
+
 ### Mouse and trackpad navigation
 
 Use the mouse's Back and Forward buttons to move one history entry at a time in terminals that report side buttons. If your terminal reports horizontal scrolling, you can also use a trackpad or tilt wheel. Scroll horizontally over the address bar to navigate history. Over the page, the content scrolls first. Continuing in the same direction at its edge can navigate history.
 
 A long swipe can move more than one history entry. Use the side buttons or **Alt+Left / Alt+Right** to move one entry at a time.
 
+### Tabs
+
+The terminal window title shows `Page title | casty` for the active page. On exit, casty restores the previous title on terminals with a title stack and resets to the terminal default elsewhere. Opening a second tab shows a single tab row at the bottom. If more tabs are open than fit on the row, click **‹** or **›** to select the first hidden tab on that side. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it. Closing the last tab with **Ctrl+W** quits casty.
+
+![Field Notes selected between Reading List and Reference](docs/screenshot-tabs.png)
+
+Press **Ctrl+T** to open a tab, **Alt+Up** or **Alt+Down** to switch to the previous or next tab, and **Ctrl+W** to close the current tab.
+
+Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
+
 ### Page alerts and confirmations
 
-When a web page opens `alert()` or `confirm()`, its message appears in the address bar at the top of the terminal.
+When a web page opens `alert()` or `confirm()`, its message appears in the address bar at the top of the terminal. Click the displayed key hint or action label to respond.
+
+![Alert with the Close action](docs/screenshot-alert.png)
+
+![Confirmation with OK and Cancel](docs/screenshot-confirm.png)
 
 | Dialog | Enter | Esc |
 |--------|-------|-----|

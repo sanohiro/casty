@@ -106,6 +106,24 @@ test('narrow dialogs identify their actions on every page of a Japanese message'
   }
 });
 
+test('dialog click targets follow the visible key labels at each width', () => {
+  withBar(80, LONG_URL, ({ bar, draw }) => {
+    bar.cancelEditing();
+    for (const cols of [80, 24, 20, 12, 5]) {
+      process.stdout.columns = cols;
+      const line = draw(() => bar.setDialog('confirm', 'x'.repeat(90))).text;
+      for (const match of line.matchAll(/\[Enter\] OK|\[Esc\] Cancel|↵OK|Esc:No|Esc×|OK|No/g)) {
+        const action = match[0].includes('OK') ? 'accept' : 'cancel';
+        for (let i = 0; i < match[0].length; i++) assert.equal(bar.dialogActionAt(match.index + i + 1), action);
+      }
+      for (const match of line.matchAll(/[ /?→x]/g)) {
+        if (match[0] !== ' ' || line[match.index - 1] !== ']')
+          assert.equal(bar.dialogActionAt(match.index + 1), undefined);
+      }
+    }
+  });
+});
+
 test('dialog page totals include the space taken by double-digit page numbers', () => {
   withBar(58, LONG_URL, ({ bar, draw }) => {
     bar.cancelEditing();

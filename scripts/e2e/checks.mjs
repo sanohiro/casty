@@ -123,11 +123,32 @@ new MutationObserver(() => {
 const searchPage = (q) => `<!doctype html><meta charset="utf-8"><title>search</title><body style="margin:0;background:#9cf">
 <script>${MARK} mark({ e: 'search', q: ${JSON.stringify(q)} })</script>`;
 
+// Real Chrome targets with a known favicon and a page key probe for tab focus.
+const tabPage = path => `<!doctype html><meta charset="utf-8">
+<title>${path === '/tab-root' ? 'タブの一覧' : '新しいページ'}</title>
+<link rel="icon" href="/tab-icon.svg">
+<style>body{margin:0;font:24px sans-serif}a,button{display:block;height:26vh;width:100%;box-sizing:border-box}</style>
+<a href="/tab-child">Open a link</a><a href="/tab-child" target="_blank" rel="noopener">Open a new tab</a>
+<button onclick="window.open('/tab-popup')">Open a popup</button>
+<script>${MARK}
+addEventListener('pageshow', () => mark({e:'tab-ready'}));
+addEventListener('keydown', event => {
+  if (event.key === 'ArrowRight') mark({e:'tab-key', height: innerHeight});
+  if (event.key === 'd') mark({e:'tab-dialog', answer: confirm('続けますか？')});
+  if (event.key === 'x') window.close();
+});
+</script>`;
+
 const marks = [];
 const server = createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname === '/mark') { marks.push(JSON.parse(u.searchParams.get('d'))); res.end(); return; }
   res.setHeader('content-type', 'text/html; charset=utf-8');
+  if (u.pathname === '/tab-icon.svg') {
+    res.setHeader('content-type', 'image/svg+xml');
+    return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#008c52"/></svg>');
+  }
+  if (['/tab-root', '/tab-child', '/tab-popup'].includes(u.pathname)) return res.end(tabPage(u.pathname));
   if (u.pathname === '/search') return res.end(searchPage(u.searchParams.get('q')));
   const pages = { '/t': targets, '/w': widgets, '/two': pageTwo, '/h': hintsPage };
   res.end(pages[u.pathname] ?? `<!doctype html><title>${u.pathname.length}</title><body style="background:#cfc"><script>${MARK} mark({ e: 'other', len: location.href.length })</script>`);
@@ -623,6 +644,55 @@ try {
     if (text && !text[0].startsWith(' > stream')) throw new Error(`line 1: ${text[0]}`);
     if (m.q !== 'stream') throw new Error(`searched ${JSON.stringify(m.q)}`);
     return { framesWhileEditing: s.frames() - before };
+  });
+
+  await check('tabs: browser targets, background links, dialogs and bottom row', async () => {
+    await navigateBar(s, base + '/tab-root');
+    const click = (button, x, y) => s.input(s.mouse(button, x, y) + s.mouse(button, x, y, true));
+    async function focused(path) {
+      const start = marks.length;
+      const timer = setInterval(() => s.input('\x1b[C'), 100);
+      try {
+        return await waitFor(() => marks.slice(start).find(m => m.e === 'tab-key' && m.path === path),
+          4000, 'focus on ' + path);
+      } finally { clearInterval(timer); }
+    }
+    const full = (await focused('/tab-root')).height;
+    // A normal target=_blank click selects the new target.
+    click(0, .3, .42);
+    const child = await focused('/tab-child');
+    if (!(child.height < full)) throw new Error('Missing bottom tab row');
+    const text = await screenText(s);
+    if (text && !text[0].includes('/tab-child')) throw new Error('Wrong active address: ' + text[0]);
+    await s.screenshot('bottom-tabs');
+
+    const start = marks.length;
+    s.input('d');
+    await sleep(250);
+    s.input('\x1b');
+    await waitFor(() => marks.slice(start).some(m => m.e === 'tab-dialog' && !m.answer), 4000, 'cancel confirmation');
+    s.input('\x17');
+    if ((await focused('/tab-root')).height !== full) throw new Error('Tab row did not collapse');
+
+    for (const button of [16, 1]) {
+      const opened = marks.length;
+      click(button, .3, .16);
+      await waitFor(() => marks.slice(opened).some(m => m.e === 'tab-ready' && m.path === '/tab-child'), 4000, 'background link');
+      await focused('/tab-root');
+      s.input('\x1b[1;3B');
+      await focused('/tab-child');
+      s.input('\x17');
+      await focused('/tab-root');
+    }
+    click(0, .3, .69);
+    await focused('/tab-popup');
+    s.input('x');
+    await focused('/tab-root');
+    s.input('\x14');
+    await waitFor(() => s.trace().findLast(e => e.event === 'viewport').height < full, 4000, 'new tab opened');
+    s.input('\x17');
+    await focused('/tab-root');
+    return {};
   });
 
   await check('pointer navigation: side buttons, swipes and address menu', async () => {
