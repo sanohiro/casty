@@ -37,7 +37,7 @@ If you're working over SSH on a headless server and need to check a web page, yo
 
 Camera and microphone can be streamed to WebRTC sites like Google Meet, Zoom, etc. via ffmpeg. Requires `ffmpeg` installed. Background effects are not available since the video is captured directly from the device. See [Configuration](#configuration) to enable.
 
-When a site requests a camera or microphone, the address bar shows the site and requested devices. Press **F2** to allow or **Esc** to deny, or click the displayed action. casty remembers each allowed device for that site until you quit.
+When a site requests a camera or microphone, the address bar shows the site and requested devices. Press **F2** to allow or **Esc** to deny, or click the displayed action. casty remembers each allowed device for that site across windows until the last window closes.
 
 ![Address bar asking whether to allow a site to use the microphone](docs/screenshot-media-permission.png)
 
@@ -127,7 +127,7 @@ casty   # opens home page
 | Alt+Up / Alt+Down | Previous tab / Next tab (also Ctrl+PageUp / Ctrl+PageDown) |
 | Alt+C | Copy selected text |
 | Ctrl+V | Paste |
-| Ctrl+Q | Quit |
+| Ctrl+Q | Close this casty window and its tabs |
 
 Customizable via `~/.casty/keys.json`.
 
@@ -172,13 +172,15 @@ A long swipe can move more than one history entry. Use the side buttons or **Alt
 
 ### Tabs
 
-The terminal window title shows `Page title | casty` for the active page. On exit, casty restores the previous title on terminals with a title stack and resets to the terminal default elsewhere. Opening a second tab shows a single tab row at the bottom. If more tabs are open than fit on the row, click **‹** or **›** to select the first hidden tab on that side. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it. Closing the last tab with **Ctrl+W** quits casty.
+Run `casty` in another terminal tab, window, or tmux pane to open a second browser window. Each invocation has its own active tab, viewport, and keyboard and mouse input. Windows using the same profile on this computer share one Chrome process and the same site data. Ctrl+Q closes the current window. Closing the last tab with Ctrl+W also closes that window. Chrome exits when the last window closes.
+
+The terminal window title shows `Page title | casty` for the active page. On exit, casty restores the previous title on terminals with a title stack and resets to the terminal default elsewhere. Opening a second tab shows a single tab row at the bottom. If more tabs are open than fit on the row, click **‹** or **›** to select the first hidden tab on that side. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it.
 
 ![Field Notes selected between Reading List and Reference](docs/screenshot-tabs.png)
 
 Press **Ctrl+T** to open a tab, **Alt+Up** or **Alt+Down** to switch to the previous or next tab, and **Ctrl+W** to close the current tab.
 
-Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
+Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab in the originating window. Popups use that terminal's viewport even when the site requests a specific size. A page created by an external CDP client without an opener goes to the window that most recently created or selected a tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
 
 **bcon** reserves Ctrl-click for copying URLs in terminal text. To open a link in a background tab, point to it and press the middle mouse button (usually the scroll wheel). On a trackpad that supports three-finger taps, leave the pointer over the link and tap with three fingers. This uses tap-to-click, which bcon enables by default.
 
@@ -224,7 +226,7 @@ Open `casty://settings` to edit your preferences. The home page and search URL t
 
 Under **Browser cache**, select **Clear cache…** to remove cached images and files for all sites. When the confirmation appears, press **Enter** to clear the cache, **Esc** to dismiss it, or **Tab** then **Enter** to select **Cancel**. Cookies, site storage, and bookmarks are kept.
 
-When you quit and reopen casty with the same profile (`~/.casty/profile`), sites keep their IndexedDB records, localStorage, and unexpired persistent cookies. Session cookies expire when you quit. One running Chrome process can use the profile at a time.
+When you reopen casty with the same profile (`~/.casty/profile`), sites keep their IndexedDB records, localStorage, and unexpired persistent cookies. Session cookies expire when the last casty window closes.
 
 You can also edit `~/.casty/config.json` directly.
 

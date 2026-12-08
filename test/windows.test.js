@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { waitFor } from '../scripts/e2e/harness.mjs';
+import { CDPClient } from '../lib/cdp.js';
+
+const shell = process.env.CASTY_TEST_HEADLESS_SHELL;
+test('concurrent terminal windows share storage and own their tabs until the last exit', { skip: !shell, timeout: 45000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-windows-'));
+  const events = [];
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/report') {
+      events.push(url.searchParams);
+      return res.writeHead(204).end();
+    }
+    const name = url.pathname.slice(1);
+    res.writeHead(200, { 'content-type': 'text/html' }).end(`<title>${name}</title>
+      <style>html,body{margin:0}a{display:block;height:100px}</style><a href="/same">Open</a>
+      <script>
+      const report = (key, data = {}) => fetch('/report?' + new URLSearchParams({name: document.title, key, ...data}));
+      const db = new Promise(resolve => {
+        const req = indexedDB.open('shared', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('values');
+        req.onsuccess = () => resolve(req.result);
+      });
+      onkeydown = async e => {
+        if (e.key === 'o') window.open('/popup', '_blank', 'popup,width=320,height=200');
+        if (e.key === 's') {
+          document.cookie = 'signed=yes; Path=/';
+          localStorage.value = 'stored';
+          sessionStorage.value = 'left';
+          const tx = (await db).transaction('values', 'readwrite');
+          tx.objectStore('values').put('shared record', 'key');
+          tx.oncomplete = () => report('written');
+        }
+        if (e.key === 'v') {
+          const req = (await db).transaction('values').objectStore('values').get('key');
+          req.onsuccess = () => report('read', {
+            cookie: document.cookie, value: localStorage.value, record: req.result,
+            session: sessionStorage.value || '', width: innerWidth, opener: !!window.opener,
+          });
+        }
+      };
+      report('loaded');
+      </script>`);
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const opened = [];
+  t.after(async () => {
+    for (const win of opened) if (win.proc.exitCode === null && win.proc.signalCode === null) win.proc.kill();
+    await Promise.all(opened.map(win => win.exit));
+    server.closeAllConnections(); server.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+  function launch(name) {
+    const proc = spawn(process.execPath, ['--input-type=module', '-e',
+      "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
+      '--', '--headless-shell', shell, name.startsWith('casty://') ? name : base + '/' + name], {
+      env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline' },
+    });
+    const win = { proc, exit: once(proc, 'exit'), title: '', stderr: '' };
+    let tail = '';
+    proc.stdout.setEncoding('utf8').on('data', chunk => {
+      const buf = tail + chunk;
+      for (const m of buf.matchAll(/\x1b\]2;([^\x1b\x07]*)\x1b\\/g)) win.title = m[1];
+      tail = buf.slice(-100);
+    });
+    proc.stderr.on('data', data => { win.stderr += data; });
+    opened.push(win);
+    return win;
+  }
+  const key = (win, str) => win.proc.stdin.write(str);
+  async function title(win, name) {
+    try { await waitFor(() => win.title === name + ' | casty', 7000, 'window title ' + name); }
+    catch (err) {
+      throw new Error(`Expected ${name}, last title ${win.title}, exit ${win.proc.exitCode}: ${win.stderr}`, { cause: err });
+    }
+  }
+  const event = (name, key, from = 0) => waitFor(() => events.slice(from).find(e =>
+    e.get('name') === name && e.get('key') === key), 5000, key + ' in ' + name);
+
+  const left = launch('left'), right = launch('right');
+  await Promise.all([title(left, 'left'), title(right, 'right')]);
+  const profile = join(home, '.casty/profile');
+  const claims = () => readdirSync(join(profile, '.casty-running')).filter(f => f.endsWith('-active'));
+  assert.equal(claims().length, 1);
+  const chromePid = Number(claims()[0].split('-')[0]);
+  key(left, 's'); await event('left', 'written');
+  key(right, 'v');
+  const read = await event('right', 'read');
+  assert.equal(read.get('cookie'), 'signed=yes'); assert.equal(read.get('value'), 'stored');
+  assert.equal(read.get('record'), 'shared record'); assert.equal(read.get('session'), '');
+
+  key(left, 'o'); await title(left, 'popup'); key(left, 'v');
+  const popup = await event('popup', 'read');
+  assert.equal(popup.get('opener'), 'true'); assert.ok(Number(popup.get('width')) > 320);
+  assert.equal(right.title, 'right | casty');
+  key(left, '\x17'); await title(left, 'left');
+
+  // The two native middle clicks create identical URLs without CDP opener IDs.
+  const click = '\x1b[<1;6;3M\x1b[<1;6;3m';
+  key(left, click); key(right, click);
+  await waitFor(() => events.filter(e => e.get('name') === 'same' && e.get('key') === 'loaded').length === 2,
+    7000, 'both background links');
+  assert.equal(left.title, 'left | casty'); assert.equal(right.title, 'right | casty');
+  key(left, '\x1b[1;3B'); key(right, '\x1b[1;3B');
+  await Promise.all([title(left, 'same'), title(right, 'same')]);
+
+  key(right, '\x1b[1;3A'); await title(right, 'right');
+  const [port, wsPath] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
+  const control = new CDPClient();
+  await control.connect('ws://127.0.0.1:' + port + wsPath);
+  try {
+    await control.send('Target.createTarget', { url: base + '/external', newWindow: true });
+    await title(right, 'external');
+    assert.equal(left.title, 'same | casty');
+    key(right, '\x17'); await title(right, 'same');
+  } finally { control.close(); }
+
+  key(left, '\x11'); assert.equal((await left.exit)[0], 0, left.stderr);
+  process.kill(chromePid, 0);
+  const urls = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).map(p => p.url);
+  assert.equal(urls.filter(u => u === base + '/same').length, 1);
+  assert.ok(!urls.includes(base + '/left'));
+  key(right, '\x17'); await title(right, 'right');
+
+  // A dropped terminal must not take the other windows or its tabs with it.
+  const third = launch('third'); await title(third, 'third'); third.proc.kill('SIGKILL'); await third.exit;
+  const offset = events.length; key(right, 'v'); await event('right', 'read', offset);
+
+  const editors = [launch('casty://bookmarks'), launch('casty://bookmarks')];
+  await Promise.all(editors.map(win => title(win, 'Bookmarks')));
+  const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+  const apis = pages.filter(p => p.url.endsWith('/bookmarks')).map(p => new URL('api/bookmarks', p.url));
+  assert.equal(apis.length, 2);
+  const { version } = await (await fetch(apis[0])).json();
+  const saves = await Promise.all(apis.map((api, i) => fetch(api, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: api.origin },
+    body: JSON.stringify({ version, action: 'add', name: 'window ' + i, url: base }),
+  })));
+  assert.deepEqual(saves.map(r => r.status).sort(), [200, 409]);
+  for (const win of editors) key(win, '\x17');
+  await Promise.all(editors.map(win => win.exit));
+
+  key(right, '\x11'); assert.equal((await right.exit)[0], 0, right.stderr);
+  assert.deepEqual(claims(), []);
+  assert.throws(() => process.kill(chromePid, 0), { code: 'ESRCH' });
+
+  const exiting = launch('exiting'); await title(exiting, 'exiting');
+  key(exiting, '\x11');
+  const arriving = launch('arriving'); await title(arriving, 'arriving');
+  assert.equal((await exiting.exit)[0], 0);
+  key(arriving, 'v'); assert.equal((await event('arriving', 'read')).get('record'), 'shared record');
+  key(arriving, '\x17'); assert.equal((await arriving.exit)[0], 0);
+  assert.deepEqual(claims(), []);
+});

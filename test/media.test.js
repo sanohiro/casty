@@ -440,12 +440,13 @@ test('casty authorizes each requested device from its address bar', { skip: !hea
   await writeFile(join(home, '.casty/config.json'), JSON.stringify({
     media: true, videoDevice: 'test-video', audioDevice: 'test-input', homeUrl: origin,
   }));
-  const cli = spawn(process.execPath, ['--input-type=module', '-e',
+  const launchWindow = () => spawn(process.execPath, ['--input-type=module', '-e',
     "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
     '--', '--headless-shell', headlessShellPath, origin], {
     env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline' },
   });
-  const exited = once(cli, 'exit');
+  const cli = launchWindow(), exited = once(cli, 'exit');
+  let other, otherExit;
   let output = '';
   cli.stdout.on('data', data => { output += data.toString(); });
   cli.stderr.resume();
@@ -478,13 +479,28 @@ test('casty authorizes each requested device from its address bar', { skip: !hea
     output = '';
     press('\x17');
     await until(() => output.includes('[Mic]'));
-    press('s');
-    await until(async () => (await f.counts()).stops === 2);
+
+    other = launchWindow();
+    otherExit = once(other, 'exit');
+    let otherOutput = '';
+    other.stdout.on('data', data => { otherOutput += data.toString(); });
+    other.stderr.resume();
+    await until(() => events.filter(x => x === 'ready').length === 3 && otherOutput.includes('[Mic]'));
+    other.stdin.write('a');
+    await until(() => events.filter(x => x === 'audio').length === 2);
+    assert.equal((await f.counts()).starts, 2); // Both windows use the same microphone process.
     press('\x11');
     assert.equal((await exited)[0], 0);
+    assert.equal((await f.counts()).stops, 1);
+    other.stdin.write('s');
+    await until(async () => (await f.counts()).stops === 2);
+    other.stdin.write('\x11');
+    assert.equal((await otherExit)[0], 0);
   } finally {
     cli.kill();
     await exited;
+    other?.kill();
+    await otherExit;
     site.closeAllConnections();
     site.close();
   }

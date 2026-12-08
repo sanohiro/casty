@@ -43,6 +43,11 @@ closing two solid-color pages, and checks for a cleared display or an
 intermediate blank frame. The test also exercises background links, tabs
 opened by Chrome, per-tab confirmations, favicons, and bottom-row clicks.
 
+The multi-window regression starts two CLIs simultaneously with the same
+profile. It checks site storage, popup ownership, simultaneous middle-clicks
+on identical links, conflicting bookmark edits, and Chrome's lifetime when
+a terminal quits or disconnects unexpectedly.
+
 These tests check the input-to-image bridge. Native terminal mouse reporting and
 Kitty rendering still require a check in the target terminal on its actual OS.
 

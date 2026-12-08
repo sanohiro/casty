@@ -68,10 +68,13 @@ test('clearScreen keeps raw kitty output outside tmux', async () => {
   });
 });
 
-test('clearScreen wraps kitty delete sequence for tmux passthrough', async () => {
+test('clearScreen only deletes this window’s image inside tmux', async () => {
   await withKitty({ TMUX: '/tmp/tmux-1/default,1,0' }, (kitty) => {
     const output = captureStdout(() => kitty.clearScreen());
-    assert.equal(output, `${tmuxWrap('\x1b_Ga=d,d=A,q=2;\x1b\\')}\x1b[2J\x1b[H`);
+    assert.equal(output, '\x1b[2J\x1b[H');
+    captureStdout(() => kitty.sendFrame('abc'));
+    const cleared = captureStdout(() => kitty.clearScreen());
+    assert.equal(cleared, tmuxWrap(`\x1b_Ga=d,d=I,i=${kitty.windowImageId(1)},q=2;\x1b\\`) + output);
   });
 });
 
@@ -88,7 +91,7 @@ test('sendFrame wraps chunked inline kitty graphics for tmux', async () => {
     kitty.setDisplaySize(10, 5);
     const payload = 'a'.repeat(5000);
     const sequence = [
-      `\x1b_Ga=T,f=100,q=2,C=1,i=1,c=10,r=5,m=1;${payload.slice(0, 4096)}\x1b\\`,
+      `\x1b_Ga=T,f=100,q=2,C=1,i=${kitty.windowImageId(1)},c=10,r=5,m=1;${payload.slice(0, 4096)}\x1b\\`,
       `\x1b_Gm=0;${payload.slice(4096)}\x1b\\`,
     ].join('');
 
@@ -106,7 +109,7 @@ test('sendFrame wraps file transfer mode for tmux', async () => {
 
     assert.equal(
       output,
-      `${CURSOR_HOME}${tmuxWrap(`\x1b_Ga=T,f=100,t=f,q=2,C=1,i=1,c=10,r=5;${tmpPathB64}\x1b\\`)}`,
+      `${CURSOR_HOME}${tmuxWrap(`\x1b_Ga=T,f=100,t=f,q=2,C=1,i=${kitty.windowImageId(1)},c=10,r=5;${tmpPathB64}\x1b\\`)}`,
     );
     // Frame file is private and holds the decoded image bytes
     assert.ok(tmpPath.startsWith(tmpdir()));
@@ -126,18 +129,18 @@ for (const TERM_PROGRAM of ['ghostty', 'kitty', 'bcon']) {
           captureStdout(() => kitty.sendFrame('a'.repeat(9000)));
           const output = captureStdout(() => kitty.sendFrame('b'.repeat(9000)));
           const raw = TMUX ? output.slice(CURSOR_HOME.length + 7, -2).replaceAll('\x1b\x1b', '\x1b') : output.slice(CURSOR_HOME.length);
-          assert.match(raw, /^\x1b_Ga=T,[^;]*i=2,c=20,r=10/);
-          assert.ok(raw.endsWith('\x1b_Ga=d,d=I,i=1,q=2;\x1b\\'));
+          assert.ok(raw.startsWith('\x1b_Ga=T,') && raw.includes(`i=${kitty.windowImageId(2)},c=20,r=10`));
+          assert.ok(raw.endsWith(`\x1b_Ga=d,d=I,i=${kitty.windowImageId(1)},q=2;\x1b\\`));
           if (kitty.transport === 'inline') {
             assert.ok(raw.indexOf('\x1b_Gm=0;') < raw.indexOf('a=d,d=I'));
           }
           assert.equal(captureStdout(() => kitty.sendFrame('b'.repeat(9000))), '');
           const next = captureStdout(() => kitty.sendFrame('c'.repeat(9000)));
-          assert.match(next, /a=T,[^;]*i=1,c=20,r=10/);
-          assert.match(next, /a=d,d=I,i=2,q=2/);
+          assert.ok(next.includes(`i=${kitty.windowImageId(1)},c=20,r=10`));
+          assert.ok(next.includes(`a=d,d=I,i=${kitty.windowImageId(2)},q=2`));
           captureStdout(() => kitty.clearScreen());
           const reset = captureStdout(() => kitty.sendFrame('c'.repeat(9000)));
-          assert.match(reset, /a=T,[^;]*i=1,c=20,r=10/);
+          assert.ok(reset.includes(`i=${kitty.windowImageId(1)},c=20,r=10`));
           assert.doesNotMatch(reset, /a=d/);
         } finally { kitty.cleanup(); }
       });
@@ -293,9 +296,9 @@ test('known terminals skip the transport probe; tmux probes through passthrough'
   await withKitty({ TMUX: '/tmp/tmux-1/default,1,0', TERM_PROGRAM: 'tmux' }, async (kitty) => {
     const query = kitty.fileProbeQuery();
     // Wrapped for the outer terminal, every ESC doubled inside the envelope
-    assert.match(query, /^\x1bPtmux;\x1b\x1b_Ga=q,t=f,f=100,i=510551;[A-Za-z0-9+/=]+\x1b\x1b\\\x1b\\$/);
+    assert.match(query, /^\x1bPtmux;\x1b\x1b_Ga=q,t=f,f=100,i=\d+;[A-Za-z0-9+/=]+\x1b\x1b\\\x1b\\$/);
     assert.equal(kitty.transport, 'inline');
-    kitty.checkFileProbeReply('\x1b_Gi=510551;OK\x1b\\');
+    kitty.checkFileProbeReply(`\x1b_Gi=${kitty.windowImageId(0x7ca57)};OK\x1b\\`);
     assert.equal(kitty.transport, 'file');
   });
 });
