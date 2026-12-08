@@ -39,13 +39,13 @@ ffmpeg 経由でカメラとマイクをキャプチャし、Google Meet や Zoo
 
 サイトがカメラやマイクを要求すると、アドレスバーにサイト名と機器名が出ます。**F2** で許可、**Esc** で拒否できます。表示された操作名をクリックしても応答できます。許可はサイト・機器ごとに全ウィンドウで共有され、最後のウィンドウを閉じるまで有効です。
 
-![サイトがマイクを要求したときの許可表示](docs/screenshot-media-permission.png)
+<p><img src="docs/screenshot-media-permission.png" alt="サイトがマイクを要求したときの許可表示" width="780"></p>
 
 機器の使用中は、別のタブでもURLの先頭に **[Mic]**、**[Cam]**、または **[Mic+Cam]** が表示されます。
 
-![マイクだけを使用中のアドレスバー](docs/screenshot-microphone-active.png)
+<p><img src="docs/screenshot-microphone-active.png" alt="マイクだけを使用中のアドレスバー" width="780"></p>
 
-![カメラとマイクの使用中に別のタブで見える表示](docs/screenshot-camera-and-microphone-active.png)
+<p><img src="docs/screenshot-camera-and-microphone-active.png" alt="カメラとマイクの使用中に別のタブで見える表示" width="780"></p>
 
 **Alt+L** でURLを編集中は表示だけが隠れ、収録は続きます。別ページへ移動すると、元のページの収録と未回答の許可要求は終了します。ページ内リンク（`#`）での移動中や、別のタブが同じ機器を使っている間は収録が続きます。
 
@@ -130,7 +130,7 @@ casty   # ホームページを開く
 
 アドレスバーを右クリックすると、同じ行に **Back**（戻る）、**Forward**（進む）、**Reload**（再読み込み）、**Home**（設定したホームページ）が表示されます。項目をクリックするか、**← / →** で選んで **Enter** で実行します。**Esc** で閉じます。
 
-![アドレスバーの右クリックメニュー](docs/screenshot-address-menu.png)
+<p><img src="docs/screenshot-address-menu.png" alt="アドレスバーの右クリックメニュー" width="780"></p>
 
 ### マウスとトラックパッドで戻る・進む
 
@@ -154,11 +154,11 @@ casty   # ホームページを開く
 
 ### ページのダイアログ
 
-ページの通知、確認、テキスト入力、未保存ページからの離脱確認は、画面最上部のアドレスバーに表示されます。表示されたキー名や操作名をクリックしても応答できます。
+ページの通知、確認、テキスト入力、未保存ページからの離脱確認は、画面最上部のアドレスバーに表示されます。表示されたキーを押すか、キー名をクリックして応答できます。
 
-![Closeで閉じる通知](docs/screenshot-alert.png)
+<p><img src="docs/screenshot-alert.png" alt="EnterまたはEscで閉じる通知" width="780"></p>
 
-![OKとCancelを選べる確認ダイアログ](docs/screenshot-confirm.png)
+<p><img src="docs/screenshot-confirm.png" alt="下書きを破棄するかをEnterとEscで選ぶ確認ダイアログ" width="780"></p>
 
 | ダイアログ | Enter | Esc |
 |------------|-------|-----|
@@ -169,9 +169,9 @@ casty   # ホームページを開く
 
 テキスト入力では初期値が選択されており、文字を入力すると置き換わります。
 
-![表示名の入力欄で初期値Guestが選択された状態](docs/screenshot-prompt.png)
+<p><img src="docs/screenshot-prompt.png" alt="表示名の入力欄で初期値Guestが選択された状態" width="780"></p>
 
-![未保存のページを離れるときの確認](docs/screenshot-beforeunload.png)
+<p><img src="docs/screenshot-beforeunload.png" alt="未保存のページを離れるときの確認" width="780"></p>
 
 通知や確認の長いメッセージはアドレスバーの幅に合わせてページ分けされます。**← / →** で前後のページを読み、**Home / End** で先頭・末尾へ移動できます。表示幅に余裕があれば、`1/3 →` のように現在のページと総ページ数も表示されます。どのページでも **Enter** と **Esc** は上の表のとおりに使えます。
 
