@@ -14,10 +14,12 @@ import { dispatchClick } from '../lib/click.js';
 import { HintMode } from '../lib/hints.js';
 import { printableKey, dispatchKey } from '../lib/input.js';
 import { observeHorizontalWheel } from '../lib/swipe.js';
+import { pageIcon } from '../lib/tabbar.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
   const server = createServer((req, res) => {
+    if (req.url === '/stalled-icon') return;
     res.setHeader('Content-Type', 'text/html');
     res.end('<!doctype html><style>body{margin:0}</style><button id="target" style="position:absolute;left:190px;top:140px;width:20px;height:20px">X</button><a id="next" href="/next" style="position:absolute;left:60px;top:200px;width:100px;height:20px">Next page</a><script>window.clicks=[];document.addEventListener("click",e=>clicks.push({x:e.clientX,y:e.clientY,id:e.target.id,trusted:e.isTrusted}));</script>');
   });
@@ -60,6 +62,14 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { clearTimeout(timer); }
   };
   await navigate();
+
+  await t.test('an unresponsive favicon falls back before the CDP request timeout', async () => {
+    try {
+      const icon = await evaluate("const icon = document.createElement('link'); icon.rel = 'icon'; icon.href = '/stalled-icon'; document.head.append(icon); icon.href");
+      const value = await within(evaluate('(' + pageIcon + ')(' + JSON.stringify(icon) + ')'), 5900);
+      assert.equal(value, '');
+    } finally { await navigate(); }
+  });
 
   await t.test('horizontal wheels respect nested scroll areas, CSS boundaries and canceled events', async () => {
     await evaluate(`document.body.innerHTML = '<div id="scroller" style="width:120px;height:80px;overflow:auto"><div style="width:800px;height:60px"></div></div>'`);

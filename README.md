@@ -131,6 +131,8 @@ casty   # opens home page
 
 Customizable via `~/.casty/keys.json`.
 
+On macOS, use `--no-mac-option` to type characters such as **ç** and **ƒ** with Option. Terminals configured to send an Escape prefix can still send Alt shortcuts.
+
 ### From a Mac over SSH
 
 When you use casty on a Linux server over SSH from a Mac, some keys stop
@@ -158,7 +160,9 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 ### Address Bar
 
-Press **Alt+L** to enter a URL or search query. While editing, Ctrl+W deletes the word to the left of the cursor. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
+Press **Alt+L** to enter a URL or search query. While editing, Ctrl+W deletes the word to the left of the cursor. A multiline terminal paste stays in the address bar as one edit. Press Enter to submit it. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
+
+If a terminal paste stalls for a second, press **Esc** to discard it and leave the address bar.
 
 Right-click the address bar to show **Back**, **Forward**, **Reload**, and **Home** on the same row. Home opens your configured home page. Click an item, or select it with **← / →** and press **Enter**. **Esc** closes the menu.
 
@@ -198,6 +202,8 @@ Page alerts, confirmations, text prompts, and unsaved-change warnings appear in 
 | Confirmation (`confirm`) | OK | Cancel |
 | Text input (`prompt`) | Submit the edited text | Cancel |
 | Unsaved changes (`beforeunload`) | Leave the page | Stay on the page |
+
+Ctrl+C has the same effect as Esc in a page dialog. Ctrl+Q closes the current casty window.
 
 In a text prompt, type to replace the selected default value. Ctrl+W deletes the word to the left of the cursor.
 

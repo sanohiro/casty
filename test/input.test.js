@@ -34,6 +34,10 @@ test('terminal cells map to CSS coordinates before and after a font-size change'
 test('local addresses use HTTP while host ports and explicit schemes are preserved', () => {
   assert.equal(toURL('localhost:3000/path'), 'http://localhost:3000/path');
   assert.equal(toURL('127.0.0.1:8080'), 'http://127.0.0.1:8080');
+  assert.equal(toURL('[2001:db8::1]:8080/'), 'http://[2001:db8::1]:8080/');
+  assert.equal(toURL('日本語.jp'), 'https://日本語.jp');
+  assert.match(toURL('999.999.999.999'), /999\.999\.999\.999$/);
+  assert.ok(!toURL('999.999.999.999').startsWith('http://999'));
   assert.equal(toURL('[::1]:9000'), 'http://[::1]:9000');
   assert.equal(toURL('example.com:8080/path'), 'https://example.com:8080/path');
   assert.equal(toURL('https://example.com'), 'https://example.com');
@@ -763,7 +767,65 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     await new Promise(r => setTimeout(r, 80));
     assert.equal(texts().length, before);
 
-    // Outside editing, Ctrl+C still quits immediately
+    input('\\x1b_');
+    input('Gi=510551;OK\\x1b\\\\');
+    await settle();
+    assert.equal(texts().length, before);
+    for (const [seq, code, modifiers] of [
+      ['\\x1b1', 'Digit1', 1], ['\\x1b.', 'Period', 1], ['\\x1bOA', 'ArrowUp', 0],
+      ['\\x1b[1;9C', 'ArrowRight', 4], ['\\x00', 'Space', 2], ['\\x1c', 'Backslash', 2],
+    ]) {
+      input(seq); await settle();
+      const key = events.filter(e => e.type === 'rawKeyDown').at(-1);
+      assert.equal(key.code, code);
+      assert.equal(key.modifiers, modifiers);
+    }
+
+    input('\\x1bl'); await settle();
+    input('\\x16'); await settle();
+    input('\\x1b'); await new Promise(r => setTimeout(r, 150));
+    assert.equal(bar.editing, false, 'Escape cancels an unanswered clipboard read');
+    input('\\x16'); await settle();
+    input('\\x1b]52;c;b2xk\\x07'); await settle();
+    assert.notEqual(texts().at(-1), 'old', 'a late reply belongs to the canceled query');
+    input('\\x1b]52;c;bmV3\\x07'); await settle();
+    assert.equal(texts().at(-1), 'new');
+
+    // Escape must also cancel a new read queued behind a canceled wire query.
+    for (let i = 0; i < 2; i++) {
+      input('\\x1bl'); await settle();
+      input('\\x16'); await settle();
+      input('\\x1b'); await new Promise(r => setTimeout(r, 100));
+      assert.equal(bar.editing, false);
+    }
+    const lastText = texts().length;
+    input(']'); input('52;c;dGVzdA==\\x07');
+    input('\\x1b_'); await new Promise(r => setTimeout(r, 90));
+    input('Gi=12;'); await new Promise(r => setTimeout(r, 90));
+    input('OK\\x1b'); input('\\\\');
+    await settle();
+    assert.equal(texts().length, lastText, 'late reply tails never enter the page');
+    input('typed'); await settle();
+    assert.equal(texts().at(-1), 'typed');
+
+    input('\\x1b[20'); input('0~one\\r\\ntwo\\x11\\x1b[20'); input('1~');
+    await settle();
+    assert.equal(texts().at(-1), 'one\\r\\ntwo\\x11');
+    assert.equal(quits, 0);
+
+    input('\\x1b[<0;3;4M'); await settle();
+    input('\\x1bl'); await settle();
+    input('\\x1b[<0;3;4m'); await settle();
+    assert.equal(bar.editing, true);
+    assert.equal(events.filter(e => e.method === 'Input.dispatchMouseEvent').at(-1).type, 'mouseReleased');
+    input('\\x03');
+    client.emit('Page.javascriptDialogOpening', { type: 'confirm', message: 'Continue?' });
+    input('\\x03'); await settle();
+    assert.equal(events.filter(e => e.method === 'Page.handleJavaScriptDialog').at(-1).accept, false);
+    assert.equal(quits, 0);
+    client.emit('Page.javascriptDialogClosed');
+
+    // Ctrl+C outside the address bar still quits.
     input('\\x03');
     assert.equal(quits, 1);
     process.exit(0);
@@ -771,10 +833,82 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
   execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
 });
 
+test('split paste markers retain their destination and stalled pastes release the keyboard', () => {
+  const source = `
+    import assert from 'node:assert/strict';
+    import { EventEmitter } from 'node:events';
+    import { setImmediate as settle, setTimeout as wait } from 'node:timers/promises';
+    import { startInputHandling } from ${JSON.stringify(new URL('../lib/input.js', import.meta.url).href)};
+    process.stdout.write = () => true;
+    process.stdin.setRawMode = () => {};
+    let quits = 0;
+    process.on('SIGINT', () => quits++);
+    const client = new EventEmitter(), text = [];
+    client.send = async (method, params) => {
+      if (method === 'Page.getNavigationHistory') return { entries: [], currentIndex: 0 };
+      if (method === 'Input.insertText' || params?.type === 'char') text.push(params.text);
+      return {};
+    };
+    const bar = startInputHandling(client, 10, 20, 1, { 'alt+l': 'url_bar', 'ctrl+q': 'quit' }, () => {}, () => {});
+    const input = str => process.stdin.emit('data', str);
+
+    input('\\x1bl\\x1b[20'); await wait(90);
+    input('0~hello\\x1b[201~'); await settle();
+    assert.equal(bar.text, 'hello');
+
+    input('\\x1b'); await wait(90);
+    assert.equal(bar.editing, false);
+    input('[20'); await wait(90);
+    input('0~discard\\x1b[201~'); await settle();
+    assert.deepEqual(text, []);
+
+    input('\\x1b[20');
+    client.emit('Page.javascriptDialogOpening', { type: 'prompt', message: 'Name?', defaultPrompt: 'Guest' });
+    input('0~other context\\x1b[201~'); await settle();
+    assert.equal(bar.text, 'Guest');
+    client.emit('Page.javascriptDialogClosed');
+
+    // A navigation or a tab switch invalidates the document that began a paste.
+    input('\\x1b[200~old');
+    client.emit('Page.frameNavigated', { frame: { id: 'frame', url: 'https://example.test/next' } });
+    input(' page\\x1b[201~');
+    input('\\x1b[200~old'); bar.setActive(false); bar.setActive(true); input(' tab\\x1b[201~');
+    await settle();
+    assert.deepEqual(text, []);
+
+    // Recover from a missing paste terminator without submitting its contents.
+    const clock = Date.now;
+    let now = clock();
+    Date.now = () => now;
+    input('\\x1bl'); await settle();
+    input('\\x1b[200~unfinished'); now += 1500;
+    input('\\x1b'); await wait(90);
+    assert.equal(bar.editing, false);
+    input('\\x1b[200~discard'); now += 1500;
+    input('\\x1b[20'); input('0~replacement\\x1b[201~'); await settle();
+    assert.equal(text.at(-1), 'replacement');
+    input('\\x1b[200~slow'); now += 1500;
+    input('\\x1b'); input('[201~'); await settle();
+    assert.equal(text.at(-1), 'slow');
+    Date.now = clock;
+
+    // Ctrl+Q is literal during a paste, and can quit after the stream stalls.
+    input('\\x1b[200~unfinished');
+    Date.now = () => clock() + 1500;
+    input('\\x11');
+    Date.now = clock;
+    assert.equal(quits, 1);
+    process.exit(0);
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 4000, stdio: 'pipe' });
+});
+
 test('key names normalize; an unknown modifier never binds the plain key', async () => {
   const { normalizeKeyName } = await import('../lib/keys.js');
   assert.equal(normalizeKeyName('Shift+Ctrl+R'), 'ctrl+shift+r');
   assert.equal(normalizeKeyName('alt+left'), 'alt+left');
+  assert.equal(normalizeKeyName('alt++'), 'alt+shift++');
+  assert.equal(normalizeKeyName('ctrl+'), null);
   assert.equal(normalizeKeyName('cmd+left'), null);
   assert.equal(normalizeKeyName('super+left'), null);
 });

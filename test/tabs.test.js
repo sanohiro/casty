@@ -120,10 +120,12 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   const colors = { one: '32,71,84', two: '82,64,97' };
   const visits = [];
   let missingIcons = 0;
-  let slowResponse;
+  let slowResponse, promptTrigger;
   const server = createServer((req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
+    if (path === '/destination') visits.push(path);
     if (path === '/slow') { slowResponse = res; return; }
+    if (path === '/trigger-prompt') { promptTrigger = res; return; }
     if (path === '/popup') {
       res.setHeader('content-type', 'text/html');
       visits.push(req.headers['accept-language']);
@@ -150,12 +152,21 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
       <style>html{background:rgb(${colors[page]})}body{margin:0}a,button{display:block;height:64px;width:100%}</style>
       <a href="/two">link</a><form action="/two" target="_blank"><button>new tab</button></form>
       <script>
+      if (location.pathname === '/one') {
+        const field = document.createElement('input');
+        document.body.append(field);
+        field.focus();
+        field.oninput = () => fetch('/answer?paste=' + encodeURIComponent(field.value));
+        field.onkeydown = e => { if (e.key === 't') field.remove(); };
+      }
       let cancelLink = false;
       onclick = onauxclick = e => {
         if (cancelLink) { e.preventDefault(); fetch('/answer?' + e.type); }
       };
       onmouseup = () => fetch('/answer?up=${page}');
       fetch('/loaded?${page}'); onkeydown = e => {
+        if (e.key === 'g') fetch('/trigger-prompt').then(() =>
+          fetch('/answer?delayed=' + encodeURIComponent(prompt('Delayed prompt?', 'Guest'))));
         if (e.key === 'i') document.querySelector('link').href = '/favicon.ico';
         if (e.key === 'r') location.reload();
         if (e.key === 'c') { cancelLink = !cancelLink; fetch('/answer?cancel=' + cancelLink); }
@@ -202,11 +213,44 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   await waitFor(() => events().at(-1) === colors.one, 10000, 'initial page frame');
   const titles = () => Array.from(output.matchAll(/\x1b\]2;([^\x1b\x07]*)\x1b\\/g), match => match[1]);
   await waitFor(() => titles().at(-1) === 'one | casty', 4000, 'single-tab window title');
+  for (const wrapped of [true, false]) {
+    const offset = output.length;
+    cli.stdin.write('\x1bl');
+    await waitFor(() => output.slice(offset).includes(' > '), 1500, 'address editing');
+    const text = base + '/destination\rsecond line';
+    cli.stdin.write(wrapped ? '\x1b[200~' + text + '\x1b[201~' : text);
+    await waitFor(() => output.slice(offset).includes('/destination second line'), 1500, 'one unsubmitted edit');
+    cli.stdin.write('\x1b');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.ok(!visits.some(v => v.startsWith('/answer?paste=')));
+    assert.ok(!visits.includes('/destination'));
+    assert.equal(titles().at(-1), 'one | casty');
+  }
+  const clipboardOffset = output.length;
+  cli.stdin.write('\x1bl\x16');
+  await waitFor(() => output.slice(clipboardOffset).includes('\x1b]52;c;?\x07'), 1500, 'clipboard query in address bar');
+  cli.stdin.write('\x1b');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  cli.stdin.write(']52;c;dGVzdA==\x07z');
+  await waitFor(() => visits.includes('/answer?paste=z'), 3000, 'only the typed key reached the page');
+  cli.stdin.write('g');
+  await waitFor(() => promptTrigger, 3000, 'page waiting to open its prompt');
+  const pasteOffset = output.length;
+  cli.stdin.write('\x1bl');
+  await waitFor(() => output.slice(pasteOffset).includes(' > '), 1500, 'address editing before prompt');
+  cli.stdin.write('ready-to-paste\x1b[200~draft');
+  await waitFor(() => output.slice(pasteOffset).includes('ready-to-paste'), 1500, 'first paste fragment delivered');
+  promptTrigger.writeHead(204).end();
+  await waitFor(() => output.slice(pasteOffset).includes('Delayed prompt?'), 3000, 'prompt during paste');
+  cli.stdin.write(' address\x1b[201~\r');
+  await waitFor(() => visits.includes('/answer?delayed=Guest'), 3000, 'prompt kept its own value');
   cli.stdin.write('t');
   await waitFor(() => titles().at(-1) === '更新 済 | casty', 4000, 'updated and sanitized window title');
   const start = events().length;
   cli.stdin.write('\x14');
   await waitFor(() => slowResponse, 4000, 'pending response headers');
+  await waitFor(() => events().slice(start).includes('clear'), 3000, 'stale page image hidden during the slow navigation');
+  const fastSwitchStart = events().length;
   cli.stdin.write('\x1b[1;3Av');
   await waitFor(() => visits.includes('/answer?key=one'), 3000, 'input while another tab is loading');
   slowResponse.writeHead(302, { location: '/two' }).end();
@@ -219,7 +263,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
     cli.stdin.write(key);
     await waitFor(() => events().length > before && events().at(-1) === color, 5000, 'frame ' + color);
   }
-  const transitions = events().slice(start);
+  const transitions = events().slice(fastSwitchStart);
   assert.equal(missingIcons, 1, 'switching tabs never repeats the failed lookup');
   assert.ok(transitions.every(color => Object.values(colors).includes(color)), transitions.join(' → '));
   // A real submitted form creates the target, and window.close destroys it.

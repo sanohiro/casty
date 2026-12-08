@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -37,6 +37,17 @@ test('overlapping managed installs publish one verified shell and clean failed s
   await assert.rejects(install);
   assert.deepEqual((await readdir(browsers)).sort(), ['.updating', 'chrome-headless-shell-1.0.0.1']);
   assert.deepEqual(await readdir(join(browsers, '.updating')), []);
+
+  const shell = join(browsers, 'chrome-headless-shell-1.0.0.1', 'chrome-headless-shell');
+  await chmod(shell, 0o644);
+  await writeFile(manifest, metadata('1.0.0.1'));
+  await assert.rejects(install);
+  assert.match(await readFile(shell, 'utf8'), /exit 0/);
+  await rm(join(home, 'broken'));
+  await Promise.all([install(), install()]);
+  await run(shell, ['--version']);
+  assert.deepEqual(await readdir(join(browsers, 'chrome-headless-shell-1.0.0.1')), ['chrome-headless-shell']);
+  assert.deepEqual((await readdir(browsers)).sort(), ['.updating', 'chrome-headless-shell-1.0.0.1']);
 });
 
 test('an ARM64 update keeps an active Linux shell and the previous generation', async t => {
@@ -50,20 +61,21 @@ test('an ARM64 update keeps an active Linux shell and the previous generation', 
   await fake('npx', [
     'test "$PLAYWRIGHT_SKIP_BROWSER_GC" = 1 || exit 1',
     'dir="$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-300"',
-    'mkdir -p "$dir" && touch "$dir/headless_shell"',
+    'mkdir -p "$dir" && touch "$dir/headless_shell" && chmod +x "$dir/headless_shell"',
   ].join('\n'));
-  const claim = join(home, '.casty/profile/.casty-running/12345-test-active');
+  const claim = join(home, '.casty/profile/.casty-running', process.pid + '-test-active');
   await mkdir(claim, { recursive: true });
   for (const version of [100, 200]) {
     const dir = join(browsers, 'chromium_headless_shell-' + version);
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, 'headless_shell'), '');
+    await writeFile(join(dir, 'headless_shell'), '', { mode: 0o755 });
   }
   const install = () => run('bash', ['bin/casty'], { env: { ...process.env, HOME: home, PATH: bin + ':' + process.env.PATH, CASTY_ENSURE_CHROME: '1' } });
   await install();
   const versions = async () => (await readdir(browsers)).filter(name => name.startsWith('chromium_'));
   assert.equal((await versions()).length, 3);
   await rm(claim, { recursive: true });
+  await mkdir(join(home, '.casty/profile/.casty-running/2147483647-test-active'));
   await install();
   assert.deepEqual((await versions()).sort(), ['chromium_headless_shell-200', 'chromium_headless_shell-300']);
 });

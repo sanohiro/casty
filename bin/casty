@@ -56,34 +56,22 @@ install_chromium() {
   local platform=$(detect_platform)
   local json_url="https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json"
 
-  local json=$(curl -fsSL "$json_url" 2>/dev/null)
-  if [ -z "$json" ]; then
-    echo "casty: Failed to fetch Chrome version info" >&2
+  local release download_url version
+  release=$(curl -fsSL --connect-timeout 15 --max-time 60 "$json_url" | node -e '
+    const platform = process.argv[1];
+    const stable = JSON.parse(require("node:fs").readFileSync(0, "utf8")).channels.Stable;
+    const shell = stable.downloads["chrome-headless-shell"]?.find(item => item.platform === platform);
+    if (!shell || !/^https:\/\/\S+$/.test(shell.url)) process.exit(1);
+    console.log(stable.version, shell.url);
+  ' "$platform" 2>/dev/null) || {
+    echo "casty: Could not find a headless shell release for $platform" >&2
     return 1
-  fi
-
-  # Node is already required, so the installer does not need jq.
-  local download_url=$(node -e "
-    const d = JSON.parse(process.argv[1]);
-    const hs = d.channels.Stable.downloads['chrome-headless-shell'];
-    const e = hs && hs.find(x => x.platform === '$platform');
-    if (e) console.log(e.url);
-  " "$json" 2>/dev/null)
-
-  if [ -z "$download_url" ]; then
-    echo "casty: No chrome-headless-shell for $platform" >&2
-    return 1
-  fi
-
-  local version=$(node -e "
-    const d = JSON.parse(process.argv[1]);
-    console.log(d.channels.Stable.version);
-  " "$json" 2>/dev/null)
-
+  }
+  read -r version download_url <<< "$release"
   [[ "$version" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || return 1
   local dest_dir="$BROWSERS_DIR/chrome-headless-shell-${version}"
 
-  if [ -f "$dest_dir/chrome-headless-shell" ]; then
+  if [ -f "$dest_dir/chrome-headless-shell" ] && [ -x "$dest_dir/chrome-headless-shell" ]; then
     touch "$STAMP"
     return 0
   fi
@@ -93,9 +81,9 @@ install_chromium() {
   staging=$(mktemp -d "$BROWSERS_DIR/.install.XXXXXXXX") || return 1
   local tmp_zip="$staging/chrome.zip"
   if [ -t 2 ]; then
-    curl -fL --progress-bar "$download_url" -o "$tmp_zip" 2>&1 >&2
+    curl -fL --connect-timeout 15 --speed-time 60 --speed-limit 1 --progress-bar "$download_url" -o "$tmp_zip"
   else
-    curl -fsSL "$download_url" -o "$tmp_zip" 2>/dev/null
+    curl -fsSL --connect-timeout 15 --speed-time 60 --speed-limit 1 "$download_url" -o "$tmp_zip" 2>/dev/null
   fi
   if [ $? -ne 0 ]; then
     rm -f "$tmp_zip"
@@ -110,8 +98,17 @@ install_chromium() {
   local extracted="$staging/chrome-headless-shell-$platform"
   chmod +x "$extracted/chrome-headless-shell" &&
     "$extracted/chrome-headless-shell" --version &>/dev/null || return 1
-  # rename(2) cannot nest the staging directory inside an existing installation.
-  node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$extracted" "$dest_dir" || return 1
+  # A partial installation can already own the version directory. Keep it until
+  # its replacement passes verification; the update claim serializes publication.
+  if [ -e "$dest_dir" ] || [ -L "$dest_dir" ]; then
+    mv "$dest_dir" "$staging/previous" || return 1
+  fi
+  if ! node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$extracted" "$dest_dir"; then
+    if [ -e "$staging/previous" ] || [ -L "$staging/previous" ]; then
+      mv "$staging/previous" "$dest_dir"
+    fi
+    return 1
+  fi
   touch "$STAMP"
   echo "casty: Installed Chrome Headless Shell ${version}" >&2
 }
@@ -123,10 +120,13 @@ prune_if_idle() {
 
 has_chrome() {
   if ! is_arm64_linux; then
-    ls "$BROWSERS_DIR"/chrome-headless-shell-*/chrome-headless-shell &>/dev/null && return 0
+    local bin
+    for bin in "$BROWSERS_DIR"/chrome-headless-shell-*/chrome-headless-shell; do
+      [ -f "$bin" ] && [ -x "$bin" ] && return 0
+    done
   fi
   # Playwright has used both executable names.
-  find "$BROWSERS_DIR"/chromium_headless_shell-* \( -name 'chrome-headless-shell' -o -name 'headless_shell' \) -type f 2>/dev/null | grep -q . && return 0
+  find "$BROWSERS_DIR"/chromium_headless_shell-* \( -name 'chrome-headless-shell' -o -name 'headless_shell' \) -type f -exec test -x '{}' \; -print -quit 2>/dev/null | grep -q . && return 0
   return 1
 }
 

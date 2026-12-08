@@ -52,6 +52,22 @@ test('external shell path can precede or follow the URL', () => {
 test('--mac-option is a flag before or after the URL', () => {
   assert.deepEqual(parseArgs(['--mac-option', 'example.com']), { macOption: true, url: 'example.com' });
   assert.deepEqual(parseArgs(['example.com', '--mac-option']), { url: 'example.com', macOption: true });
+  assert.deepEqual(parseArgs(['--no-mac-option', 'example.com']), { macOption: false, url: 'example.com' });
+});
+
+test('startup validates hand-edited settings and honors locale overrides', t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-config-test-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, '.casty'));
+  writeFileSync(join(home, '.casty/config.json'), JSON.stringify({ media: 'false', mouseMode: '1002', format: 'pdf', videoDevice: 0 }));
+  const config = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e',
+    "import { loadConfig } from './lib/config.js'; console.log(JSON.stringify(loadConfig()))"],
+    { env: { ...process.env, HOME: home, LC_ALL: 'ja_JP.UTF-8', LC_MESSAGES: 'fr_FR.UTF-8', LANG: 'en_US.UTF-8' } }));
+  assert.equal(config.language, 'ja-JP');
+  assert.equal(config.media, false);
+  assert.equal(config.mouseMode, 1002);
+  assert.equal(config.format, 'auto');
+  assert.equal(config.videoDevice, 0);
 });
 
 test('invalid command-line arguments fail rather than selecting a different browser', () => {

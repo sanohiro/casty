@@ -37,6 +37,7 @@ Options:
   --version, -v    Show version
   --headless-shell PATH  Use an external headless shell (overrides config)
   --mac-option     Treat Option as Alt over SSH from a Mac
+  --no-mac-option  Type Option characters directly on a Mac
 
 Key bindings:
   Alt+L            Address bar
@@ -68,7 +69,7 @@ try {
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
-import { sendFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty } from '../lib/kitty.js';
+import { sendFrame, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty } from '../lib/kitty.js';
 import { enableMouse, disableMouse, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
 import { createInternalPages } from '../lib/internal-pages.js';
 import { connectWindow, WindowPage } from '../lib/window-session.js';
@@ -121,7 +122,7 @@ function calcZoom(cellWidth) {
 
 // Mac Option arrives as characters (¬ for Option+L) that casty maps to Alt
 // only for a Mac keyboard: locally the platform, over SSH --mac-option
-const macOption = options.macOption || process.platform === 'darwin';
+const macOption = options.macOption ?? (process.platform === 'darwin');
 
 // Query exact cell size via CSI 16t, with CSI 14t as a fallback.
 // keepAlive: true when called during operation (SIGWINCH) — don't touch stdin state
@@ -171,9 +172,10 @@ function queryTermSize({ keepAlive = false } = {}) {
     if (cell && +cell[1] > 0 && +cell[2] > 0) cellSize ??= { cellHeight: +cell[1], cellWidth: +cell[2] };
     const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
+    if (probe) checkFileProbeReply(buf);
+    const da1 = /\x1b\[\?[\d;]*c/.test(buf);
+    buf = buf.slice(-256);
     if (useSentinel) {
-      if (probe) checkFileProbeReply(buf);
-      const da1 = /\x1b\[\?[\d;]*c/.test(buf);
       if (da1 && cellSize) finish(cellSize);
       else if (da1 || cellSize) grace();
       // Window size only and no DA1: same fallback delay as without the sentinel
@@ -201,7 +203,7 @@ async function getTermInfo({ keepAlive = false } = {}) {
   const reportedSize = await queryTermSize({ keepAlive });
   const cols = process.stdout.columns || 80;
   const rows = process.stdout.rows || 24;
-  if (reportedSize) {
+  if (reportedSize?.cellWidth || (reportedSize?.width >= cols && reportedSize.height >= rows)) {
     // The window can contain padding; only CSI 16t reports the true cell size.
     const cellWidth = reportedSize.cellWidth || Math.floor(reportedSize.width / cols);
     const cellHeight = reportedSize.cellHeight || Math.floor(reportedSize.height / rows);
@@ -212,8 +214,8 @@ async function getTermInfo({ keepAlive = false } = {}) {
     return { cols, rows, width, height, cellWidth, cellHeight, zoom, sizeSource };
   }
 
-  const cellWidth = parseInt(process.env.CASTY_CELL_WIDTH) || 10;
-  const cellHeight = parseInt(process.env.CASTY_CELL_HEIGHT) || 20;
+  const cellWidth = Math.max(1, parseInt(process.env.CASTY_CELL_WIDTH) || 10);
+  const cellHeight = Math.max(1, parseInt(process.env.CASTY_CELL_HEIGHT) || 20);
   const zoom = calcZoom(cellWidth);
   return {
     cols, rows,
@@ -243,7 +245,9 @@ async function main() {
   const { peer, browser } = await connectWindow({ zoom: term.zoom, headlessShellPath }, applySettings);
   windowPeer = peer;
   applySettings(browser.settings);
-  const url = toURL(options.url || config.homeUrl) || config.homeUrl;
+  const requestedUrl = toURL(options.url?.trim() || config.homeUrl);
+  if (!requestedUrl) diagnostic('casty: Bookmark not found. Opening bookmarks.');
+  const url = requestedUrl || 'casty://bookmarks';
   const strip = new TabBar();
   const releaseOwners = new Map();
   let mediaActivity = '';
@@ -262,12 +266,15 @@ async function main() {
     method === 'permission' && active?.id === id && active.input?.requestMedia(origin, kinds);
   let geometry = term, active = null, stream = null;
   let shuttingDown = false, transition = Promise.resolve();
-  let delayedTimers = [];
+  let delayedTimers = [], openingTimer;
   const screenshotFormat = selectCaptureFormat(config.format);
   const pages = createInternalPages({
     getSettings: cached => cached ? settings : peer.request('readSettings'),
     save: (kind, edit) => peer.request('save', { kind, edit }),
-    clearCache: () => active.client.send('Network.clearBrowserCache'),
+    clearCache: () => {
+      if (!active?.client || shuttingDown) throw new Error('Window closed');
+      return active.client.send('Network.clearBrowserCache');
+    },
     async openBookmark(url, requestId) {
       const tab = active;
       if (tab?.url !== 'casty://bookmarks') return false;
@@ -374,7 +381,7 @@ async function main() {
           (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
           () => { if (tab === active) stream?.forceCapture(); },
           () => tab === active && stream?.noteMotion(),
-          { macOption, pages, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
+          { macOption, pages, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
             hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
             beginLink: background => peer.request('beginLink', { id, background }),
             endLink: () => peer.request('endLink', { id }).catch(() => {}),
@@ -406,6 +413,7 @@ async function main() {
     return prepared;
   }
   async function stopStream() {
+    clearTimeout(openingTimer);
     for (const t of delayedTimers) clearTimeout(t);
     delayedTimers = [];
     if (!stream) return;
@@ -447,6 +455,11 @@ async function main() {
       tab.input.updateCellSize(geometry.cellWidth, geometry.cellHeight, geometry.zoom);
       tab.input.render();
       drawTabs(resize === 'terminal');
+      if (tab.opening) {
+        openingTimer = setTimeout(() => {
+          if (tab === active && tab.opening) clearPageFrame();
+        }, Math.max(0, tab.opening + 400 - Date.now()));
+      }
       if (tab.view.width !== width || tab.view.height !== height || tab.view.zoom !== geometry.zoom) {
         const view = { width, height, zoom: geometry.zoom };
         await tab.client.setViewport({ ...view, nativeScale: browser.nativeScale });
@@ -497,7 +510,7 @@ async function main() {
         tabs.set(targetId, tab);
         try {
           await prepare(tab);
-          tab.opening = url !== 'about:blank';
+          tab.opening = url !== 'about:blank' && Date.now();
           if (tab.opening) { tab.input.loading = true; tab.input.setUrl(pages.display(url)); }
           await display(tab);
         } catch (err) {
