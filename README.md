@@ -239,7 +239,7 @@ Open `casty://settings` to change your home page, search URL, browser language, 
 
 Under **Advanced settings**, the recommended setup is the browser casty installs, **Automatic** for image transfer and capture format, and **Hover and drag** for mouse tracking. If pages appear blank over SSH, try **Inline** image transfer. To switch Chrome executables, save the path, close all casty windows, then reopen casty. **Restore defaults** previews the default values before you save.
 
-Open settings pages stay in sync across tabs and terminal windows using the same local profile, including when you edit `~/.casty/config.json` in a text editor. Changes to other fields leave your draft and keyboard focus in place. If the same field changes in both places, choose **Keep my edit** or **Use saved value** under that field before saving. If the JSON is invalid, casty keeps the last working home and search URLs until you fix the file.
+Open settings pages stay in sync across tabs and terminal windows using the same local profile, including when you edit `~/.casty/config.json` in a text editor. The host listens for filesystem notifications, so replacing the file or saving through a symlink also updates open settings pages. Changes to other fields leave your draft and keyboard focus in place. If the same field changes in both places, choose **Keep my edit** or **Use saved value** under that field before saving. If the JSON is invalid, casty keeps the last working home and search URLs until you fix the file.
 
 If your config is a symlink and its target goes missing, the settings page keeps your edits. Restore the target to resume saving.
 
