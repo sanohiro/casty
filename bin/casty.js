@@ -526,40 +526,45 @@ async function main() {
     else if (before !== tabRow()) await display(active, 'layout');
     else drawTabs();
   }
+  async function openPage(tab, url, selected) {
+    tab.opening = url !== 'about:blank' && Date.now();
+    if (tab.opening) {
+      // An address editor opened by typeahead should start at the requested URL.
+      tab.input.setUrl(pages.display(url), true);
+      tab.input.waitForDocument(true);
+    }
+    await display(tab, false, selected);
+    if (shuttingDown || !tabs.has(tab.id)) return;
+    const finishOpening = () => {
+      tab.input.waitForDocument(false);
+      if (!tab.opening) return;
+      tab.opening = false;
+      if (tab === active) delayedCapture();
+    };
+    // The view queue must be free while Chrome waits for response headers.
+    tab.input.navigateTo(url).then(({ errorText, loaderId, isDownload }) => {
+      if (errorText || !loaderId || isDownload) finishOpening();
+    }, err => {
+      finishOpening();
+      if (!shuttingDown && tabs.has(tab.id)) diagnostic('casty: navigate error:', err.message);
+    });
+  }
   function act(name, id, selected) {
     return changeView(async () => {
       const ids = [...tabs.keys()];
       if (name === 'tab_new') {
         const url = id || toURL(config.homeUrl) || 'about:blank';
-        const targetUrl = await pages.resolve(url);
         const targetId = await peer.request('create');
         const tab = tabs.get(targetId) || { id: targetId, url: 'about:blank' };
         tabs.set(targetId, tab);
         try {
           await prepare(tab);
-          tab.opening = url !== 'about:blank' && Date.now();
-          if (tab.opening) {
-            tab.input.waitForDocument(true);
-            tab.input.loading = true;
-            tab.input.setUrl(pages.display(url));
-          }
-          await display(tab, false, selected);
+          await openPage(tab, url, selected);
         } catch (err) {
           await peer.request('closeTab', { id: targetId }).catch(() => {});
           await remove(targetId);
           throw err;
         }
-        // Waiting for response headers must never hold up a tab switch or close.
-        const finishOpening = () => {
-          tab.input.waitForDocument(false);
-          if (!tab.opening) return;
-          tab.opening = false;
-          tab.input.loading = false;
-          if (tab === active) delayedCapture();
-        };
-        tab.client.send('Page.navigate', { url: targetUrl }, 120_000).then(({ errorText, loaderId, isDownload }) => {
-          if (errorText || !loaderId || isDownload) finishOpening();
-        }, finishOpening);
       } else if (name === 'tab_close') {
         const targetId = id || active.id;
         if (!tabs.has(targetId)) return;
@@ -614,9 +619,8 @@ async function main() {
   };
   hideCursor();
   enableMouse();
-  await changeView(() => display(firstTab));
+  await changeView(() => openPage(firstTab, url));
   if (shuttingDown) return;
-  firstTab.client.send('Page.navigate', { url: await pages.resolve(url) }).catch(e => diagnostic('casty: navigate error:', e.message));
 
   async function shutdown(reason) {
     if (shuttingDown) return;

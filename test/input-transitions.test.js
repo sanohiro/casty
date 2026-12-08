@@ -426,3 +426,126 @@ test('hint selection preserves following text and a waiting hint yields to reloa
   bar.ready(); await turn();
   assert.equal(text(), 'hellopasted');
 }));
+
+test('split input follows a selected tab before its viewport is ready', () => terminal(async () => {
+  bindings['ctrl+t'] = 'tab_new';
+  let active, select, finish;
+  const tabs = {
+    row: () => 0, hasDialog: () => false, forward: input => active.receive(input),
+    act: (_action, _id, selected) => new Promise(resolve => {
+      select = () => {
+        active.setActive(false);
+        active = next.bar;
+        active.ready(false);
+        active.setActive(true);
+        selected(active);
+      };
+      finish = () => { active.ready(); resolve(); };
+    }),
+  };
+  const first = tab({tabs}), next = tab({tabs});
+  active = first.bar;
+  for (const [head, tail, check] of [
+    ['\x1bl\x1b', '', () => assert.equal(next.bar.editing, false)],
+    ['\x1b', 'l', () => assert.equal(next.bar.editing, true)],
+    ['\x1b', '[B', () => assert.ok(next.events.some(e => e.key === 'ArrowDown'))],
+    ['\x1b[<0;', '4;3M', () => assert.ok(next.events.some(e => e.type === 'mousePressed'))],
+    ['\x1b[<65;', '4;3M', () => assert.ok(next.events.some(e => e.type === 'mouseWheel'))],
+  ]) {
+    input('\x14'); await turn();
+    input(head); select(); input(tail); await wait(75);
+    finish(); await turn(); check();
+    next.bar.setActive(false); active = first.bar; active.setActive(true);
+  }
+}));
+
+test('queued editor Escape survives a redirect while stale page keys expire', () => terminal(async () => {
+  const {bar,client,events} = tab({ ready:false });
+  const redirect = () => client.emit('Page.frameNavigated', {frame:{id:'main',url:'https://redirect.test/'}});
+  input('\x1bl\x1b'); redirect(); await wait(75);
+  bar.ready(); await turn();
+  assert.equal(bar.editing, false);
+  bar.ready(false);
+  input('\x1b'); redirect(); input('[B'); bar.ready(); await turn();
+  assert.ok(!events.some(e => e.key === 'ArrowDown' || e.key === 'Escape'));
+}));
+
+test('Escape preserves IME text and unfinished protocol headers recover their literal suffix', () => terminal(async () => {
+  const {bar,client,events,text} = tab();
+  for (const value of ['😀', 'あ']) {
+    input('\x1bl'); await turn();
+    input('\x1b' + value); await turn();
+    assert.equal(bar.editing, false);
+  }
+  assert.equal(text(), '😀あ');
+  input('\x1b]'); input('5'); await wait(1120);
+  assert.ok(events.some(e => e.key === ']' && e.modifiers === 1));
+  input('\x1b[2'); await wait(1120);
+  assert.ok(events.some(e => e.key === '[' && e.modifiers === 1));
+  for (const head of ['\x1b[', '\x1bO']) {
+    input(head); client.emit('Page.frameNavigated', {frame:{id:'main',url:'https://next.test/'}});
+    input('a'); await turn();
+  }
+  input('\x1bl'); await turn(); input('\x1b'); await wait(75);
+  input('[20'); await wait(1120);
+  input('\x1bl'); await turn(); input('\x1b'); await wait(75);
+  input('[20'); input('x'); await turn();
+  assert.equal(text(), '😀あ52aa[20[20x');
+}));
+
+test('Backspace edits an early hint label while waiting for the document', () => terminal(async () => {
+  let labels;
+  const {bar,events,text} = tab({}, (_method,p) => ({
+    result:{value:p.expression?.includes('const CLICKABLE') ? JSON.stringify(labels) : {x:20,y:20}},
+  }));
+  for (const label of ['s', 'ss']) {
+    labels = [{id:'0',label:'a'}, {id:'1',label}];
+    bar.waitForDocument(true);
+    input('ƒ'); input('a\x7f' + label); await turn();
+    bar.waitForDocument(false); await turn();
+    assert.ok(events.some(e => e.expression?.includes('data-casty-hint-id="1"')));
+    assert.equal(events.filter(e => e.type === 'mouseReleased').length, 1);
+    assert.ok(!events.some(e => e.key === 'Backspace'));
+    assert.equal(text(), '');
+    events.length = 0;
+  }
+}));
+
+test('Escape after a truncated clipboard reply uses a single key deadline', () => terminal(async () => {
+  const {bar} = tab();
+  input('\x1bl'); await turn();
+  input('\x16'); await turn(); input('\x1b]52;c;YQ'); await wait(1100);
+  const originalTimeout = globalThis.setTimeout;
+  const scheduled = [];
+  globalThis.setTimeout = (callback, ...args) => {
+    const timer = originalTimeout(callback, ...args);
+    scheduled.push(() => { clearTimeout(timer); callback(); });
+    return timer;
+  };
+  input('\x1b');
+  globalThis.setTimeout = originalTimeout;
+  assert.equal(scheduled.length, 1);
+  scheduled[0](); await turn();
+  assert.equal(bar.editing, false);
+}));
+
+test('the address bar shows the pending URL until navigation commits or is canceled', () => terminal(async () => {
+  const requests = [];
+  const {bar,client} = tab({}, method => {
+    if (method === 'Page.navigate') return new Promise(resolve => requests.push(resolve));
+    return {};
+  });
+  const address = async url => { input('\x1bl' + url + '\r'); await turn(); };
+  await address('https://slow.test/first');
+  assert.equal(bar.currentUrl, 'https://slow.test/first');
+  assert.equal(bar.loading, true);
+  await address('https://slow.test/second');
+  requests.shift()({errorText:'net::ERR_ABORTED'}); await turn();
+  assert.equal(bar.currentUrl, 'https://slow.test/second');
+  assert.equal(bar.loading, true);
+  client.emit('Page.javascriptDialogOpening', {type:'beforeunload',message:'Leave?'});
+  client.emit('Page.javascriptDialogClosed', {result:false});
+  assert.equal(bar.currentUrl, 'https://home.test/');
+  assert.equal(bar.loading, false);
+  requests.shift()({errorText:'net::ERR_ABORTED'}); await turn();
+}));
