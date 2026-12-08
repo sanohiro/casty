@@ -53,7 +53,7 @@ test('dialog paging preserves wide text, fits the row, and resets for the next d
   withBar(58, LONG_URL, ({ bar, draw }) => {
     bar.cancelEditing();
     const message = '最初です。次の画面で設定を確認します。要件を読み終えました。最後です。';
-    const label = '[Enter] OK  [Esc] Cancel  ';
+    const label = '[Enter] [Esc]  ';
     const first = draw(() => bar.setDialog('confirm', message)).text;
     const middle = draw(() => bar.scrollDialog('\x1bOC')).text;
     const last = draw(() => bar.scrollDialog('\x1bOC')).text;
@@ -88,7 +88,7 @@ test('narrow dialogs identify their actions on every page of a Japanese message'
     withBar(cols, LONG_URL, ({ bar, draw }) => {
       bar.cancelEditing();
       for (const type of ['alert', 'confirm']) {
-        const label = type === 'alert' ? /^↵(?:\/Esc )?Close / : /^↵OK Esc(?::No|×) /;
+        const label = type === 'alert' ? /^(?:\[Enter\/Esc\]  |\[Esc\] )/ : /^(?:\[Enter\] \[Esc\]  |↵ Esc )/;
         const first = draw(() => bar.setDialog(type, message)).text;
         const total = Number(first.match(/1\/(\d+)/)?.[1]);
         assert.ok(total > 1 && total <= Math.ceil(message.length / 2));
@@ -112,26 +112,23 @@ test('dialog click targets follow the visible key labels at each width', () => {
     for (const cols of [80, 24, 20, 12, 5]) {
       process.stdout.columns = cols;
       const line = draw(() => bar.setDialog('confirm', 'x'.repeat(90))).text;
-      for (const match of line.matchAll(/\[Enter\] OK|\[Esc\] Cancel|↵OK|Esc:No|Esc×|OK|No/g)) {
-        const action = match[0].includes('OK') ? 'accept' : 'cancel';
-        for (let i = 0; i < match[0].length; i++) assert.equal(bar.dialogActionAt(match.index + i + 1), action);
-      }
-      for (const match of line.matchAll(/[ /?→x]/g)) {
-        if (match[0] !== ' ' || line[match.index - 1] !== ']')
-          assert.equal(bar.dialogActionAt(match.index + 1), undefined);
+      const keys = [...line.matchAll(/\[Enter\]|\[Esc\]|↵|Esc/g)];
+      for (let i = 0; i < cols; i++) {
+        const key = keys.find(match => i >= match.index && i < match.index + match[0].length);
+        assert.equal(bar.dialogActionAt(i + 1), key && (/Esc/.test(key[0]) ? 'cancel' : 'accept'));
       }
     }
   });
 });
 
 test('dialog page totals include the space taken by double-digit page numbers', () => {
-  withBar(58, LONG_URL, ({ bar, draw }) => {
+  withBar(47, LONG_URL, ({ bar, draw }) => {
     bar.cancelEditing();
     const first = draw(() => bar.setDialog('confirm', 'あ'.repeat(119) + '終')).text;
-    assert.match(first, /Cancel  1\/11 → +あ/);
+    assert.match(first, /\[Esc\]  1\/11 → +あ/);
     const last = draw(() => bar.scrollDialog('\x1b[F')).text;
-    assert.match(last, /Cancel  ← 11\/11 +あ+終 *$/);
-    process.stdout.columns = 70;
+    assert.match(last, /\[Esc\]  ← 11\/11 +あ+終 *$/);
+    process.stdout.columns = 59;
     assert.match(draw(() => bar.render()).text, /← 7\/7 +あ+終 *$/);
   });
 });

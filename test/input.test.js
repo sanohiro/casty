@@ -153,7 +153,7 @@ test('page dialogs can be read and answered while page input is blocked', () => 
       client.emit('Page.javascriptDialogOpening', {
         type: 'confirm', message: 'Continue?\\n\\tCheck this \\x1b[2J',
       });
-      assert.match(output, /\\[Enter\\] OK  \\[Esc\\] Cancel  Continue\\? Check this/);
+      assert.match(output, /\\[Enter\\] \\[Esc\\]  Continue\\? Check this/);
       assert.ok(!output.includes('\\x1b[2J'), 'terminal escape must be stripped');
       if (accept) input(up);
       input('\\x1b[<2;4;3M\\x1b[<2;4;3m\\x1b[<0;4;3M\\x1b[<0;4;3m');
@@ -175,12 +175,12 @@ test('page dialogs can be read and answered while page input is blocked', () => 
       await turn();
       output = '';
       client.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'はじめ' + '本文'.repeat(40) + 'おわり' });
-      assert.match(output, /Close  1\\/\\d+ → +はじめ/);
+      assert.match(output, /\\[Enter\\/Esc\\]  1\\/\\d+ → +はじめ/);
       assert.ok(!output.includes('おわり'));
       input('\\x1b[<0;5;1M\\x1b[<0;5;1m');
       output = '';
       input('\\x1b[C');
-      assert.match(output, /Close/);
+      assert.match(output, /\\[Enter\\/Esc\\]/);
       assert.ok(!output.includes('はじめ'));
       output = '';
       input('\\x1b[4~');
@@ -191,7 +191,7 @@ test('page dialogs can be read and answered while page input is blocked', () => 
     }
     assert.deepEqual(answers, [false, true, true, true]);
     const report = (col, edge, button = 0) => '\\x1b[<' + button + ';' + col + ';1' + edge;
-    for (const [type, col, accept] of [['alert', 5, true], ['confirm', 3, true], ['confirm', 15, false]]) {
+    for (const [type, col, accept] of [['alert', 5, true], ['confirm', 3, true], ['confirm', 10, false]]) {
       mouse.length = 0;
       const before = answers.length;
       input('\\x1b[<0;10;5M');

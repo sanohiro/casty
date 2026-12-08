@@ -39,13 +39,13 @@ Camera and microphone can be streamed to WebRTC sites like Google Meet, Zoom, et
 
 When a site requests a camera or microphone, the address bar shows the site and requested devices. Press **F2** to allow or **Esc** to deny, or click the displayed action. casty remembers each allowed device for that site across windows until the last window closes.
 
-![Address bar asking whether to allow a site to use the microphone](docs/screenshot-media-permission.png)
+<p><img src="docs/screenshot-media-permission.png" alt="Address bar asking whether to allow a site to use the microphone" width="780"></p>
 
 While a device is in use, **[Mic]**, **[Cam]**, or **[Mic+Cam]** appears before the URL, even in another tab.
 
-![Address bar while only the microphone is active](docs/screenshot-microphone-active.png)
+<p><img src="docs/screenshot-microphone-active.png" alt="Address bar while only the microphone is active" width="780"></p>
 
-![Camera and microphone indicator after switching tabs](docs/screenshot-camera-and-microphone-active.png)
+<p><img src="docs/screenshot-camera-and-microphone-active.png" alt="Camera and microphone indicator after switching tabs" width="780"></p>
 
 Editing the URL with **Alt+L** hides the indicator while capture continues. Navigating to a new page ends the previous page’s capture and dismisses any pending request. Following a same-page link (`#`) keeps capture running. Other tabs keep any devices they are using.
 
@@ -162,7 +162,7 @@ Press **Alt+L** to enter a URL or search query. Enter `/b` to browse your bookma
 
 Right-click the address bar to show **Back**, **Forward**, **Reload**, and **Home** on the same row. Home opens your configured home page. Click an item, or select it with **← / →** and press **Enter**. **Esc** closes the menu.
 
-![Address bar menu with Back, Forward, Reload, and Home](docs/screenshot-address-menu.png)
+<p><img src="docs/screenshot-address-menu.png" alt="Address bar menu with Back, Forward, Reload, and Home" width="780"></p>
 
 ### Mouse and trackpad navigation
 
@@ -186,11 +186,11 @@ Each tab has its own history. When space permits, a favicon appears beside the t
 
 ### Page dialogs
 
-Page alerts, confirmations, text prompts, and unsaved-change warnings appear in the address bar at the top of the terminal. Click the displayed key hint or action label to respond.
+Page alerts, confirmations, text prompts, and unsaved-change warnings appear in the address bar at the top of the terminal. Press a displayed key or click its name to respond.
 
-![Alert with the Close action](docs/screenshot-alert.png)
+<p><img src="docs/screenshot-alert.png" alt="An alert that Enter or Esc dismisses" width="780"></p>
 
-![Confirmation with OK and Cancel](docs/screenshot-confirm.png)
+<p><img src="docs/screenshot-confirm.png" alt="A confirmation asking whether to discard a draft, with Enter and Esc key hints" width="780"></p>
 
 | Dialog | Enter | Esc |
 |--------|-------|-----|
@@ -201,9 +201,9 @@ Page alerts, confirmations, text prompts, and unsaved-change warnings appear in 
 
 In a text prompt, type to replace the selected default value.
 
-![Display name prompt with the default value Guest selected](docs/screenshot-prompt.png)
+<p><img src="docs/screenshot-prompt.png" alt="Display name prompt with the default value Guest selected" width="780"></p>
 
-![Confirmation before leaving a page with unsaved changes](docs/screenshot-beforeunload.png)
+<p><img src="docs/screenshot-beforeunload.png" alt="Confirmation before leaving a page with unsaved changes" width="780"></p>
 
 Read long alert and confirmation messages one row at a time with **← / →**, or jump to the beginning or end with **Home / End**. When space permits, a counter such as `1/3 →` shows your place. **Enter** and **Esc** work from any page of the message.
 
