@@ -224,11 +224,25 @@ async function getTermInfo({ keepAlive = false } = {}) {
 
 async function main() {
   const term = await getTermInfo();
-  const { peer, browser } = await connectWindow({ zoom: term.zoom, headlessShellPath });
-  windowPeer = peer;
-  Object.assign(config, browser.preferences);
-  const url = toURL(options.url || config.homeUrl) || config.homeUrl;
   const tabs = new Map();
+  let settings;
+  function applySettings(next) {
+    if (settings && next.revision <= settings.revision) return;
+    settings = next;
+    Object.assign(config, next.preferences);
+    // Keep settings data on the private management origin. A navigation can
+    // replace the document between the URL check and the CDP command.
+    for (const tab of tabs.values()) if (tab.url === 'casty://settings') {
+      tab.client?.send('Runtime.evaluate', {
+        expression: `if (location.origin + location.pathname === ${JSON.stringify(pages.settingsUrl)})
+          window.dispatchEvent(new Event('casty-settings-changed'))`,
+      }).catch(() => {});
+    }
+  }
+  const { peer, browser } = await connectWindow({ zoom: term.zoom, headlessShellPath }, applySettings);
+  windowPeer = peer;
+  applySettings(browser.settings);
+  const url = toURL(options.url || config.homeUrl) || config.homeUrl;
   const strip = new TabBar();
   const releaseOwners = new Map();
   let mediaActivity = '';
@@ -243,7 +257,6 @@ async function main() {
   peer.on('pageEvent', ({ id, method, params }) => {
     tabs.get(id)?.client?.receiveEvent(method, params);
   });
-  peer.on('preferences', prefs => Object.assign(config, prefs));
   peer.handle = (method, { id, origin, kinds }) =>
     method === 'permission' && active?.id === id && active.input?.requestMedia(origin, kinds);
   let geometry = term, active = null, stream = null;
@@ -251,6 +264,7 @@ async function main() {
   let delayedTimers = [];
   const screenshotFormat = selectCaptureFormat(config.format);
   const pages = createInternalPages({
+    getSettings: cached => cached ? settings : peer.request('readSettings'),
     save: (kind, edit) => peer.request('save', { kind, edit }),
     clearCache: () => active.client.send('Network.clearBrowserCache'),
     async openBookmark(url, requestId) {

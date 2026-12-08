@@ -3,13 +3,31 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CDPClient } from '../lib/cdp.js';
 import { createInternalPages } from '../lib/internal-pages.js';
 import { settingError, addressError, nameError } from '../lib/pages/validation.js';
+
+async function until(fn, label) {
+  const end = Date.now() + 5000;
+  let last;
+  while (Date.now() < end) {
+    try { const value = await fn(); if (value) return value; } catch (err) { last = err; }
+    await sleep(25);
+  }
+  throw new Error('Timed out waiting for ' + label, { cause: last });
+}
+
+function launchCLI(home, url) {
+  return spawn(process.execPath, ['--input-type=module', '-e',
+    "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
+    '--', '--headless-shell', shell, url], {
+    env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline' }, stdio: 'pipe',
+  });
+}
 
 test('management URLs and validation', async t => {
   const pages = createInternalPages({ clearCache: () => assert.fail('unexpected clear') });
@@ -53,25 +71,12 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   writeFileSync(file('bookmarks'), JSON.stringify({ Example: base }));
   writeFileSync(file('config'), JSON.stringify({ custom: 'preserved', homeUrl: base }));
 
-  const cli = spawn(process.execPath, ['--input-type=module', '-e',
-    "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
-    '--', '--headless-shell', shell, 'casty://bookmarks'], {
-    env: { ...process.env, HOME: dir, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline' }, stdio: 'pipe',
-  });
+  const cli = launchCLI(dir, 'casty://bookmarks');
   const exited = once(cli, 'exit');
   t.after(async () => { if (cli.exitCode === null) cli.kill(); await exited; });
   let output = '';
   cli.stdout.setEncoding('utf8').on('data', chunk => { output = (output + chunk).slice(-500000); });
   cli.stderr.resume();
-  async function until(fn, label) {
-    const end = Date.now() + 5000;
-    let last;
-    while (Date.now() < end) {
-      try { const value = await fn(); if (value) return value; } catch (err) { last = err; }
-      await sleep(25);
-    }
-    throw new Error('Timed out waiting for ' + label, { cause: last });
-  }
   const port = await until(() => readFileSync(join(home, 'profile/DevToolsActivePort'), 'utf8').split('\n')[0], 'Chrome');
   const target = await until(async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json())
     .find(item => item.url.endsWith('/bookmarks')), 'bookmarks target');
@@ -264,4 +269,114 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await until(() => js("location.href === 'about:blank'"), 'local bookmark opened');
   cli.stdin.write('\x11');
   assert.equal((await exited)[0], 0);
+});
+
+test('settings sync across tabs, windows and external edits without replacing drafts', { skip: !shell, timeout: 35000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-sync-'));
+  mkdirSync(join(home, '.casty'));
+  const path = join(home, 'settings.json');
+  const initial = { homeUrl: 'casty://settings', searchUrl: 'https://example.org/?q=', custom: 'keep' };
+  writeFileSync(path, '{');
+  symlinkSync(path, join(home, '.casty/config.json'));
+  const windows = [], clients = [];
+  function launch() {
+    const cli = launchCLI(home, 'casty://settings');
+    cli.stdout.resume(); cli.stderr.resume();
+    windows.push({ cli, exit: once(cli, 'exit') });
+    return cli;
+  }
+  t.after(async () => {
+    for (const client of clients) client.close();
+    for (const { cli } of windows) cli.kill();
+    await Promise.all(windows.map(w => w.exit));
+    rmSync(home, { recursive: true, force: true });
+  });
+  const left = launch();
+  const port = await until(() => readFileSync(join(home, '.casty/profile/DevToolsActivePort'), 'utf8').split('\n')[0], 'Chrome');
+  const list = async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).filter(p => p.type === 'page');
+  const seen = new Set();
+  async function nextSettings(ready = true) {
+    const target = await until(async () => (await list()).find(p => p.url.endsWith('/settings') && !seen.has(p.id)), 'settings target');
+    seen.add(target.id);
+    const client = new CDPClient();
+    clients.push(client);
+    await client.connect(target.webSocketDebuggerUrl);
+    async function js(expression) {
+      const { result, exceptionDetails } = await client.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (exceptionDetails) throw new Error(result.description);
+      return result.value;
+    }
+    const wait = expression => until(() => js(expression), expression);
+    if (ready) await wait("!document.getElementById('defaults').disabled");
+    return { js, wait, fill: (key, value) => js(`(() => {
+      const field = document.forms.settings.elements[${JSON.stringify(key)}];
+      field.focus(); field.value = ${JSON.stringify(value)}; field.dispatchEvent(new Event('input', {bubbles:true}));
+    })()`) };
+  }
+  const a = await nextSettings(false);
+  await a.wait("document.querySelector('#status')?.textContent.includes('config.json')");
+  writeFileSync(path, JSON.stringify(initial));
+  await a.wait("document.forms.settings.homeUrl.value === 'casty://settings' && !document.forms.settings.inert");
+  left.stdin.write('\x14');
+  const sibling = await nextSettings();
+  const right = launch();
+  const b = await nextSettings();
+  await b.fill('searchUrl', 'https://search.example/?q=');
+  await a.fill('homeUrl', 'about:blank');
+  await a.js("document.querySelector('#save').click()");
+  const homeField = 'document.forms.settings.homeUrl.value';
+  await Promise.all([b.wait(homeField + " === 'about:blank'"), sibling.wait(homeField + " === 'about:blank'")]);
+  assert.deepEqual(await b.js("[document.activeElement.name,document.forms.settings.searchUrl.value,document.querySelector('#save').disabled]"),
+    ['searchUrl', 'https://search.example/?q=', false]);
+  await b.js("document.querySelector('#save').click()");
+  await a.wait("document.forms.settings.searchUrl.value === 'https://search.example/?q='");
+
+  await b.fill('homeUrl', 'https://mine.example/');
+  await b.js('document.forms.settings.homeUrl.setSelectionRange(2,6)');
+  const replace = changes => {
+    writeFileSync(path + '.tmp', JSON.stringify({ ...initial, ...changes }));
+    renameSync(path + '.tmp', path);
+  };
+  replace({ homeUrl: 'https://saved.example/' });
+  const conflict = "document.querySelector('.setting-conflict')";
+  await b.wait(conflict + "?.textContent.includes('https://saved.example/')");
+  assert.deepEqual(await b.js("[document.activeElement.name,document.activeElement.selectionStart,document.activeElement.selectionEnd,document.querySelector('#save').disabled]"), ['homeUrl', 2, 6, true]);
+  await b.js(conflict + ".querySelector('button').focus()");
+  right.stdin.write('\r');
+  await b.wait('!' + conflict);
+  assert.equal(await b.js(homeField), 'https://mine.example/');
+  await b.js("document.querySelector('#save').click()");
+  await until(() => JSON.parse(readFileSync(path)).homeUrl === 'https://mine.example/', 'kept edit saved to the symlink target');
+
+  // Hold the push just for this document so its save arrives with an old version.
+  await b.js("window.holdSync = e => e.stopImmediatePropagation(); window.addEventListener('casty-settings-changed', holdSync, true)");
+  await b.fill('homeUrl', 'https://stale.example/');
+  await a.wait(homeField + " === 'https://mine.example/'");
+  await a.fill('homeUrl', 'https://newer.example/');
+  await a.js("document.querySelector('#save').click()");
+  await sibling.wait(homeField + " === 'https://newer.example/'");
+  await b.js("document.querySelector('#save').click()");
+  await b.wait(conflict + "?.textContent.includes('https://newer.example/')");
+  assert.equal(await b.js(homeField), 'https://stale.example/');
+  assert.equal(JSON.parse(readFileSync(path)).homeUrl, 'https://newer.example/');
+  await b.js("window.removeEventListener('casty-settings-changed', holdSync, true)");
+  await b.js(conflict + ".querySelector('button:last-child').click()");
+
+  await b.fill('homeUrl', 'https://another.example/');
+  writeFileSync(path, '{ unfinished');
+  await b.wait("document.querySelector('#status').textContent.includes('config.json') && document.querySelector('#save').disabled");
+  assert.equal(await b.js(homeField), 'https://another.example/');
+  replace({ homeUrl: 'casty://bookmarks' });
+  await b.wait(conflict + "?.textContent.includes('casty://bookmarks')");
+  await b.js(conflict + ".querySelector('button:last-child').focus()");
+  right.stdin.write('\r');
+  await b.wait(homeField + " === 'casty://bookmarks'");
+  assert.equal(await b.js("document.querySelector('#save').disabled"), true);
+  right.stdin.write('\x14');
+  await until(async () => (await list()).some(p => p.url.endsWith('/bookmarks')), 'live home in running terminal');
+
+  rmSync(path);
+  await sibling.wait(homeField + " === 'https://github.com/sanohiro/casty'");
+  replace({ homeUrl: 'about:blank' });
+  await sibling.wait(homeField + " === 'about:blank'");
 });
