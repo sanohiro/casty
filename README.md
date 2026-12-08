@@ -211,6 +211,8 @@ Read long alert and confirmation messages one row at a time with **← / →**, 
 
 Open `casty://bookmarks` (or enter `/b` in the address bar) to filter, add, edit, or delete bookmarks. The page uses the same `~/.casty/bookmarks.json` file you can edit by hand.
 
+![Bookmarks page with a search field, saved links, and Edit and Delete buttons](docs/screenshot-bookmarks.png)
+
 Click a bookmark's name or URL to open it. Use **Tab** or **Shift+Tab** to move between links and buttons, then **Enter** to activate one. Press **Esc** to cancel an edit. When deleting a bookmark, press **Enter** to confirm or **Esc** to cancel.
 
 ```json
@@ -223,6 +225,8 @@ Click a bookmark's name or URL to open it. Use **Tab** or **Shift+Tab** to move 
 ### Configuration
 
 Open `casty://settings` to edit your preferences. The home page and search URL take effect when you select **Save changes**. Settings under **Browser and terminal** take effect the next time you start casty. **Restore defaults** previews the default values. Select **Save changes** to apply them.
+
+![Settings page with home page and search URL fields, Restore defaults, and Clear cache](docs/screenshot-settings.png)
 
 Open settings pages stay in sync across tabs and terminal windows using the same local profile, including when you edit `~/.casty/config.json` in a text editor. Changes to other fields leave your draft and keyboard focus in place. If the same field changes in both places, choose **Keep my edit** or **Use saved value** under that field before saving. If the JSON is invalid, casty keeps the last working home and search URLs until you fix the file.
 
