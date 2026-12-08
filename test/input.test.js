@@ -190,6 +190,22 @@ test('page dialogs can be read and answered while page input is blocked', () => 
       assert.match(output, /https:\\/\\/example\\.com\\//);
     }
     assert.deepEqual(answers, [false, true, true, true]);
+    const report = (col, edge, button = 0) => '\\x1b[<' + button + ';' + col + ';1' + edge;
+    for (const [type, col, accept] of [['alert', 5, true], ['confirm', 3, true], ['confirm', 15, false]]) {
+      mouse.length = 0;
+      const before = answers.length;
+      input('\\x1b[<0;10;5M');
+      await turn();
+      client.emit('Page.javascriptDialogOpening', { type, message: 'Continue?' });
+      input(report(col, 'm')); // Release the opening page press over the label.
+      input(report(col, 'M', 2) + report(col, 'm', 2));
+      input(report(col, 'M') + report(40, 'm')); // Drag off the button.
+      assert.equal(answers.length, before);
+      input(report(col, 'M') + report(col, 'm'));
+      await turn();
+      assert.deepEqual(answers.slice(before), [accept]);
+      assert.deepEqual(mouse.map(e => e.type), ['mousePressed', 'mouseReleased']);
+    }
     assert.deepEqual(pageText, []);
     input('allowed');
     await turn();
