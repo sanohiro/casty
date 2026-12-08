@@ -164,6 +164,8 @@ Opening a second tab shows a single tab row at the bottom. If more tabs are open
 
 ![Field Notes selected between Reading List and Reference](docs/screenshot-tabs.png)
 
+Press **Ctrl+T** to open a tab, **Alt+Up** or **Alt+Down** to switch to the previous or next tab, and **Ctrl+W** to close the current tab.
+
 Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
 
 ### Page alerts and confirmations
