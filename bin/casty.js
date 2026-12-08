@@ -252,6 +252,9 @@ async function main() {
 
   const tabs = new Map();
   const strip = new TabBar();
+  const sessions = new Map();
+  const releaseOwners = new Map();
+  let backgroundLink = null;
   const control = new CDPClient();
   await control.connect(browser.wsUrl);
   let geometry = term, active = null, stream = null;
@@ -276,14 +279,13 @@ async function main() {
     if (!shuttingDown) strip.draw(tabs, active, geometry.cols, tabRow(), force);
   }
   function loadIcon(tab) {
-    if (!tab.client || !tabRow() || tab.iconUrl === tab.url) return;
-    const url = tab.url;
-    tab.iconUrl = url;
+    if (!tab.client || !tabRow() || tab.iconRequest) return;
+    const request = tab.iconRequest = {};
     tab.client.send('Runtime.evaluate', {
       expression: `(${pageIcon})()`, awaitPromise: true, returnByValue: true,
-    }, 1500).then(({ result }) => {
+    }, 0).then(({ result }) => {
       const rgba = result?.value;
-      if (tab.url === url && typeof rgba === 'string' && /^[A-Za-z0-9+/]{1366}==$/.test(rgba)) {
+      if (tabs.has(tab.id) && tab.iconRequest === request && typeof rgba === 'string' && /^[A-Za-z0-9+/]{1366}==$/.test(rgba)) {
         tab.icon = rgba;
         drawTabs();
       }
@@ -312,7 +314,7 @@ async function main() {
   function update(tab, url, title) {
     if (tab.url !== url) {
       tab.icon = null;
-      tab.iconUrl = null;
+      tab.iconRequest = null;
       tab.title = '';
     }
     tab.url = url;
@@ -324,7 +326,8 @@ async function main() {
     const existingTarget = tab?.id;
     const prepared = await setupPage(browser, {
       width: geometry.width, height: pixels, zoom: geometry.zoom,
-      nativeScale: term.zoom, targetId: existingTarget, mediaPort: media?.port || 0, mediaToken: media?.token || '',
+      nativeScale: term.zoom, targetId: existingTarget, session: sessions.get(existingTarget),
+      mediaPort: media?.port || 0, mediaToken: media?.token || '',
       onConnect(client, id) {
         tab ??= { id, url: 'about:blank' };
         tabs.set(id, tab);
@@ -334,11 +337,24 @@ async function main() {
           (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
           () => { if (tab === active) stream?.forceCapture(); },
           () => tab === active && stream?.noteMotion(),
-          { macOption, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act,
+          { macOption, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
+            hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
+            backgroundLink(url) {
+              const request = backgroundLink = { url, opener: id };
+              // Drain target notifications caused by this click before forgetting its disposition.
+              return () => {
+                if (backgroundLink === request) control.send('Target.getTargets', { filter: [] })
+                  .catch(() => {}).finally(() => { if (backgroundLink === request) backgroundLink = null; });
+              };
+            },
             forward: str => active?.input.receive(str) } });
         tab.input.setActive(false);
+        tab.input.setFrame({ id, url: tab.url || 'about:blank' });
         client.on('Page.frameNavigated', ({ frame }) => {
           if (frame.parentId) return;
+          tab.iconRequest = null;
+          tab.icon = null;
+          if (frame.url !== 'about:blank') tab.opening = false;
           update(tab, frame.url + (frame.urlFragment || ''));
           if (tab === active) delayedCapture();
           drawTabs();
@@ -348,9 +364,8 @@ async function main() {
         client.on('Page.navigatedWithinDocument', () => { if (tab === active) delayedCapture(); });
       },
     });
+
     tab.view = { width: prepared.cssWidth, height: prepared.cssHeight, zoom: geometry.zoom };
-    // A popup may have finished loading before Page.enable subscribed to its events.
-    if (existingTarget) readTitle(tab);
     return prepared;
   }
   async function stopStream() {
@@ -364,7 +379,7 @@ async function main() {
   async function startStream(tab, motion) {
     stream = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
       onFrame(data) {
-        if (shuttingDown || active !== tab || tab.paused) return;
+        if (shuttingDown || active !== tab || tab.paused || tab.opening) return;
         sendFrame(data);
         tab.input.renderIfDirty();
       },
@@ -377,13 +392,7 @@ async function main() {
     const previous = active;
     if (!tab.client) await prepare(tab);
     if (!tabs.has(tab.id) || shuttingDown) return;
-    if (previous !== tab) {
-      await control.send('Target.activateTarget', { targetId: tab.id });
-      if (!tab.input.hasDialog) {
-        const info = await tab.client.send('Page.getFrameTree', {}, 1200).catch(() => null);
-        tab.input.setFrame(info?.frameTree?.frame || { id: tab.id, url: tab.url || 'about:blank' });
-      }
-    }
+    if (previous !== tab) await control.send('Target.activateTarget', { targetId: tab.id });
     await stopStream();
     if (previous !== tab) previous?.input.setActive(false);
     active = tab;
@@ -416,6 +425,8 @@ async function main() {
     const tab = tabs.get(id);
     const before = tabRow();
     tabs.delete(id);
+    sessions.delete(id);
+    tab.input?.releaseOwnership();
     if (!tabs.size) return shutdown();
     if (active === tab) await display(tabs.get(ids[index + 1] || ids[index - 1]));
     else if (before !== tabRow()) await display(active, 'layout');
@@ -426,23 +437,31 @@ async function main() {
   function act(name, id) {
     return changeView(async () => {
       const ids = [...tabs.keys()];
-      if (name === 'tab_new' || name === 'tab_background') {
-        const background = name === 'tab_background';
-        const previousRow = tabRow();
-        const { targetId } = await control.send('Target.createTarget', { url: 'about:blank', background });
+      if (name === 'tab_new') {
+        const { targetId } = await control.send('Target.createTarget', { url: 'about:blank' });
         const tab = tabs.get(targetId) || { id: targetId, url: 'about:blank' };
         tabs.set(targetId, tab);
         try {
           await prepare(tab);
-          await tab.client.send('Page.navigate', { url: id || toURL(config.homeUrl) || 'about:blank' });
-          if (!background) await display(tab);
-          else if (previousRow !== tabRow()) await display(active, 'layout');
-          else drawTabs();
         } catch (err) {
           await control.send('Target.closeTarget', { targetId }).catch(() => {});
           await remove(targetId);
           throw err;
         }
+        const url = id || toURL(config.homeUrl) || 'about:blank';
+        tab.opening = url !== 'about:blank';
+        if (tab.opening) { tab.input.loading = true; tab.input.setUrl(url); }
+        await display(tab);
+        // Waiting for response headers must never hold up a tab switch or close.
+        const finishOpening = () => {
+          if (!tab.opening) return;
+          tab.opening = false;
+          tab.input.loading = false;
+          if (tab === active) delayedCapture();
+        };
+        tab.client.send('Page.navigate', { url }, 0).then(({ errorText, loaderId, isDownload }) => {
+          if (errorText || !loaderId || isDownload) finishOpening();
+        }, finishOpening);
       } else if (name === 'tab_close') {
         const targetId = id || active.id;
         if (!tabs.has(targetId)) return;
@@ -459,16 +478,34 @@ async function main() {
 
   const first = await prepare();
   const firstTab = tabs.get(first.targetId);
-  let discovering = true;
-  control.on('Target.targetCreated', ({ targetInfo: info }) => {
-    if (discovering || info.type !== 'page' || info.subtype || tabs.has(info.targetId)) return;
-    // New pages can have no opener (noopener, external CDP or browser actions).
+  control.on('Target.attachedToTarget', ({ targetInfo: info, sessionId, waitingForDebugger }) => {
+    if (!waitingForDebugger || info.subtype) {
+      void control.send('Target.detachFromTarget', { sessionId }).catch(() => {});
+      return;
+    }
+    const session = control.session(sessionId);
+    sessions.set(info.targetId, session);
+    const background = backgroundLink && (!info.openerId || info.openerId === backgroundLink.opener)
+      && (!info.url || info.url === backgroundLink.url);
+    if (background) backgroundLink = null;
     void changeView(async () => {
+      // A casty-created target is prepared by the tab command already in the queue.
       if (tabs.has(info.targetId)) return;
+      const row = tabRow();
       const tab = { id: info.targetId, title: info.title, url: info.url };
       tabs.set(tab.id, tab);
-      try { await display(tab); }
-      catch (err) { await remove(tab.id); throw err; }
+      try {
+        if (!background) await display(tab);
+        else {
+          await prepare(tab);
+          if (row !== tabRow()) await display(active, 'layout');
+          else drawTabs();
+        }
+      } catch (err) {
+        await session.send('Runtime.runIfWaitingForDebugger').catch(() => {});
+        await remove(tab.id);
+        throw err;
+      }
     });
   });
   control.on('Target.targetInfoChanged', ({ targetInfo: info }) => {
@@ -479,7 +516,8 @@ async function main() {
   control.on('close', () => shutdown('browser connection closed'));
   browser.proc.on('exit', () => shutdown('browser exited'));
   await control.send('Target.setDiscoverTargets', { discover: true, filter: [{ type: 'page' }] });
-  discovering = false;
+  await control.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true,
+    flatten: true, filter: [{ type: 'page' }, { exclude: true }] });
 
   console.error(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat} macOption=${macOption}`);
   if (mouseTraceFile) console.error(`casty: mouse trace ${mouseTraceFile}`);

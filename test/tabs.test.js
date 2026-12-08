@@ -108,14 +108,23 @@ function playback(output) {
 }
 
 const shell = process.env.CASTY_TEST_HEADLESS_SHELL;
-test('switching Chrome tabs retains the previous frame through every replacement', { skip: !shell, timeout: 45000 }, async t => {
+test('Chrome tabs preserve frames, input ownership and first-document behavior', { skip: !shell, timeout: 45000 }, async t => {
   const colors = { one: '32,71,84', two: '82,64,97' };
   const visits = [];
+  let slowResponse;
   const server = createServer((req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
+    if (path === '/slow') { slowResponse = res; return; }
+    if (path === '/popup') {
+      res.setHeader('content-type', 'text/html');
+      visits.push(req.headers['accept-language']);
+      return res.end(`<script>
+        fetch('/answer?popup=' + confirm('Keep the draft?') + '&lang=' + navigator.language);
+      </script>`);
+    }
     if (path === '/icon.svg') {
       res.writeHead(200, { 'content-type': 'image/svg+xml' });
-      return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#008c52"/></svg>');
+      return setTimeout(() => res.end('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#008c52"/></svg>'), 2000);
     }
     if (path === '/favicon.ico') return res.writeHead(404).end();
     if (path === '/answer' || path === '/loaded') {
@@ -127,7 +136,21 @@ test('switching Chrome tabs retains the previous frame through every replacement
     res.end(`<title>${page === 'one' ? 'one' : '二枚目'}</title>${page === 'one' ? '<link rel="icon" href="/icon.svg">' : ''}
       <style>html{background:rgb(${colors[page]})}body{margin:0}a,button{display:block;height:64px;width:100%}</style>
       <a href="/two">link</a><form action="/two" target="_blank"><button>new tab</button></form>
-      <script>fetch('/loaded?${page}'); onkeydown = e => {
+      <script>
+      let cancelLink = false;
+      onclick = onauxclick = e => {
+        if (cancelLink) { e.preventDefault(); fetch('/answer?' + e.type); }
+      };
+      onmouseup = () => fetch('/answer?up=${page}');
+      fetch('/loaded?${page}'); onkeydown = e => {
+        if (e.key === 'c') { cancelLink = !cancelLink; fetch('/answer?cancel=' + cancelLink); }
+        if (e.key === 'v') fetch('/answer?key=${page}');
+        if (e.key === 'o') window.open('/popup');
+        if (e.key === 'm') onmousedown = () => {
+          cancelLink = true;
+          onmousedown = null;
+          fetch('/answer?press=' + confirm('Release on another tab?'));
+        };
         if (e.key === 'd') fetch('/answer?' + confirm('Keep going?'));
         if (e.key === 'x') window.close();
       }</script>`);
@@ -139,7 +162,7 @@ test('switching Chrome tabs retains the previous frame through every replacement
   const home = mkdtempSync(join(tmpdir(), 'casty-tab-'));
   t.after(() => rmSync(home, { force: true, recursive: true }));
   mkdirSync(join(home, '.casty'));
-  writeFileSync(join(home, '.casty/config.json'), JSON.stringify({ homeUrl: base + '/two' }));
+  writeFileSync(join(home, '.casty/config.json'), JSON.stringify({ homeUrl: base + '/slow', language: 'fr-FR' }));
   const cli = spawn(process.execPath, ['--input-type=module', '-e',
     "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
     '--', '--headless-shell', shell, base + '/one'], {
@@ -160,8 +183,14 @@ test('switching Chrome tabs retains the previous frame through every replacement
   }
   await waitFor(() => events().at(-1) === colors.one, 10000, 'initial page frame');
   const start = events().length;
+  cli.stdin.write('\x14');
+  await waitFor(() => slowResponse, 4000, 'pending response headers');
+  cli.stdin.write('\x1b[1;3Av');
+  await waitFor(() => visits.includes('/answer?key=one'), 3000, 'input while another tab is loading');
+  slowResponse.writeHead(302, { location: '/two' }).end();
+  await waitFor(() => visits.includes('/loaded?two'), 4000, 'background navigation committed');
   for (const [key, color] of [
-    ['\x14', colors.two], ['\x1b[1;3A', colors.one], ['\x1b[1;3B', colors.two],
+    ['\x1b[1;3B', colors.two], ['\x1b[1;3A', colors.one], ['\x1b[1;3B', colors.two],
     ['\x1b[5;5~', colors.one], ['\x1b[6;5~', colors.two], ['\x17', colors.one],
   ]) {
     const before = events().length;
@@ -197,15 +226,55 @@ test('switching Chrome tabs retains the previous frame through every replacement
   cli.stdin.write('x');
   await waitFor(() => events().at(-1) === colors.one, 4000, 'self-closed tab');
 
+  cli.stdin.write('o');
+  await waitFor(() => output.includes('Keep the draft?'), 4000, 'dialog in the first popup script');
+  cli.stdin.write('\r');
+  await waitFor(() => visits.includes('/answer?popup=true&lang=fr-FR'), 4000, 'popup setup before its first script');
+  assert.ok(visits.includes('fr-FR,en-US;q=0.9,en;q=0.8'));
+  cli.stdin.write('\x17');
+  await waitFor(() => events().at(-1) === colors.one, 4000, 'close popup');
+  cli.stdin.write('c');
+  const canceled = visits.length;
+  for (const [button, event] of [[16, 'click'], [1, 'auxclick']]) {
+    mouse(button, 6, 3);
+    await waitFor(() => visits.includes('/answer?' + event), 4000, 'page canceled ' + event);
+  }
+  cli.stdin.write('c');
+  await waitFor(() => visits.includes('/answer?cancel=false'), 4000, 'restore native links');
+  cli.stdin.write('v');
+  await waitFor(() => visits.slice(canceled).includes('/answer?key=one'), 4000, 'original tab retains focus');
+  assert.ok(!visits.slice(canceled).includes('/loaded?two'));
+
+  mouse(20, 6, 3);
+  await waitFor(() => events().at(-1) === colors.two, 4000, 'Ctrl+Shift-click selects the new tab');
+  cli.stdin.write('\x17');
+  await waitFor(() => events().at(-1) === colors.one, 4000, 'return to the source link');
   const mark = visits.length;
   mouse(16, 6, 3);
   await waitFor(() => visits.slice(mark).includes('/loaded?two'), 4000, 'background link');
   assert.equal(events().at(-1), colors.one);
+  cli.stdin.write('m\x1b[<0;6;3M');
+  await waitFor(() => output.includes('Release on another tab?'), 4000, 'dialog on mousedown');
+  const switchAt = output.length;
+  cli.stdin.write('\x1b[1;3B');
+  await waitFor(() => output.slice(switchAt).includes(base + '/two'), 4000, 'switch with button held');
+  const held = visits.length;
+  cli.stdin.write('\x1b[<0;6;3mv');
+  const returnToDialog = output.length;
+  cli.stdin.write('\x1b[1;3A');
+  await waitFor(() => output.slice(returnToDialog).includes('Release on another tab?'), 4000, 'return to dialog');
+  mouse(0, 15, 1);
+  await waitFor(() => visits.slice(held).includes('/answer?up=one'), 4000, 'release reaches the original page');
+  assert.ok(visits.includes('/answer?press=false'));
+  assert.ok(!visits.slice(held).includes('/answer?up=two'));
+
   const second = layout.hits[1];
   const beforeSelect = output.length;
   mouse(0, second.start + 1, 24);
   await waitFor(() => events().at(-1) === colors.two, 4000, 'select via bottom row');
   await waitFor(() => output.slice(beforeSelect).includes('二枚目'), 4000, 'selected tab title');
+  cli.stdin.write('v');
+  await waitFor(() => visits.slice(held).includes('/answer?key=two'), 4000, 'input resumes on the second tab');
   mouse(0, second.close, 24);
   await waitFor(() => events().at(-1) === colors.one, 4000, 'close via ×');
 
