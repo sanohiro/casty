@@ -64,7 +64,6 @@ test('an ARM64 update keeps an active Linux shell and the previous generation', 
   const versions = async () => (await readdir(browsers)).filter(name => name.startsWith('chromium_'));
   assert.equal((await versions()).length, 3);
   await rm(claim, { recursive: true });
-  await rm(join(home, '.casty/.update-check'));
   await install();
-  assert.equal((await versions()).length, 2);
+  assert.deepEqual((await versions()).sort(), ['chromium_headless_shell-200', 'chromium_headless_shell-300']);
 });

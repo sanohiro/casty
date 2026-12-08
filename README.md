@@ -180,7 +180,7 @@ The terminal window title shows `Page title | casty` for the active page. On exi
 
 Press **Ctrl+T** to open a tab, **Alt+Up** or **Alt+Down** to switch to the previous or next tab, and **Ctrl+W** to close the current tab.
 
-Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab in the originating window. Popups use that terminal's viewport even when the site requests a specific size. A page created by an external CDP client without an opener goes to the window that most recently created or selected a tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
+Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. After a failed lookup, casty tries again when you reload or reopen the page, or when the page changes its icon URL. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab in the originating window. Popups use that terminal's viewport even when the site requests a specific size. A page created by an external CDP client without an opener goes to the window that most recently created or selected a tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
 
 **bcon** reserves Ctrl-click for copying URLs in terminal text. To open a link in a background tab, point to it and press the middle mouse button (usually the scroll wheel). On a trackpad that supports three-finger taps, leave the pointer over the link and tap with three fingers. This uses tap-to-click, which bcon enables by default.
 
@@ -199,7 +199,7 @@ Page alerts, confirmations, text prompts, and unsaved-change warnings appear in 
 | Text input (`prompt`) | Submit the edited text | Cancel |
 | Unsaved changes (`beforeunload`) | Leave the page | Stay on the page |
 
-In a text prompt, type to replace the selected default value.
+In a text prompt, type to replace the selected default value. Ctrl+W deletes the word to the left of the cursor.
 
 <p><img src="docs/screenshot-prompt.png" alt="Display name prompt with the default value Guest selected" width="780"></p>
 

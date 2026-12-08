@@ -16,6 +16,7 @@ fi
 
 BROWSERS_DIR="$HOME/.casty/browsers"
 STAMP="$HOME/.casty/.update-check"
+PRUNE_PENDING="$BROWSERS_DIR/.prune-pending"
 
 # Select a Chrome for Testing platform.
 detect_platform() {
@@ -45,8 +46,6 @@ install_chromium_playwright() {
   echo "casty: Installing Chrome Headless Shell via Playwright..." >&2
   if PLAYWRIGHT_SKIP_BROWSER_GC=1 PLAYWRIGHT_BROWSERS_PATH="$BROWSERS_DIR" npx -y playwright install chromium-headless-shell; then
     touch "$STAMP"
-    cleanup_old_browsers chromium_headless_shell
-    cleanup_old_browsers ffmpeg
   else
     return 1
   fi
@@ -117,12 +116,9 @@ install_chromium() {
   echo "casty: Installed Chrome Headless Shell ${version}" >&2
 }
 
-# Retain two generations. A long-running host may still use an older binary.
-cleanup_old_browsers() {
-  compgen -G "$HOME/.casty/profile/.casty-running/*-active" >/dev/null && return
-  local dirs
-  dirs=$(ls -td "$BROWSERS_DIR"/"$1"-*/ 2>/dev/null) || return 0
-  echo "$dirs" | tail -n +3 | while IFS= read -r d; do rm -rf "$d"; done
+prune_if_idle() {
+  [ -f "$PRUNE_PENDING" ] || return 0
+  (cd "$CASTY_DIR" && node --input-type=module -e "import { pruneIdleBrowsers } from './lib/chrome.js'; pruneIdleBrowsers()")
 }
 
 has_chrome() {
@@ -141,7 +137,9 @@ needs_update() {
   [ $(( now - last )) -gt 86400 ]
 }
 
-if has_chrome && ! needs_update; then exit 0; fi
+if [ ! -f "$PRUNE_PENDING" ]; then
+  if [ "$CASTY_ENSURE_CHROME" = prune ] || { has_chrome && ! needs_update; }; then exit 0; fi
+fi
 
 # The host already detaches daily checks. The shell PID owns the update claim
 # until publication and cleanup finish, including across host restarts.
@@ -160,7 +158,7 @@ for (;;) {
     console.log(claim.path);
     break;
   } catch (err) {
-    if (err.busy && findChrome()) process.exit(2);
+    if (err.busy && (process.env.CASTY_ENSURE_CHROME === 'prune' || findChrome())) process.exit(2);
     if (!err.busy || Date.now() >= deadline) { console.error(err.message); process.exit(1); }
     await delay(200);
   }
@@ -169,7 +167,7 @@ NODE
 )
 result=$?
 if [ "$result" -ne 0 ]; then
-  if [ "$result" -eq 2 ] && has_chrome; then exit 0; fi
+  if [ "$result" -eq 2 ] && { [ "$CASTY_ENSURE_CHROME" = prune ] || has_chrome; }; then exit 0; fi
   exit 1
 fi
 staging=''
@@ -179,11 +177,14 @@ cleanup_install() {
 }
 trap cleanup_install EXIT
 trap 'exit 1' HUP INT TERM
-if has_chrome && ! needs_update; then exit 0; fi
+if [ "$CASTY_ENSURE_CHROME" = prune ] || { has_chrome && ! needs_update; }; then
+  prune_if_idle
+  exit $?
+fi
 if is_arm64_linux; then
   install_chromium_playwright || exit 1
 else
   command -v unzip >/dev/null || { echo "casty: unzip is required to install Chrome Headless Shell" >&2; exit 1; }
   install_chromium || exit 1
-  cleanup_old_browsers chrome-headless-shell
 fi
+touch "$PRUNE_PENDING" && prune_if_idle

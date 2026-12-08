@@ -306,22 +306,18 @@ async function main() {
     strip.draw(tabs, active, geometry.cols, tabRow(), force);
   }
   function loadIcon(tab) {
-    if (!tab.client || !tabRow() || tab.icon) return;
-    if (tab.iconRequest) { tab.iconRequest.retry = true; return; }
+    if (!tab.client || !tabRow() || tab.iconUrl === undefined || tab.iconRequest) return;
+    // Remember the attempt, including a missing icon, until this document or its icon changes.
     const request = tab.iconRequest = {};
     tab.client.send('Runtime.evaluate', {
-      expression: `(${pageIcon})()`, awaitPromise: true, returnByValue: true,
+      expression: `(${pageIcon})(${JSON.stringify(tab.iconUrl)})`, awaitPromise: true, returnByValue: true,
     }, 6000).then(({ result }) => {
       const rgba = result?.value;
       if (tabs.has(tab.id) && tab.iconRequest === request && typeof rgba === 'string' && /^[A-Za-z0-9+/]{1366}==$/.test(rgba)) {
         tab.icon = rgba;
         drawTabs();
       }
-    }).catch(() => {}).finally(() => {
-      if (tab.iconRequest !== request) return;
-      tab.iconRequest = null;
-      if (request.retry && tabs.has(tab.id)) loadIcon(tab);
-    });
+    }).catch(() => {});
   }
   async function watchMetadata(tab) {
     if (tab.metadataWatch) return;
@@ -334,13 +330,15 @@ async function main() {
         }, 0);
         const value = result?.value;
         if (tab.metadataWatch !== watch || typeof value?.title !== 'string' || typeof value.icon !== 'string') break;
-        if (previous && previous.icon !== value.icon) {
+        const iconChanged = tab.iconUrl !== value.icon;
+        if (iconChanged) {
+          tab.iconUrl = value.icon;
           tab.icon = null;
           tab.iconRequest = null;
           loadIcon(tab);
         }
         previous = value;
-        if (tab.title !== value.title) { tab.title = value.title; drawTabs(); }
+        if (iconChanged || tab.title !== value.title) { tab.title = value.title; drawTabs(); }
       }
     } catch { /* Navigation or tab closure destroys the execution context. */ }
     finally { if (tab.metadataWatch === watch) tab.metadataWatch = null; }
@@ -348,7 +346,6 @@ async function main() {
   function loaded(tab) {
     if (tab === active) delayedCapture();
     void watchMetadata(tab);
-    loadIcon(tab);
   }
   function delayedCapture() {
     for (const t of delayedTimers) clearTimeout(t);
@@ -390,6 +387,7 @@ async function main() {
           tab.input.cancelMedia();
           tab.metadataWatch = null;
           tab.title = '';
+          tab.iconUrl = undefined;
           tab.iconRequest = null;
           tab.icon = null;
           if (frame.url !== 'about:blank') tab.opening = false;
