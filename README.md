@@ -226,6 +226,8 @@ Open `casty://settings` to edit your preferences. The home page and search URL t
 
 Open settings pages stay in sync across tabs and terminal windows using the same local profile, including when you edit `~/.casty/config.json` in a text editor. Changes to other fields leave your draft and keyboard focus in place. If the same field changes in both places, choose **Keep my edit** or **Use saved value** under that field before saving. If the JSON is invalid, casty keeps the last working home and search URLs until you fix the file.
 
+If your config is a symlink and its target goes missing, the settings page keeps your edits. Restore the target to resume saving.
+
 Under **Browser cache**, select **Clear cache…** to remove cached images and files for all sites. When the confirmation appears, press **Enter** to clear the cache, **Esc** to dismiss it, or **Tab** then **Enter** to select **Cancel**. Cookies, site storage, and bookmarks are kept.
 
 When you reopen casty with the same profile (`~/.casty/profile`), sites keep their IndexedDB records, localStorage, and unexpired persistent cookies. Session cookies expire when the last casty window closes.

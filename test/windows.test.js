@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { waitFor } from '../scripts/e2e/harness.mjs';
 import { CDPClient } from '../lib/cdp.js';
 
@@ -158,6 +158,18 @@ test('concurrent terminal windows share storage and own their tabs until the las
   const arriving = launch('arriving'); await title(arriving, 'arriving');
   assert.equal((await exiting.exit)[0], 0);
   key(arriving, 'v'); assert.equal((await event('arriving', 'read')).get('record'), 'shared record');
-  key(arriving, '\x17'); assert.equal((await arriving.exit)[0], 0);
+  const hostDir = join(profile, '.casty-windows');
+  const endpoint = JSON.parse(readFileSync(join(hostDir, 'endpoint'), 'utf8'));
+  t.after(() => rmSync(dirname(endpoint), { recursive: true, force: true }));
+  const hostClaim = readdirSync(hostDir).find(name => name.endsWith('-active'));
+  const oldChrome = claims()[0];
+  process.kill(Number(hostClaim.split('-')[0]), 'SIGKILL');
+  const recovered = launch('recovered');
+  await title(recovered, 'recovered');
+  await arriving.exit;
+  assert.equal(claims().length, 1);
+  assert.notEqual(claims()[0], oldChrome);
+  key(recovered, 'v'); assert.equal((await event('recovered', 'read')).get('record'), 'shared record');
+  key(recovered, '\x17'); assert.equal((await recovered.exit)[0], 0);
   assert.deepEqual(claims(), []);
 });

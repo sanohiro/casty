@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -341,6 +342,11 @@ test('settings sync across tabs, windows and external edits without replacing dr
   const conflict = "document.querySelector('.setting-conflict')";
   await b.wait(conflict + "?.textContent.includes('https://saved.example/')");
   assert.deepEqual(await b.js("[document.activeElement.name,document.activeElement.selectionStart,document.activeElement.selectionEnd,document.querySelector('#save').disabled]"), ['homeUrl', 2, 6, true]);
+  replace({ homeUrl: 'about:blank' });
+  await b.wait('!' + conflict + " && !document.querySelector('#save').disabled");
+  assert.equal(await b.js(homeField), 'https://mine.example/');
+  replace({ homeUrl: 'https://saved.example/' });
+  await b.wait(conflict + "?.textContent.includes('https://saved.example/')");
   await b.js(conflict + ".querySelector('button').focus()");
   right.stdin.write('\r');
   await b.wait('!' + conflict);
@@ -375,8 +381,23 @@ test('settings sync across tabs, windows and external edits without replacing dr
   right.stdin.write('\x14');
   await until(async () => (await list()).some(p => p.url.endsWith('/bookmarks')), 'live home in running terminal');
 
+  await sibling.fill('language', 'fr');
+  replace({ homeUrl: 'casty://bookmarks', transport: 'inlne' });
+  await sibling.wait("document.forms.settings.transport.value === '' && document.querySelector('#save').disabled");
+  replace({ homeUrl: 'casty://bookmarks', transport: 'file' });
+  await sibling.wait("document.forms.settings.transport.value === 'file' && !document.querySelector('#save').disabled");
+  assert.equal(await sibling.js('!!' + conflict), false);
+
   rmSync(path);
-  await sibling.wait(homeField + " === 'https://github.com/sanohiro/casty'");
+  await sibling.wait("document.querySelector('#status').textContent.includes('symlink target') && document.querySelector('#save').disabled");
+  const missingVersion = createHash('sha256').update('').digest('hex');
+  const status = await sibling.js(`(async () => (await fetch('api/settings', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({version:'${missingVersion}',changes:{language:'ja'}}) })).status)()`);
+  assert.equal(status, 409);
+  assert.ok(lstatSync(join(home, '.casty/config.json')).isSymbolicLink());
   replace({ homeUrl: 'about:blank' });
-  await sibling.wait(homeField + " === 'about:blank'");
+  await sibling.wait(homeField + " === 'about:blank' && !document.querySelector('#save').disabled");
+  assert.equal(await sibling.js('document.forms.settings.language.value'), 'fr');
+  await sibling.js("document.querySelector('#save').click()");
+  await until(() => JSON.parse(readFileSync(path)).language === 'fr', 'draft saved after restoring the symlink target');
 });
