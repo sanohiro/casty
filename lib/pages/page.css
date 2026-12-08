@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light dark;
+  font: 15px/1.5 "DM Sans", system-ui, sans-serif;
+  --paper: #fafaf8; --surface: #fff; --ink: #26312e; --muted: #606964;
+  --line: #d4dad4; --accent: #285b4c; --tint: #e6eee8; --danger: #982f33;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #161d1a; --surface: #202824; --ink: #e7eee8; --muted: #adb9b2;
+    --line: #3c4840; --accent: #9ed7be; --tint: #283b32; --danger: #ffafb2; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); }
+nav { display: flex; align-items: center; gap: .35rem; padding: .65rem max(4vw, 1rem); border-bottom: 1px solid var(--line); }
+.brand { font-size: 1.3rem; font-weight: 750; letter-spacing: -.055em; margin-right: 1.2rem; }
+a { color: var(--accent); }
+nav a { text-decoration: none; color: var(--muted); font-size: .9rem; padding: .3rem .7rem; border-radius: 5px; }
+nav a[aria-current] { color: var(--accent); background: var(--tint); font-weight: 650; }
+main { max-width: 52rem; margin: 0 auto; padding: clamp(.9rem, 3vw, 2.2rem) max(4vw, 1rem) 3rem; }
+header, footer, .pair, .row-actions { display: flex; align-items: center; gap: .6rem; }
+header { justify-content: space-between; flex-wrap: wrap; margin-bottom: 1.15rem; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); letter-spacing: -.045em; line-height: 1.15; }
+h2, legend, summary { font-size: 1.04rem; font-weight: 650; }
+button, input, select { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); border-radius: 5px; background: var(--surface); padding: .38rem .78rem; cursor: pointer; font-weight: 550; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .55; cursor: default; }
+button.primary { color: var(--paper); background: var(--accent); border-color: var(--accent); }
+button.danger { color: var(--danger); border-color: currentColor; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+label { display: grid; gap: .23rem; font-size: .91rem; font-weight: 550; margin: .65rem 0; }
+input:not([type=checkbox]), select { width: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: .45rem .65rem; }
+ul { list-style: none; padding: 0; margin: 1.15rem 0 0; }
+li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.bookmark { display: grid; min-width: 0; text-decoration: none; text-align: start; }
+.bookmark:hover strong { text-decoration: underline; }
+.bookmark strong, .address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.address, .hint, .cache p, .empty { color: var(--muted); font-size: .9rem; }
+.address { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .79rem; }
+.row-actions button { padding: .2rem .45rem; font-size: .82rem; }
+fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+legend { padding: 0; } details, .cache { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.25rem; }
+summary { cursor: pointer; } details .hint, .cache p { margin: .45rem 0 .8rem; }
+.pair { align-items: start; } .pair label { flex: 1; min-width: 0; }
+.check { display: flex; align-items: center; gap: .5rem; } .check input { accent-color: var(--accent); }
+#status:not(:empty) { padding: .45rem .65rem; margin: .5rem 0; border-left: 3px solid var(--accent); background: var(--tint); }
+#status[data-error=true] { color: var(--danger); border-color: var(--danger); }
+footer { justify-content: flex-end; margin-top: 1rem; }
+@media(max-width: 340px) { li { flex-wrap: wrap; } .pair { display: block; } nav { gap: 0; } .brand { margin-right: .5rem; } }
+
+[hidden] { display: none !important; }
+.inline-editor { margin: 1rem 0; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: .9rem 1rem; }
+.field-error { color: var(--danger); font-size: .80rem; font-weight: 450; }
+.field-error:empty, #cache-status:empty { display: none; }
+[aria-invalid=true] { border-color: var(--danger) !important; }
+.inline-confirm { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+#defaults, #cache-status:not(:empty) { margin-top: .8rem; }
+#status button { margin-left: .7rem; padding: .1rem .45rem; }

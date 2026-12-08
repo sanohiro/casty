@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bookmarks</title>
+  <link rel="stylesheet" href="page.css">
+  <script type="module" src="page.js"></script>
+</head>
+<body>
+  <nav aria-label="Casty"><span class="brand">casty</span><a href="bookmarks" aria-current="page">Bookmarks</a><a href="settings">Settings</a></nav>
+  <main>
+    <header><h1>Bookmarks</h1><button class="primary" id="add" disabled>Add bookmark</button></header>
+    <p id="status" role="status"></p>
+    <form id="bookmark-form" class="inline-editor" aria-labelledby="editor-title" novalidate hidden>
+      <h2 id="editor-title">Add bookmark</h2>
+      <label>Name<input name="name" required autocomplete="off"></label>
+      <label>URL<input name="url" required spellcheck="false" autocomplete="off" placeholder="https://example.com"></label>
+      <footer><button type="button" id="cancel-edit">Cancel</button><button class="primary" disabled>Save bookmark</button></footer>
+    </form>
+    <label class="search"><span>Search bookmarks</span><input id="filter" type="search" placeholder="Name or URL" autocomplete="off"></label>
+    <ul id="bookmarks"></ul>
+    <p id="empty" class="empty" hidden></p>
+  </main>
+</body>
+</html>

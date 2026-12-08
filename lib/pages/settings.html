@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Settings</title>
+  <link rel="stylesheet" href="page.css">
+  <script type="module" src="page.js"></script>
+</head>
+<body>
+  <nav aria-label="Casty"><span class="brand">casty</span><a href="bookmarks">Bookmarks</a><a href="settings" aria-current="page">Settings</a></nav>
+  <main>
+    <header><h1>Settings</h1><button id="save" class="primary" form="settings" disabled>Save changes</button></header>
+    <p id="status" role="status"></p>
+    <form id="settings" novalidate>
+      <fieldset><legend>Browsing</legend>
+        <label>Home page<input name="homeUrl" required spellcheck="false"></label>
+        <label>Search URL prefix<input name="searchUrl" type="url" required spellcheck="false" aria-describedby="search-help"></label>
+        <p id="search-help" class="hint">Your search terms are appended to this URL.</p>
+      </fieldset>
+      <details><summary>Browser and terminal</summary>
+        <fieldset><p class="hint">Changes in this section take effect the next time you start casty.</p>
+          <label>Chrome Headless Shell path<input name="headlessShellPath" placeholder="Use the managed browser" spellcheck="false"></label>
+          <label>Browser language<input name="language" required placeholder="en-US" spellcheck="false"></label>
+          <div class="pair">
+            <label>Image transfer<select name="transport"><option value="auto">Automatic</option><option value="file">File</option><option value="inline">Inline</option></select></label>
+            <label>Capture format<select name="format"><option value="auto">Automatic</option><option value="png">PNG</option><option value="jpeg">JPEG</option></select></label>
+          </div>
+          <label>Mouse tracking<select name="mouseMode"><option value="1003">All movements, including hover</option><option value="1002">Only while a button is pressed</option></select></label>
+          <label class="check"><input type="checkbox" name="media">Enable camera and microphone for WebRTC</label>
+        </fieldset>
+      </details>
+      <button type="button" id="defaults" disabled>Restore defaults</button>
+    </form>
+    <section class="cache">
+      <h2>Browser cache</h2>
+      <p>Remove cached images and files for all sites. Cookies, logins, site storage, and bookmarks are kept.</p>
+      <button id="clear" aria-expanded="false" aria-controls="cache-confirm">Clear cache…</button>
+      <div id="cache-confirm" class="inline-confirm" hidden>
+        <span>Clear cached images and files for all sites?</span>
+        <button id="confirm-clear" class="danger">Clear cache</button><button id="cancel-clear" data-cancel-confirmation>Cancel</button>
+      </div>
+      <p id="cache-status" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>

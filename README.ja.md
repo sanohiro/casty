@@ -114,7 +114,7 @@ casty   # ホームページを開く
 
 ### アドレスバー
 
-**Alt+L** で開く。URL または検索クエリを入力。`/b クエリ` でブックマーク検索。
+**Alt+L** で開き、URL または検索語を入力します。`/b` でブックマーク一覧を開き、`/b 検索語` で最初に一致したブックマークを開きます。
 
 アドレスバーを右クリックすると、同じ行に **Back**（戻る）、**Forward**（進む）、**Reload**（再読み込み）、**Home**（設定したホームページ）が表示されます。項目をクリックするか、**← / →** で選んで **Enter** で実行します。**Esc** で閉じます。
 
@@ -136,6 +136,8 @@ casty   # ホームページを開く
 
 各タブには個別の履歴があります。幅に余裕があるときは、タイトルの左にサイトのfaviconを表示します。読み込み中や取得できないときは、グレーの地球儀が表示されます。リンクやフォームの `target="_blank"`、`window.open()` でChromeが開いたページには自動で切り替わります。通常のリンクを **Ctrl+クリック** または中央クリックすると元のタブを表示したまま開き、**Shift** も押すと新しいタブに切り替わります。これらのマウス操作には、該当するボタンと修飾キーを送れる端末が必要です。
 
+**bcon** は Ctrl+クリックを端末に表示されたURLのコピーに使います。リンクを背景タブで開くには、リンクにポインターを合わせてマウスの中ボタン（通常はスクロールホイール）を押します。3本指タップに対応したトラックパッドでは、ポインターをリンクに合わせて3本の指で軽くタップします。bconのタップ操作は既定で有効です。
+
 ### ページの通知（alert）と確認（confirm）
 
 Webページが `alert()` や `confirm()` を開くと、画面最上部のアドレスバーにメッセージが表示されます。表示されたキー名や操作名をクリックしても応答できます。
@@ -153,7 +155,9 @@ Webページが `alert()` や `confirm()` を開くと、画面最上部のア�
 
 ### ブックマーク
 
-`~/.casty/bookmarks.json` を作成:
+`casty://bookmarks`（アドレスバーでは `/b`）で、ブックマークの絞り込み、追加、編集、削除ができます。手で編集するときと同じ `~/.casty/bookmarks.json` に保存されます。
+
+ブックマークの名前かURLをクリックすると開きます。キーボードでは **Tab / Shift+Tab** でリンクやボタンを選び、**Enter** で開きます。追加・編集を取り消すには **Esc** を押します。削除の確認では **Enter** で確定、**Esc** で取り消せます。
 
 ```json
 {
@@ -164,7 +168,11 @@ Webページが `alert()` や `confirm()` を開くと、画面最上部のア�
 
 ### 設定
 
-`~/.casty/config.json`:
+`casty://settings` で設定を変更できます。ホームページと検索URLは **Save changes** で保存するとすぐに反映されます。**Browser and terminal** の設定は次回起動時に反映されます。**Restore defaults** を押すと入力欄に初期値が入り、**Save changes** で確定します。
+
+**Browser cache** の **Clear cache…** を選ぶと、同じ行に確認が出ます。**Enter** で全サイトの画像やファイルのHTTPキャッシュを消去し、**Esc** で取り消せます。**Tab** で **Cancel** を選んで **Enter** を押すこともできます。Cookie、サイトの保存データ、ブックマークは保持されます。
+
+`~/.casty/config.json` を直接編集することもできます。
 
 ```json
 {
@@ -180,6 +188,7 @@ Webページが `alert()` や `confirm()` を開くと、画面最上部のア�
 | `homeUrl` | スタートページ | `https://github.com/sanohiro/casty` |
 | `headlessShellPath` | 外部の standalone headless shell の実行ファイル | 空（自動取得版） |
 | `searchUrl` | 検索エンジン URL | `https://www.google.com/search?q=` |
+| `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
 | `transport` | 画像転送方式: `auto`, `file`, `inline` | `auto` (bcon/kitty→file、他は起動時の確認で読めれば file（ローカルの Ghostty など）、だめなら inline) |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file 転送のみ。他は PNG） | `auto` (bcon の file→jpeg adaptive、他→png) |
 | `mouseMode` | `1002` (ボタンイベント) or `1003` (全イベント) | `1003` (ホバー有効) |

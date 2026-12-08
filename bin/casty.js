@@ -50,7 +50,9 @@ Key bindings:
 
 Address bar:
   Type a URL or search query, then Enter
-  /b [query]       Search bookmarks
+  /b               Open casty://bookmarks
+  /b query         Open the first matching bookmark
+  casty://settings  Open settings and clear the browser cache
 
 Config: ~/.casty/config.json
 Keys:   ~/.casty/keys.json
@@ -88,6 +90,7 @@ if (!headlessShellPath && !process.env.CASTY_ENSURE_CHROME) {
 import { startBrowser, setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
 import { sendFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, disableDedup, wrapKitty } from '../lib/kitty.js';
 import { enableMouse, disableMouse, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
+import { createInternalPages } from '../lib/internal-pages.js';
 import { CDPClient } from '../lib/cdp.js';
 import { TabBar, nextPageTitle, pageIcon, windowTitle } from '../lib/tabbar.js';
 import { loadKeyBindings } from '../lib/keys.js';
@@ -264,6 +267,20 @@ async function main() {
   let shuttingDown = false, transition = Promise.resolve();
   let delayedTimers = [];
   const screenshotFormat = selectCaptureFormat(config.format);
+  const pages = createInternalPages({
+    clearCache: () => active.client.send('Network.clearBrowserCache'),
+    async openBookmark(url, requestId) {
+      const tab = active;
+      if (tab?.url !== 'casty://bookmarks') return false;
+      const { result } = await tab.client.send('Runtime.evaluate', {
+        expression: 'document.documentElement.dataset.openBookmark', returnByValue: true,
+      });
+      if (result.value !== requestId || tab !== active) return false;
+      await stream?.noteMotion();
+      await tab.client.send('Page.navigate', { url });
+      return true;
+    },
+  });
 
   // Target events, tab commands and resizes share one active screencast.
   function changeView(fn) {
@@ -329,6 +346,7 @@ async function main() {
     stream?.forceCapture();
   }
   function update(tab, url) {
+    url = pages.display(url);
     if (tab.url !== url) {
       tab.icon = null;
       tab.iconRequest = null;
@@ -351,7 +369,7 @@ async function main() {
           (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
           () => { if (tab === active) stream?.forceCapture(); },
           () => tab === active && stream?.noteMotion(),
-          { macOption, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
+          { macOption, pages, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
             hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
             backgroundLink(url) {
               const request = backgroundLink = { url, opener: id };
@@ -455,6 +473,8 @@ async function main() {
     return changeView(async () => {
       const ids = [...tabs.keys()];
       if (name === 'tab_new') {
+        const url = id || toURL(config.homeUrl) || 'about:blank';
+        const targetUrl = await pages.resolve(url);
         const { targetId } = await control.send('Target.createTarget', { url: 'about:blank' });
         const tab = tabs.get(targetId) || { id: targetId, url: 'about:blank' };
         tabs.set(targetId, tab);
@@ -465,9 +485,8 @@ async function main() {
           await remove(targetId);
           throw err;
         }
-        const url = id || toURL(config.homeUrl) || 'about:blank';
         tab.opening = url !== 'about:blank';
-        if (tab.opening) { tab.input.loading = true; tab.input.setUrl(url); }
+        if (tab.opening) { tab.input.loading = true; tab.input.setUrl(pages.display(url)); }
         await display(tab);
         // Waiting for response headers must never hold up a tab switch or close.
         const finishOpening = () => {
@@ -476,7 +495,7 @@ async function main() {
           tab.input.loading = false;
           if (tab === active) delayedCapture();
         };
-        tab.client.send('Page.navigate', { url }, 0).then(({ errorText, loaderId, isDownload }) => {
+        tab.client.send('Page.navigate', { url: targetUrl }, 0).then(({ errorText, loaderId, isDownload }) => {
           if (errorText || !loaderId || isDownload) finishOpening();
         }, finishOpening);
       } else if (name === 'tab_close') {
@@ -510,7 +529,7 @@ async function main() {
       // A casty-created target is prepared by the tab command already in the queue.
       if (tabs.has(info.targetId)) return;
       const row = tabRow();
-      const tab = { id: info.targetId, title: info.title, url: info.url };
+      const tab = { id: info.targetId, title: info.title, url: pages.display(info.url) };
       tabs.set(tab.id, tab);
       try {
         if (!background) await display(tab);
@@ -542,11 +561,12 @@ async function main() {
   hideCursor();
   enableMouse();
   await changeView(() => display(firstTab));
-  firstTab.client.send('Page.navigate', { url }).catch(e => console.error('casty: navigate error:', e.message));
+  firstTab.client.send('Page.navigate', { url: await pages.resolve(url) }).catch(e => console.error('casty: navigate error:', e.message));
 
   async function shutdown(reason) {
     if (shuttingDown) return;
     shuttingDown = true;
+    pages.close();
     console.error(`casty: ${reason || 'shutting down...'}`);
     const graceful = (async () => {
       await stopStream();
