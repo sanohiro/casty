@@ -172,6 +172,8 @@ Webページが `alert()` や `confirm()` を開くと、画面最上部のア�
 
 **Browser cache** の **Clear cache…** を選ぶと、同じ行に確認が出ます。**Enter** で全サイトの画像やファイルのHTTPキャッシュを消去し、**Esc** で取り消せます。**Tab** で **Cancel** を選んで **Enter** を押すこともできます。Cookie、サイトの保存データ、ブックマークは保持されます。
 
+同じプロファイル（`~/.casty/profile`）でcastyを起動し直すと、各サイトのIndexedDB、localStorage、有効期限内の永続Cookieを引き続き使えます。セッションCookieは終了時に失効します。
+
 `~/.casty/config.json` を直接編集することもできます。
 
 ```json
