@@ -204,6 +204,8 @@ Open `casty://settings` to edit your preferences. The home page and search URL t
 
 Under **Browser cache**, select **Clear cache…** to remove cached images and files for all sites. When the confirmation appears, press **Enter** to clear the cache, **Esc** to dismiss it, or **Tab** then **Enter** to select **Cancel**. Cookies, site storage, and bookmarks are kept.
 
+When you quit and reopen casty with the same profile (`~/.casty/profile`), sites keep their IndexedDB records, localStorage, and unexpired persistent cookies. Session cookies expire when you quit.
+
 You can also edit `~/.casty/config.json` directly.
 
 ```json

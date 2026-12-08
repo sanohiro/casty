@@ -568,14 +568,18 @@ async function main() {
     shuttingDown = true;
     pages.close();
     console.error(`casty: ${reason || 'shutting down...'}`);
-    const graceful = (async () => {
-      await stopStream();
-      await control.send('Browser.close');
-    })().catch(() => {});
-    await Promise.race([graceful, new Promise(r => setTimeout(r, 2000))]);
+    void stopStream().catch(() => {});
+    const proc = browser.proc;
+    if (proc.exitCode === null && proc.signalCode === null) {
+      // Browser.close can acknowledge before Chrome flushes the profile.
+      await new Promise(resolve => {
+        const timer = setTimeout(() => proc.kill('SIGKILL'), 5000);
+        proc.once('exit', () => { clearTimeout(timer); resolve(); });
+        void control.send('Browser.close').catch(() => {});
+      });
+    }
     for (const tab of tabs.values()) tab.client?.close();
     control.close();
-    browser.proc.kill();
     await media?.cleanup();
     disableMouse();
     showCursor();
