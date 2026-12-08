@@ -70,7 +70,7 @@ test('concurrent terminal windows share storage and own their tabs until the las
         if (['g', 'j', 'k'].includes(e.key)) {
           const a = document.querySelector('a');
           a.href = e.key === 'g' ? '/from-dialog' : e.key === 'j' ? '/while-dialog' : '/same';
-          if (e.key === 'g') a.addEventListener('mouseup', () => { report('dialog-open'); alert('Wait'); }, { once: true });
+          if (e.key === 'g') a.addEventListener('mouseup', () => { report('dialog-open'); alert('First'); report('second-dialog'); alert('Second'); }, { once: true });
           report('armed-' + e.key);
         }
         if (e.key === 'o') window.open('/popup', '_blank', 'popup,width=320,height=200');
@@ -157,7 +157,14 @@ test('concurrent terminal windows share storage and own their tabs until the las
   await Promise.all([event('left', 'armed-g'), event('right', 'armed-j')]);
   key(left, click); await event('left', 'dialog-open');
   key(right, click); await event('while-dialog', 'loaded');
+  key(left, '\r'); await event('left', 'second-dialog');
+  // The mouse release times out while a second dialog still owns its default action.
+  key(right, '\x1b[1;3B'); await title(right, 'while-dialog');
+  key(right, '\x1b[1;3A'); await title(right, 'right');
+  await new Promise(resolve => setTimeout(resolve, 10500));
   key(left, '\r'); await event('from-dialog', 'loaded');
+  assert.equal(left.title, 'left | casty');
+  assert.equal(right.title, 'right | casty');
   key(left, '\x1b[1;3B'); key(right, '\x1b[1;3B');
   await Promise.all([title(left, 'from-dialog'), title(right, 'while-dialog')]);
   key(left, '\x17'); key(right, '\x17');

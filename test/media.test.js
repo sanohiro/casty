@@ -34,7 +34,9 @@ async function fixture(t, { ignoreTerm = false, listAudio = false, crash = '' } 
 const { appendFileSync, writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 if (args.includes('-version')) process.exit(0);
-if (${listAudio} && args.includes('-list_devices')) {
+if (args.includes('-list_devices')) {
+  appendFileSync(${JSON.stringify(join(dir, 'probes'))}, 'list\\n');
+  if (!${listAudio} && !require('node:fs').existsSync(${JSON.stringify(join(dir, 'plugged-in'))})) process.exit(1);
   console.error('AVFoundation video devices:\\nAVFoundation audio devices:\\n[0] Offline phone\\n[1] Built-in microphone');
   process.exit(1);
 }
@@ -106,6 +108,23 @@ test('macOS selects the default audio device instead of the first enumerated mic
   await once(ws, 'message');
   const args = JSON.parse(await readFile(join(f.dir, 'capture-args.json'), 'utf8'));
   assert.equal(args[args.indexOf('-i') + 1], ':default');
+  ws.close();
+});
+
+test('concurrent microphone requests share discovery and retry after a missing device', { skip: process.platform !== 'darwin' }, async t => {
+  const f = await fixture(t);
+  const media = await f.start({}), origin = 'https://meeting.example';
+  const token = media.createTab(() => true).navigate(origin);
+  await Promise.all([media.token, token].map(async value => {
+    const ws = f.connect(media, '/' + value + '/audio');
+    await assert.rejects(once(ws, 'open'), /403/);
+  }));
+  const probes = () => readFile(join(f.dir, 'probes'), 'utf8');
+  assert.equal(await probes(), 'list\n');
+  await writeFile(join(f.dir, 'plugged-in'), '');
+  const ws = f.connect(media, '/' + token + '/audio');
+  await once(ws, 'message');
+  assert.equal(await probes(), 'list\nlist\n');
   ws.close();
 });
 

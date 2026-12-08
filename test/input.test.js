@@ -34,6 +34,10 @@ test('terminal cells map to CSS coordinates before and after a font-size change'
 test('local addresses use HTTP while host ports and explicit schemes are preserved', () => {
   assert.equal(toURL('localhost:3000/path'), 'http://localhost:3000/path');
   assert.equal(toURL('127.0.0.1:8080'), 'http://127.0.0.1:8080');
+  assert.equal(toURL('[2001:db8::1]:8080/'), 'http://[2001:db8::1]:8080/');
+  assert.equal(toURL('日本語.jp'), 'https://日本語.jp');
+  assert.match(toURL('999.999.999.999'), /999\.999\.999\.999$/);
+  assert.ok(!toURL('999.999.999.999').startsWith('http://999'));
   assert.equal(toURL('[::1]:9000'), 'http://[::1]:9000');
   assert.equal(toURL('example.com:8080/path'), 'https://example.com:8080/path');
   assert.equal(toURL('https://example.com'), 'https://example.com');
@@ -763,6 +767,46 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     await new Promise(r => setTimeout(r, 80));
     assert.equal(texts().length, before);
 
+    input('\\x1b_');
+    input('Gi=510551;OK\\x1b\\\\');
+    await settle();
+    assert.equal(texts().length, before);
+    for (const [seq, code, modifiers] of [
+      ['\\x1b1', 'Digit1', 1], ['\\x1b.', 'Period', 1], ['\\x1bOA', 'ArrowUp', 0],
+      ['\\x1b[1;9C', 'ArrowRight', 4], ['\\x00', 'Space', 2], ['\\x1c', 'Backslash', 2],
+    ]) {
+      input(seq); await settle();
+      const key = events.filter(e => e.type === 'rawKeyDown').at(-1);
+      assert.equal(key.code, code);
+      assert.equal(key.modifiers, modifiers);
+    }
+
+    input('\\x1bl'); await settle();
+    input('\\x16'); await settle();
+    input('\\x1b'); await new Promise(r => setTimeout(r, 150));
+    assert.equal(bar.editing, false, 'Escape cancels an unanswered clipboard read');
+    input('\\x16'); await settle();
+    input('\\x1b]52;c;b2xk\\x07'); await settle();
+    assert.notEqual(texts().at(-1), 'old', 'a late reply belongs to the canceled query');
+    input('\\x1b]52;c;bmV3\\x07'); await settle();
+    assert.equal(texts().at(-1), 'new');
+    input('\\x1b[20'); input('0~one\\r\\ntwo\\x11\\x1b[20'); input('1~');
+    await settle();
+    assert.equal(texts().at(-1), 'one\\r\\ntwo\\x11');
+    assert.equal(quits, 0);
+
+    input('\\x1b[<0;3;4M'); await settle();
+    input('\\x1bl'); await settle();
+    input('\\x1b[<0;3;4m'); await settle();
+    assert.equal(bar.editing, true);
+    assert.equal(events.filter(e => e.method === 'Input.dispatchMouseEvent').at(-1).type, 'mouseReleased');
+    input('\\x03');
+    client.emit('Page.javascriptDialogOpening', { type: 'confirm', message: 'Continue?' });
+    input('\\x03'); await settle();
+    assert.equal(events.filter(e => e.method === 'Page.handleJavaScriptDialog').at(-1).accept, false);
+    assert.equal(quits, 0);
+    client.emit('Page.javascriptDialogClosed');
+
     // Outside editing, Ctrl+C still quits immediately
     input('\\x03');
     assert.equal(quits, 1);
@@ -775,6 +819,8 @@ test('key names normalize; an unknown modifier never binds the plain key', async
   const { normalizeKeyName } = await import('../lib/keys.js');
   assert.equal(normalizeKeyName('Shift+Ctrl+R'), 'ctrl+shift+r');
   assert.equal(normalizeKeyName('alt+left'), 'alt+left');
+  assert.equal(normalizeKeyName('alt++'), 'alt+shift++');
+  assert.equal(normalizeKeyName('ctrl+'), null);
   assert.equal(normalizeKeyName('cmd+left'), null);
   assert.equal(normalizeKeyName('super+left'), null);
 });

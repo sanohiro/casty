@@ -511,6 +511,19 @@ try {
   });
 
   // -- Address bar --
+  await check('address bar: multiline terminal paste waits for Enter', async () => {
+    s.input(OPT.l);
+    await sleep(150);
+    const start = marks.length;
+    s.input('\x1b[200~first line\r日本語\x1b[201~');
+    await sleep(200);
+    if (marks.slice(start).some(m => m.e === 'search')) throw new Error('Paste submitted the edit');
+    const submitted = Date.now();
+    s.input('\r');
+    const m = await markAfter(submitted, m => m.e === 'search', 5000, 'pasted search');
+    if (m.q !== 'first line 日本語') throw new Error('Unexpected search text: ' + m.q);
+    return {};
+  });
   for (const [name, input, q] of [
     ['search words', 'hello world', 'hello world'],
     ['search Japanese', '日本語 検索', '日本語 検索'],
@@ -720,6 +733,9 @@ try {
     await expectPage(menu(18), '/w'); // Reload
     await expectPage(bar(67, 12).repeat(16), '/two');
     await expectPage(s.mouse(66, .5, .5).repeat(16), '/w');
+    const swipeWithMotion = Array.from({ length: 8 }, (_, i) =>
+      s.mouse(67 + 4, .5, .5) + s.mouse(35, .5 + (i % 2) * .002, .5)).join('');
+    await expectPage(swipeWithMotion, '/two');
     await expectPage(menu(26), '/t'); // Configured home
     return {};
   });

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, rmSync, statSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 const moduleUrl = new URL('../lib/kitty.js', import.meta.url);
@@ -116,6 +116,12 @@ test('sendFrame wraps file transfer mode for tmux', async () => {
     assert.equal(readFileSync(tmpPath, 'utf8'), 'abc');
     assert.equal(statSync(tmpPath).mode & 0o777, 0o600);
 
+    // A tmp cleaner may remove the frame directory between two writes.
+    rmSync(dirname(tmpPath), { recursive: true });
+    const next = captureStdout(() => kitty.sendFrame('ZGVm'));
+    const path = Buffer.from(next.match(/;([A-Za-z0-9+/=]+)\x1b\x1b\\/)[1], 'base64').toString();
+    assert.equal(readFileSync(path, 'utf8'), 'def');
+    assert.notEqual(dirname(tmpPath), dirname(path));
     kitty.cleanup();
   });
 });
