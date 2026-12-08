@@ -7,8 +7,16 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CDPClient } from '../lib/cdp.js';
-import { layoutTabs, TabBar } from '../lib/tabbar.js';
+import { layoutTabs, TabBar, windowTitle } from '../lib/tabbar.js';
 import { decodePng, waitFor } from '../scripts/e2e/harness.mjs';
+
+test('window titles fit the terminal byte limit and stay on one line', () => {
+  assert.equal(windowTitle(''), 'casty');
+  assert.equal(windowTitle('日本語\n更新'), '日本語 更新 | casty');
+  const title = windowTitle('界'.repeat(88));
+  assert.ok(Buffer.byteLength(title) <= 255);
+  assert.match(title, /^界+ \| casty$/u);
+});
 
 test('narrow tab strips keep the selection, close and new tab in bounds', () => {
   const tabs = new Map(Array.from({ length: 12 }, (_, i) => [i, { id: i, title: '新しいタブ\x1b[2J' }]));
@@ -151,6 +159,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
           onmousedown = null;
           fetch('/answer?press=' + confirm('Release on another tab?'));
         };
+        if (e.key === 't') document.title = '更新' + String.fromCharCode(7) + '済';
         if (e.key === 'd') fetch('/answer?' + confirm('Keep going?'));
         if (e.key === 'x') window.close();
       }</script>`);
@@ -182,6 +191,10 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
     return frames;
   }
   await waitFor(() => events().at(-1) === colors.one, 10000, 'initial page frame');
+  const titles = () => Array.from(output.matchAll(/\x1b\]2;([^\x1b\x07]*)\x1b\\/g), match => match[1]);
+  await waitFor(() => titles().at(-1) === 'one | casty', 4000, 'single-tab window title');
+  cli.stdin.write('t');
+  await waitFor(() => titles().at(-1) === '更新 済 | casty', 4000, 'updated and sanitized window title');
   const start = events().length;
   cli.stdin.write('\x14');
   await waitFor(() => slowResponse, 4000, 'pending response headers');
@@ -253,6 +266,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   mouse(16, 6, 3);
   await waitFor(() => visits.slice(mark).includes('/loaded?two'), 4000, 'background link');
   assert.equal(events().at(-1), colors.one);
+  assert.equal(titles().at(-1), '更新 済 | casty');
   cli.stdin.write('m\x1b[<0;6;3M');
   await waitFor(() => output.includes('Release on another tab?'), 4000, 'dialog on mousedown');
   const switchAt = output.length;
@@ -273,6 +287,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   mouse(0, second.start + 1, 24);
   await waitFor(() => events().at(-1) === colors.two, 4000, 'select via bottom row');
   await waitFor(() => output.slice(beforeSelect).includes('二枚目'), 4000, 'selected tab title');
+  assert.equal(titles().at(-1), '二枚目 | casty');
   cli.stdin.write('v');
   await waitFor(() => visits.slice(held).includes('/answer?key=two'), 4000, 'input resumes on the second tab');
   mouse(0, second.close, 24);
@@ -291,4 +306,6 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   cli.stdin.write('\x11');
   const [code] = await exited;
   assert.equal(code, 0);
+  assert.equal(output.split('\x1b[22;2t').length, 2);
+  assert.equal(output.split('\x1b]2;\x1b\\\x1b[23;2t').length, 2);
 });

@@ -160,7 +160,7 @@ A long swipe can move more than one history entry. Use the side buttons or **Alt
 
 ### Tabs
 
-Opening a second tab shows a single tab row at the bottom. If more tabs are open than fit on the row, click **‹** or **›** to select the first hidden tab on that side. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it. Closing the last tab with **Ctrl+W** quits casty.
+The terminal window title shows `Page title | casty` for the active page. On exit, casty restores the previous title on terminals with a title stack and resets to the terminal default elsewhere. Opening a second tab shows a single tab row at the bottom. If more tabs are open than fit on the row, click **‹** or **›** to select the first hidden tab on that side. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it. Closing the last tab with **Ctrl+W** quits casty.
 
 ![Field Notes selected between Reading List and Reference](docs/screenshot-tabs.png)
 

@@ -89,7 +89,7 @@ import { startBrowser, setupPage, startScreencast, stopScreencast } from '../lib
 import { sendFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, disableDedup, wrapKitty } from '../lib/kitty.js';
 import { enableMouse, disableMouse, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
 import { CDPClient } from '../lib/cdp.js';
-import { TabBar, pageIcon } from '../lib/tabbar.js';
+import { TabBar, nextPageTitle, pageIcon, windowTitle } from '../lib/tabbar.js';
 import { loadKeyBindings } from '../lib/keys.js';
 import { loadConfig } from '../lib/config.js';
 import { startMedia } from '../lib/media.js';
@@ -99,8 +99,11 @@ import { mouseTraceFile, traceMouse } from '../lib/trace.js';
 // running or the terminal in mouse-tracking / hidden-cursor state.
 let chromeProc = null;
 let mediaRef = null;
+let terminalTitle = null;
 process.on('exit', () => {
   try { chromeProc?.kill(); } catch {}
+  // Reset to the terminal default, then pop the original title if the terminal saved it.
+  try { if (terminalTitle !== null) process.stdout.write('\x1b]2;\x1b\\\x1b[23;2t'); } catch {}
   try { disableMouse(); showCursor(); } catch {}
   try { process.stdin.setRawMode(false); } catch {}
   cleanupTmp();
@@ -276,7 +279,15 @@ async function main() {
       height: Math.max(1, Math.round(pixels / geometry.zoom)) };
   }
   function drawTabs(force = false) {
-    if (!shuttingDown) strip.draw(tabs, active, geometry.cols, tabRow(), force);
+    if (shuttingDown || !active) return;
+    const title = windowTitle(active.title);
+    if (title !== terminalTitle) {
+      // Save the terminal's original window title once and restore it on exit.
+      const save = terminalTitle === null ? '\x1b[22;2t' : '';
+      process.stdout.write(save + '\x1b]2;' + title + '\x1b\\');
+      terminalTitle = title;
+    }
+    strip.draw(tabs, active, geometry.cols, tabRow(), force);
   }
   function loadIcon(tab) {
     if (!tab.client || !tabRow() || tab.iconRequest) return;
@@ -291,19 +302,25 @@ async function main() {
       }
     }).catch(() => {});
   }
-  function readTitle(tab) {
-    const url = tab.url;
-    tab.client.send('Runtime.evaluate', { expression: 'document.title.slice(0, 256)', returnByValue: true }, 1500)
-      .then(({ result }) => {
-        if (tab.url === url && typeof result.value === 'string' && result.value !== tab.title) {
-          tab.title = result.value;
-          drawTabs();
-        }
-      }).catch(() => {});
+  async function watchTitle(tab) {
+    if (tab.titleWatch) return;
+    const watch = tab.titleWatch = {};
+    let previous;
+    try {
+      while (tabs.has(tab.id) && tab.titleWatch === watch && !shuttingDown) {
+        const { result } = await tab.client.send('Runtime.evaluate', {
+          expression: `(${nextPageTitle})(${JSON.stringify(previous)})`, awaitPromise: true, returnByValue: true,
+        }, 0);
+        if (tab.titleWatch !== watch || typeof result?.value !== 'string') break;
+        previous = result.value;
+        if (tab.title !== previous) { tab.title = previous; drawTabs(); }
+      }
+    } catch { /* Navigation or tab closure destroys the execution context. */ }
+    finally { if (tab.titleWatch === watch) tab.titleWatch = null; }
   }
   function loaded(tab) {
     if (tab === active) delayedCapture();
-    readTitle(tab);
+    void watchTitle(tab);
     loadIcon(tab);
   }
   function delayedCapture() {
@@ -311,15 +328,12 @@ async function main() {
     delayedTimers = DELAYED_CAPTURE_MS.filter(Boolean).map(ms => setTimeout(() => stream?.forceCapture(), ms));
     stream?.forceCapture();
   }
-  function update(tab, url, title) {
+  function update(tab, url) {
     if (tab.url !== url) {
       tab.icon = null;
       tab.iconRequest = null;
-      tab.title = '';
     }
     tab.url = url;
-    // Headless Chrome can report a shortened URL as its target title on activation.
-    if (title && title !== tab.title && tab.client) readTitle(tab);
   }
   async function prepare(tab) {
     const { pixels } = viewport();
@@ -352,10 +366,13 @@ async function main() {
         tab.input.setFrame({ id, url: tab.url || 'about:blank' });
         client.on('Page.frameNavigated', ({ frame }) => {
           if (frame.parentId) return;
+          tab.titleWatch = null;
+          tab.title = '';
           tab.iconRequest = null;
           tab.icon = null;
           if (frame.url !== 'about:blank') tab.opening = false;
           update(tab, frame.url + (frame.urlFragment || ''));
+          void watchTitle(tab);
           if (tab === active) delayedCapture();
           drawTabs();
         });
@@ -476,6 +493,7 @@ async function main() {
     });
   }
 
+  onSignal = () => shutdown();
   const first = await prepare();
   const firstTab = tabs.get(first.targetId);
   control.on('Target.attachedToTarget', ({ targetInfo: info, sessionId, waitingForDebugger }) => {
@@ -510,7 +528,7 @@ async function main() {
   });
   control.on('Target.targetInfoChanged', ({ targetInfo: info }) => {
     const tab = tabs.get(info.targetId);
-    if (tab) { update(tab, info.url, info.title); drawTabs(); }
+    if (tab) { update(tab, info.url); drawTabs(); }
   });
   control.on('Target.targetDestroyed', ({ targetId }) => { void changeView(() => remove(targetId)); });
   control.on('close', () => shutdown('browser connection closed'));
@@ -546,10 +564,12 @@ async function main() {
     cleanupTmp();
     process.exit(0);
   }
-  onSignal = () => shutdown();
-  let resizeTimer, lastWinch = 0;
+  let resizeTimer, lastWinch = 0, resizeQueued = false;
   function resize() {
+    if (resizeQueued) return;
+    resizeQueued = true;
     return changeView(async () => {
+      resizeQueued = false; // Read the latest geometry when this resize reaches the queue.
       const t = await getTermInfo({ keepAlive: true });
       if (['cols', 'rows', 'cellHeight', 'cellWidth'].every(k => t[k] === geometry[k])) return;
       const previous = geometry;
