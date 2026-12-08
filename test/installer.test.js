@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -37,6 +37,17 @@ test('overlapping managed installs publish one verified shell and clean failed s
   await assert.rejects(install);
   assert.deepEqual((await readdir(browsers)).sort(), ['.updating', 'chrome-headless-shell-1.0.0.1']);
   assert.deepEqual(await readdir(join(browsers, '.updating')), []);
+
+  const shell = join(browsers, 'chrome-headless-shell-1.0.0.1', 'chrome-headless-shell');
+  await chmod(shell, 0o644);
+  await writeFile(manifest, metadata('1.0.0.1'));
+  await assert.rejects(install);
+  assert.match(await readFile(shell, 'utf8'), /exit 0/);
+  await rm(join(home, 'broken'));
+  await Promise.all([install(), install()]);
+  await run(shell, ['--version']);
+  assert.deepEqual(await readdir(join(browsers, 'chrome-headless-shell-1.0.0.1')), ['chrome-headless-shell']);
+  assert.deepEqual((await readdir(browsers)).sort(), ['.updating', 'chrome-headless-shell-1.0.0.1']);
 });
 
 test('an ARM64 update keeps an active Linux shell and the previous generation', async t => {

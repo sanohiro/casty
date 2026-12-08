@@ -120,11 +120,12 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   const colors = { one: '32,71,84', two: '82,64,97' };
   const visits = [];
   let missingIcons = 0;
-  let slowResponse;
+  let slowResponse, promptTrigger;
   const server = createServer((req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
     if (path === '/destination') visits.push(path);
     if (path === '/slow') { slowResponse = res; return; }
+    if (path === '/trigger-prompt') { promptTrigger = res; return; }
     if (path === '/popup') {
       res.setHeader('content-type', 'text/html');
       visits.push(req.headers['accept-language']);
@@ -164,6 +165,8 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
       };
       onmouseup = () => fetch('/answer?up=${page}');
       fetch('/loaded?${page}'); onkeydown = e => {
+        if (e.key === 'g') fetch('/trigger-prompt').then(() =>
+          fetch('/answer?delayed=' + encodeURIComponent(prompt('Delayed prompt?', 'Guest'))));
         if (e.key === 'i') document.querySelector('link').href = '/favicon.ico';
         if (e.key === 'r') location.reload();
         if (e.key === 'c') { cancelLink = !cancelLink; fetch('/answer?cancel=' + cancelLink); }
@@ -223,6 +226,24 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
     assert.ok(!visits.includes('/destination'));
     assert.equal(titles().at(-1), 'one | casty');
   }
+  const clipboardOffset = output.length;
+  cli.stdin.write('\x1bl\x16');
+  await waitFor(() => output.slice(clipboardOffset).includes('\x1b]52;c;?\x07'), 1500, 'clipboard query in address bar');
+  cli.stdin.write('\x1b');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  cli.stdin.write(']52;c;dGVzdA==\x07z');
+  await waitFor(() => visits.includes('/answer?paste=z'), 3000, 'only the typed key reached the page');
+  cli.stdin.write('g');
+  await waitFor(() => promptTrigger, 3000, 'page waiting to open its prompt');
+  const pasteOffset = output.length;
+  cli.stdin.write('\x1bl');
+  await waitFor(() => output.slice(pasteOffset).includes(' > '), 1500, 'address editing before prompt');
+  cli.stdin.write('ready-to-paste\x1b[200~draft');
+  await waitFor(() => output.slice(pasteOffset).includes('ready-to-paste'), 1500, 'first paste fragment delivered');
+  promptTrigger.writeHead(204).end();
+  await waitFor(() => output.slice(pasteOffset).includes('Delayed prompt?'), 3000, 'prompt during paste');
+  cli.stdin.write(' address\x1b[201~\r');
+  await waitFor(() => visits.includes('/answer?delayed=Guest'), 3000, 'prompt kept its own value');
   cli.stdin.write('t');
   await waitFor(() => titles().at(-1) === '更新 済 | casty', 4000, 'updated and sanitized window title');
   const start = events().length;

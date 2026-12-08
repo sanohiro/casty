@@ -98,8 +98,17 @@ install_chromium() {
   local extracted="$staging/chrome-headless-shell-$platform"
   chmod +x "$extracted/chrome-headless-shell" &&
     "$extracted/chrome-headless-shell" --version &>/dev/null || return 1
-  # rename(2) cannot nest the staging directory inside an existing installation.
-  node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$extracted" "$dest_dir" || return 1
+  # A partial installation can already own the version directory. Keep it until
+  # its replacement passes verification; the update claim serializes publication.
+  if [ -e "$dest_dir" ] || [ -L "$dest_dir" ]; then
+    mv "$dest_dir" "$staging/previous" || return 1
+  fi
+  if ! node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$extracted" "$dest_dir"; then
+    if [ -e "$staging/previous" ] || [ -L "$staging/previous" ]; then
+      mv "$staging/previous" "$dest_dir"
+    fi
+    return 1
+  fi
   touch "$STAMP"
   echo "casty: Installed Chrome Headless Shell ${version}" >&2
 }
