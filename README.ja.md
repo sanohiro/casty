@@ -155,6 +155,8 @@ Webページが `alert()` や `confirm()` を開くと、画面最上部のア�
 
 `casty://bookmarks`（アドレスバーでは `/b`）で、ブックマークの絞り込み、追加、編集、削除ができます。手で編集するときと同じ `~/.casty/bookmarks.json` に保存されます。
 
+ブックマークの名前かURLをクリックすると開きます。キーボードでは **Tab / Shift+Tab** でリンクやボタンを選び、**Enter** で開きます。追加・編集を取り消すには **Esc** を押します。削除の確認では **Enter** で確定、**Esc** で取り消せます。
+
 ```json
 {
   "GitHub": "https://github.com",
@@ -166,7 +168,7 @@ Webページが `alert()` や `confirm()` を開くと、画面最上部のア�
 
 `casty://settings` で設定を変更できます。ホームページと検索URLは **Save changes** で保存するとすぐに反映されます。**Browser and terminal** の設定は次回起動時に反映されます。**Restore defaults** を押すと入力欄に初期値が入り、**Save changes** で確定します。
 
-**Browser cache** の **Clear cache…** を選び、その場で確定すると、全サイトの画像やファイルのHTTPキャッシュを消去できます。Cookie、サイトの保存データ、ブックマークは保持されます。
+**Browser cache** の **Clear cache…** を選ぶと、同じ行に確認が出ます。**Enter** で全サイトの画像やファイルのHTTPキャッシュを消去し、**Esc** で取り消せます。**Tab** で **Cancel** を選んで **Enter** を押すこともできます。Cookie、サイトの保存データ、ブックマークは保持されます。
 
 `~/.casty/config.json` を直接編集することもできます。
 

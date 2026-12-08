@@ -187,6 +187,8 @@ Read long messages one row at a time with **← / →**, or jump to the beginnin
 
 Open `casty://bookmarks` (or enter `/b` in the address bar) to filter, add, edit, or delete bookmarks. The page uses the same `~/.casty/bookmarks.json` file you can edit by hand.
 
+Click a bookmark's name or URL to open it. Use **Tab** or **Shift+Tab** to move between links and buttons, then **Enter** to activate one. Press **Esc** to cancel an edit. When deleting a bookmark, press **Enter** to confirm or **Esc** to cancel.
+
 ```json
 {
   "GitHub": "https://github.com",
@@ -198,7 +200,7 @@ Open `casty://bookmarks` (or enter `/b` in the address bar) to filter, add, edit
 
 Open `casty://settings` to edit your preferences. The home page and search URL take effect when you select **Save changes**. Settings under **Browser and terminal** take effect the next time you start casty. **Restore defaults** previews the default values. Select **Save changes** to apply them.
 
-Under **Browser cache**, select **Clear cache…** and confirm on the same line to remove cached images and files for all sites. Cookies, site storage, and bookmarks are kept.
+Under **Browser cache**, select **Clear cache…** to remove cached images and files for all sites. When the confirmation appears, press **Enter** to clear the cache, **Esc** to dismiss it, or **Tab** then **Enter** to select **Cancel**. Cookies, site storage, and bookmarks are kept.
 
 You can also edit `~/.casty/config.json` directly.
 
