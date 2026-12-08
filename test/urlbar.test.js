@@ -303,3 +303,10 @@ test('terminal diagnostics and URL display preserve text and remove control char
     assert.equal(line, 'casty: hint click failed: 失敗    end');
   } finally { console.error = original; }
 });
+
+test('clicking the prompt text in a narrow terminal never activates a hidden button', () => {
+  withBar(8, LONG_URL, ({ bar, draw }) => {
+    draw(() => bar.setDialog('prompt', '', 'Guest'));
+    for (let col = 1; col <= 8; col++) assert.equal(bar.dialogActionAt(col), undefined);
+  });
+});

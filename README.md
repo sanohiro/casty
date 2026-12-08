@@ -170,9 +170,9 @@ Each tab has its own history. When space permits, a favicon appears beside the t
 
 **bcon** reserves Ctrl-click for copying URLs in terminal text. To open a link in a background tab, point to it and press the middle mouse button (usually the scroll wheel). On a trackpad that supports three-finger taps, leave the pointer over the link and tap with three fingers. This uses tap-to-click, which bcon enables by default.
 
-### Page alerts and confirmations
+### Page dialogs
 
-When a web page opens `alert()` or `confirm()`, its message appears in the address bar at the top of the terminal. Click the displayed key hint or action label to respond.
+Page alerts, confirmations, text prompts, and unsaved-change warnings appear in the address bar at the top of the terminal. Click the displayed key hint or action label to respond.
 
 ![Alert with the Close action](docs/screenshot-alert.png)
 
@@ -185,7 +185,13 @@ When a web page opens `alert()` or `confirm()`, its message appears in the addre
 | Text input (`prompt`) | Submit the edited text | Cancel |
 | Unsaved changes (`beforeunload`) | Leave the page | Stay on the page |
 
-Read long messages one row at a time with **← / →**, or jump to the beginning or end with **Home / End**. When space permits, a counter such as `1/3 →` shows your place. **Enter** and **Esc** work from any page of the message.
+In a text prompt, type to replace the selected default value.
+
+![Display name prompt with the default value Guest selected](docs/screenshot-prompt.png)
+
+![Confirmation before leaving a page with unsaved changes](docs/screenshot-beforeunload.png)
+
+Read long alert and confirmation messages one row at a time with **← / →**, or jump to the beginning or end with **Home / End**. When space permits, a counter such as `1/3 →` shows your place. **Enter** and **Esc** work from any page of the message.
 
 ### Bookmarks
 
