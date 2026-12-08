@@ -168,6 +168,8 @@ Press **Ctrl+T** to open a tab, **Alt+Up** or **Alt+Down** to switch to the prev
 
 Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
 
+**bcon** reserves Ctrl-click for copying URLs in terminal text. To open a link in a background tab, point to it and press the middle mouse button (usually the scroll wheel). On a trackpad that supports three-finger taps, leave the pointer over the link and tap with three fingers. This uses tap-to-click, which bcon enables by default.
+
 ### Page alerts and confirmations
 
 When a web page opens `alert()` or `confirm()`, its message appears in the address bar at the top of the terminal. Click the displayed key hint or action label to respond.
