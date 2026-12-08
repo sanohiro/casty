@@ -381,14 +381,13 @@ async function main() {
       (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
       () => { if (tab === active) stream?.forceCapture(); },
       () => tab === active && stream?.noteMotion(),
-      { macOption, pages, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
+      { macOption, pages, initiallyActive: tab === active, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
         dialogChanged: () => drawTabs(),
         hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
         beginLink: background => peer.request('beginLink', { id, background }),
         endLink: () => peer.request('endLink', { id }).catch(() => {}),
         forward: str => active?.input?.receive(str) } });
     tab.input.mediaActivity = mediaActivity;
-    tab.input.setActive(tab === active);
     tab.input.setFrame({ id, url: tab.url || 'about:blank' });
     client.on('Page.frameNavigated', ({ frame }) => {
       if (frame.parentId) return;
@@ -406,6 +405,9 @@ async function main() {
     });
     client.on('Page.domContentEventFired', () => loaded(tab));
     client.on('Page.loadEventFired', () => loaded(tab));
+    client.on('Page.frameStoppedLoading', ({ frameId }) => {
+      if (frameId === id && !tab.opening) tab.input.waitForDocument(false);
+    });
     client.on('Page.navigatedWithinDocument', () => { if (tab === active) delayedCapture(); });
     await client.connect(`ws://127.0.0.1:${browser.port}/devtools/page/${id}`);
     if (shuttingDown) throw new Error('Window closed');
@@ -544,9 +546,9 @@ async function main() {
         }
         // Waiting for response headers must never hold up a tab switch or close.
         const finishOpening = () => {
+          tab.input.waitForDocument(false);
           if (!tab.opening) return;
           tab.opening = false;
-          tab.input.waitForDocument(false);
           tab.input.loading = false;
           if (tab === active) delayedCapture();
         };

@@ -162,7 +162,7 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 Press **Alt+L** to enter a URL or search query. While editing, Ctrl+W deletes the word to the left of the cursor. A multiline terminal paste stays in the address bar as one edit. Press Enter to submit it. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
 
-If a terminal paste stalls for a second, **Esc** discards it and leaves the address bar. **Ctrl+Q** can still close the window, even while the pointer is moving.
+If a terminal paste stalls for a second, **Esc** discards it and leaves the address bar. **Ctrl+Q** can still close the window, even while you move the pointer or scroll.
 
 Right-click the address bar to show **Back**, **Forward**, **Reload**, and **Home** on the same row. Home opens your configured home page. Click an item, or select it with **← / →** and press **Enter**. **Esc** closes the menu.
 

@@ -46,6 +46,7 @@ test('a committed Escape leaves punctuation and terminal-like typing alone', () 
 
 test('split arrows and pointer reports stay intact across active tabs', () => terminal(async () => {
   const first = tab(), next = tab();
+  assert.equal(process.stdin.listenerCount('data'), 1);
   next.bar.setActive(false);
   for (const [start, end] of [['\x1b[', 'A'], ['\x1b[<0;1', '0;20M'], ['\x1bO', 'D']]) {
     input(start); first.bar.setActive(false); next.bar.setActive(true);
@@ -294,4 +295,47 @@ test('a delayed clipboard header from the old tab cannot become text after a swi
   first.bar.setActive(false); next.bar.setActive(true);
   await wait(85); input(']52;c;b2xk\x07typed'); await turn();
   assert.equal(next.text(), 'typed');
+}));
+
+test('committed Alt keys leave following text intact and an Escape prefix has one deadline across tabs', () => terminal(async () => {
+  const first = tab(), next = tab();
+  next.bar.setActive(false);
+  input('\x1b_'); await wait(80); input('Google'); await turn();
+  input('\x1b]'); await wait(80); input('52;news'); await turn();
+  assert.equal(first.text(), 'Google52;news');
+  input('\x1b');
+  first.bar.setActive(false); next.bar.setActive(true);
+  input('['); await wait(80); input('A'); await turn();
+  assert.equal(next.text(), '[A');
+}));
+
+test('a stalled paste can be abandoned during wheel, click and repeated Escape input', () => terminal(async () => {
+  const {text} = tab();
+  let now = Date.now(), quits = 0;
+  Date.now = () => now;
+  process.on('SIGINT', () => quits++);
+  input('\x1bl'); await turn();
+  input('\x1b[200~old');
+  for (let i = 0; i < 5; i++) {
+    now += 300; input('\x1b[<65;3;2M\x1b[<0;3;2M\x1b[<0;3;2m');
+  }
+  input('\x1b\x1b'); input('\x11'); await turn();
+  assert.equal(quits, 1);
+  assert.equal(text(), '');
+}));
+
+test('hint selection preserves following text and a waiting hint yields to reload', () => terminal(async () => {
+  bindings['alt+r'] = 'reload';
+  const {bar,events,text} = tab({}, (_method, p) => ({
+    result:{value:p.expression?.includes('const CLICKABLE') ? '[{"id":"0","type":"focus","label":"a"}]' : {x:20,y:20}},
+  }));
+  input('ƒ'); await turn(); input('ahello'); await turn();
+  assert.ok(events.some(e => e.type === 'mouseReleased'));
+  assert.equal(text(), 'hello');
+  bar.waitForDocument(true); input('ƒ'); await turn(); input('\x1br'); await turn();
+  assert.ok(events.some(e => e.method === 'Page.reload'));
+  bar.ready(false);
+  input('ƒ'); input('\x1b[200~pasted\x1b[201~');
+  bar.ready(); await turn();
+  assert.equal(text(), 'hellopasted');
 }));

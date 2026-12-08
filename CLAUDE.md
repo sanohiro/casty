@@ -43,7 +43,8 @@ lib/cdp.js           Lightweight CDP WebSocket client
 lib/chrome.js        Chrome binary detection and process launch
 lib/window-host.js   Shared Chrome lifetime, tab ownership, media and settings writes
 lib/window-session.js Private terminal-to-host socket and per-tab CDP routing
-lib/input.js         Keyboard/mouse input handling, key bindings, clipboard
+lib/terminal-input.js  Window-level terminal input decoding, paste and clipboard replies
+lib/input.js         Tab-level keyboard/mouse handling and key bindings
 lib/kitty.js         Kitty graphics protocol output (file/inline transfer)
 lib/urlbar.js        Address bar (always visible on line 1)
 lib/hints.js         Vimium-style hint mode (Alt+F)
@@ -149,7 +150,9 @@ Slow output retains only the latest pending frame.
 - Mac Option key: Unicode chars (and ESC b/f arrows) mapped back via rawBindings,
   on macOS only; over SSH from a Mac via `--mac-option`
   (the remote side cannot detect the client keyboard)
-- Linux: ESC prefix buffering (50ms) for split Alt+Key sequences
+- Each casty window decodes its stdin stream once, across tab switches. An ambiguous
+  Esc prefix has a single 50 ms deadline for distinguishing a key from a split sequence.
+  Tabs receive decoded input. Paste stays attached to the field or document where it began.
 - OSC 52 for clipboard read/write
 - Printable ASCII is sent as key events (US-layout virtual key codes) so page
   shortcuts see keydown; other text uses `Input.insertText`
