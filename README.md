@@ -224,9 +224,11 @@ Click a bookmark's name or URL to open it. Use **Tab** or **Shift+Tab** to move 
 
 ### Configuration
 
-Open `casty://settings` to edit your preferences. The home page and search URL take effect when you select **Save changes**. Settings under **Browser and terminal** take effect the next time you start casty. **Restore defaults** previews the default values. Select **Save changes** to apply them.
+Open `casty://settings` to change your home page, search URL, browser language, or camera and microphone access. Select **Save changes** to apply your edits. The home page and search URL update immediately. New casty windows use the saved language when requesting pages. To apply a camera or microphone change, close all casty windows and reopen casty.
 
-![Settings page with home page and search URL fields, Restore defaults, and Clear cache](docs/screenshot-settings.png)
+![Settings page with home page, search URL, browser language, and camera and microphone controls](docs/screenshot-settings.png)
+
+Under **Advanced settings**, the recommended setup is the browser casty installs, **Automatic** for image transfer and capture format, and **Hover and drag** for mouse tracking. If pages appear blank over SSH, try **Inline** image transfer. To switch Chrome executables, save the path, close all casty windows, then reopen casty. **Restore defaults** previews the default values before you save.
 
 Open settings pages stay in sync across tabs and terminal windows using the same local profile, including when you edit `~/.casty/config.json` in a text editor. Changes to other fields leave your draft and keyboard focus in place. If the same field changes in both places, choose **Keep my edit** or **Use saved value** under that field before saving. If the JSON is invalid, casty keeps the last working home and search URLs until you fix the file.
 
@@ -255,7 +257,7 @@ You can also edit `~/.casty/config.json` directly.
 | `language` | Browser language, such as `ja-JP` | System locale |
 | `transport` | Image transfer: `auto`, `file`, `inline` | `auto` (bcon/kitty→file; others→file if a startup probe succeeds, e.g. local Ghostty, else inline) |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file transfer; otherwise PNG) | `auto` (bcon file→jpeg adaptive, others→png) |
-| `mouseMode` | `1002` (button-event) or `1003` (any-event) | `1003` (hover enabled) |
+| `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
 
 Ghostty uses pixel-level mouse coordinates for precise hover and clicks. Inside tmux, casty uses cell coordinates.
