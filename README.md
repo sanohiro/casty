@@ -37,7 +37,17 @@ If you're working over SSH on a headless server and need to check a web page, yo
 
 Camera and microphone can be streamed to WebRTC sites like Google Meet, Zoom, etc. via ffmpeg. Requires `ffmpeg` installed. Background effects are not available since the video is captured directly from the device. See [Configuration](#configuration) to enable.
 
-When the current site requests a camera or microphone, the address bar shows the site and requested devices. Press **F2** to allow or **Esc** to deny, or click the displayed action. casty remembers each allowed device for that site until you quit. Only requested devices start. **[Mic]** and **[Cam]** in the address bar show capture activity across tabs.
+When a site requests a camera or microphone, the address bar shows the site and requested devices. Press **F2** to allow or **Esc** to deny, or click the displayed action. casty remembers each allowed device for that site until you quit.
+
+![Address bar asking whether to allow a site to use the microphone](docs/screenshot-media-permission.png)
+
+While a device is in use, **[Mic]**, **[Cam]**, or **[Mic+Cam]** appears before the URL, even in another tab.
+
+![Address bar while only the microphone is active](docs/screenshot-microphone-active.png)
+
+![Camera and microphone indicator after switching tabs](docs/screenshot-camera-and-microphone-active.png)
+
+Editing the URL with **Alt+L** hides the indicator while capture continues. Navigating to a new page ends the previous page’s capture and dismisses any pending request. Following a same-page link (`#`) keeps capture running. Other tabs keep any devices they are using.
 
 ## Installation
 

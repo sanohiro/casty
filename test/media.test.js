@@ -73,8 +73,8 @@ setInterval(() => process.stdout.write(args.includes('mjpeg') ? Buffer.from([255
     process.env.PATH = oldPath;
     await rm(dir, { recursive: true, force: true });
   });
-  async function start(config = { audioDevice: 'test-input', videoDevice: { idx: null } }) {
-    const media = await startMedia(config);
+  async function start(config = { audioDevice: 'test-input', videoDevice: { idx: null } }, onActivity) {
+    const media = await startMedia(config, onActivity);
     relays.push(media);
     media.token = media.createTab(() => true).navigate('https://meeting.example');
     return media;
@@ -224,7 +224,8 @@ test('a capture device that keeps failing ends the page media session', { timeou
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('page media lifecycle releases capture and supports restarting', { skip: !headlessShellPath, timeout: 30000 }, async t => {
   const f = await fixture(t);
-  const media = await f.start({ audioDevice: 'test-input', videoDevice: 'test-video' });
+  let activeDevices = [];
+  const media = await f.start({ audioDevice: 'test-input', videoDevice: 'test-video' }, kinds => { activeDevices = kinds; });
   const server = createServer((req, res) => res.end('<!doctype html><title>Media regression</title>'));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const config = loadConfig();
@@ -308,13 +309,25 @@ test('page media lifecycle releases capture and supports restarting', { skip: !h
     await evaluate('input.disconnect(); monitor.close(); stream.getTracks().forEach(t => t.stop())');
     await stopped();
   });
-  await t.test('stop() closes the relay and audio resources after the last track', async () => {
-    await start();
-    await evaluate('stream.getAudioTracks()[0].stop()');
-    assert.equal(await evaluate('sockets.at(-1).readyState'), 1);
-    await evaluate('stream.getVideoTracks()[0].stop(); stream.getVideoTracks()[0].stop()');
-    await stopped();
-  });
+  for (const first of ['audio', 'video']) {
+    await t.test('stopping ' + first + ' releases that device while its sibling stays live', async () => {
+      const other = first === 'audio' ? 'video' : 'audio';
+      const before = await f.counts();
+      await start();
+      await until(async () => (await f.counts()).starts === before.starts + 2);
+      await evaluate(`window.first = stream.getTracks().find(t => t.kind === '${first}');
+        window.clone = first.clone(); first.stop();`);
+      assert.deepEqual(activeDevices, ['audio', 'video']);
+      await evaluate('clone.stop()');
+      try {
+        await until(async () => activeDevices.join() === other && (await f.counts()).stops === before.stops + 1);
+        assert.equal(await evaluate(`stream.getTracks().find(t => t.kind === '${other}').readyState`), 'live');
+      } finally {
+        await evaluate('stream.getTracks().forEach(t => t.stop())');
+        await stopped();
+      }
+    });
+  }
   await t.test('cloned tracks keep capture alive until they also stop', async () => {
     await start('{ audio: true }');
     await evaluate('window.clone = stream.clone(); stream.getTracks().forEach(t => t.stop())');
