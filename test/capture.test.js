@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
-import { startScreencast } from '../lib/browser.js';
+import { startScreencast, stopScreencast } from '../lib/browser.js';
 
 function delayedClient() {
   const client = new EventEmitter();
@@ -146,4 +146,42 @@ test('a motion stream start rejected during a navigation commit is retried', asy
     client.emit('Page.screencastFrame', { data: 'new page', sessionId: 1 });
     assert.deepEqual(frames, ['new page']);
   } finally { capture.cleanup(); }
+});
+
+test('stopping a stream drains its in-flight switch before starting a replacement', async () => {
+  const client = new EventEmitter(), calls = [];
+  let resume;
+  client.send = async method => {
+    calls.push(method);
+    if (method === 'Page.startScreencast' && calls.filter(m => m === method).length === 2)
+      await new Promise(resolve => { resume = resolve; });
+    return { data: 'frame' };
+  };
+  const view = { width: 800, height: 600, onFrame() {} };
+  const old = await startScreencast(client, view);
+  old.noteMotion();
+  await nextTurn();
+  const replacement = stopScreencast(client, old.cleanup).then(() => startScreencast(client, { ...view, motion: true }));
+  await nextTurn();
+  assert.equal(calls.filter(m => m === 'Page.startScreencast').length, 2);
+  resume();
+  const stream = await replacement;
+  assert.equal(calls.at(-1), 'Page.startScreencast');
+  await stopScreencast(client, stream.cleanup);
+});
+
+test('an exhausted stream switch retries while still in the same mode', async () => {
+  const client = new EventEmitter();
+  let attempts = 0;
+  client.send = async (method, params) => {
+    if (method === 'Page.startScreencast' && params.maxWidth === 4096 && ++attempts <= 21) throw Error('busy');
+    return { data: 'frame' };
+  };
+  const stream = await startScreencast(client, { width: 800, height: 600, onFrame() {} });
+  try {
+    await stream.noteMotion();
+    assert.equal(attempts, 21);
+    await delay(650);
+    assert.equal(attempts, 22);
+  } finally { await stopScreencast(client, stream.cleanup); }
 });

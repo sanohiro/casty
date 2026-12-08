@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
-import { startMedia } from '../lib/media.js';
+import { startMedia, createMjpegParser } from '../lib/media.js';
 import { launchChrome } from '../lib/chrome.js';
 import { setupPage } from '../lib/browser.js';
 import { loadConfig } from '../lib/config.js';
@@ -313,7 +313,8 @@ test('page media lifecycle releases capture and supports restarting', { skip: !h
     await t.test('stopping ' + first + ' releases that device while its sibling stays live', async () => {
       const other = first === 'audio' ? 'video' : 'audio';
       const before = await f.counts();
-      await start();
+      await start('{ audio: true, video: { width: 1280, height: { max: 720 } } }');
+      assert.deepEqual(await evaluate('(() => { const { width, height } = stream.getVideoTracks()[0].getSettings(); return [width, height] })()'), [1280, 720]);
       await until(async () => (await f.counts()).starts === before.starts + 2);
       await evaluate(`window.first = stream.getTracks().find(t => t.kind === '${first}');
         window.clone = first.clone(); first.stop();`);
@@ -504,4 +505,15 @@ test('casty authorizes each requested device from its address bar', { skip: !hea
     site.closeAllConnections();
     site.close();
   }
+});
+
+test('MJPEG frames survive split markers and a missing end marker', () => {
+  const frames = [];
+  const feed = createMjpegParser(frame => frames.push(frame.toString('hex')));
+  feed(Buffer.from([0xff]));
+  feed(Buffer.from([0xd8, 1, 0xff]));
+  feed(Buffer.from([0xd9, 0xff, 0xd8]));
+  feed(Buffer.alloc(5 * 1024 * 1024));
+  feed(Buffer.from([0xff, 0xd8, 2, 0xff, 0xd9]));
+  assert.deepEqual(frames, ['ffd801ffd9', 'ffd802ffd9']);
 });

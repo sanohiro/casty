@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { UrlBar, charWidth } from '../lib/urlbar.js';
+import { UrlBar, charWidth, textWidth, padEndByWidth } from '../lib/urlbar.js';
 
 const LONG_URL = 'https://example.com/abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -306,4 +306,44 @@ test('clicking the prompt text in a narrow terminal never activates a hidden but
     draw(() => bar.setDialog('prompt', '', 'Guest'));
     for (let col = 1; col <= 8; col++) assert.equal(bar.dialogActionAt(col), undefined);
   });
+});
+
+test('editing and truncation keep joined emoji, flags and skin tones intact', () => {
+  const family = '👨‍👩‍👧‍👦';
+  for (const emoji of [family, '🇯🇵', '👍🏽']) {
+    assert.equal(textWidth(emoji), 2);
+    assert.equal(padEndByWidth('a' + emoji, 2), 'a ');
+  }
+  withBar(25, 'example.com', ({ bar }) => {
+    bar.insertText('前' + family + '後');
+    bar.handleClick(7);
+    bar.handleInput('\x7f');
+    assert.equal(bar.text, family + '後');
+    bar.handleInput('\x1b[C');
+    bar.handleInput('\x7f');
+    assert.equal(bar.text, '後');
+  });
+});
+
+test('status expiry and the loading spinner repaint a static page', async () => {
+  const write = process.stdout.write;
+  const bar = new UrlBar();
+  const lines = [];
+  process.stdout.write = function (line, ...args) {
+    if (typeof line === 'string' && line.startsWith('\x1b[1;1H')) { lines.push(line); return true; }
+    return write.call(this, line, ...args);
+  };
+  try {
+    bar.setUrl('about:blank');
+    bar.flash('Copied', 20);
+    assert.match(lines.at(-1), /Copied/);
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.match(lines.at(-1), /about:blank/);
+    bar.loading = true;
+    const spinner = lines.at(-1);
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert.notEqual(lines.at(-1), spinner);
+    bar.loading = false;
+    assert.equal(bar._spinTimer, null);
+  } finally { bar.setHidden(true); process.stdout.write = write; }
 });

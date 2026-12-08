@@ -119,6 +119,7 @@ const shell = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('Chrome tabs preserve frames, input ownership and first-document behavior', { skip: !shell, timeout: 45000 }, async t => {
   const colors = { one: '32,71,84', two: '82,64,97' };
   const visits = [];
+  let missingIcons = 0;
   let slowResponse;
   const server = createServer((req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
@@ -135,13 +136,17 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
       return setTimeout(() => res.end('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#008c52"/></svg>'), 2000);
     }
     if (path === '/favicon.ico') return res.writeHead(404).end();
+    if (path === '/missing-two.ico') {
+      missingIcons++;
+      return res.writeHead(404, { 'cache-control': 'no-store' }).end();
+    }
     if (path === '/answer' || path === '/loaded') {
       visits.push(req.url);
       return res.writeHead(204).end();
     }
     const page = path === '/two' ? 'two' : 'one';
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(`<title>${page === 'one' ? 'one' : '二枚目'}</title>${page === 'one' ? '<link rel="icon" href="/icon.svg">' : ''}
+    res.end(`<title>${page === 'one' ? 'one' : '二枚目'}</title><link rel="icon" href="${page === 'one' ? '/icon.svg' : '/missing-two.ico'}">
       <style>html{background:rgb(${colors[page]})}body{margin:0}a,button{display:block;height:64px;width:100%}</style>
       <a href="/two">link</a><form action="/two" target="_blank"><button>new tab</button></form>
       <script>
@@ -151,6 +156,8 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
       };
       onmouseup = () => fetch('/answer?up=${page}');
       fetch('/loaded?${page}'); onkeydown = e => {
+        if (e.key === 'i') document.querySelector('link').href = '/favicon.ico';
+        if (e.key === 'r') location.reload();
         if (e.key === 'c') { cancelLink = !cancelLink; fetch('/answer?cancel=' + cancelLink); }
         if (e.key === 'v') fetch('/answer?key=${page}');
         if (e.key === 'p') fetch('/answer?prompt=' + encodeURIComponent(prompt('Your name?', 'Guest')));
@@ -213,6 +220,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
     await waitFor(() => events().length > before && events().at(-1) === color, 5000, 'frame ' + color);
   }
   const transitions = events().slice(start);
+  assert.equal(missingIcons, 1, 'switching tabs never repeats the failed lookup');
   assert.ok(transitions.every(color => Object.values(colors).includes(color)), transitions.join(' → '));
   // A real submitted form creates the target, and window.close destroys it.
   const mouse = (button, col, row) => {
@@ -230,6 +238,20 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   await waitFor(() => Buffer.from(tabIcons().get(site[0]) || '', 'base64')
     .subarray(0, 4).equals(Buffer.from([0, 140, 82, 255])), 4000, 'site favicon');
   assert.equal(tabIcons().get(missing[0]), missing[1].art.data);
+  assert.equal(missingIcons, 2, 'a reopened page tries its icon again');
+  cli.stdin.write('r');
+  await waitFor(() => missingIcons === 3, 4000, 'reload retries the missing icon');
+  cli.stdin.write('\x1b[1;3A');
+  await waitFor(() => events().at(-1) === colors.one, 4000, 'select tab with a site icon');
+  cli.stdin.write('i');
+  await waitFor(() => tabIcons().get(site[0]) === missing[1].art.data, 4000, 'changed icon falls back to globe');
+  cli.stdin.write('\x1b[<0;40;10M\x1b[1;3B');
+  await waitFor(() => events().at(-1) === colors.two, 4000, 'select reloaded tab');
+  cli.stdin.write('\x1b[<35;6;3M'); // Button released outside the terminal.
+  mouse(0, layout.hits[0].start + 1, 24);
+  await waitFor(() => events().at(-1) === colors.one, 4000, 'first tab click after a lost release');
+  cli.stdin.write('\x1b[1;3B');
+  await waitFor(() => events().at(-1) === colors.two, 4000, 'return to second tab');
   cli.stdin.write('d');
   await waitFor(() => output.includes('Keep going?'), 4000, 'tab confirmation');
   cli.stdin.write('\x1b[1;3A');

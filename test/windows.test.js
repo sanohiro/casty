@@ -1,15 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { spawn } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { createConnection } from 'node:net';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { waitFor } from '../scripts/e2e/harness.mjs';
 import { CDPClient } from '../lib/cdp.js';
+import { WindowConnection, windowProtocol } from '../lib/window-session.js';
 
 const shell = process.env.CASTY_TEST_HEADLESS_SHELL;
+test('closing the last window during media startup releases the host and deferred downloads', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-media-start-'));
+  const data = join(home, '.casty'), browsers = join(data, 'browsers');
+  for (const n of [1, 2, 3]) mkdirSync(join(browsers, 'chrome-headless-shell-' + n), { recursive: true });
+  writeFileSync(join(browsers, '.prune-pending'), '');
+  writeFileSync(join(data, 'config.json'), JSON.stringify({ media: true }));
+  writeFileSync(join(home, 'ffmpeg'), '#!' + process.execPath + '\n' +
+    "require('node:fs').writeFileSync(process.env.HOME + '/probing', String(process.pid)); setTimeout(() => {}, 5000);", { mode: 0o755 });
+  const host = fork(new URL('../lib/window-host.js', import.meta.url), [], {
+    execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { ...process.env, HOME: home, PATH: home + ':' + process.env.PATH },
+  });
+  const ended = once(host, 'exit');
+  let socket;
+  t.after(async () => {
+    socket?.destroy();
+    if (host.exitCode === null && host.signalCode === null) host.kill('SIGKILL');
+    await ended;
+    rmSync(home, { recursive: true, force: true });
+  });
+  const [endpoint] = await once(host, 'message');
+  socket = createConnection(endpoint);
+  await once(socket, 'connect');
+  host.disconnect();
+  const peer = new WindowConnection(socket);
+  const joining = peer.request('join', { protocol: windowProtocol, zoom: 1, headlessShellPath: shell }).catch(() => {});
+  await waitFor(() => existsSync(join(home, 'probing')), 8000, 'ffmpeg startup probe');
+  socket.destroy();
+  await joining;
+  await waitFor(() => host.exitCode === 0, 3500, 'host exits before the five-second probe timeout');
+  assert.throws(() => process.kill(Number(readFileSync(join(home, 'probing'))), 0), { code: 'ESRCH' });
+  assert.deepEqual(readdirSync(join(data, 'profile', '.casty-windows')), []);
+  assert.deepEqual(readdirSync(browsers).filter(n => !n.startsWith('.')).sort(), ['chrome-headless-shell-2', 'chrome-headless-shell-3']);
+  assert.equal(existsSync(join(browsers, '.prune-pending')), false);
+});
+
 test('concurrent terminal windows share storage and own their tabs until the last exit', { skip: !shell, timeout: 45000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), 'casty-windows-'));
   const events = [];
@@ -30,6 +67,12 @@ test('concurrent terminal windows share storage and own their tabs until the las
         req.onsuccess = () => resolve(req.result);
       });
       onkeydown = async e => {
+        if (['g', 'j', 'k'].includes(e.key)) {
+          const a = document.querySelector('a');
+          a.href = e.key === 'g' ? '/from-dialog' : e.key === 'j' ? '/while-dialog' : '/same';
+          if (e.key === 'g') a.addEventListener('mouseup', () => { report('dialog-open'); alert('Wait'); }, { once: true });
+          report('armed-' + e.key);
+        }
         if (e.key === 'o') window.open('/popup', '_blank', 'popup,width=320,height=200');
         if (e.key === 's') {
           document.cookie = 'signed=yes; Path=/';
@@ -92,6 +135,11 @@ test('concurrent terminal windows share storage and own their tabs until the las
   const claims = () => readdirSync(join(profile, '.casty-running')).filter(f => f.endsWith('-active'));
   assert.equal(claims().length, 1);
   const chromePid = Number(claims()[0].split('-')[0]);
+  // Editing the last tab must delete a word and keep the window open.
+  key(left, '\x1bl' + base + '/edited word\x17\r');
+  await title(left, 'edited');
+  key(left, '\x1bl' + base + '/left\r');
+  await title(left, 'left');
   key(left, 's'); await event('left', 'written');
   key(right, 'v');
   const read = await event('right', 'read');
@@ -104,8 +152,20 @@ test('concurrent terminal windows share storage and own their tabs until the las
   assert.equal(right.title, 'right | casty');
   key(left, '\x17'); await title(left, 'left');
 
-  // The two native middle clicks create identical URLs without CDP opener IDs.
   const click = '\x1b[<1;6;3M\x1b[<1;6;3m';
+  key(left, 'g'); key(right, 'j');
+  await Promise.all([event('left', 'armed-g'), event('right', 'armed-j')]);
+  key(left, click); await event('left', 'dialog-open');
+  key(right, click); await event('while-dialog', 'loaded');
+  key(left, '\r'); await event('from-dialog', 'loaded');
+  key(left, '\x1b[1;3B'); key(right, '\x1b[1;3B');
+  await Promise.all([title(left, 'from-dialog'), title(right, 'while-dialog')]);
+  key(left, '\x17'); key(right, '\x17');
+  await Promise.all([title(left, 'left'), title(right, 'right')]);
+  key(left, 'k'); key(right, 'k');
+  await Promise.all([event('left', 'armed-k'), event('right', 'armed-k')]);
+
+  // The two native middle clicks create identical URLs without CDP opener IDs.
   key(left, click); key(right, click);
   await waitFor(() => events.filter(e => e.get('name') === 'same' && e.get('key') === 'loaded').length === 2,
     7000, 'both background links');

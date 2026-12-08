@@ -68,20 +68,21 @@ try {
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
-import { sendFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, disableDedup, wrapKitty } from '../lib/kitty.js';
+import { sendFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty } from '../lib/kitty.js';
 import { enableMouse, disableMouse, mouseMode, mouseFormat, startInputHandling } from '../lib/input.js';
 import { createInternalPages } from '../lib/internal-pages.js';
 import { connectWindow, WindowPage } from '../lib/window-session.js';
-import { TabBar, nextPageTitle, pageIcon, windowTitle } from '../lib/tabbar.js';
+import { TabBar, nextTabMetadata, pageIcon, windowTitle } from '../lib/tabbar.js';
 import { loadKeyBindings } from '../lib/keys.js';
 import { loadConfig } from '../lib/config.js';
 import { mouseTraceFile, traceMouse } from '../lib/trace.js';
 
 // Disconnect this window and restore its terminal even on an early exit.
-let windowPeer;
+let windowPeer, restoreDisplay;
 let terminalTitle = null;
 process.on('exit', () => {
   windowPeer?.socket.destroy();
+  try { restoreDisplay?.(); } catch {}
   // Reset to the terminal default, then pop the original title if the terminal saved it.
   try { if (terminalTitle !== null) process.stdout.write('\x1b]2;\x1b\\\x1b[23;2t'); } catch {}
   try { disableMouse(); showCursor(); } catch {}
@@ -305,11 +306,12 @@ async function main() {
     strip.draw(tabs, active, geometry.cols, tabRow(), force);
   }
   function loadIcon(tab) {
-    if (!tab.client || !tabRow() || tab.iconRequest) return;
+    if (!tab.client || !tabRow() || tab.iconUrl === undefined || tab.iconRequest) return;
+    // Remember the attempt, including a missing icon, until this document or its icon changes.
     const request = tab.iconRequest = {};
     tab.client.send('Runtime.evaluate', {
-      expression: `(${pageIcon})()`, awaitPromise: true, returnByValue: true,
-    }, 0).then(({ result }) => {
+      expression: `(${pageIcon})(${JSON.stringify(tab.iconUrl)})`, awaitPromise: true, returnByValue: true,
+    }, 6000).then(({ result }) => {
       const rgba = result?.value;
       if (tabs.has(tab.id) && tab.iconRequest === request && typeof rgba === 'string' && /^[A-Za-z0-9+/]{1366}==$/.test(rgba)) {
         tab.icon = rgba;
@@ -317,26 +319,33 @@ async function main() {
       }
     }).catch(() => {});
   }
-  async function watchTitle(tab) {
-    if (tab.titleWatch) return;
-    const watch = tab.titleWatch = {};
+  async function watchMetadata(tab) {
+    if (tab.metadataWatch) return;
+    const watch = tab.metadataWatch = {};
     let previous;
     try {
-      while (tabs.has(tab.id) && tab.titleWatch === watch && !shuttingDown) {
+      while (tabs.has(tab.id) && tab.metadataWatch === watch && !shuttingDown) {
         const { result } = await tab.client.send('Runtime.evaluate', {
-          expression: `(${nextPageTitle})(${JSON.stringify(previous)})`, awaitPromise: true, returnByValue: true,
+          expression: `(${nextTabMetadata})(${JSON.stringify(previous)})`, awaitPromise: true, returnByValue: true,
         }, 0);
-        if (tab.titleWatch !== watch || typeof result?.value !== 'string') break;
-        previous = result.value;
-        if (tab.title !== previous) { tab.title = previous; drawTabs(); }
+        const value = result?.value;
+        if (tab.metadataWatch !== watch || typeof value?.title !== 'string' || typeof value.icon !== 'string') break;
+        const iconChanged = tab.iconUrl !== value.icon;
+        if (iconChanged) {
+          tab.iconUrl = value.icon;
+          tab.icon = null;
+          tab.iconRequest = null;
+          loadIcon(tab);
+        }
+        previous = value;
+        if (iconChanged || tab.title !== value.title) { tab.title = value.title; drawTabs(); }
       }
     } catch { /* Navigation or tab closure destroys the execution context. */ }
-    finally { if (tab.titleWatch === watch) tab.titleWatch = null; }
+    finally { if (tab.metadataWatch === watch) tab.metadataWatch = null; }
   }
   function loaded(tab) {
     if (tab === active) delayedCapture();
-    void watchTitle(tab);
-    loadIcon(tab);
+    void watchMetadata(tab);
   }
   function delayedCapture() {
     for (const t of delayedTimers) clearTimeout(t);
@@ -345,10 +354,6 @@ async function main() {
   }
   function update(tab, url) {
     url = pages.display(url);
-    if (tab.url !== url) {
-      tab.icon = null;
-      tab.iconRequest = null;
-    }
     tab.url = url;
   }
   async function prepare(tab) {
@@ -380,13 +385,14 @@ async function main() {
         client.on('Page.frameNavigated', ({ frame }) => {
           if (frame.parentId) return;
           tab.input.cancelMedia();
-          tab.titleWatch = null;
+          tab.metadataWatch = null;
           tab.title = '';
+          tab.iconUrl = undefined;
           tab.iconRequest = null;
           tab.icon = null;
           if (frame.url !== 'about:blank') tab.opening = false;
           update(tab, frame.url + (frame.urlFragment || ''));
-          void watchTitle(tab);
+          void watchMetadata(tab);
           if (tab === active) delayedCapture();
           drawTabs();
         });
@@ -419,41 +425,50 @@ async function main() {
     stream.forceCapture();
   }
   async function display(tab, resize = false) {
-    if (!tab || (!resize && tab === active)) return;
+    if (!tab || (!resize && tab === active && stream)) return;
     const { rows, width, height } = viewport();
     const previous = active;
     const stopped = stopStream();
-    // A popup's first script can show a dialog and block setup replies. Give
-    // it the keyboard as soon as its input handlers attach so it can be answered.
+    // A popup can open a dialog before its setup commands finish.
     if (previous !== tab) {
-      previous?.input.setActive(false);
+      previous?.input?.setActive(false);
       active = tab;
       tab.input?.setActive(true);
     }
-    if (!tab.client) await prepare(tab);
-    if (!tabs.has(tab.id) || shuttingDown) return;
-    if (previous !== tab) await peer.request('activate', { id: tab.id });
-    await stopped;
-    setDisplaySize(geometry.cols, rows);
-    if (!previous) clearScreen();
-    else if (resize === 'terminal') clearForResize();
-    else resetFrameCache(); // Keep the visible Kitty image until its replacement arrives.
-    tab.input.updateCellSize(geometry.cellWidth, geometry.cellHeight, geometry.zoom);
-    tab.input.render();
-    drawTabs(resize === 'terminal');
-    if (tab.view.width !== width || tab.view.height !== height || tab.view.zoom !== geometry.zoom) {
-      const view = { width, height, zoom: geometry.zoom };
-      try {
+    try {
+      if (!tab.client) await prepare(tab);
+      if (!tabs.has(tab.id) || shuttingDown) return;
+      if (previous !== tab) await peer.request('activate', { id: tab.id });
+      await stopped;
+      setDisplaySize(geometry.cols, rows, !previous || resize === 'terminal');
+      if (!previous) clearScreen();
+      else if (resize === 'terminal') clearForResize();
+      else resetFrameCache();
+      tab.input.updateCellSize(geometry.cellWidth, geometry.cellHeight, geometry.zoom);
+      tab.input.render();
+      drawTabs(resize === 'terminal');
+      if (tab.view.width !== width || tab.view.height !== height || tab.view.zoom !== geometry.zoom) {
+        const view = { width, height, zoom: geometry.zoom };
         await tab.client.setViewport({ ...view, nativeScale: browser.nativeScale });
         tab.view = view;
-      } catch (error) {
-        // A rejected resize must not leave the page without a live stream.
-        await startStream(tab, false);
-        throw error;
       }
+      traceMouse('viewport', { width, height, zoom: geometry.zoom, cols: geometry.cols, rows: geometry.rows, sizeSource: geometry.sizeSource });
+      await startStream(tab, !!resize);
+    } catch (err) {
+      await stopped;
+      if (previous !== tab && previous?.view && tabs.has(previous.id) && !shuttingDown) {
+        tab.input?.setActive(false);
+        active = previous;
+        previous.input.setActive(true);
+        await peer.request('activate', { id: previous.id }).catch(() => {});
+        previous.input.render();
+        drawTabs(true);
+        await startStream(previous, false);
+      } else if (resize !== 'terminal' && tab.view && !shuttingDown) {
+        await startStream(tab, false);
+      }
+      throw err;
     }
-    traceMouse('viewport', { width, height, zoom: geometry.zoom, cols: geometry.cols, rows: geometry.rows, sizeSource: geometry.sizeSource });
-    await startStream(tab, !!resize);
     for (const item of tabs.values()) loadIcon(item);
   }
   async function remove(id) {
@@ -482,14 +497,14 @@ async function main() {
         tabs.set(targetId, tab);
         try {
           await prepare(tab);
+          tab.opening = url !== 'about:blank';
+          if (tab.opening) { tab.input.loading = true; tab.input.setUrl(pages.display(url)); }
+          await display(tab);
         } catch (err) {
           await peer.request('closeTab', { id: targetId }).catch(() => {});
           await remove(targetId);
           throw err;
         }
-        tab.opening = url !== 'about:blank';
-        if (tab.opening) { tab.input.loading = true; tab.input.setUrl(pages.display(url)); }
-        await display(tab);
         // Waiting for response headers must never hold up a tab switch or close.
         const finishOpening = () => {
           if (!tab.opening) return;
@@ -545,6 +560,11 @@ async function main() {
 
   diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat} macOption=${macOption}`);
   if (mouseTraceFile) diagnostic(`casty: mouse trace ${mouseTraceFile}`);
+  restoreDisplay = () => {
+    restoreDisplay = null;
+    strip.draw(tabs, active, geometry.cols, 0);
+    clearScreen();
+  };
   hideCursor();
   enableMouse();
   await changeView(() => display(firstTab));
@@ -553,18 +573,18 @@ async function main() {
   async function shutdown(reason) {
     if (shuttingDown) return;
     shuttingDown = true;
+    onSignal = () => process.exit(0);
     pages.close();
     diagnostic(`casty: ${reason || 'shutting down...'}`);
     void stopStream().catch(() => {});
-    await peer.request('leave').catch(() => {});
-    for (const tab of tabs.values()) tab.client?.close();
-    peer.socket.end();
-    strip.draw(tabs, active, geometry.cols, 0);
+    active?.input?.setActive(false);
+    restoreDisplay?.();
     disableMouse();
     showCursor();
-    try { process.stdin.setRawMode(false); } catch {}
-    clearScreen();
-    cleanupTmp();
+    try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
+    await peer.request('leave', {}, 6500).catch(() => {});
+    for (const tab of tabs.values()) tab.client?.close();
+    peer.socket.end();
     process.exit(0);
   }
   let resizeTimer, lastWinch = 0, resizeQueued = false;
@@ -574,8 +594,11 @@ async function main() {
     return changeView(async () => {
       resizeQueued = false; // Read the latest geometry when this resize reaches the queue.
       const t = await getTermInfo({ keepAlive: true });
-      if (['cols', 'rows', 'cellHeight', 'cellWidth'].every(k => t[k] === geometry[k])) return;
-      const previous = geometry;
+      if (['cols', 'rows', 'cellHeight', 'cellWidth'].every(k => t[k] === geometry[k])) {
+        if (refreshFrameOrigin()) { resetFrameCache(); drawTabs(true); void stream?.forceCapture(); }
+        return;
+      }
+      const previous = geometry, previousView = active?.view;
       geometry = t;
       const v = viewport();
       diagnostic(`casty: resize ${v.width}x${v.height} (dev:${t.width}x${v.pixels}) cell:${t.cellWidth}x${t.cellHeight} size:${t.sizeSource} zoom:${t.zoom.toFixed(2)}`);
@@ -583,7 +606,15 @@ async function main() {
       try { await display(active, 'terminal'); }
       catch (error) {
         geometry = previous;
-        active.input.updateCellSize(previous.cellWidth, previous.cellHeight, previous.zoom);
+        setDisplaySize(previous.cols, viewport().rows);
+        active?.input?.updateCellSize(previous.cellWidth, previous.cellHeight, previous.zoom);
+        active?.input?.render();
+        drawTabs(true);
+        if (previousView && active && !stream && !shuttingDown) {
+          await active.client.setViewport({ ...previousView, nativeScale: browser.nativeScale }).catch(() => {});
+          active.view = previousView;
+          await startStream(active, false);
+        }
         throw error;
       }
     });
