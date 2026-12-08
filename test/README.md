@@ -123,6 +123,23 @@ as an ESC prefix (a terminal set to send Option as Alt).
 The guest mounts `~/Projects` as `~/prj`, so it runs this working tree.
 Keys come from the host via `prlctl send-key-event` (see bcon's
 `tests/automation/prl_checks.py`); screens via `prlctl capture`.
+
+To check history navigation through the VM window, use a bcon build with
+side-button and horizontal scroll support. Open three linked pages so a
+double navigation is visible. For example, start with the command below,
+follow “Browse the first website”, then “hypermedia”.
+
+```sh
+CASTY_TRANSPORT=inline ./bin/casty http://info.cern.ch/
+```
+
+From the third page, the mouse's Back button should show “World Wide Web”,
+and Forward should return to “What is HyperText”. Repeat with a horizontal
+scroll over the page and over the address bar. Check both the URL and the
+heading after each gesture. Right-click the address bar and select Back to
+check the menu. macOS-generated scroll events exercise the Parallels input
+path. Use a physical trackpad to check how finger lift and momentum feel.
+
 For the mouse, `scripts/e2e/bcon-mouse.py` runs in the guest and creates a
 uinput absolute pointer, which bcon reads through libinput like a real mouse.
 Start it once on the bcon VT (root only to create the device, then it drops to

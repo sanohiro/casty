@@ -32,6 +32,23 @@ function withBar(cols, url, run) {
   }
 }
 
+test('address menu hit targets follow its one-row layout and Escape restores the draft', () => {
+  withBar(40, LONG_URL, ({ bar, draw }) => {
+    bar.insertText('draft');
+    const full = draw(() => bar.setMenu(0)).text;
+    assert.equal(full.trim(), 'Back  Forward  Reload  Home');
+    assert.deepEqual([3, 10, 18, 26, 30].map(col => bar.menuAt(col)),
+      ['back', 'forward', 'reload', 'home', undefined]);
+    process.stdout.columns = 12;
+    assert.equal(draw(() => bar.render()).text, ' ←  →  ↻  ⌂ ');
+    assert.equal(bar.menuAt(11), 'home');
+    bar.menuKey('\x1b[D');
+    assert.equal(bar.menuKey('\r'), 'home');
+    assert.match(draw(() => bar.menuKey('\x1b')).text, /draft/);
+    assert.equal(bar.editing, true);
+  });
+});
+
 test('dialog paging preserves wide text, fits the row, and resets for the next dialog', () => {
   withBar(58, LONG_URL, ({ bar, draw }) => {
     bar.cancelEditing();

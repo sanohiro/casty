@@ -625,6 +625,35 @@ try {
     return { framesWhileEditing: s.frames() - before };
   });
 
+  await check('pointer navigation: side buttons, swipes and address menu', async () => {
+    for (const path of ['/w', '/two']) {
+      const t0 = await navigateBar(s, base + path);
+      await markAfter(t0, m => m.e === 'show' && m.path === path);
+    }
+    const bar = (button, col, end = 'M') => {
+      const x = s.info.mouse === 'pixels' ? (col - 1) * s.info.cellW + 1 : col;
+      return `\x1b[<${button};${x};1${end}`;
+    };
+    const side = button => s.mouse(button, .5, .5) + s.mouse(button, .5, .5, true);
+    const menu = col => bar(2, 3) + bar(2, 3, 'm') + bar(0, col) + bar(0, col, 'm');
+    async function expectPage(input, path) {
+      const start = marks.length;
+      s.input(input);
+      await waitFor(() => marks.slice(start).some(m => m.e === 'show' && m.path === path), 4000, path);
+      await sleep(300);
+      const shown = marks.slice(start).filter(m => m.e === 'show').map(m => m.path);
+      if (shown.length !== 1) throw new Error('Expected one navigation, got ' + JSON.stringify(shown));
+    }
+    await expectPage(side(128), '/w');
+    await expectPage(side(129), '/two');
+    await expectPage(menu(3), '/w');
+    await expectPage(menu(18), '/w'); // Reload
+    await expectPage(bar(67, 12).repeat(16), '/two');
+    await expectPage(s.mouse(66, .5, .5).repeat(16), '/w');
+    await expectPage(menu(26), '/t'); // Configured home
+    return {};
+  });
+
   await check('accuracy: after navigation and back', async () => {
     let t0 = await navigateBar(s, `${base}/t`);
     await markAfter(t0, m => m.e === 'show' && m.path === '/t', 5000, 'targets page');
