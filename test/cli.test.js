@@ -1,11 +1,46 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, chmodSync, rmSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, chmodSync, rmSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from '../lib/cli.js';
 import { findChrome } from '../lib/chrome.js';
+
+test('exiting casty before DevTools is ready stops its headless shell', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'casty-exit-test-'));
+  const shell = join(dir, 'slow-shell');
+  const marker = join(dir, 'pid');
+  writeFileSync(shell, '#!/bin/sh\necho $$ > "$HOME/pid"\nexec sleep 15\n', { mode: 0o755 });
+  const casty = spawn(process.execPath, ['bin/casty.js', '--headless-shell', shell], {
+    env: { ...process.env, HOME: dir, CASTY_ENSURE_CHROME: '' }, stdio: 'ignore',
+  });
+  const exited = once(casty, 'exit');
+  let pid;
+  try {
+    for (let i = 0; i < 150 && !existsSync(marker); i++) await delay(20);
+    pid = Number(readFileSync(marker, 'utf8'));
+    assert.ok(pid > 0);
+    casty.kill('SIGTERM');
+    await exited;
+    for (let i = 0; i < 50; i++) {
+      try { process.kill(pid, 0); }
+      catch (err) {
+        if (err.code !== 'ESRCH') throw err;
+        pid = undefined;
+        return;
+      }
+      await delay(20);
+    }
+    assert.fail('headless shell is still running after casty exited');
+  } finally {
+    casty.kill();
+    if (pid > 0) { try { process.kill(pid); } catch {} }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('external shell path can precede or follow the URL', () => {
   const expected = { url: 'https://example.com', headlessShellPath: '/a path/headless_shell' };
