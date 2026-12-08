@@ -293,7 +293,10 @@ async function main() {
   // Target events, tab commands and resizes share one active screencast.
   function changeView(fn) {
     const result = transition.then(() => !shuttingDown && fn());
-    transition = result.catch(err => { if (!shuttingDown) diagnostic('casty: view error:', err.message); });
+    transition = result.catch(err => {
+      if (!shuttingDown) diagnostic('casty: view error:', err.message);
+      return false;
+    });
     return transition;
   }
   const tabRow = () => tabs.size > 1 && geometry.rows >= 3 ? geometry.rows : 0;
@@ -441,18 +444,18 @@ async function main() {
     if (shuttingDown) return stopScreencast(tab.client, next.cleanup);
     stream = next;
     stream.client = tab.client;
-    stream.forceCapture();
   }
   async function display(tab, resize = false, selected) {
-    if (shuttingDown || !tab || (!resize && tab === active && stream)) return;
+    if (shuttingDown || !tab) return false;
+    if (!resize && tab === active && stream) return;
     const { rows, width, height } = viewport();
     const previous = active;
     const stopped = stopStream();
+    tab.input?.ready(false);
     // A popup can open a dialog before its setup commands finish.
     if (previous !== tab) {
       previous?.input?.setActive(false);
       active = tab;
-      tab.input?.ready(false);
       tab.input?.setActive(true);
     }
     try {
@@ -485,23 +488,25 @@ async function main() {
       tab.repaintPaused = !!resize && tab.paused;
       // A paused editor needs a screenshot of the committed viewport.
       await startStream(tab, !!resize && !tab.paused);
-      tab.input.ready();
     } catch (err) {
       await stopped;
       if (previous !== tab && previous?.view && tabs.has(previous.id) && !shuttingDown) {
         tab.input?.setActive(false);
         active = previous;
+        previous.input.ready(false);
         previous.input.setActive(true);
+        tab.input?.ready();
         await peer.request('activate', { id: previous.id }).catch(() => {});
         previous.input.render();
         drawTabs(true);
         await startStream(previous, false);
-        previous.input.ready();
       } else if (resize !== 'terminal' && tab.view && !shuttingDown) {
         await startStream(tab, false);
-        tab.input.ready();
       }
       throw err;
+    } finally {
+      // Terminal resizes release their input after any geometry rollback.
+      if (!shuttingDown && resize !== 'terminal') active?.input?.ready();
     }
     for (const item of tabs.values()) loadIcon(item);
   }
@@ -561,7 +566,7 @@ async function main() {
         if (tabs.size === 1) return shutdown();
         await peer.request('closeTab', { id: targetId });
         await remove(targetId, selected);
-      } else if (name === 'tab_select') await display(tabs.get(id), false, selected);
+      } else if (name === 'tab_select') return display(tabs.get(id), false, selected);
       else if (name === 'tab_previous' || name === 'tab_next') {
         const delta = name === 'tab_previous' ? -1 : 1;
         await display(tabs.get(ids[(ids.indexOf(active.id) + delta + ids.length) % ids.length]), false, selected);
@@ -643,7 +648,12 @@ async function main() {
       finally { queryingSize = false; }
       if (shuttingDown) return;
       if (['cols', 'rows', 'cellHeight', 'cellWidth'].every(k => t[k] === geometry[k])) {
-        if (refreshFrameOrigin()) { resetFrameCache(); drawTabs(true); void stream?.forceCapture(); }
+        if (refreshFrameOrigin() && active) {
+          resetFrameCache();
+          drawTabs(true);
+          active.repaintPaused = active.paused;
+          void stream?.redraw();
+        }
         return;
       }
       const previous = geometry, previousView = active?.view;
@@ -662,9 +672,12 @@ async function main() {
         if (previousView && active && !stream && !shuttingDown) {
           await active.client.setViewport({ ...previousView, nativeScale: browser.nativeScale }).catch(() => {});
           active.view = previousView;
+          active.repaintPaused = active.paused;
           await startStream(active, false);
         }
         throw error;
+      } finally {
+        if (!shuttingDown) active?.input?.ready();
       }
     });
   }

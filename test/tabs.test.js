@@ -217,7 +217,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
     const offset = output.length;
     cli.stdin.write('\x1bl');
     await waitFor(() => output.slice(offset).includes(' > '), 1500, 'address editing');
-    const text = base + '/destination\rsecond line';
+    const text = base + '/destination' + (wrapped ? '\r' : '\n') + 'second line';
     cli.stdin.write(wrapped ? '\x1b[200~' + text + '\x1b[201~' : text);
     await waitFor(() => output.slice(offset).includes('/destination second line'), 1500, 'one unsubmitted edit');
     cli.stdin.write('\x1b');

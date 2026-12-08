@@ -12,6 +12,62 @@ import { CDPClient } from '../lib/cdp.js';
 import { WindowConnection, windowProtocol } from '../lib/window-session.js';
 
 const shell = process.env.CASTY_TEST_HEADLESS_SHELL;
+test('a failed target close is retried when its window leaves the shared browser', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-window-leave-'));
+  const source = `
+    import { CDPClient } from './lib/cdp.js';
+    let failId;
+    process.on('message', id => { failId = id; process.send('armed'); });
+    const send = CDPClient.prototype.send;
+    CDPClient.prototype.send = function(method, params, ...rest) {
+      if (method === 'Target.closeTarget' && params.targetId === failId) {
+        failId = null;
+        process.send('interrupted');
+        return Promise.reject(new Error('close interrupted'));
+      }
+      return send.call(this, method, params, ...rest);
+    };
+    await import('./lib/window-host.js');
+  `;
+  const host = spawn(process.execPath, ['--input-type=module', '-e', source], {
+    env: { ...process.env, HOME: home }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
+  const exit = once(host, 'exit'), peers = [];
+  t.after(async () => {
+    if (host.connected) host.disconnect();
+    for (const peer of peers) peer.socket.destroy();
+    await exit;
+    rmSync(home, { recursive: true, force: true });
+  });
+  const [endpoint] = await once(host, 'message');
+  async function joinWindow() {
+    const socket = createConnection(endpoint);
+    await once(socket, 'connect');
+    const peer = new WindowConnection(socket);
+    peers.push(peer);
+    const { port } = await peer.request('join', { protocol: windowProtocol, zoom: 1, headlessShellPath: shell });
+    return { peer, port, id: await peer.request('create') };
+  }
+  const first = await joinWindow(), second = await joinWindow();
+  const opened = [];
+  second.peer.on('opened', event => opened.push(event.info.targetId));
+  const armed = once(host, 'message');
+  host.send(first.id); await armed;
+  const interrupted = once(host, 'message');
+  await first.peer.request('leave');
+  assert.equal((await interrupted)[0], 'interrupted');
+  let remaining;
+  for (let i = 0; i < 40; i++) {
+    const response = await fetch('http://127.0.0.1:' + second.port + '/json/list');
+    remaining = (await response.json()).map(tab => tab.id);
+    if (!remaining.includes(first.id)) break;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.ok(!remaining.includes(first.id) && remaining.includes(second.id));
+  assert.ok(!opened.includes(first.id));
+  await second.peer.request('leave');
+});
+
 test('closing the last window during media startup releases the host and deferred downloads', { skip: !shell, timeout: 15000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), 'casty-media-start-'));
   const data = join(home, '.casty'), browsers = join(data, 'browsers');
@@ -317,4 +373,83 @@ test('foreground popup handshakes preserve early hint input and restore the term
   assert.equal((await exit)[0], 0);
   assert.ok(messages.some(m => m.raw === false));
   assert.ok(!messages.slice(restored).some(m => m.raw === true));
+});
+
+test('resize waits for the new viewport and a failed tab switch cannot replay typing', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-view-input-'));
+  const source = `
+    import { WindowPage, WindowConnection } from './lib/window-session.js';
+    process.stdin.setRawMode = () => {};
+    let holdResize, failActivate, unblock;
+    process.on('message', msg => {
+      if (msg === 'resize') {
+        holdResize = true;
+        process.stdout.columns = 70;
+        process.emit('SIGWINCH');
+      } else if (msg === 'resume') unblock();
+      else if (msg.keys) {
+        failActivate ||= msg.failActivate;
+        process.stdin.emit('data', msg.keys);
+        setImmediate(() => process.send('read'));
+      }
+    });
+    const viewport = WindowPage.prototype.setViewport;
+    WindowPage.prototype.setViewport = async function(view) {
+      if (holdResize) {
+        process.send('resizing');
+        await new Promise(resolve => { unblock = resolve; });
+        holdResize = false;
+      }
+      return viewport.call(this, view);
+    };
+    const send = WindowPage.prototype.send;
+    WindowPage.prototype.send = function(method, p, ...args) {
+      if (p?.expression?.includes('const CLICKABLE')) process.send(holdResize ? 'early hints' : 'hints');
+      if (method === 'Input.insertText') process.send({ text: p.text });
+      return send.call(this, method, p, ...args);
+    };
+    const request = WindowConnection.prototype.request;
+    WindowConnection.prototype.request = async function(method, ...args) {
+      if (method === 'activate' && failActivate) {
+        failActivate = false;
+        process.send('activating');
+        await new Promise(resolve => { unblock = resolve; });
+        throw new Error('activation interrupted');
+      }
+      return request.call(this, method, ...args);
+    };
+    process.argv.splice(1, 0, 'bin/casty.js');
+    await import('./bin/casty.js');
+  `;
+  const url = 'data:text/html,' + encodeURIComponent('<title>First</title><button>Hint</button><script>onkeydown = e => { if (e.key === "o") window.open().document.title = "Second"; }</script>');
+  const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', '--no-mac-option', '--headless-shell', shell, url], {
+    env: { ...process.env, HOME: home, TERM_PROGRAM: 'kitty', TMUX: '' }, stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
+  });
+  const exit = once(cli, 'exit');
+  t.after(async () => {
+    if (cli.exitCode === null && cli.signalCode === null) cli.kill();
+    await exit;
+    rmSync(home, { recursive: true, force: true });
+  });
+  let screen = '';
+  const messages = [];
+  cli.stdout.setEncoding('utf8').on('data', bytes => { screen += bytes; });
+  cli.stderr.resume();
+  cli.on('message', m => messages.push(m));
+  const seen = m => waitFor(() => messages.includes(m), 3000, m);
+  const displayed = s => waitFor(() => screen.includes(s), 5000, s);
+  await displayed('First | casty');
+  cli.send('resize'); await seen('resizing');
+  cli.send({ keys: '\x1bf' }); await seen('read');
+  cli.send('resume'); await seen('hints');
+  assert.ok(!messages.includes('early hints'));
+  cli.send({ keys: '\x03o' }); await displayed('Second | casty');
+  cli.send({ keys: '\x1b[1;3Aqueued', failActivate: true }); await seen('activating');
+  cli.send({ keys: '\x1b[200~private\x1b[201~' });
+  cli.send('resume'); await displayed('Tab switch failed');
+  screen = '';
+  cli.send({ keys: '\x1b[1;3A' }); await displayed('First | casty');
+  cli.send({ keys: 'fresh' });
+  await waitFor(() => messages.some(m => m.text === 'fresh'), 3000, 'new input after retry');
+  assert.deepEqual(messages.filter(m => m.text).map(m => m.text), ['fresh']);
 });

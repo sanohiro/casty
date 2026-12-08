@@ -215,6 +215,22 @@ test('an ambiguous Escape cannot turn ordinary typing on the next tab into a sho
   assert.equal(next.text(), 'l');
 }));
 
+test('a failed new tab discards its typeahead before returning focus', () => terminal(async () => {
+  bindings['ctrl+t'] = 'tab_new';
+  let fail;
+  const {bar,text,events} = tab({tabs: {
+    row: () => 0, releaseOwners: new Map(), hasDialog: () => false, forward: event => bar.receive(event),
+    act: () => new Promise(resolve => { fail = () => resolve(false); }),
+  }});
+  input('\x1b[<0;5;8M'); await turn();
+  input('\x14private\x1b[<0;5;8m\x1b[200~partial'); await turn();
+  fail(); await turn();
+  input(' paste\x1b[201~fresh'); await turn();
+  assert.equal(text(), 'fresh');
+  assert.ok(events.some(e => e.type === 'mouseReleased'));
+  assert.ok(output.includes('Tab switch failed'));
+}));
+
 test('a pending Escape stays with the input surface that received it', () => terminal(async () => {
   const { bar, client, events } = tab();
   const dialog = type => client.emit('Page.javascriptDialogOpening', { type, message: 'Continue?' });
@@ -322,7 +338,18 @@ test('queued editor cancellation and menu dismissal route a paste to the page', 
   assert.equal(text(), 'okok');
 }));
 
-test('plain terminal paste with a trailing newline leaves the address ready to submit', () => terminal(async () => {
+test('coalesced address typing submits on CR or LF and preserves following keys', () => terminal(async () => {
+  const {bar,events,text} = tab();
+  for (const [host, ending] of [['first.test', '\rj'], ['second.test', '\n']]) {
+    input('\x1bl'); await turn();
+    input(host + ending); await turn();
+    assert.equal(bar.editing, false);
+    assert.ok(events.some(e => e.method === 'Page.navigate' && e.url.startsWith('https://' + host)));
+  }
+  assert.equal(text(), 'j');
+}));
+
+test('plain terminal paste with a trailing CRLF leaves the address ready to submit', () => terminal(async () => {
   const {bar,events} = tab();
   input('\x1bl'); input('https://paste.test/\r\n'); await turn();
   assert.equal(bar.editing, true);

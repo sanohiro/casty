@@ -102,6 +102,7 @@ set -g get-clipboard request     # paste from the system clipboard (tmux >= 3.5)
 
 - Without `allow-passthrough on` no page is shown.
 - Copy (Alt+C) works with passthrough alone.
+- If swapping two equally sized tmux panes leaves the image in its old position, resize the pane to refresh it.
 - Paste (Ctrl+V) needs `set-clipboard on`. On tmux 3.3–3.4, which lack
   `get-clipboard`, it pastes the tmux buffer instead of the system clipboard.
 - Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty
@@ -161,6 +162,8 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 ### Address Bar
 
 Press **Alt+L** to enter a URL or search query. While editing, Ctrl+W deletes the word to the left of the cursor. A multiline terminal paste stays in the address bar as one edit. Press Enter to submit it. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
+
+On terminals without bracketed paste, a carriage return or a single trailing line feed can also mean Enter. Use **Ctrl+V** to paste multiline text as one edit on those terminals.
 
 If a terminal paste stalls for a second, **Esc** discards it and leaves the address bar. **Ctrl+Q** can still close the window, even while you move the pointer or scroll.
 
