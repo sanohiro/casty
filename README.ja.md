@@ -192,9 +192,11 @@ casty   # ホームページを開く
 
 ### 設定
 
-`casty://settings` で設定を変更できます。ホームページと検索URLは **Save changes** で保存するとすぐに反映されます。**Browser and terminal** の設定は次回起動時に反映されます。**Restore defaults** を押すと入力欄に初期値が入り、**Save changes** で確定します。
+`casty://settings` を開くと、ホームページ、検索URL、ブラウザの言語、カメラ・マイクを設定できます。**Save changes** で保存すると、ホームページと検索URLはすぐに反映されます。新しく開いたcastyウィンドウは、保存した言語をサイトに伝えます。カメラ・マイクの変更は、すべてのcastyウィンドウを閉じて起動し直すと反映されます。
 
-![ホームページと検索URLの入力欄、初期値に戻すボタン、キャッシュの消去ボタンがある設定画面](docs/screenshot-settings.png)
+![ホームページ、検索URL、ブラウザの言語、カメラ・マイクを変更できる設定画面](docs/screenshot-settings.png)
+
+**Advanced settings** は通常、初期値のまま使えます。Chromeのパスは空欄にするとcastyがインストールしたブラウザを使います。画像転送とキャプチャ形式は **Automatic**、マウス追跡は **Hover and drag** が推奨です。SSH越しにページが表示されないときは、画像転送を **Inline** にしてみてください。Chromeの実行ファイルを切り替えるときは、パスを保存してからすべてのcastyウィンドウを閉じて起動し直します。**Restore defaults** で初期値を確認し、**Save changes** で確定できます。
 
 同じマシンで同じプロファイルを使うcastyでは、開いている設定ページにも変更が反映されます。`~/.casty/config.json` をエディタで直接編集した場合も同じです。別の項目の変更は、入力中の値とフォーカスを保ったまま反映します。同じ項目に異なる変更があった場合は、欄の下で **Keep my edit**（自分の入力を残す）か **Use saved value**（保存済みの値を使う）を選んでから保存します。JSONに誤りがある間は、直前のホームページと検索URLを使い続けます。
 
@@ -223,7 +225,7 @@ casty   # ホームページを開く
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
 | `transport` | 画像転送方式: `auto`, `file`, `inline` | `auto` (bcon/kitty→file、他は起動時の確認で読めれば file（ローカルの Ghostty など）、だめなら inline) |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file 転送のみ。他は PNG） | `auto` (bcon の file→jpeg adaptive、他→png) |
-| `mouseMode` | `1002` (ボタンイベント) or `1003` (全イベント) | `1003` (ホバー有効) |
+| `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
 | `media` | WebRTC 用カメラ/マイク有効化（実験的、`ffmpeg` 必要） | `false` |
 
 Ghostty ではピクセル単位のマウス座標を使い、拡大時のホバーとクリックを正確にします。tmux 内ではセル座標を使います。

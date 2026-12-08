@@ -14,20 +14,31 @@
     <p id="status" role="status"></p>
     <form id="settings" novalidate>
       <fieldset><legend>Browsing</legend>
-        <label>Home page<input name="homeUrl" required spellcheck="false"></label>
+        <label>Home page<input name="homeUrl" required spellcheck="false" aria-describedby="home-help"></label>
+        <p id="home-help" class="hint">Opens when you start casty without a URL or choose New tab.</p>
         <label>Search URL prefix<input name="searchUrl" type="url" required spellcheck="false" aria-describedby="search-help"></label>
-        <p id="search-help" class="hint">Your search terms are appended to this URL.</p>
+        <p id="search-help" class="hint">Address bar searches append your search terms to this URL.</p>
+        <label>Browser language<input name="language" required placeholder="en-US" spellcheck="false" aria-describedby="language-help"></label>
+        <p id="language-help" class="hint">New casty windows ask sites for this language, such as ja-JP for Japanese.</p>
+        <label class="check"><input type="checkbox" name="media" aria-describedby="media-help">Enable camera and microphone for WebRTC</label>
+        <p id="media-help" class="hint">With ffmpeg installed, sites can ask to use each device. Close all casty windows and reopen casty to apply changes.</p>
       </fieldset>
-      <details><summary>Browser and terminal</summary>
-        <fieldset><p class="hint">Changes in this section take effect the next time you start casty.</p>
-          <label>Chrome Headless Shell path<input name="headlessShellPath" placeholder="Use the managed browser" spellcheck="false"></label>
-          <label>Browser language<input name="language" required placeholder="en-US" spellcheck="false"></label>
+      <details><summary>Advanced settings</summary>
+        <fieldset><p class="hint">The defaults work for most setups. Changes apply to new casty windows.</p>
+          <label>Chrome Headless Shell path<input name="headlessShellPath" placeholder="Use the managed browser" spellcheck="false" aria-describedby="shell-help"></label>
+          <p id="shell-help" class="hint">Leave empty to use the browser casty installs. To switch builds, save the path, close all casty windows, then reopen casty.</p>
           <div class="pair">
-            <div><label>Image transfer<select name="transport"><option value="auto">Automatic</option><option value="file">File</option><option value="inline">Inline</option></select></label></div>
-            <div><label>Capture format<select name="format"><option value="auto">Automatic</option><option value="png">PNG</option><option value="jpeg">JPEG</option></select></label></div>
+            <div>
+              <label>Image transfer<select name="transport" aria-describedby="transfer-help"><option value="auto">Automatic (recommended)</option><option value="file">File</option><option value="inline">Inline</option></select></label>
+              <p id="transfer-help" class="hint">File requires the terminal to read casty’s temporary files. If the page is blank over SSH, try Inline.</p>
+            </div>
+            <div>
+              <label>Capture format<select name="format" aria-describedby="format-help"><option value="auto">Automatic (recommended)</option><option value="png">PNG</option><option value="jpeg">JPEG</option></select></label>
+              <p id="format-help" class="hint">With bcon file transfer, Automatic and JPEG use JPEG during motion and PNG when idle. Choose PNG for lossless motion. Other terminals and all inline transfers use PNG.</p>
+            </div>
           </div>
-          <label>Mouse tracking<select name="mouseMode"><option value="1003">All movements, including hover</option><option value="1002">Only while a button is pressed</option></select></label>
-          <label class="check"><input type="checkbox" name="media">Enable camera and microphone for WebRTC</label>
+          <label>Mouse tracking<select name="mouseMode" aria-describedby="mouse-help"><option value="1003">Hover and drag (recommended)</option><option value="1002">Drag only</option></select></label>
+          <p id="mouse-help" class="hint">Drag only reduces pointer updates and disables hover menus. Clicks, scrolling, and dragging work in both modes.</p>
         </fieldset>
       </details>
       <button type="button" id="defaults" disabled>Restore defaults</button>

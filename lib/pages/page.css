@@ -41,12 +41,12 @@ li { display: flex; align-items: center; justify-content: space-between; gap: .6
 fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
 legend { padding: 0; } details, .cache { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.25rem; }
 summary { cursor: pointer; } details .hint, .cache p { margin: .45rem 0 .8rem; }
-.pair { align-items: start; } .pair > div { flex: 1; min-width: 0; }
+.pair { align-items: start; flex-wrap: wrap; } .pair > div { flex: 1 1 14rem; min-width: 0; }
 .check { display: flex; align-items: center; gap: .5rem; } .check input { accent-color: var(--accent); }
 #status:not(:empty) { padding: .45rem .65rem; margin: .5rem 0; border-left: 3px solid var(--accent); background: var(--tint); }
 #status[data-error=true] { color: var(--danger); border-color: var(--danger); }
 footer { justify-content: flex-end; margin-top: 1rem; }
-@media(max-width: 340px) { li { flex-wrap: wrap; } .pair { display: block; } nav { gap: 0; } .brand { margin-right: .5rem; } }
+@media(max-width: 340px) { li { flex-wrap: wrap; } nav { gap: 0; } .brand { margin-right: .5rem; } }
 
 [hidden] { display: none !important; }
 .inline-editor { margin: 1rem 0; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: .9rem 1rem; }

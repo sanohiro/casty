@@ -70,7 +70,8 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   t.after(() => { site.closeAllConnections(); site.close(); });
   const base = 'http://127.0.0.1:' + site.address().port;
   writeFileSync(file('bookmarks'), JSON.stringify({ Example: base }));
-  writeFileSync(file('config'), JSON.stringify({ custom: 'preserved', homeUrl: base }));
+  const initialConfig = { custom: 'preserved', homeUrl: base, language: 'en-US' };
+  writeFileSync(file('config'), JSON.stringify(initialConfig));
 
   const cli = launchCLI(dir, 'casty://bookmarks');
   const exited = once(cli, 'exit');
@@ -153,20 +154,29 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.ok(await js("document.querySelector('#searchUrl-error').textContent"));
   assert.equal(await disabled('#save'), true);
   await fill('[name=searchUrl]', base + '/search?q=');
-  await click('summary');
+  assert.equal(await js("document.querySelector('details').open"), false);
   await fill('[name=language]', 'not a language tag');
   assert.equal(await disabled('#save'), true);
-  await fill('[name=language]', 'en-US');
+  await fill('[name=language]', 'ja-JP');
+  await js('document.forms.settings.language.focus()');
+  await focused('[name=language]');
+  cli.stdin.write('\t');
+  await focused('[name=media]');
+  cli.stdin.write(' ');
+  await until(() => js('document.forms.settings.media.checked'), 'toggle media with the keyboard');
+  await click('summary');
   await fill('[name=headlessShellPath]', join(dir, 'missing-executable'));
   await click('#save');
   await until(() => js("document.querySelector('#headlessShellPath-error').textContent.includes('executable')"), 'executable error');
   assert.equal(await disabled('#save'), true);
-  assert.deepEqual(read('config'), { custom: 'preserved', homeUrl: base });
+  assert.deepEqual(read('config'), initialConfig);
   await fill('[name=headlessShellPath]', '');
   assert.equal(await disabled('#save'), false);
   await click('#save');
   await until(() => read('config').homeUrl === 'casty://bookmarks', 'settings saved');
   assert.equal(read('config').custom, 'preserved');
+  assert.equal(read('config').language, 'ja-JP');
+  assert.equal(read('config').media, true);
 
   const tabs = async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).filter(tab => tab.type === 'page');
   cli.stdin.write('\x14');
