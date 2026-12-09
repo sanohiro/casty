@@ -23,7 +23,7 @@ casty は w3m や lynx のようなテキストブラウザではありません
 └──────────────┘      └──────────────┘      └──────────────┘
 ```
 
-レンダリングはすべて Chrome がやります。casty はフレームをターミナルに流して入力を返すだけのブリッジ（約2300行）。Playwright も puppeteer も使わず、WebSocket で生 CDP を叩いています。
+ページの描画は Chrome が行います。casty は画面をターミナルに表示し、キーとマウスの入力を CDP で Chrome に送ります。
 
 本物の Chrome なので JavaScript, CSS, Canvas, WebGL 全部動きます。ステルスパッチで Google ログインも通ります。マウスのクリック、スクロール、ドラッグ、キーボード入力 — 普通のブラウザと同じ操作ができます。
 
@@ -90,14 +90,17 @@ casty 管理の headless shell を使い、システムの Chrome/Chromium は�
 
 ### tmux
 
-tmux 内で casty を使う場合は、Kitty graphics のエスケープシーケンスを
-ターミナルまで通すために passthrough を有効にしてください:
+tmux 3.3 以降で使えます。画像を表示するには、`~/.tmux.conf` で passthrough を有効にします。
 
 ```tmux
 set -g allow-passthrough on
+set -g set-clipboard on
+set -g get-clipboard request     # tmux 3.5 以降
 ```
 
-同じ大きさのペインを入れ替えて画像が元の位置に残った場合は、ペインをリサイズすると新しい位置に描画されます。
+コピー（Alt+C）には passthrough、貼り付け（Ctrl+V）には `set-clipboard on` が必要です。tmux 3.5 以降では `get-clipboard request` で端末のクリップボードを読み取れます。tmux 3.3〜3.4 では tmux のバッファを貼り付けます。
+
+同じ大きさのペインを入れ替えて画像が元の位置に残った場合は、ペインをリサイズすると新しい位置に描画されます。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER -- tic -x -` で端末情報をコピーしてください。
 
 ## 使い方
 
@@ -124,6 +127,10 @@ casty   # ホームページを開く
 ページ内のシェルなどに Ctrl+C を渡す場合は、`~/.casty/keys.json` に `"ctrl+c": "none"` を設定します。この場合も Ctrl+Q でウィンドウを閉じられます。
 
 macOS で Option を使って **ç** や **ƒ** を入力したい場合は、`--no-mac-option` で起動できます。端末が Option+F と Option+右矢印の両方で `Esc f` を送る場合は、Alt+F の割り当てが優先されます。「進む」には、Alt+右矢印のシーケンス（`CSI 1;3C`）を送る端末設定が使えます。
+
+### Mac から SSH で使う場合
+
+Mac の端末が Option+L を `¬` のような文字として送る場合は、SSH 先で `casty --mac-option` を実行すると、アドレスバーやヒントのショートカットを使えます。Mac 上で直接起動するときや、端末側で Option を Alt として送る設定にしているときは、通常どおり `casty` で起動できます。
 
 ### ヒントモード
 
@@ -258,8 +265,6 @@ Ghostty ではピクセル単位のマウス座標を使い、拡大時のホバ
 <details>
 <summary>技術詳細</summary>
 
-全体で約2300行の JavaScript です。中でやっていること:
-
 - chrome-headless-shell を起動して生 CDP WebSocket で通信
 - `Runtime.enable` は絶対に送らない（Google ログインが壊れる。これは苦労して発見した）
 - ステルスパッチは `Page.addScriptToEvaluateOnNewDocument` でページロード前に注入
@@ -273,6 +278,8 @@ bin/casty.js       エントリポイント（ターミナル、ズーム、リ�
 lib/browser.js     CDP ブラウザ制御、フレームキャプチャ
 lib/cdp.js         軽量 CDP WebSocket クライアント
 lib/chrome.js      Chrome 検出、起動、プロファイルクリーンアップ
+lib/window-host.js 共有 Chrome プロセス、ウィンドウごとのタブ管理、設定更新
+lib/terminal-input.js  端末入力の解析とクリップボード応答
 lib/kitty.js       Kitty graphics protocol（file/inline）
 lib/input.js       マウス/キーボード処理
 lib/hints.js       Vimium 風ヒントモード
@@ -288,7 +295,7 @@ lib/bookmarks.js   ブックマーク検索
 
 ### bconでアドレスバーだけが表示される
 
-bconがrootで動作していると、ページ画像のファイル転送が拒否されることがあります。次のように起動すると、この回だけ画像を端末に直接送ります。
+bcon 1.7.1 では、systemd のログインコンソールでも既定の設定でローカルのファイル転送が使えます。お使いの版や設定でファイル転送が無効になっている場合は、次のコマンドでその回だけ画像を端末に直接送れます。[bcon 1.7.1 のリリースノート](https://github.com/sanohiro/bcon/releases/tag/v1.7.1)
 
 ```sh
 CASTY_TRANSPORT=inline casty http://info.cern.ch/
@@ -333,6 +340,8 @@ rm -rf ~/.casty
 ```
 
 ## 謝辞
+
+**@vroby65** さんが実装したアドレスバーの確認ダイアログを取り込みました。また、Chrome が開いたタブを追跡する仕組みとキーボード操作は、同氏の実装をもとに下部タブに取り入れました。[確認ダイアログの元 PR](https://github.com/sanohiro/casty/pull/13)・[タブの元 PR](https://github.com/sanohiro/casty/pull/14)
 
 入力とページ遷移の修正は、[Issue #5](https://github.com/sanohiro/casty/issues/5) で共有された
 [jjtseng93 さんの fork](https://github.com/jjtseng93/casty) をもとに取り込みました。
