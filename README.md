@@ -23,7 +23,7 @@ Terminal (you)          casty               Chrome (headless)
 └──────────────┘      └──────────────┘      └──────────────┘
 ```
 
-Chrome does all the rendering. casty is just a bridge (~2300 lines) that streams frames to your terminal and sends input back. No Playwright, no puppeteer — raw CDP over WebSocket.
+Chrome renders each page. casty streams the frames to your terminal and sends keyboard and mouse input back to Chrome over CDP.
 
 Since it's real Chrome, JavaScript, CSS, Canvas, and WebGL all work. Google login works too (stealth patches bypass bot detection). Mouse clicks, scrolling, dragging, typing — everything you'd expect.
 
@@ -289,8 +289,6 @@ Ghostty uses pixel-level mouse coordinates for precise hover and clicks. Inside 
 <details>
 <summary>Technical Details</summary>
 
-The whole thing is about 1200 lines of JavaScript. Here's what's going on under the hood:
-
 - Launches chrome-headless-shell and talks to it via raw CDP WebSocket
 - `Runtime.enable` is never sent (it breaks Google login — discovered the hard way)
 - Stealth patches are injected via `Page.addScriptToEvaluateOnNewDocument` before any page loads
@@ -304,6 +302,8 @@ bin/casty.js       Entry point (terminal, zoom, resize)
 lib/browser.js     CDP browser control, frame capture
 lib/cdp.js         Lightweight CDP WebSocket client
 lib/chrome.js      Chrome detection, launch, profile cleanup
+lib/window-host.js Shared Chrome process, tab ownership and settings updates
+lib/terminal-input.js  Terminal input decoding and clipboard replies
 lib/kitty.js       Kitty graphics protocol (file/inline)
 lib/input.js       Mouse/keyboard handling
 lib/hints.js       Vimium-style hint mode
@@ -319,7 +319,7 @@ lib/bookmarks.js   Bookmark search
 
 ### Only the address bar appears in bcon
 
-When bcon runs as root, it can reject file transfers for page images. To send the images directly to the terminal for one session, start casty with this command.
+bcon 1.7.1 supports local file transfer with its default settings, including in the systemd login console. If your bcon version or configuration blocks file transfer, try inline images for one session. [bcon 1.7.1 release notes](https://github.com/sanohiro/bcon/releases/tag/v1.7.1)
 
 ```sh
 CASTY_TRANSPORT=inline casty http://info.cern.ch/
@@ -370,6 +370,8 @@ rm -rf ~/.casty
 ```
 
 ## Acknowledgments
+
+Thanks to **@vroby65** for the original address-bar confirmation dialog and for the Chrome tab tracking and keyboard navigation adapted into casty's bottom tab row. [Confirmation dialogs](https://github.com/sanohiro/casty/pull/13) · [Browser tabs](https://github.com/sanohiro/casty/pull/14)
 
 Input and navigation fixes were adapted from [jjtseng93's fork](https://github.com/jjtseng93/casty),
 shared in [issue #5](https://github.com/sanohiro/casty/issues/5).
