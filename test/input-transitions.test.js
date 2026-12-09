@@ -549,3 +549,38 @@ test('the address bar shows the pending URL until navigation commits or is cance
   assert.equal(bar.loading, false);
   requests.shift()({errorText:'net::ERR_ABORTED'}); await turn();
 }));
+
+test('clipboard permission can outlive the frame timeout while normal input and tab switches stay responsive', () => terminal(async () => {
+  const {bar, events, text} = tab();
+  input('\x16'); await turn();
+  await wait(1250);
+  input('x'); await turn();
+  assert.equal(text(), 'x');
+  input('\x1b]52;c;cGFzdGU=\x07y'); await turn();
+  assert.equal(text(), 'xpastey');
+  input('\x16'); await turn();
+  input('\t'); await turn();
+  input('\x1b]52;c;b2xk\x07');
+  assert.ok(events.some(e => e.key === 'Tab'));
+  input('\x16'); await turn();
+  bar.setActive(false);
+  const other = tab();
+  input('\x1b]52;c;b2xk\x07'); await turn();
+  assert.equal(text(), 'xpastey\t');
+  assert.equal(other.text(), '');
+  other.bar.ready(false);
+  const before = output;
+  input('\x16\t');
+  other.bar.ready(); await turn();
+  assert.ok(!output.slice(before.length).includes('\x1b]52;c;?'));
+  assert.equal(other.text(), '\t');
+}));
+
+test('an unbound Ctrl+C arrives as a browser shortcut', () => terminal(async () => {
+  const {events,text} = tab();
+  input('\x03'); await turn();
+  const down = events.find(e => e.type === 'rawKeyDown');
+  assert.equal(down.key, 'c');
+  assert.equal(down.modifiers, 2);
+  assert.equal(text(), '');
+}));

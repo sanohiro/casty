@@ -147,16 +147,17 @@ Slow output retains only the latest pending frame.
 - SGR 1006 mouse protocol for clicks, drag, scroll
 - Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 3x); stale wheel reports are discarded
 - Quit bypasses the input queue; page clicks cancel address-bar editing
-- Mac Option key: Unicode chars (and ESC b/f arrows) mapped back via rawBindings,
-  on macOS only; over SSH from a Mac via `--mac-option`
-  (the remote side cannot detect the client keyboard)
+- Mac Option key: Unicode chars and legacy ESC b/f arrows are mapped via rawBindings.
+  Explicit key bindings take priority when the terminal sends identical bytes for
+  Option+F and Option+Right. These fallbacks are enabled on macOS by default.
+  Use `--mac-option` over SSH from a Mac.
 - Each casty window decodes its stdin stream once, across tab switches. An ambiguous
   Esc prefix has a single 50 ms deadline for distinguishing a key from a split sequence.
   Pending keystrokes belong to the document, editor, menu or dialog that received them.
   A focus change invalidates the old keystroke while the decoder still consumes the
   complete sequence. A mouse release finishes the original press. Paste stays attached
   to the field or document where it began.
-- OSC 52 for clipboard read/write
+- OSC 52 clipboard reads allow time for terminal permission prompts without blocking input.
 - Printable ASCII is sent as key events (US-layout virtual key codes) so page
   shortcuts see keydown; other text uses `Input.insertText`
 - Esc also calls `exitFullscreen` (headless has no browser UI to do it)

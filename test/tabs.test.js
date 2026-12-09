@@ -130,6 +130,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
       res.setHeader('content-type', 'text/html');
       visits.push(req.headers['accept-language']);
       return res.end(`<script>
+        onkeydown = e => { if (e.key === 'x') window.close(); };
         fetch('/answer?popup=' + confirm('Keep the draft?') + '&lang=' + navigator.language);
       </script>`);
     }
@@ -172,6 +173,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
         if (e.key === 'c') { cancelLink = !cancelLink; fetch('/answer?cancel=' + cancelLink); }
         if (e.key === 'v') fetch('/answer?key=${page}');
         if (e.key === 'p') fetch('/answer?prompt=' + encodeURIComponent(prompt('Your name?', 'Guest')));
+        if (e.key === 'u') { onbeforeunload = event => event.preventDefault(); fetch('/answer?armed=${page}'); }
         if (e.key === 'b') { onbeforeunload = event => event.preventDefault(); location.href = '/leaving'; }
         if (e.key === 'o') window.open('/popup');
         if (e.key === 'm') onmousedown = () => {
@@ -276,6 +278,18 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   await waitFor(() => visits.includes('/answer?early-hint'), 4000, 'early hint selection on the new document');
   cli.stdin.write('\x17');
   await waitFor(() => events().at(-1) === colors.one, 4000, 'back to the original tab');
+  slowResponse = null;
+  cli.stdin.write('\x14xyz');
+  await waitFor(() => slowResponse, 4000, 'home page waiting for response headers');
+  slowResponse.writeHead(200, { 'content-type': 'text/html' }).end(
+    `<input id="edit"><script>edit.focus(); edit.oninput = () => fetch('/answer?early=' + edit.value)</script>`);
+  await waitFor(() => visits.includes('/answer?early=xyz'), 4000, 'typeahead reaches the home page');
+  const handoffAt = output.length;
+  cli.stdin.write('\x17\x1bl\x1b[200~opener draft\x1b[201~');
+  await waitFor(() => output.slice(handoffAt).includes('opener draft'), 4000, 'typeahead after closing goes to the surviving tab');
+  cli.stdin.write('\x1b');
+  await waitFor(() => events().at(-1) === colors.one, 4000, 'close the home page');
+
   // A real submitted form creates the target, and window.close destroys it.
   const mouse = (button, col, row) => {
     const prefix = `\x1b[<${button};${col};${row}`;
@@ -297,6 +311,13 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   await waitFor(() => missingIcons === 3, 4000, 'reload retries the missing icon');
   cli.stdin.write('\x1b[1;3A');
   await waitFor(() => events().at(-1) === colors.one, 4000, 'select tab with a site icon');
+  // The source tab is not adjacent to the popup in the tab strip.
+  cli.stdin.write('o');
+  await waitFor(() => output.includes('Keep the draft?'), 4000, 'popup from the first of two tabs');
+  cli.stdin.write('\r');
+  await waitFor(() => visits.includes('/answer?popup=true&lang=fr-FR'), 4000, 'popup responded');
+  cli.stdin.write('x');
+  await waitFor(() => events().at(-1) === colors.one && titles().at(-1) === '更新 済 | casty', 4000, 'self-closing popup returns to its opener');
   cli.stdin.write('i');
   await waitFor(() => tabIcons().get(site[0]) === missing[1].art.data, 4000, 'changed icon falls back to globe');
   const beforeLostRelease = visits.filter(v => v === '/answer?up=one').length;
@@ -320,10 +341,11 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   cli.stdin.write('x');
   await waitFor(() => events().at(-1) === colors.one, 4000, 'self-closed tab');
 
+  const popupAt = output.length;
   cli.stdin.write('o');
-  await waitFor(() => output.includes('Keep the draft?'), 4000, 'dialog in the first popup script');
+  await waitFor(() => output.slice(popupAt).includes('Keep the draft?'), 4000, 'dialog in the first popup script');
   cli.stdin.write('\r');
-  await waitFor(() => visits.includes('/answer?popup=true&lang=fr-FR'), 4000, 'popup setup before its first script');
+  await waitFor(() => visits.filter(v => v === '/answer?popup=true&lang=fr-FR').length === 2, 4000, 'popup setup before its first script');
   assert.ok(visits.includes('fr-FR,en-US;q=0.9,en;q=0.8'));
   cli.stdin.write('\x17');
   await waitFor(() => events().at(-1) === colors.one, 4000, 'close popup');
@@ -372,8 +394,23 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   assert.equal(titles().at(-1), '二枚目 | casty');
   cli.stdin.write('v');
   await waitFor(() => visits.slice(held).includes('/answer?key=two'), 4000, 'input resumes on the second tab');
+  cli.stdin.write('u');
+  await waitFor(() => visits.includes('/answer?armed=two'), 4000, 'tab has unsaved changes');
+  cli.stdin.write('\x1b[1;3A');
+  await waitFor(() => events().at(-1) === colors.one, 4000, 'select clean tab');
+  const closeAt = output.length;
+  mouse(1, second.start + 1, 24);
+  await waitFor(() => output.slice(closeAt).includes('Leave this page?'), 4000, 'background close focuses the unsaved-changes dialog');
+  cli.stdin.write('\x1b');
+  await waitFor(() => output.slice(closeAt).lastIndexOf(base + '/two') > output.slice(closeAt).lastIndexOf('Leave this page?'), 4000, 'cancel close');
+  const stayed = visits.length;
+  cli.stdin.write('v');
+  await waitFor(() => visits.slice(stayed).includes('/answer?key=two'), 4000, 'Escape keeps the edited tab');
+  const retryAt = output.length;
   mouse(0, second.close, 24);
-  await waitFor(() => events().at(-1) === colors.one, 4000, 'close via ×');
+  await waitFor(() => output.slice(retryAt).includes('Leave this page?'), 4000, 'close via × asks Chrome');
+  cli.stdin.write('\r');
+  await waitFor(() => events().at(-1) === colors.one, 4000, 'confirmed tab closes');
 
   const [port, path] = readFileSync(join(home, '.casty/profile/DevToolsActivePort'), 'utf8').trim().split('\n');
   const browser = new CDPClient();
@@ -408,7 +445,12 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
     } else await waitFor(() => output.slice(dialogOffset).includes('/leaving'), 4000, 'leave the page');
   }
 
-  cli.stdin.write('\x11');
+  cli.stdin.write('u');
+  await waitFor(() => visits.includes('/answer?armed=one'), 3000, 'last tab has unsaved changes');
+  const lastCloseAt = output.length;
+  cli.stdin.write('\x17');
+  await waitFor(() => output.slice(lastCloseAt).includes('Leave this page?'), 4000, 'last tab also waits for confirmation');
+  cli.stdin.write('\r');
   const [code] = await exited;
   assert.equal(code, 0);
   assert.equal(output.split('\x1b[22;2t').length, 2);

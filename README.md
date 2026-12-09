@@ -128,11 +128,12 @@ casty   # opens home page
 | Alt+Up / Alt+Down | Previous tab / Next tab (also Ctrl+PageUp / Ctrl+PageDown) |
 | Alt+C | Copy selected text |
 | Ctrl+V | Paste |
-| Ctrl+Q | Close this casty window and its tabs |
+| Ctrl+Q | Close this casty window and its tabs immediately |
+| Ctrl+C | Close the window while browsing, or cancel the current editor, hint, menu, or dialog |
 
-Customizable via `~/.casty/keys.json`.
+To send Ctrl+C to a page, such as a shell running in a browser tab, set `"ctrl+c": "none"` in `~/.casty/keys.json`. Ctrl+Q still closes the window.
 
-On macOS, use `--no-mac-option` to type characters such as **ç** and **ƒ** with Option. Terminals configured to send an Escape prefix can still send Alt shortcuts.
+On macOS, use `--no-mac-option` to type characters such as **ç** and **ƒ** with Option. If the terminal sends `Esc f` for both Option+F and Option+Right, the Alt+F binding takes precedence. For Forward, use a terminal binding that sends the Alt+Right arrow sequence (`CSI 1;3C`).
 
 ### From a Mac over SSH
 
@@ -163,6 +164,8 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 Press **Alt+L** to enter a URL or search query. While editing, Ctrl+W deletes the word to the left of the cursor. A multiline terminal paste stays in the address bar as one edit. Press Enter to submit it. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
 
+Ctrl+V allows up to a minute for the terminal’s clipboard permission prompt. You can keep typing or press Esc to cancel the pending paste.
+
 On terminals without bracketed paste, a carriage return or a single trailing line feed can also mean Enter. Use **Ctrl+V** to paste multiline text as one edit on those terminals.
 
 If a terminal paste stalls for a second, **Esc** discards it and leaves the address bar. **Ctrl+Q** can still close the window, even while you move the pointer or scroll.
@@ -186,6 +189,8 @@ The terminal window title shows `Page title | casty` for the active page. On exi
 ![Field Notes selected between Reading List and Reference](docs/screenshot-tabs.png)
 
 Press **Ctrl+T** to open a tab, **Alt+Up** or **Alt+Down** to switch to the previous or next tab, and **Ctrl+W** to close the current tab.
+
+Keystrokes typed as a new tab opens go to its home page once it is ready. Closing a popup returns to its opener if that tab is still open. Ctrl+W, the ×, and a middle-click on a tab let the page ask about unsaved changes before closing, including on the last tab.
 
 Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. After a failed lookup, casty tries again when you reload or reopen the page, or when the page changes its icon URL. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab in the originating window. Popups use that terminal's viewport even when the site requests a specific size. A page created by an external CDP client without an opener goes to the window that most recently created or selected a tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
 

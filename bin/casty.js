@@ -406,6 +406,15 @@ async function main() {
       if (tab === active) delayedCapture();
       drawTabs();
     });
+    client.on('Page.javascriptDialogOpening', () => {
+      if (!tab.closing) return;
+      tab.closing.selected = null;
+      tab.closing.resolve('dialog');
+      if (active !== tab) void changeView(() => tabs.has(id) && tab.input.hasDialog && display(tab));
+    });
+    client.on('Page.javascriptDialogClosed', ({ result }) => {
+      if (!result) tab.closing = null;
+    });
     client.on('Page.domContentEventFired', () => loaded(tab));
     client.on('Page.loadEventFired', () => loaded(tab));
     client.on('Page.frameStoppedLoading', ({ frameId }) => {
@@ -510,7 +519,7 @@ async function main() {
     }
     for (const item of tabs.values()) loadIcon(item);
   }
-  async function remove(id, selected) {
+  async function remove(id) {
     if (shuttingDown) return;
     const ids = [...tabs.keys()], index = ids.indexOf(id);
     if (index < 0) return;
@@ -521,10 +530,14 @@ async function main() {
     tab.input?.releaseOwnership();
     tab.input?.setActive(false);
     tab.client?.close();
-    if (!tabs.size) return shutdown();
-    if (active === tab) await display(tabs.get(ids[index + 1] || ids[index - 1]), false, selected);
-    else if (before !== tabRow()) await display(active, 'layout');
-    else drawTabs();
+    try {
+      if (!tabs.size) return shutdown();
+      if (active === tab) {
+        const next = tabs.get(tab.openerId) || tabs.get(ids[index + 1] || ids[index - 1]);
+        await display(next, false, tab.closing?.selected);
+      } else if (before !== tabRow()) await display(active, 'layout');
+      else drawTabs();
+    } finally { tab.closing?.resolve(); }
   }
   async function openPage(tab, url, selected) {
     tab.opening = url !== 'about:blank' && Date.now();
@@ -549,8 +562,9 @@ async function main() {
       if (!shuttingDown && tabs.has(tab.id)) diagnostic('casty: navigate error:', err.message);
     });
   }
-  function act(name, id, selected) {
-    return changeView(async () => {
+  async function act(name, id, selected) {
+    let closeOutcome;
+    const result = await changeView(async () => {
       const ids = [...tabs.keys()];
       if (name === 'tab_new') {
         const url = id || toURL(config.homeUrl) || 'about:blank';
@@ -566,24 +580,33 @@ async function main() {
           throw err;
         }
       } else if (name === 'tab_close') {
-        const targetId = id || active.id;
-        if (!tabs.has(targetId)) return;
-        if (tabs.size === 1) return shutdown();
-        await peer.request('closeTab', { id: targetId });
-        await remove(targetId, selected);
+        const tab = tabs.get(id || active.id);
+        if (!tab || tab.closing) return;
+        // Page.close acknowledges the request before Chrome asks about
+        // unsaved changes or destroys the target. Keep typeahead for the
+        // resulting tab, without holding the view queue or a dialog open.
+        closeOutcome = new Promise(resolve => { tab.closing = { resolve, selected }; });
+        if (tab.input.hasDialog) tab.closing.resolve('dialog');
+        try { await tab.client.send('Page.close'); }
+        catch (err) {
+          tab.closing?.resolve(false);
+          tab.closing = null;
+          if (!shuttingDown && tabs.has(tab.id)) throw err;
+        }
       } else if (name === 'tab_select') return display(tabs.get(id), false, selected);
       else if (name === 'tab_previous' || name === 'tab_next') {
         const delta = name === 'tab_previous' ? -1 : 1;
         await display(tabs.get(ids[(ids.indexOf(active.id) + delta + ids.length) % ids.length]), false, selected);
       }
     });
+    return closeOutcome ?? result;
   }
 
   onSignal = () => shutdown();
   peer.on('opened', ({ info, background }) => {
     void changeView(async () => {
       const row = tabRow();
-      const tab = { id: info.targetId, title: info.title, url: pages.display(info.url) };
+      const tab = { id: info.targetId, openerId: info.openerId, title: info.title, url: pages.display(info.url) };
       tabs.set(tab.id, tab);
       try {
         if (!background) await display(tab);
