@@ -352,9 +352,9 @@ try {
     return {};
   });
   await sleep(600);
-  // ESC b / ESC f are Mac Option+arrows; from another keyboard they are Alt+B / Alt+F
+  // ESC b can be a legacy Mac Option+Left. ESC f belongs to the bound Alt+F.
   const history = s.info.macOption
-    ? [['back (ESC b)', '\x1bb'], ['forward (ESC f)', '\x1bf'], ['back (CSI 1;3D)', '\x1b[1;3D']]
+    ? [['back (ESC b)', '\x1bb'], ['forward (CSI 1;3C)', '\x1b[1;3C'], ['back (CSI 1;3D)', '\x1b[1;3D']]
     : [['back (CSI 1;3D)', '\x1b[1;3D'], ['forward (CSI 1;3C)', '\x1b[1;3C'], ['back again (CSI 1;3D)', '\x1b[1;3D']];
   for (const [name, seq] of history) {
     await check(name, async () => {
@@ -457,7 +457,7 @@ try {
     const picks = [];
     for (const which of ['first', 'second', 'last']) {
       t0 = Date.now();
-      s.input(OPT.f);
+      s.input(which === 'second' ? '\x1bf' : OPT.f);
       const h = await markAfter(t0, m => m.e === 'hints' && m.on, 3000, 'hint overlay');
       const links = h.labels.filter(l => l.id?.startsWith('L'));
       const pick = which === 'first' ? links[0] : which === 'second' ? links[1] : links.at(-1);
@@ -633,7 +633,13 @@ try {
   await check('address bar: resize while editing', async () => {
     s.input(OPT.l); await sleep(200);
     s.input('resize test'); await sleep(100);
-    s.resize(-20, -4); await sleep(1500);
+    const from = s.trace().length;
+    s.resize(-20, -4);
+    await waitFor(() => {
+      const events = s.trace().slice(from);
+      const viewport = events.findIndex(e => e.event === 'viewport');
+      return viewport >= 0 && events.slice(viewport + 1).some(e => e.event === 'frame-sent');
+    }, 4000, 'resized page frame while the address bar is still editing');
     const text = await screenText(s);
     const t0 = Date.now();
     s.input('\r');

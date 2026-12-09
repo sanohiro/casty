@@ -31,6 +31,20 @@ test('a forced refresh during capture is coalesced and delivered afterward', asy
   } finally { capture.cleanup(); }
 });
 
+test('moving a pane during motion requests a frame even on a static page', async () => {
+  const { client, captures } = delayedClient(), frames = [];
+  const stream = await startScreencast(client, { width: 800, height: 600, motion: true, onFrame: data => frames.push(data) });
+  try {
+    stream.redraw();
+    await nextTurn();
+    assert.equal(stream.motion, false);
+    assert.equal(captures.length, 1);
+    captures[0]({ data: 'current page' });
+    await nextTurn();
+    assert.deepEqual(frames, ['current page']);
+  } finally { stream.cleanup(); }
+});
+
 test('stopping capture discards in-flight frames and queued refreshes', async () => {
   const { client, captures } = delayedClient();
   const frames = [];

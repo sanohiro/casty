@@ -102,6 +102,7 @@ set -g get-clipboard request     # paste from the system clipboard (tmux >= 3.5)
 
 - Without `allow-passthrough on` no page is shown.
 - Copy (Alt+C) works with passthrough alone.
+- If swapping two equally sized tmux panes leaves the image in its old position, resize the pane to refresh it.
 - Paste (Ctrl+V) needs `set-clipboard on`. On tmux 3.3–3.4, which lack
   `get-clipboard`, it pastes the tmux buffer instead of the system clipboard.
 - Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty
@@ -127,11 +128,12 @@ casty   # opens home page
 | Alt+Up / Alt+Down | Previous tab / Next tab (also Ctrl+PageUp / Ctrl+PageDown) |
 | Alt+C | Copy selected text |
 | Ctrl+V | Paste |
-| Ctrl+Q | Close this casty window and its tabs |
+| Ctrl+Q | Close this casty window and its tabs immediately |
+| Ctrl+C | Close the window while browsing, or cancel the current editor, hint, menu, or dialog |
 
-Customizable via `~/.casty/keys.json`.
+To send Ctrl+C to a page, such as a shell running in a browser tab, set `"ctrl+c": "none"` in `~/.casty/keys.json`. Ctrl+Q still closes the window.
 
-On macOS, use `--no-mac-option` to type characters such as **ç** and **ƒ** with Option. Terminals configured to send an Escape prefix can still send Alt shortcuts.
+On macOS, use `--no-mac-option` to type characters such as **ç** and **ƒ** with Option. If the terminal sends `Esc f` for both Option+F and Option+Right, the Alt+F binding takes precedence. For Forward, use a terminal binding that sends the Alt+Right arrow sequence (`CSI 1;3C`).
 
 ### From a Mac over SSH
 
@@ -162,7 +164,11 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 Press **Alt+L** to enter a URL or search query. While editing, Ctrl+W deletes the word to the left of the cursor. A multiline terminal paste stays in the address bar as one edit. Press Enter to submit it. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
 
-If a terminal paste stalls for a second, press **Esc** to discard it and leave the address bar.
+Ctrl+V shows “Waiting for clipboard…” in the address bar while the terminal processes the request. It allows up to a minute for a permission prompt. You can keep typing or press Esc to cancel the pending paste.
+
+On terminals without bracketed paste, a carriage return or a single trailing line feed can also mean Enter. Use **Ctrl+V** to paste multiline text as one edit on those terminals.
+
+If a terminal paste stalls for a second, **Esc** discards it and leaves the address bar. **Ctrl+Q** can still close the window, even while you move the pointer or scroll.
 
 Right-click the address bar to show **Back**, **Forward**, **Reload**, and **Home** on the same row. Home opens your configured home page. Click an item, or select it with **← / →** and press **Enter**. **Esc** closes the menu.
 
@@ -178,11 +184,13 @@ A long swipe can move more than one history entry. Use the side buttons or **Alt
 
 Run `casty` in another terminal tab, window, or tmux pane to open a second browser window. An invocation without an explicit headless shell joins the shell already running for that profile. Each invocation has its own active tab, viewport, and keyboard and mouse input. Windows using the same profile on this computer share one Chrome process and the same site data. Ctrl+Q closes the current window. Closing the last tab with Ctrl+W also closes that window. Chrome exits when the last window closes.
 
-The terminal window title shows `Page title | casty` for the active page. On exit, casty restores the previous title on terminals with a title stack and resets to the terminal default elsewhere. Opening a second tab shows a single tab row at the bottom. If more tabs are open than fit on the row, click **‹** or **›** to select the first hidden tab on that side. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it.
+The terminal window title shows `Page title | casty` for the active page. On exit, casty restores the previous title on terminals with a title stack and resets to the terminal default elsewhere. Opening a second tab shows a single tab row at the bottom. If more tabs are open than fit on the row, click **‹** or **›** to select the first hidden tab on that side. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it. A **!** before a background tab’s title means that the page is waiting for a dialog response. An underlined arrow points toward a waiting tab outside the visible row.
 
 ![Field Notes selected between Reading List and Reference](docs/screenshot-tabs.png)
 
 Press **Ctrl+T** to open a tab, **Alt+Up** or **Alt+Down** to switch to the previous or next tab, and **Ctrl+W** to close the current tab.
+
+Keystrokes typed as a new tab opens go to its home page once it is ready. Closing a popup returns to its opener if that tab is still open. Ctrl+W, the ×, and a middle-click on a tab let the page ask about unsaved changes before closing, including on the last tab. You can open or switch tabs while a close is pending. A delayed confirmation stays on the tab being closed.
 
 Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. After a failed lookup, casty tries again when you reload or reopen the page, or when the page changes its icon URL. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab in the originating window. Popups use that terminal's viewport even when the site requests a specific size. A page created by an external CDP client without an opener goes to the window that most recently created or selected a tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
 
@@ -236,7 +244,7 @@ Open `casty://settings` to change your home page, search URL, browser language, 
 
 Under **Advanced settings**, the recommended setup is the browser casty installs, **Automatic** for image transfer and capture format, and **Hover and drag** for mouse tracking. If pages appear blank over SSH, try **Inline** image transfer. To switch Chrome executables, save the path, close all casty windows, then reopen casty. **Restore defaults** previews the default values before you save.
 
-Open settings pages stay in sync across tabs and terminal windows using the same local profile, including when you edit `~/.casty/config.json` in a text editor. Changes to other fields leave your draft and keyboard focus in place. If the same field changes in both places, choose **Keep my edit** or **Use saved value** under that field before saving. If the JSON is invalid, casty keeps the last working home and search URLs until you fix the file.
+Open settings pages stay in sync across tabs and terminal windows using the same local profile, including when you edit `~/.casty/config.json` in a text editor. The host listens for filesystem notifications, so replacing the file or saving through a symlink also updates open settings pages. Changes to other fields leave your draft and keyboard focus in place. If the same field changes in both places, choose **Keep my edit** or **Use saved value** under that field before saving. If the JSON is invalid, casty keeps the last working home and search URLs until you fix the file.
 
 If your config is a symlink and its target goes missing, the settings page keeps your edits. Restore the target to resume saving.
 

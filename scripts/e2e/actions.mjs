@@ -117,7 +117,6 @@ async function runVariant(variant) {
     await measure('PageUp', '\x1b[5~', 'scroll', { settle: 2500 });
   }
   for (let i = 0; i < reps; i++) {
-    // macOS: Option+F arrives as 'ƒ' (ESC f is Option+Right, i.e. forward)
     await measure('hints (Alt+F)', s.info.macOption ? 'ƒ' : '\x1bf', null, { settle: 300 });
     s.input('\x1b'); await sleep(1200);
   }

@@ -20,6 +20,10 @@ const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
   const server = createServer((req, res) => {
     if (req.url === '/stalled-icon') return;
+    if (req.url.startsWith('/download/')) {
+      res.writeHead(200, { 'Content-Disposition': 'attachment; filename="' + req.url.slice(10) + '"' });
+      return res.end('download');
+    }
     res.setHeader('Content-Type', 'text/html');
     res.end('<!doctype html><style>body{margin:0}</style><button id="target" style="position:absolute;left:190px;top:140px;width:20px;height:20px">X</button><a id="next" href="/next" style="position:absolute;left:60px;top:200px;width:100px;height:20px">Next page</a><script>window.clicks=[];document.addEventListener("click",e=>clicks.push({x:e.clientX,y:e.clientY,id:e.target.id,trusted:e.isTrusted}));</script>');
   });
@@ -62,6 +66,42 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { clearTimeout(timer); }
   };
   await navigate();
+
+  await t.test('each page connection receives only its own download events', async () => {
+    const other = await setupPage(browser, { width: 800, height: 600 });
+    const clients = [client, other.client];
+    const downloads = new Map(clients.map(page => [page, []]));
+    const completed = new Map(clients.map(page => [page, []]));
+    const subscriptions = [];
+    try {
+      for (const page of clients) {
+        await page.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: profile, eventsEnabled: true });
+        const begin = event => downloads.get(page).push([event.suggestedFilename, event.guid]);
+        const progress = event => { if (event.state === 'completed') completed.get(page).push(event.guid); };
+        page.on('Browser.downloadWillBegin', begin);
+        page.on('Browser.downloadProgress', progress);
+        subscriptions.push(() => { page.off('Browser.downloadWillBegin', begin); page.off('Browser.downloadProgress', progress); });
+      }
+      for (const [i, page] of clients.entries()) {
+        const done = new Promise(resolve => {
+          const check = event => { if (event.state === 'completed') { page.off('Browser.downloadProgress', check); resolve(); } };
+          page.on('Browser.downloadProgress', check);
+          subscriptions.push(() => page.off('Browser.downloadProgress', check));
+        });
+        await page.send('Page.navigate', { url: url + '/download/' + i + '.txt' });
+        await within(done, 3000);
+      }
+      for (const [i, page] of clients.entries()) {
+        const events = downloads.get(page);
+        assert.deepEqual(events.map(([name]) => name), [i + '.txt']);
+        assert.deepEqual(completed.get(page), [events[0][1]]);
+      }
+    } finally {
+      for (const unsubscribe of subscriptions) unsubscribe();
+      await other.client.send('Target.closeTarget', { targetId: other.targetId }).catch(() => {});
+      other.client.close();
+    }
+  });
 
   await t.test('an unresponsive favicon falls back before the CDP request timeout', async () => {
     try {

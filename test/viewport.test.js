@@ -98,3 +98,26 @@ test('navigation without an active screenshot does not overwrite a pending resiz
   reply(commands[4]);
   await pointer;
 });
+
+test('a resize queued behind an interrupted capture wins after successive navigations', async t => {
+  const { client, commands, reply } = connection(t);
+  const initial = client.setViewport({ width: 800, height: 600, zoom: 1 });
+  await turn(); reply(commands[0]);
+  await turn(); reply(commands[1]);
+  await initial;
+  const capture = assert.rejects(client.send('Page.captureScreenshot'), /Navigation interrupted/);
+  await turn();
+  const resize = client.setViewport({ width: 500, height: 400, zoom: 2, nativeScale: 1 });
+  client._interruptCaptures();
+  client._interruptCaptures();
+  await capture;
+  for (const expected of ['Emulation.setDeviceMetricsOverride', 'Emulation.setVisibleSize',
+    'Emulation.setDeviceMetricsOverride', 'Emulation.setVisibleSize']) {
+    const command = commands.at(-1);
+    assert.equal(command.method, expected);
+    reply(command);
+    await turn();
+  }
+  await resize;
+  assert.deepEqual(commands.at(-1).params, { width: 1000, height: 800 });
+});

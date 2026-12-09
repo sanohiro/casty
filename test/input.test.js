@@ -663,7 +663,7 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
       if (params.type === 'mouseWheel' && !releaseWheel) await new Promise(r => releaseWheel = r);
       return {};
     };
-    const bindings = { 'alt+l': 'url_bar', 'ctrl+v': 'paste', 'alt+c': 'copy', 'ctrl+q': 'quit' };
+    const bindings = { 'alt+l': 'url_bar', 'ctrl+v': 'paste', 'alt+c': 'copy', 'ctrl+q': 'quit', 'ctrl+c': 'quit' };
     const bar = startInputHandling(client, 10, 20, 1, bindings, () => {}, () => {});
     const input = str => process.stdin.emit('data', Buffer.from(str));
     // Typed text: inserted, or a key press carrying text (printable ASCII)

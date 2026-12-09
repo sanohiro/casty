@@ -56,7 +56,6 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   const dir = mkdtempSync(join(tmpdir(), 'casty-pages-'));
   const home = join(dir, '.casty');
   mkdirSync(home);
-  t.after(() => rmSync(dir, { force: true, recursive: true }));
   const file = name => join(home, name + '.json');
   const read = name => JSON.parse(readFileSync(file(name), 'utf8'));
   let hits = 0;
@@ -67,7 +66,6 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
     } else res.end('<title>Example</title>');
   }).listen(0, '127.0.0.1');
   await once(site, 'listening');
-  t.after(() => { site.closeAllConnections(); site.close(); });
   const base = 'http://127.0.0.1:' + site.address().port;
   writeFileSync(file('bookmarks'), JSON.stringify({ Example: base }));
   const initialConfig = { custom: 'preserved', homeUrl: base, language: 'en-US' };
@@ -75,7 +73,13 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
 
   const cli = launchCLI(dir, 'casty://bookmarks');
   const exited = once(cli, 'exit');
-  t.after(async () => { if (cli.exitCode === null) cli.kill(); await exited; });
+  t.after(async () => {
+    if (cli.exitCode === null && !cli.signalCode) cli.kill();
+    await exited;
+    site.closeAllConnections();
+    site.close();
+    rmSync(dir, { force: true, recursive: true });
+  });
   let output = '';
   cli.stdout.setEncoding('utf8').on('data', chunk => { output = (output + chunk).slice(-500000); });
   cli.stderr.resume();
@@ -93,7 +97,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   const click = selector => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const fill = (selector, value) => js(`(() => {const el=document.querySelector(${JSON.stringify(selector)}); el.value=${JSON.stringify(value)}; el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   const address = url => cli.stdin.write('\x1bl' + url + '\r');
-  const page = name => until(() => js(`document.title === ${JSON.stringify(name)}`), name);
+  const page = name => until(() => js(`document.title === ${JSON.stringify(name)} && document.readyState === 'complete'`), name);
   const pathIs = path => until(() => js(`location.pathname === ${JSON.stringify(path)}`), path);
   const disabled = selector => js(`document.querySelector(${JSON.stringify(selector)}).disabled`);
   const focused = selector => until(() => js(`document.activeElement.matches(${JSON.stringify(selector)})`), 'focus on ' + selector);
@@ -121,13 +125,15 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await fill('[name=url]', base + '/saved');
   assert.equal(await disabled('#bookmark-form .primary'), false);
   await click('#bookmark-form button.primary');
-  await until(() => read('bookmarks')['日本語'] === base + '/saved', 'saved bookmark');
+  await until(() => js("document.querySelector('#bookmark-form').hidden"), 'saved bookmark');
+  assert.equal(read('bookmarks')['日本語'], base + '/saved');
   await fill('#filter', '日本語');
   assert.equal(await js("document.querySelectorAll('li').length"), 1);
   await click('.row-actions button');
   await fill('[name=name]', 'Renamed');
   await click('#bookmark-form button.primary');
-  await until(() => read('bookmarks').Renamed, 'renamed bookmark');
+  await until(() => js("document.querySelector('#bookmark-form').hidden"), 'renamed bookmark');
+  assert.equal(read('bookmarks').Renamed, base + '/saved');
   await fill('#filter', 'Renamed');
   await click('.row-actions button:last-child');
   await focused('[aria-label="Confirm deletion of Renamed"]');
