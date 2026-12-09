@@ -10,6 +10,8 @@ casty は w3m や lynx のようなテキストブラウザではありません
 
 <video src="https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8" autoplay loop muted playsinline></video>
 
+[デモをアニメーション GIF で見る](https://raw.githubusercontent.com/sanohiro/casty/main/docs/casty-demo.gif)
+
 ## 仕組み
 
 ```

@@ -10,6 +10,8 @@ casty is not a text-mode browser like w3m or lynx. It launches headless Chrome, 
 
 <video src="https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8" autoplay loop muted playsinline></video>
 
+[Watch the demo as an animated GIF](https://raw.githubusercontent.com/sanohiro/casty/main/docs/casty-demo.gif)
+
 ## How It Works
 
 ```
