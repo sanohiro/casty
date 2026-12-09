@@ -125,13 +125,15 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await fill('[name=url]', base + '/saved');
   assert.equal(await disabled('#bookmark-form .primary'), false);
   await click('#bookmark-form button.primary');
-  await until(() => read('bookmarks')['日本語'] === base + '/saved', 'saved bookmark');
+  await until(() => js("document.querySelector('#bookmark-form').hidden"), 'saved bookmark');
+  assert.equal(read('bookmarks')['日本語'], base + '/saved');
   await fill('#filter', '日本語');
   assert.equal(await js("document.querySelectorAll('li').length"), 1);
   await click('.row-actions button');
   await fill('[name=name]', 'Renamed');
   await click('#bookmark-form button.primary');
-  await until(() => read('bookmarks').Renamed, 'renamed bookmark');
+  await until(() => js("document.querySelector('#bookmark-form').hidden"), 'renamed bookmark');
+  assert.equal(read('bookmarks').Renamed, base + '/saved');
   await fill('#filter', 'Renamed');
   await click('.row-actions button:last-child');
   await focused('[aria-label="Confirm deletion of Renamed"]');

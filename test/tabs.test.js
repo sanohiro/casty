@@ -281,9 +281,10 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   slowResponse = null;
   cli.stdin.write('\x14xyz');
   await waitFor(() => slowResponse, 4000, 'home page waiting for response headers');
+  cli.stdin.write('\x1b[6;20;10t\x1b[4;480;800t\x1b[?62;22c123');
   slowResponse.writeHead(200, { 'content-type': 'text/html' }).end(
     `<input id="edit"><script>edit.focus(); edit.oninput = () => fetch('/answer?early=' + edit.value)</script>`);
-  await waitFor(() => visits.includes('/answer?early=xyz'), 4000, 'typeahead reaches the home page');
+  await waitFor(() => visits.includes('/answer?early=xyz123'), 4000, 'terminal size replies preserve typeahead for the home page');
   const handoffAt = output.length;
   cli.stdin.write('\x17\x1bl\x1b[200~opener draft\x1b[201~');
   await waitFor(() => output.slice(handoffAt).includes('opener draft'), 4000, 'typeahead after closing goes to the surviving tab');

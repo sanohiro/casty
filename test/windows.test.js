@@ -380,7 +380,7 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   const source = `
     import { WindowPage, WindowConnection } from './lib/window-session.js';
     process.stdin.setRawMode = () => {};
-    let holdResize, failActivate, unblock;
+    let holdResize, failActivate, holdClose, unblock;
     process.on('message', msg => {
       if (msg === 'resize') {
         holdResize = true;
@@ -389,6 +389,7 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
       } else if (msg === 'resume') unblock();
       else if (msg.keys) {
         failActivate ||= msg.failActivate;
+        holdClose ||= msg.holdClose;
         process.stdin.emit('data', msg.keys);
         setImmediate(() => process.send('read'));
       }
@@ -403,7 +404,15 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
       return viewport.call(this, view);
     };
     const send = WindowPage.prototype.send;
-    WindowPage.prototype.send = function(method, p, ...args) {
+    WindowPage.prototype.send = async function(method, p, ...args) {
+      if (holdClose && method === 'Page.close') {
+        holdClose = false;
+        process.send('closing');
+        await new Promise(resolve => { unblock = resolve; });
+        // The new document can report readiness before the old one rejects the close.
+        this.emit('Page.domContentEventFired', {});
+        throw new Error('Not attached to an active page');
+      }
       if (p?.expression?.includes('const CLICKABLE')) process.send(holdResize ? 'early hints' : 'hints');
       if (method === 'Input.insertText') process.send({ text: p.text });
       return send.call(this, method, p, ...args);
@@ -421,7 +430,7 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
     process.argv.splice(1, 0, 'bin/casty.js');
     await import('./bin/casty.js');
   `;
-  const url = 'data:text/html,' + encodeURIComponent('<title>First</title><button>Hint</button><script>onkeydown = e => { if (e.key === "o") window.open().document.title = "Second"; }</script>');
+  const url = 'data:text/html,' + encodeURIComponent('<title>First</title><button>Hint</button><script>onbeforeunload = e => e.preventDefault(); onkeydown = e => { if (e.key === "o") window.open().document.title = "Second"; }</script>');
   const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', '--no-mac-option', '--headless-shell', shell, url], {
     env: { ...process.env, HOME: home, TERM_PROGRAM: 'kitty', TMUX: '' }, stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
   });
@@ -452,4 +461,10 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   cli.send({ keys: 'fresh' });
   await waitFor(() => messages.some(m => m.text === 'fresh'), 3000, 'new input after retry');
   assert.deepEqual(messages.filter(m => m.text).map(m => m.text), ['fresh']);
+  screen = '';
+  cli.send({ keys: '\x17', holdClose: true }); await seen('closing');
+  cli.send({ keys: '\x1b[1;3B' }); await displayed('Second | casty');
+  cli.send('resume'); await displayed('! First');
+  assert.ok(!screen.includes('Leave this page?'), 'a late confirmation stays on its own tab');
+  cli.send({ keys: '\x1b[1;3A' }); await displayed('Leave this page?');
 });

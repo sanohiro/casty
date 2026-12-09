@@ -357,6 +357,7 @@ async function main() {
   }
   function loaded(tab) {
     if (shuttingDown) return;
+    closeDocumentReady(tab);
     if (!tab.opening) tab.input.waitForDocument(false);
     if (tab === active) delayedCapture();
     void watchMetadata(tab);
@@ -370,6 +371,35 @@ async function main() {
   function update(tab, url) {
     url = pages.display(url);
     tab.url = url;
+  }
+  function cancelCloseHandoff(tab) {
+    if (tab.closing?.selected) {
+      tab.closing.selected(null);
+      tab.closing.selected = null;
+    }
+  }
+  function closeDocumentReady(tab) {
+    const closing = tab.closing;
+    if (!closing) return;
+    closing.documentReady = true;
+    if (closing.retry) requestPageClose(tab);
+  }
+  function requestPageClose(tab) {
+    const closing = tab.closing;
+    closing.documentReady = closing.retry = false;
+    void tab.client.send('Page.close').catch(err => {
+      if (tab.closing !== closing || shuttingDown || !tabs.has(tab.id)) return;
+      // During a renderer swap Chrome can reject Page.close before the new
+      // document is active. Its commit or load may already have been reported.
+      if (err.message === 'Not attached to an active page') {
+        closing.retry = true;
+        if (closing.documentReady) requestPageClose(tab);
+        return;
+      }
+      cancelCloseHandoff(tab);
+      tab.closing = null;
+      diagnostic('casty: close error:', err.message);
+    });
   }
   async function prepare(tab) {
     const { pixels } = viewport();
@@ -394,6 +424,7 @@ async function main() {
     tab.input.setFrame({ id, url: tab.url || 'about:blank' });
     client.on('Page.frameNavigated', ({ frame }) => {
       if (frame.parentId) return;
+      closeDocumentReady(tab);
       tab.input.cancelMedia();
       tab.metadataWatch = null;
       tab.title = '';
@@ -408,9 +439,9 @@ async function main() {
     });
     client.on('Page.javascriptDialogOpening', () => {
       if (!tab.closing) return;
-      tab.closing.selected = null;
-      tab.closing.resolve('dialog');
-      if (active !== tab) void changeView(() => tabs.has(id) && tab.input.hasDialog && display(tab));
+      cancelCloseHandoff(tab);
+      const from = tab.closing.from;
+      if (from !== tab.id) void changeView(() => active.id === from && tabs.has(id) && tab.input.hasDialog && display(tab));
     });
     client.on('Page.javascriptDialogClosed', ({ result }) => {
       if (!result) tab.closing = null;
@@ -463,6 +494,7 @@ async function main() {
     tab.input?.ready(false);
     // A popup can open a dialog before its setup commands finish.
     if (previous !== tab) {
+      if (previous && tabs.has(previous.id)) cancelCloseHandoff(previous);
       previous?.input?.setActive(false);
       active = tab;
       tab.input?.setActive(true);
@@ -537,7 +569,7 @@ async function main() {
         await display(next, false, tab.closing?.selected);
       } else if (before !== tabRow()) await display(active, 'layout');
       else drawTabs();
-    } finally { tab.closing?.resolve(); }
+    } finally { cancelCloseHandoff(tab); }
   }
   async function openPage(tab, url, selected) {
     tab.opening = url !== 'about:blank' && Date.now();
@@ -562,9 +594,8 @@ async function main() {
       if (!shuttingDown && tabs.has(tab.id)) diagnostic('casty: navigate error:', err.message);
     });
   }
-  async function act(name, id, selected) {
-    let closeOutcome;
-    const result = await changeView(async () => {
+  function act(name, id, selected) {
+    return changeView(async () => {
       const ids = [...tabs.keys()];
       if (name === 'tab_new') {
         const url = id || toURL(config.homeUrl) || 'about:blank';
@@ -582,24 +613,18 @@ async function main() {
       } else if (name === 'tab_close') {
         const tab = tabs.get(id || active.id);
         if (!tab || tab.closing) return;
-        // Page.close acknowledges the request before Chrome asks about
-        // unsaved changes or destroys the target. Keep typeahead for the
-        // resulting tab, without holding the view queue or a dialog open.
-        closeOutcome = new Promise(resolve => { tab.closing = { resolve, selected }; });
-        if (tab.input.hasDialog) tab.closing.resolve('dialog');
-        try { await tab.client.send('Page.close'); }
-        catch (err) {
-          tab.closing?.resolve(false);
-          tab.closing = null;
-          if (!shuttingDown && tabs.has(tab.id)) throw err;
-        }
+        // Only target destruction commits a close. Neither a busy renderer
+        // nor its confirmation should hold up other window commands.
+        tab.closing = { from: active.id, selected: tab === active && !tab.input.hasDialog ? selected : null };
+        requestPageClose(tab);
+        if (tab.closing.selected) return 'closing';
+        if (tab === active && tab.input.hasDialog) selected?.(null);
       } else if (name === 'tab_select') return display(tabs.get(id), false, selected);
       else if (name === 'tab_previous' || name === 'tab_next') {
         const delta = name === 'tab_previous' ? -1 : 1;
         await display(tabs.get(ids[(ids.indexOf(active.id) + delta + ids.length) % ids.length]), false, selected);
       }
     });
-    return closeOutcome ?? result;
   }
 
   onSignal = () => shutdown();
