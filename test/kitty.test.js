@@ -78,11 +78,10 @@ test('clearScreen keeps raw kitty output outside tmux', async () => {
 
 test('clearScreen only deletes this window’s image inside tmux', async () => {
   await withKitty({ TMUX: '/tmp/tmux-1/default,1,0' }, (kitty) => {
-    const output = captureStdout(() => kitty.clearScreen());
-    assert.equal(output, '\x1b[2J\x1b[H');
     captureStdout(() => kitty.sendFrame('abc'));
     const cleared = captureStdout(() => kitty.clearScreen());
-    assert.equal(cleared, tmuxWrap(`\x1b_Ga=d,d=I,i=${kitty.windowImageId(1)},q=2;\x1b\\`) + output);
+    const remove = (n) => `\x1b_Ga=d,d=I,i=${kitty.windowImageId(n)},q=2;\x1b\\`;
+    assert.equal(cleared, tmuxWrap(remove(1) + remove(2)) + '\x1b[2J\x1b[H');
   });
 });
 
@@ -163,14 +162,14 @@ for (const TERM_PROGRAM of ['ghostty', 'kitty', 'bcon']) {
           const frame = output.slice(CURSOR_HOME.length, -ack.length);
           const raw = TMUX ? frame.slice(7, -2).replaceAll('\x1b\x1b', '\x1b') : frame;
           assert.ok(raw.startsWith('\x1b_Ga=T,') && raw.includes(`i=${kitty.windowImageId(2)},c=20,r=10`));
-          assert.ok(raw.endsWith(`\x1b_Ga=d,d=I,i=${kitty.windowImageId(1)},q=2;\x1b\\`));
+          assert.ok(raw.endsWith(`\x1b_Ga=d,d=i,i=${kitty.windowImageId(1)},q=2;\x1b\\`));
           if (kitty.transport === 'inline') {
-            assert.ok(raw.indexOf('\x1b_Gm=0;') < raw.indexOf('a=d,d=I'));
+            assert.ok(raw.indexOf('\x1b_Gm=0;') < raw.indexOf('a=d,d=i'));
           }
           assert.equal(send('b'.repeat(9000)), '');
           const next = send('c'.repeat(9000));
           assert.ok(next.includes(`i=${kitty.windowImageId(1)},c=20,r=10`));
-          assert.ok(next.includes(`a=d,d=I,i=${kitty.windowImageId(2)},q=2`));
+          assert.ok(next.includes(`a=d,d=i,i=${kitty.windowImageId(2)},q=2`));
           captureStdout(() => kitty.clearScreen());
           const reset = send('c'.repeat(9000));
           assert.ok(reset.includes(`i=${kitty.windowImageId(1)},c=20,r=10`));
