@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-13",
+  "rio": "0.5.32",
+  "castyCommit": "1d1d712",
+  "windowsWheelScrollLines": 3,
+  "scrollStep": "auto",
+  "wheel": [
+    {
+      "method": "WM_MOUSEWHEEL",
+      "windowsDelta": -120,
+      "inputs": 4,
+      "sgrButton": 65,
+      "reports": 4,
+      "pageDeltaCssPx": [
+        100,
+        100,
+        100,
+        100
+      ]
+    },
+    {
+      "method": "WM_MOUSEWHEEL",
+      "windowsDelta": 120,
+      "inputs": 4,
+      "sgrButton": 64,
+      "reports": 4,
+      "pageDeltaCssPx": [
+        -100,
+        -100,
+        -100,
+        -100
+      ]
+    },
+    {
+      "method": "SendInput",
+      "windowsDelta": -120,
+      "inputs": 1,
+      "sgrButton": 65,
+      "reports": 1,
+      "pageDeltaCssPx": [
+        100
+      ]
+    },
+    {
+      "method": "SendInput",
+      "windowsDelta": 120,
+      "inputs": 1,
+      "sgrButton": 64,
+      "reports": 1,
+      "pageDeltaCssPx": [
+        -100
+      ]
+    }
+  ],
+  "ctrlV": {
+    "osc52Query": true,
+    "osc52Reply": true,
+    "japaneseTestStringMatched": true,
+    "clipboardTextRestored": true
+  }
+}
