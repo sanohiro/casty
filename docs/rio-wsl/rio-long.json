@@ -1,0 +1,52 @@
+[
+  {
+    "frames": 4,
+    "px": [
+      0,
+      187,
+      68
+    ],
+    "orange": 30,
+    "ok": true
+  },
+  {
+    "frames": 101,
+    "px": [
+      0,
+      187,
+      68
+    ],
+    "orange": 29,
+    "ok": true
+  },
+  {
+    "frames": 222,
+    "px": [
+      0,
+      187,
+      68
+    ],
+    "orange": 30,
+    "ok": true
+  },
+  {
+    "frames": 332,
+    "px": [
+      0,
+      187,
+      68
+    ],
+    "orange": 30,
+    "ok": true
+  },
+  {
+    "frames": 442,
+    "px": [
+      0,
+      187,
+      68
+    ],
+    "orange": 30,
+    "ok": true
+  }
+]

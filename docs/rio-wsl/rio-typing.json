@@ -1,0 +1,59 @@
+[
+  {
+    "label": "hover-0",
+    "pageMs": 19,
+    "firstWriteMs": 30,
+    "screenshotMs": 207,
+    "green": true
+  },
+  {
+    "label": "hover-1",
+    "pageMs": 19,
+    "firstWriteMs": 28,
+    "screenshotMs": 153,
+    "green": true
+  },
+  {
+    "label": "hover-2",
+    "pageMs": 18,
+    "firstWriteMs": 26,
+    "screenshotMs": 177,
+    "green": true
+  },
+  {
+    "label": "typed-a",
+    "pageMs": 2,
+    "firstWriteMs": 10,
+    "screenshotMs": 141
+  },
+  {
+    "label": "typed-b",
+    "pageMs": 2,
+    "firstWriteMs": 10,
+    "screenshotMs": 110
+  },
+  {
+    "label": "typed-c",
+    "pageMs": 2,
+    "firstWriteMs": 9,
+    "screenshotMs": 126
+  },
+  {
+    "label": "typed-d",
+    "pageMs": 2,
+    "firstWriteMs": 9,
+    "screenshotMs": 125
+  },
+  {
+    "label": "typed-e",
+    "pageMs": 1,
+    "firstWriteMs": 9,
+    "screenshotMs": 126
+  },
+  {
+    "label": "typed-f",
+    "pageMs": 2,
+    "firstWriteMs": 9,
+    "screenshotMs": 159
+  }
+]

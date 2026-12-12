@@ -87,11 +87,15 @@ fonts-noto-color-emoji`. Then select `/usr/bin/chromium-headless-shell` as above
 
 ### Requirements
 
-- A terminal with **Kitty graphics protocol** support (tested on Ghostty, kitty, WezTerm 20240203, iTerm2 3.7, Rio 0.5, bcon)
+- A terminal with **Kitty graphics protocol** support (tested on Ghostty, kitty, Rio 0.5, iTerm2 3.7, WezTerm 20240203, bcon)
 - Node.js >= 18
 - `unzip` (for Chrome auto-install)
 
-On **Windows with WSL 2**, the ConPTY bundled with WezTerm 20240203 drops Kitty graphics commands when running through `wsl.exe`. If only the address bar appears, see [Updating ConPTY](#updating-conpty).
+### Windows with WSL 2
+
+**We recommend Rio for running casty in WSL 2.** The [official Rio 0.5.32 Windows x64 installer](https://github.com/raphamorim/rio/releases/tag/v0.5.32) (`rio-installer-x86_64.msi`) includes a version of ConPTY that supports page graphics out of the box. See the [Rio test report](docs/rio-wsl/README.md).
+
+If you use WezTerm 20240203 on Windows, [update ConPTY](#updating-conpty). The bundled version drops Kitty graphics commands sent through `wsl.exe`, leaving only the address bar visible.
 
 ### tmux
 

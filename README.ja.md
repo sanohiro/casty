@@ -86,11 +86,15 @@ casty 管理の headless shell を使い、システムの Chrome/Chromium は�
 
 ### 必要環境
 
-- **Kitty graphics protocol** 対応ターミナル（動作確認済み: Ghostty, kitty, WezTerm 20240203, iTerm2 3.7, Rio 0.5, bcon）
+- **Kitty graphics protocol** 対応ターミナル（動作確認済みの端末は Ghostty, kitty, Rio 0.5, iTerm2 3.7, WezTerm 20240203, bcon）
 - Node.js >= 18
 - `unzip`（Chrome 自動インストールに必要）
 
-**Windows 版 WezTerm と WSL 2** を組み合わせる場合、WezTerm 20240203 に同梱の ConPTY は `wsl.exe` 経由で Kitty の画像表示命令を通しません。アドレスバーしか表示されない場合は [ConPTY の更新](#conpty-の更新)を参照してください。
+### Windows で WSL 2 を使う場合
+
+**WSL 2 で casty を使うなら Rio をおすすめします。** [Rio 0.5.32 の公式 Windows x64 版](https://github.com/raphamorim/rio/releases/tag/v0.5.32)（`rio-installer-x86_64.msi`）では、同梱の ConPTY のままページを表示できます。[Rio の実機試験レポート](docs/rio-wsl/README.ja.md)
+
+Windows 版 WezTerm 20240203 を使う場合は、[ConPTY の更新](#conpty-の更新)が必要です。同梱版では `wsl.exe` 経由で画像表示命令が届かず、アドレスバーだけが表示されます。
 
 ### tmux
 
