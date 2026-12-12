@@ -86,7 +86,7 @@ casty 管理の headless shell を使い、システムの Chrome/Chromium は�
 
 ### 必要環境
 
-- **Kitty graphics protocol** 対応ターミナル（動作確認済み: Ghostty, kitty, bcon）
+- **Kitty graphics protocol** 対応ターミナル（動作確認済み: Ghostty, kitty, WezTerm 20240203, iTerm2 3.7, Rio 0.5, bcon）
 - Node.js >= 18
 - `unzip`（Chrome 自動インストールに必要）
 
