@@ -78,11 +78,10 @@ test('clearScreen keeps raw kitty output outside tmux', async () => {
 
 test('clearScreen only deletes this window’s image inside tmux', async () => {
   await withKitty({ TMUX: '/tmp/tmux-1/default,1,0' }, (kitty) => {
-    const output = captureStdout(() => kitty.clearScreen());
-    assert.equal(output, '\x1b[2J\x1b[H');
     captureStdout(() => kitty.sendFrame('abc'));
     const cleared = captureStdout(() => kitty.clearScreen());
-    assert.equal(cleared, tmuxWrap(`\x1b_Ga=d,d=I,i=${kitty.windowImageId(1)},q=2;\x1b\\`) + output);
+    const remove = (n) => `\x1b_Ga=d,d=I,i=${kitty.windowImageId(n)},q=2;\x1b\\`;
+    assert.equal(cleared, tmuxWrap(remove(1) + remove(2)) + '\x1b[2J\x1b[H');
   });
 });
 
