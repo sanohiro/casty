@@ -1,0 +1,32 @@
+[
+  {
+    "transport": "inline",
+    "firstFrameMs": 5812,
+    "wheelToFrameMs": {
+      "cold": 62,
+      "warm": 62
+    },
+    "fps": 18.4,
+    "frameKB": 1066,
+    "inputLagMs": {
+      "median": 38,
+      "p95": 45,
+      "lost": 0
+    }
+  },
+  {
+    "transport": "inline",
+    "firstFrameMs": 5880,
+    "wheelToFrameMs": {
+      "cold": 62,
+      "warm": 62
+    },
+    "fps": 18.4,
+    "frameKB": 1066,
+    "inputLagMs": {
+      "median": 38,
+      "p95": 45,
+      "lost": 0
+    }
+  }
+]
