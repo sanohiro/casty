@@ -1,0 +1,206 @@
+{
+  "results": [
+    {
+      "name": "accuracy: idle",
+      "ok": true,
+      "targets": 6,
+      "worstPx": 0.5,
+      "mean": {
+        "dx": 0.13,
+        "dy": -0.22
+      }
+    },
+    {
+      "name": "accuracy: during motion stream",
+      "ok": true,
+      "targets": 6,
+      "worstPx": 0.5,
+      "mean": {
+        "dx": 0.13,
+        "dy": -0.22
+      }
+    },
+    {
+      "name": "accuracy: after scroll",
+      "ok": true,
+      "targets": 6,
+      "worstPx": 0.5,
+      "mean": {
+        "dx": 0.13,
+        "dy": -0.05
+      }
+    },
+    {
+      "name": "accuracy: smaller window",
+      "ok": true,
+      "targets": 6,
+      "worstPx": 0.2,
+      "mean": {
+        "dx": 0.13,
+        "dy": 0.17
+      }
+    },
+    {
+      "name": "address bar: host:port/path",
+      "ok": true,
+      "ms": 30
+    },
+    {
+      "name": "link click where drawn",
+      "ok": true
+    },
+    {
+      "name": "back (CSI 1;3D)",
+      "ok": true,
+      "ms": 15
+    },
+    {
+      "name": "forward (CSI 1;3C)",
+      "ok": true,
+      "ms": 15
+    },
+    {
+      "name": "back again (CSI 1;3D)",
+      "ok": true,
+      "ms": 16
+    },
+    {
+      "name": "drag select",
+      "ok": true,
+      "selected": "bravo charlie delta echo"
+    },
+    {
+      "name": "double-click selects a word",
+      "ok": true,
+      "selected": "bravo"
+    },
+    {
+      "name": "drag released over the address bar",
+      "ok": true,
+      "selected": "alpha bravo charlie delta echo"
+    },
+    {
+      "name": "slider drag",
+      "ok": true,
+      "start": 9,
+      "end": 75
+    },
+    {
+      "name": "terminal paste with newline into textarea",
+      "ok": true
+    },
+    {
+      "name": "hints: labels and two-letter selection",
+      "ok": true,
+      "picks": [
+        {
+          "label": "ad",
+          "id": "L0",
+          "labels": 54,
+          "visible": 53
+        },
+        {
+          "label": "af",
+          "id": "L1",
+          "labels": 54,
+          "visible": 53
+        },
+        {
+          "label": "aak",
+          "id": "L52",
+          "labels": 54,
+          "visible": 53
+        }
+      ]
+    },
+    {
+      "name": "hints: input focus then typing",
+      "ok": true,
+      "label": "as"
+    },
+    {
+      "name": "hints: Esc cancels",
+      "ok": true
+    },
+    {
+      "name": "hints: after scroll, all visible links reachable",
+      "ok": true,
+      "labels": 21,
+      "visible": 21
+    },
+    {
+      "name": "address bar: multiline terminal paste waits for Enter",
+      "ok": true
+    },
+    {
+      "name": "address bar: search words",
+      "ok": true,
+      "ms": 10
+    },
+    {
+      "name": "address bar: search Japanese",
+      "ok": true,
+      "ms": 9
+    },
+    {
+      "name": "address bar: search with symbols",
+      "ok": true,
+      "ms": 11
+    },
+    {
+      "name": "address bar: bookmark",
+      "ok": true
+    },
+    {
+      "name": "address bar: missing bookmark",
+      "ok": true
+    },
+    {
+      "name": "address bar: long URL",
+      "ok": true
+    },
+    {
+      "name": "address bar: Esc keeps the page",
+      "ok": true
+    },
+    {
+      "name": "address bar: edit keys",
+      "ok": true
+    },
+    {
+      "name": "address bar: click opens, click places cursor",
+      "ok": true
+    },
+    {
+      "name": "address bar: wide characters and emoji stay on line 1",
+      "ok": true
+    },
+    {
+      "name": "address bar: resize while editing",
+      "ok": true
+    },
+    {
+      "name": "address bar: open right after pointer movement",
+      "ok": true,
+      "framesWhileEditing": 0
+    },
+    {
+      "name": "tabs: browser targets, background links, dialogs and bottom row",
+      "ok": true
+    },
+    {
+      "name": "pointer navigation: side buttons, swipes and address menu",
+      "ok": true
+    },
+    {
+      "name": "accuracy: after navigation and back",
+      "ok": true,
+      "targets": 6,
+      "worstPx": 0.5,
+      "mean": {
+        "dx": 0.13,
+        "dy": -0.22
+      }
+    }
+  ]
+}
