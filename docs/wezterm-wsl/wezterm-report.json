@@ -1,0 +1,71 @@
+{
+  "results": [
+    {
+      "name": "startup",
+      "ok": true,
+      "firstFrameMs": 4688,
+      "cellW": 11,
+      "cellH": 25,
+      "mouse": "cells",
+      "transport": "inline",
+      "format": "png",
+      "macOption": false,
+      "colors": [
+        "red",
+        "red",
+        "red"
+      ],
+      "ms": 5321
+    },
+    {
+      "name": "click",
+      "ok": true,
+      "latencyMs": 31,
+      "colors": [
+        "orange",
+        "orange",
+        "orange"
+      ],
+      "ms": 542
+    },
+    {
+      "name": "scroll without blank frames",
+      "ok": true,
+      "latencyMs": 16,
+      "lastWheelMs": 332,
+      "greenAtMs": 291,
+      "shots": 3,
+      "final": [
+        "green",
+        "green",
+        "green"
+      ],
+      "ms": 1004
+    },
+    {
+      "name": "resize",
+      "ok": true,
+      "small": [
+        "green",
+        "green"
+      ],
+      "restored": [
+        "green",
+        "green",
+        "green"
+      ],
+      "ms": 3227
+    },
+    {
+      "name": "address bar navigation",
+      "ok": true,
+      "enterToVisibleMs": 170,
+      "ms": 470
+    },
+    {
+      "name": "quit",
+      "ok": true,
+      "ms": 107
+    }
+  ]
+}

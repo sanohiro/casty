@@ -1,0 +1,188 @@
+{
+  "light": {
+    "hover": {
+      "pageMs": 19,
+      "frameMs": 32,
+      "worstFrameMs": 39,
+      "missed": 0
+    },
+    "click": {
+      "pageMs": 2,
+      "frameMs": 16,
+      "worstFrameMs": 16,
+      "missed": 0
+    },
+    "click (cold)": {
+      "pageMs": 2,
+      "frameMs": 15,
+      "worstFrameMs": 29,
+      "missed": 0
+    },
+    "type": {
+      "pageMs": 2,
+      "frameMs": 15,
+      "worstFrameMs": 16,
+      "missed": 0
+    },
+    "PageDown": {
+      "pageMs": 14,
+      "frameMs": 38,
+      "worstFrameMs": 41,
+      "missed": 0
+    },
+    "PageUp": {
+      "pageMs": 13,
+      "frameMs": 37,
+      "worstFrameMs": 41,
+      "missed": 0
+    },
+    "hints (Alt+F)": {
+      "pageMs": null,
+      "frameMs": 14,
+      "worstFrameMs": 28,
+      "missed": 0
+    },
+    "link click": {
+      "pageMs": 11,
+      "frameMs": 28,
+      "worstFrameMs": 43,
+      "missed": 0
+    },
+    "back (Alt+Left)": {
+      "pageMs": 9,
+      "frameMs": 29,
+      "worstFrameMs": 29,
+      "missed": 0
+    },
+    "address bar Enter": {
+      "pageMs": 13,
+      "frameMs": 31,
+      "worstFrameMs": 35,
+      "missed": 0
+    }
+  },
+  "heavy": {
+    "hover": {
+      "pageMs": 18,
+      "frameMs": 72,
+      "worstFrameMs": 80,
+      "missed": 0
+    },
+    "click": {
+      "pageMs": 2,
+      "frameMs": 56,
+      "worstFrameMs": 57,
+      "missed": 0
+    },
+    "click (cold)": {
+      "pageMs": 2,
+      "frameMs": 62,
+      "worstFrameMs": 70,
+      "missed": 0
+    },
+    "type": {
+      "pageMs": 2,
+      "frameMs": 52,
+      "worstFrameMs": 54,
+      "missed": 0
+    },
+    "PageDown": {
+      "pageMs": 15,
+      "frameMs": 82,
+      "worstFrameMs": 89,
+      "missed": 0
+    },
+    "PageUp": {
+      "pageMs": 11,
+      "frameMs": 75,
+      "worstFrameMs": 89,
+      "missed": 0
+    },
+    "hints (Alt+F)": {
+      "pageMs": null,
+      "frameMs": 55,
+      "worstFrameMs": 73,
+      "missed": 0
+    },
+    "link click": {
+      "pageMs": 14,
+      "frameMs": 58,
+      "worstFrameMs": 62,
+      "missed": 0
+    },
+    "back (Alt+Left)": {
+      "pageMs": 39,
+      "frameMs": 93,
+      "worstFrameMs": 95,
+      "missed": 0
+    },
+    "address bar Enter": {
+      "pageMs": 13,
+      "frameMs": 54,
+      "worstFrameMs": 57,
+      "missed": 0
+    }
+  },
+  "busy": {
+    "hover": {
+      "pageMs": 49,
+      "frameMs": 67,
+      "worstFrameMs": 106,
+      "missed": 0
+    },
+    "click": {
+      "pageMs": 2,
+      "frameMs": 43,
+      "worstFrameMs": 61,
+      "missed": 0
+    },
+    "click (cold)": {
+      "pageMs": 30,
+      "frameMs": 77,
+      "worstFrameMs": 82,
+      "missed": 0
+    },
+    "type": {
+      "pageMs": 12,
+      "frameMs": 50,
+      "worstFrameMs": 56,
+      "missed": 0
+    },
+    "PageDown": {
+      "pageMs": 31,
+      "frameMs": 69,
+      "worstFrameMs": 74,
+      "missed": 0
+    },
+    "PageUp": {
+      "pageMs": 21,
+      "frameMs": 54,
+      "worstFrameMs": 66,
+      "missed": 0
+    },
+    "hints (Alt+F)": {
+      "pageMs": null,
+      "frameMs": 11,
+      "worstFrameMs": 16,
+      "missed": 0
+    },
+    "link click": {
+      "pageMs": 124,
+      "frameMs": 133,
+      "worstFrameMs": 135,
+      "missed": 0
+    },
+    "back (Alt+Left)": {
+      "pageMs": 40,
+      "frameMs": 93,
+      "worstFrameMs": 98,
+      "missed": 0
+    },
+    "address bar Enter": {
+      "pageMs": 13,
+      "frameMs": 41,
+      "worstFrameMs": 70,
+      "missed": 0
+    }
+  }
+}

@@ -91,6 +91,8 @@ fonts-noto-color-emoji`. Then select `/usr/bin/chromium-headless-shell` as above
 - Node.js >= 18
 - `unzip` (for Chrome auto-install)
 
+On **Windows with WSL 2**, the ConPTY bundled with WezTerm 20240203 drops Kitty graphics commands when running through `wsl.exe`. If only the address bar appears, see [Updating ConPTY](#updating-conpty).
+
 ### tmux
 
 casty runs inside tmux **3.3 or later** (`allow-passthrough` is needed for
@@ -321,6 +323,17 @@ lib/bookmarks.js   Bookmark search
 </details>
 
 ## Troubleshooting
+
+### Updating ConPTY
+
+On Windows x64, we verified that WezTerm 20240203 displays pages through `wsl.exe` with [Microsoft.Windows.Console.ConPTY 1.25.261109001](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.25.261109001). To try it without changing your installation, copy the WezTerm folder and extract these two files from the NuGet package (a ZIP archive) into the copy, next to `wezterm-gui.exe`, replacing both bundled files.
+
+- `runtimes/win-x64/native/conpty.dll`
+- `build/native/runtimes/x64/OpenConsole.exe`
+
+Run `.\wezterm-gui.exe start --always-new-process` from the copy to avoid reusing an existing WezTerm process. Open WSL and run casty as usual.
+
+[Windows WezTerm and WSL 2 test report](docs/wezterm-wsl/README.md)
 
 ### Only the address bar appears in bcon
 

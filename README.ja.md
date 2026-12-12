@@ -90,6 +90,8 @@ casty 管理の headless shell を使い、システムの Chrome/Chromium は�
 - Node.js >= 18
 - `unzip`（Chrome 自動インストールに必要）
 
+**Windows 版 WezTerm と WSL 2** を組み合わせる場合、WezTerm 20240203 に同梱の ConPTY は `wsl.exe` 経由で Kitty の画像表示命令を通しません。アドレスバーしか表示されない場合は [ConPTY の更新](#conpty-の更新)を参照してください。
+
 ### tmux
 
 tmux 3.3 以降で使えます。画像を表示するには、`~/.tmux.conf` で passthrough を有効にします。
@@ -294,6 +296,17 @@ lib/bookmarks.js   ブックマーク検索
 </details>
 
 ## トラブルシューティング
+
+### ConPTY の更新
+
+Windows x64 版 WezTerm 20240203 で [Microsoft.Windows.Console.ConPTY 1.25.261109001](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.25.261109001) を使うと、`wsl.exe` 経由でページ本文まで表示できることを確認しました。現在の環境を残して試すには、WezTerm のフォルダをコピーし、NuGet パッケージを ZIP として展開します。次の 2 ファイルで、コピー先の `wezterm-gui.exe` と同じ場所にある同名のファイルを置き換えてください。
+
+- `runtimes/win-x64/native/conpty.dll`
+- `build/native/runtimes/x64/OpenConsole.exe`
+
+既存のプロセスを再利用しないよう、コピー先のフォルダで `.\wezterm-gui.exe start --always-new-process` を実行します。あとは WSL を開き、通常どおり casty を起動します。
+
+[Windows 版 WezTerm と WSL 2 の実機試験レポート](docs/wezterm-wsl/README.ja.md)
 
 ### bconでアドレスバーだけが表示される
 
