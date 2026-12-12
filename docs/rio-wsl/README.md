@@ -9,7 +9,7 @@
 - 2026-12-13, WSL 2 (WLinux), casty 1.5.0 (`2e839a3`), Chrome Headless Shell 159.0.8154.59
 - 111 columns by 32 rows, 8 × 16 px cells, 888 × 512 px grid, inline PNG
 
-We adapted a local copy of the [macOS tests](../../scripts/e2e) to start Windows Rio and capture its window with PrintWindow. We used isolated profiles and local HTTP pages, injected keys and mouse reports through a PTY and resized the child PTY. Physical mouse mapping, IME composition, the system clipboard, OSC 52 and file transfer were outside the test scope.
+We adapted a local copy of the [macOS tests](../../scripts/e2e) to start Windows Rio and capture its window with PrintWindow. We used isolated profiles and local HTTP pages, injected keys and mouse reports through a PTY and resized the child PTY. Physical mouse mapping, IME composition and file transfer were outside the test scope. We tested Windows wheel input and clipboard access separately.
 
 ## Display and input
 
@@ -20,6 +20,13 @@ We adapted a local copy of the [macOS tests](../../scripts/e2e) to start Windows
 [Tab screenshot](tabs.png) · [Continuous rendering samples](rio-long.json) · [Final capture](animation.png)
 
 To check for disappearing images during repeated updates, we moved an orange rectangle across a green background. Both colors appeared in all five captures taken around frames 4, 101, 222, 332 and 442.
+
+## Windows wheel input and paste
+
+For a [separate follow-up](rio-windows-input.json) to the 40 checks, we used Rio 0.5.32 installed via winget on Windows x64 and casty (`1d1d712`) in WSL 2. We sent input to Rio from Windows and compared the sequences received in WSL with changes on the test page.
+
+- **Mouse wheel** — Windows was set to scroll three lines and casty used the default `scrollStep: auto`. We simulated one notch (±120) at a time with eight `WM_MOUSEWHEEL` messages and two `SendInput` events. Each of the five steps in each direction produced one SGR mouse report and moved the page by 100 CSS px. We kept the default for this setup. We did not test physical wheel or touchpad hardware.
+- **Ctrl+V** — We put a test string containing Japanese characters on the Windows clipboard and sent Ctrl+V to Rio. We observed casty's OSC 52 read request and Rio's reply. The text in the page's input field matched the test string exactly. We restored the original clipboard text afterward.
 
 ## Scrolling under load
 
