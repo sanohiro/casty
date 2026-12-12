@@ -142,7 +142,11 @@ Other terminals and inline transfers always use PNG (Kitty protocol has no JPEG 
 Alternate image IDs preserve the old frame until the new frame is transferred.
 Slow output retains only the latest pending frame.
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
-waits for its reply (1 s timeout; after 3 unanswered, no longer asked).
+waits for its reply (file: 1 in flight, inline: 2, so SSH is not capped at one
+frame per round trip; 1 s timeout). After 3 unanswered, or when startup saw
+no DA1 reply, frames stop waiting and DA1 is only a probe every 2 s; any reply
+resumes waiting. A size query holds frames and skips the replies of frames
+already in flight before taking a DA1 reply as its sentinel.
 WezTerm decodes and SHA-256-hashes every PNG on its parser thread (~70 ms
 per Retina frame) and sends no OK for `a=T,i=`, so without this frames queued
 for seconds. Quit collects the last reply while stdin is still raw.

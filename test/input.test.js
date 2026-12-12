@@ -21,6 +21,11 @@ test('a wheel gesture keeps its main axis and drops stray off-axis reports', () 
   for (let t = 448; t < 600; t += 16) axis.accept(false, t);
   assert.equal(axis.accept(false, 600), true);
   assert.equal(axis.accept(true, 616), false);
+  // A long scroll does not lock out a turn: recent reports decide
+  let t = 1000;
+  for (let i = 0; i < 300; i++) axis.accept(false, t += 4);
+  const turned = [0, 1, 2, 3, 4].map(() => axis.accept(true, t += 4));
+  assert.deepEqual(turned, [false, false, false, false, true]);
 });
 
 test('a horizontal gesture counts consecutive edge reports and latches through momentum', () => {
@@ -777,6 +782,12 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     const before = texts().length;
     input('\\x1b[?62');
     input(';22c');
+    await settle();
+    assert.equal(texts().length, before);
+    // Split right after ESC [: that part is taken for a key, the rest is not typed
+    input('\\x1b[');
+    await new Promise(r => setTimeout(r, 80));
+    input('?62;22c');
     await settle();
     assert.equal(texts().length, before);
 

@@ -69,7 +69,7 @@ try {
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
-import { sendFrame, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty, finishFrames } from '../lib/kitty.js';
+import { sendFrame, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks } from '../lib/kitty.js';
 import { enableMouse, disableMouse, deferResizeDuringPaste, mouseMode, mouseFormat, startInputHandling, setImageShift } from '../lib/input.js';
 import { createInternalPages } from '../lib/internal-pages.js';
 import { connectWindow, WindowPage } from '../lib/window-session.js';
@@ -90,15 +90,16 @@ process.on('exit', () => {
   try { process.stdin.setRawMode(false); } catch {}
   cleanupTmp();
 });
+// A pending frame reply is collected first, or it would reach the shell
 process.on('uncaughtException', (err) => {
   try { restoreDisplay?.(); } catch {}
   diagnostic('casty: fatal:', err?.stack || err);
-  process.exit(1);
+  finishFrames().finally(() => process.exit(1));
 });
 process.on('unhandledRejection', (err) => {
   try { restoreDisplay?.(); } catch {}
   diagnostic('casty: unhandled rejection:', err?.stack || err);
-  process.exit(1);
+  finishFrames().finally(() => process.exit(1));
 });
 // Signals before main() installs the graceful shutdown still clean up via 'exit'
 let onSignal = () => process.exit(1);
@@ -128,6 +129,7 @@ const macOption = options.macOption ?? (process.platform === 'darwin');
 
 
 let sideMargin = 0; // iTerm2 side margin in device px, see queryTermSize
+const DA1 = /\x1b\[\?[\d;]*c/;
 
 // Query exact cell size via CSI 16t, with CSI 14t as a fallback.
 // keepAlive: true when called during operation (SIGWINCH) — don't touch stdin state
@@ -144,14 +146,17 @@ function queryTermSize({ keepAlive = false } = {}) {
   function finish(size) {
     // CSI 14t (points) covers the side margins too: half the rest is one margin
     const points = size?.points;
-    if (points && windowSize) {
+    if (points) {
       const cols = process.stdout.columns || 0;
-      const shift = (windowSize.width - cols * points.width) / 2;
+      const shift = windowSize ? (windowSize.width - cols * points.width) / 2 : -1;
       // The margin is a fixed preference: a pty narrower than the window (not
       // snapped to cells, a relay) leaves more room, so keep the last real one
       if (shift >= 0 && shift <= 2 * points.width) sideMargin = Math.round(shift * points.scale);
       size.imageShiftX = sideMargin;
     }
+    holdFrames(false);
+    // Frames wait for DA1 replies only if this terminal delivers them
+    if (!keepAlive && useSentinel) setFrameAcks(sawDa1);
     clearTimeout(timeout);
     clearTimeout(fallbackTimer);
     process.stdin.removeListener('data', onData);
@@ -178,7 +183,8 @@ function queryTermSize({ keepAlive = false } = {}) {
   const useSentinel = !tmux || !keepAlive;
   // The Kitty file transfer probe rides on the same sentinel (startup only)
   const probe = useSentinel && !keepAlive ? fileProbeQuery() : '';
-  let buf = '';
+  let buf = '', sawDa1 = false;
+  let frameReplies = holdFrames();
   const grace = () => {
     fallbackTimer ??= setTimeout(() => finish(cellSize || windowSize), TERM_SENTINEL_GRACE);
   };
@@ -199,7 +205,10 @@ function queryTermSize({ keepAlive = false } = {}) {
     const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
     if (probe) checkFileProbeReply(buf);
-    const da1 = /\x1b\[\?[\d;]*c/.test(buf);
+    // Replies to frames sent before the query come first; they are not the sentinel
+    for (let m; frameReplies && (m = DA1.exec(buf)); frameReplies--) buf = buf.slice(0, m.index) + buf.slice(m.index + m[0].length);
+    const da1 = DA1.test(buf);
+    sawDa1 ||= da1;
     buf = buf.slice(-256);
     if (useSentinel) {
       if (da1 && cellSize) finish(cellSize);
@@ -775,7 +784,8 @@ async function main() {
 try {
   await main();
 } catch (err) {
-  // Restore stdin from raw mode (prevent CSI 14t response leak)
+  // Collect a pending frame reply, then restore stdin from raw mode (prevent reply leaks)
+  await finishFrames();
   try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
   try { restoreDisplay?.(); } catch {}
   diagnostic('casty: error:', err.message);

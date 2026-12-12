@@ -330,6 +330,32 @@ test('a frame waits for the terminal to answer the previous one; silence is not 
   });
 });
 
+test('inline keeps two frames in flight; size queries hold frames; a silent terminal is only probed', async () => {
+  await withKitty({ TERM_PROGRAM: 'ghostty', CASTY_TRANSPORT: 'inline' }, async kitty => {
+    const frame = text => captureStdout(() => kitty.sendFrame(Buffer.from(text).toString('base64')));
+    try {
+      assert.ok(frame('one').endsWith(DA1));
+      assert.ok(frame('two').endsWith(DA1), 'a second inline frame does not wait');
+      assert.equal(frame('three'), '');
+      assert.match(captureStdout(() => kitty.frameAcknowledged()), /dGhyZWU=/);
+      // A size query is told how many frame replies precede its own
+      assert.equal(kitty.holdFrames(), 2);
+      captureStdout(() => { kitty.frameAcknowledged(); kitty.frameAcknowledged(); });
+      assert.equal(frame('four'), '', 'held during the query');
+      assert.match(captureStdout(() => kitty.holdFrames(false)), /Zm91cg==/);
+      captureStdout(() => kitty.frameAcknowledged());
+      // No DA1 reply at startup: frames do not wait, DA1 is only an occasional probe
+      kitty.setFrameAcks(false);
+      const probed = [frame('five'), frame('six'), frame('seven')];
+      assert.equal(probed.filter(out => out.endsWith(DA1)).length, 1);
+      assert.ok(probed.every(out => out.includes('a=T')));
+      // Any reply resumes waiting
+      kitty.frameAcknowledged();
+      assert.ok(frame('eight').endsWith(DA1));
+    } finally { kitty.cleanup(); }
+  });
+});
+
 test('auto transport probes unknown terminals and switches to file on OK', async () => {
   await withKitty({ TMUX: undefined, TERM_PROGRAM: 'ghostty' }, async (kitty) => {
     assert.equal(kitty.transport, 'inline');
