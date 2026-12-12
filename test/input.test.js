@@ -1,9 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cellToPixel, pixelToViewport } from '../lib/input.js';
+import { cellToPixel, pixelToViewport, setImageShift } from '../lib/input.js';
 import { toURL } from '../lib/urlbar.js';
-import { HistorySwipe } from '../lib/swipe.js';
+import { HistorySwipe, WheelAxis } from '../lib/swipe.js';
+
+test('a wheel gesture keeps its main axis and drops stray off-axis reports', () => {
+  const axis = new WheelAxis();
+  // Vertical trackpad scroll with sideways reports interleaved (WezTerm, Ghostty)
+  assert.equal(axis.accept(false, 0), true);
+  assert.equal(axis.accept(true, 16), false, 'a tie keeps the axis that came first');
+  assert.equal(axis.accept(false, 32), true);
+  assert.equal(axis.accept(false, 48), true);
+  assert.equal(axis.accept(true, 64), false);
+  // A pause starts a new gesture, which may be horizontal
+  assert.equal(axis.accept(true, 400), true);
+  assert.equal(axis.accept(false, 416), false);
+  assert.equal(axis.accept(true, 432), true);
+  // Sustained movement on the other axis takes over within the gesture
+  for (let t = 448; t < 600; t += 16) axis.accept(false, t);
+  assert.equal(axis.accept(false, 600), true);
+  assert.equal(axis.accept(true, 616), false);
+});
 
 test('a horizontal gesture counts consecutive edge reports and latches through momentum', () => {
   const swipe = new HistorySwipe();
@@ -29,6 +47,10 @@ test('terminal cells map to CSS coordinates before and after a font-size change'
   assert.deepEqual(cellToPixel(26, 12, 16, 32, 2), { x: 204, y: 168 });
   assert.deepEqual(pixelToViewport(403, 354, 30, 2), { x: 201.5, y: 162 });
   assert.deepEqual(pixelToViewport(409, 354, 30, 2), { x: 204.5, y: 162 });
+  // iTerm2 draws the image 10 device px left of its text grid
+  setImageShift(10);
+  try { assert.deepEqual(cellToPixel(26, 12, 20, 44, 2.5), { x: 208, y: 184.8 }); }
+  finally { setImageShift(0); }
 });
 
 test('local addresses use HTTP while host ports and explicit schemes are preserved', () => {

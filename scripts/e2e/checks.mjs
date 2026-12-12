@@ -1,7 +1,7 @@
 // Functional checks of pointer accuracy, drag, clipboard, hints and the
 // address bar in a real terminal on macOS.
 //
-//   node scripts/e2e/checks.mjs [--terminal ghostty|kitty] [--font-size N] [--wrap tmux [--tmux-conf 'set -g x y; ...']] [--only name,...] [outDir]
+//   node scripts/e2e/checks.mjs [--terminal ghostty|kitty|wezterm|iterm] [--font-size N] [--wrap tmux [--tmux-conf 'set -g x y; ...']] [--only name,...] [outDir]
 //
 // casty runs with a throwaway HOME (own profile, config, bookmarks), and a
 // local search URL, so nothing reaches the network. Test pages report what
@@ -175,9 +175,13 @@ function findGrid(img, geo) {
       run = bar(img.px(x, y)) ? run + 1 : 0;
       if (run > best[1]) best = [x - run + 1, run];
     }
-    if (best[1] > img.width / 2) {
-      const cw = best[1] / geo.cols, scale = cw / geo.cellW;
-      return { ox: best[0], oy: y, cw, ch: geo.cellH * scale, scale, width: best[1] };
+    // A cell tall: iTerm2's 1 px title bar edge can have the same colour
+    const tall = [best[0] + 2, best[0] + best[1] / 2, best[0] + best[1] - 3].every(x => bar(img.px(Math.floor(x), y + 6)));
+    if (best[1] > img.width / 2 && tall) {
+      // iTerm2 extends the row's background past the grid to the window edge,
+      // so the run can be longer than the grid (a narrower pty); never shorter
+      const cw = Math.min(best[1] / geo.cols, geo.cellW), scale = cw / geo.cellW;
+      return { ox: best[0], oy: y, cw, ch: geo.cellH * scale, scale, width: cw * geo.cols };
     }
   }
   throw new Error('address bar not found in capture');
@@ -188,8 +192,10 @@ function findGrid(img, geo) {
 function findBlobs(img, grid, geo) {
   const rowsOf = {};
   const names = Object.keys(PALETTE), cols = Object.values(PALETTE);
-  const y0 = Math.ceil(grid.oy + grid.ch), y1 = Math.floor(grid.oy + geo.rows * grid.ch), x1 = Math.floor(grid.ox + grid.width);
-  for (let y = y0; y < y1; y++) for (let x = grid.ox; x < x1; x++) {
+  // Images need not start at the grid: iTerm2 draws them from the window edge,
+  // ignoring its side margin (casty compensates), so scan the whole row
+  const y0 = Math.ceil(grid.oy + grid.ch), y1 = Math.floor(grid.oy + geo.rows * grid.ch), x1 = img.width;
+  for (let y = y0; y < y1; y++) for (let x = 0; x < x1; x++) {
     const p = img.px(x, y);
     if (Math.max(...p) - Math.min(...p) < 80) continue;
     let k = -1, best = 110;

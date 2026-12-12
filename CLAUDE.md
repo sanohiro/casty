@@ -123,7 +123,7 @@ Two transfer modes:
 - **File transfer (t=f)**: fast, sends file path only (bcon, kitty)
 - **Inline (t=d)**: sends base64 data in 4096B chunks (SSH, others)
 
-`auto` uses file transfer for bcon/kitty. Other terminals are probed at
+`auto` uses file transfer for bcon. Other terminals are probed at
 startup: an `a=q,t=f` query with a 1×1 PNG rides on the DA1 sentinel, and an
 `OK` reply switches to file transfer (local Ghostty). Over SSH the file is not
 readable, so it stays inline. A late reply is dropped by the input tokenizer.
@@ -141,11 +141,33 @@ Adaptive format: JPEG during rapid updates, PNG refinement after idle (bcon file
 Other terminals and inline transfers always use PNG (Kitty protocol has no JPEG format code).
 Alternate image IDs preserve the old frame until the new frame is transferred.
 Slow output retains only the latest pending frame.
+Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
+waits for its reply (1 s timeout; after 3 unanswered, no longer asked).
+WezTerm decodes and SHA-256-hashes every PNG on its parser thread (~70 ms
+per Retina frame) and sends no OK for `a=T,i=`, so without this frames queued
+for seconds. Quit collects the last reply while stdin is still raw.
+
+iTerm2: CSI 16t/14t are in points. `OSC 1337;ReportCellSize` (sent to every
+terminal; iTerm2 and WezTerm answer) adds the scale, applied only when CSI 16t
+equals the reported points. Terminal names are not checked (policy: detect by
+reply; only bcon's JPEG/file and Ghostty's pixel mouse use TERM_PROGRAM).
+It draws Kitty images from the window edge, ignoring the side margin
+((14t width - cols x cell) / 2), so cell clicks are shifted by that margin.
+The margin is a fixed preference: a window wider than its cells keeps the last
+plausible value (at most two cells).
 
 ### Input
 
 - SGR 1006 mouse protocol for clicks, drag, scroll
-- Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 3x); stale wheel reports are discarded
+- Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 300 px); stale wheel reports are discarded
+- A wheel report scrolls 100 px (a notch), or one terminal row (config `scrollStep`;
+  `auto` = row when macOption):
+  trackpads send one report per line of travel (Ghostty ~300/s on a flick,
+  iTerm2 ~110/s, WezTerm at most one per frame, its delta dropped)
+- Axis lock: within a gesture (250 ms gap) only the axis most of its reports
+  use passes; WezTerm and Ghostty interleave stray sideways reports
+- On macOS, `:where(:root) { overscroll-behavior-y: none }` (adopted sheet,
+  top frame) stops the rubber band, which bounced on every wheel past an edge
 - Quit bypasses the input queue; page clicks cancel address-bar editing
 - Mac Option key: Unicode chars and legacy ESC b/f arrows are mapped via rawBindings.
   Explicit key bindings take priority when the terminal sends identical bytes for

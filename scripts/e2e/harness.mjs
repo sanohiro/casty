@@ -1,5 +1,5 @@
 // Shared pieces of the real-terminal checks: launch casty behind the pty
-// relay in a new Ghostty or kitty window, inject input, read casty's log and
+// relay in a new Ghostty, kitty, WezTerm or iTerm2 window, inject input, read casty's log and
 // mouse trace, and capture that window only.
 import { spawn, spawnSync, execFileSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -102,6 +102,8 @@ export function isolatedHome({ config = {}, bookmarks = [], keys = {} } = {}, { 
   return home;
 }
 
+const onScreen = id => windowId(`#${id}`);
+
 let windowIdBin = null;
 function windowId(title) {
   if (!windowIdBin) {
@@ -114,11 +116,37 @@ function windowId(title) {
 // OSC 52 clipboard reads and writes are allowed without asking (a permission
 // dialog would stall the run). Tests that use the clipboard save and restore it.
 const KITTY = '/Applications/kitty.app/Contents/MacOS/kitty';
+const WEZTERM = '/Applications/WezTerm.app/Contents/MacOS/wezterm';
 const TERMINALS = {
   ghostty: ({ title, cols, rows, fontSize }, cmd) => spawn('open', ['-na', '/Applications/Ghostty.app', '--args',
     `--title=${title}`, `--window-width=${cols}`, `--window-height=${rows}`, `--font-size=${fontSize}`,
     '--quit-after-last-window-closed=true', '--confirm-close-surface=false', '--window-save-state=never',
     '--clipboard-read=allow', '--clipboard-write=allow', '-e', ...cmd], { stdio: 'ignore' }),
+  // casty retitles the window, so the title comes from the config instead
+  wezterm: ({ title, cols, rows, fontSize, work }, cmd) => {
+    const config = join(work, 'wezterm.lua');
+    writeFileSync(config, `local wezterm = require 'wezterm'
+wezterm.on('format-window-title', function() return '${title}' end)
+return { initial_cols = ${cols}, initial_rows = ${rows}, font_size = ${fontSize},
+  window_close_confirmation = 'NeverPrompt', check_for_updates = false,
+  -- Its gray tab bar would pass for casty's address bar in the grid search
+  hide_tab_bar_if_only_one_tab = true }`);
+    return spawn(WEZTERM, ['--config-file', config, 'start', '--always-new-process', '--', ...cmd],
+      { stdio: 'ignore', detached: true });
+  },
+  // The window is found by its AppleScript id (its CGWindowID), not its title
+  iterm: ({ cols, rows, work }, cmd) => {
+    const script = join(work, 'iterm.sh');
+    writeFileSync(script, `#!/bin/sh\nexec ${cmd.map(shq).join(' ')}\n`, { mode: 0o700 });
+    return execFileSync('osascript', ['-e', `tell application "iTerm"
+      set w to (create window with default profile command "${script}")
+      tell current session of w
+        set columns to ${cols}
+        set rows to ${rows}
+      end tell
+      return id of w
+    end tell`], { encoding: 'utf8' }).trim();
+  },
   kitty: ({ title, cols, rows, fontSize, socket }, cmd) => {
     const env = { ...process.env };
     delete env.TERM_PROGRAM; // kitty does not set it; do not inherit ours
@@ -167,7 +195,8 @@ export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, 
   }
   const launchedAt = performance.now();
   const socket = join(work, 'kitty.sock');
-  TERMINALS[terminal]({ title, cols, rows, fontSize, socket }, [python, join(HERE, 'relay.py'), fifo, '--', '/bin/sh', '-c', inner]);
+  const launched = TERMINALS[terminal]({ title, cols, rows, fontSize, socket, work }, [python, join(HERE, 'relay.py'), fifo, '--', '/bin/sh', '-c', inner]);
+  const findWindow = typeof launched === 'string' ? () => onScreen(launched) : () => windowId(title);
 
   const log = () => existsSync(logFile) ? readFileSync(logFile, 'utf8') : '';
   const traceName = () => readdirSync(work).find(f => f.startsWith('casty-mouse-'));
@@ -186,7 +215,7 @@ export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, 
     try { writeFileSync(fd, JSON.stringify(msg) + '\n'); } finally { closeSync(fd); }
   };
 
-  const id = await waitFor(() => windowId(title), 20000, `${terminal} window`);
+  const id = await waitFor(findWindow, 20000, `${terminal} window`);
   const m = await waitFor(() => log().match(/cell=(\d+)x(\d+) .*zoom=([\d.]+) mouse=(\w+) .*transport=(\w+) format=(\w+)/), 20000, 'casty startup log');
   const info = { cellW: +m[1], cellH: +m[2], mouse: m[4], transport: m[5], format: m[6], macOption: / macOption=true/.test(log()) };
   await waitFor(() => frames() > 0, 20000, 'first frame');
@@ -220,7 +249,7 @@ export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, 
     kitty: (...a) => promisify(execFile)(KITTY, ['@', '--to', `unix:${socket}`, ...a], { encoding: 'utf8' }).then(r => r.stdout),
     async quit() {
       try { send({ input: '\x11' }); } catch {}
-      try { await waitFor(() => !windowId(title), 8000, 'window to close'); }
+      try { await waitFor(() => !findWindow(), 8000, 'window to close'); }
       finally { spawnSync('pkill', ['-f', work]); }
     },
   };

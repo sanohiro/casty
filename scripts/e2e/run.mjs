@@ -1,6 +1,6 @@
 // End-to-end check of casty in a real terminal window on macOS.
 //
-//   node scripts/e2e/run.mjs [--terminal ghostty|kitty] [outDir]
+//   node scripts/e2e/run.mjs [--terminal ghostty|kitty|wezterm|iterm] [outDir]
 //
 // Opens a new terminal window running casty behind a pty relay (relay.py),
 // injects keys and mouse reports through the relay, and verifies what is on
@@ -78,7 +78,8 @@ if (results[0].ok) {
     return { latencyMs, colors };
   });
 
-  // 8 wheel steps of 100 px, 40 ms apart, while capturing the window
+  // 8 wheel steps of 100 px, 40 ms apart (on a Mac, one terminal row per
+  // report at trackpad rate, to the same distance), while capturing the window
   // continuously: every capture must show page pixels (no blank frame), and
   // the green band (needs about 400 px) must appear soon after the wheel.
   await step('scroll without blank frames', async () => {
@@ -94,7 +95,9 @@ if (results[0].ok) {
         if (greenAtMs === null && colors[1] === 'green') greenAtMs = at;
       }
     })();
-    for (let i = 0; i < 7; i++) { await sleep(40); s.input(s.mouse(65, 0.5, 0.5)); }
+    const step = s.info.macOption ? s.info.cellH / (s.info.cellW / 8) : 100;
+    const reports = Math.ceil(800 / step), gap = s.info.macOption ? 16 : 40;
+    for (let i = 1; i < reports; i++) { await sleep(gap); s.input(s.mouse(65, 0.5, 0.5)); }
     const lastWheelMs = Math.round(performance.now() - t0);
     wheeling = false;
     await shooting;
