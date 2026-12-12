@@ -1,7 +1,7 @@
 // Functional checks of pointer accuracy, drag, clipboard, hints and the
 // address bar in a real terminal on macOS.
 //
-//   node scripts/e2e/checks.mjs [--terminal ghostty|kitty|wezterm|iterm] [--font-size N] [--wrap tmux [--tmux-conf 'set -g x y; ...']] [--only name,...] [outDir]
+//   node scripts/e2e/checks.mjs [--terminal ghostty|kitty|wezterm|iterm|rio] [--font-size N] [--wrap tmux [--tmux-conf 'set -g x y; ...']] [--only name,...] [outDir]
 //
 // casty runs with a throwaway HOME (own profile, config, bookmarks), and a
 // local search URL, so nothing reaches the network. Test pages report what

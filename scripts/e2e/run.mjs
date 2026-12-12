@@ -1,6 +1,6 @@
 // End-to-end check of casty in a real terminal window on macOS.
 //
-//   node scripts/e2e/run.mjs [--terminal ghostty|kitty|wezterm|iterm] [outDir]
+//   node scripts/e2e/run.mjs [--terminal ghostty|kitty|wezterm|iterm|rio] [outDir]
 //
 // Opens a new terminal window running casty behind a pty relay (relay.py),
 // injects keys and mouse reports through the relay, and verifies what is on

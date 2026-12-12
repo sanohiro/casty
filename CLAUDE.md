@@ -140,6 +140,9 @@ consumes the outer reply: they need `set-clipboard on` and `get-clipboard reques
 Adaptive format: JPEG during rapid updates, PNG refinement after idle (bcon file transfer).
 Other terminals and inline transfers always use PNG (Kitty protocol has no JPEG format code).
 Alternate image IDs preserve the old frame until the new frame is transferred.
+The old frame loses only its placement (`d=i`); the next transmit of that id
+replaces its data. Rio lowers its image memory count only on such a
+replacement: freeing with `d=I` made it evict the new frame after ~320 MB.
 Slow output retains only the latest pending frame.
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
 waits for its reply (file: 1 in flight, inline: 2, so SSH is not capped at one

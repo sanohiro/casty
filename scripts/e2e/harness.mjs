@@ -117,6 +117,7 @@ function windowId(title) {
 // dialog would stall the run). Tests that use the clipboard save and restore it.
 const KITTY = '/Applications/kitty.app/Contents/MacOS/kitty';
 const WEZTERM = '/Applications/WezTerm.app/Contents/MacOS/wezterm';
+const RIO = '/Applications/rio.app/Contents/MacOS/rio';
 const TERMINALS = {
   ghostty: ({ title, cols, rows, fontSize }, cmd) => spawn('open', ['-na', '/Applications/Ghostty.app', '--args',
     `--title=${title}`, `--window-width=${cols}`, `--window-height=${rows}`, `--font-size=${fontSize}`,
@@ -133,6 +134,21 @@ return { initial_cols = ${cols}, initial_rows = ${rows}, font_size = ${fontSize}
   hide_tab_bar_if_only_one_tab = true }`);
     return spawn(WEZTERM, ['--config-file', config, 'start', '--always-new-process', '--', ...cmd],
       { stdio: 'ignore', detached: true });
+  },
+  rio: ({ title, cols, rows, fontSize, work }, cmd) => {
+    const dir = join(work, 'rio');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'config.toml'), `confirm-before-quit = false
+[window]
+columns = ${cols}
+rows = ${rows}
+[fonts]
+size = ${fontSize}
+[navigation]
+mode = "Plain"
+`);
+    return spawn(RIO, ['--title', title, '-e', ...cmd],
+      { stdio: 'ignore', detached: true, env: { ...process.env, RIO_CONFIG_HOME: dir } });
   },
   // The window is found by its AppleScript id (its CGWindowID), not its title
   iterm: ({ cols, rows, work }, cmd) => {
