@@ -39,6 +39,8 @@
           </div>
           <label>Mouse tracking<select name="mouseMode" aria-describedby="mouse-help"><option value="1003">Hover and drag (recommended)</option><option value="1002">Drag only</option></select></label>
           <p id="mouse-help" class="hint">Drag only reduces pointer updates and disables hover menus. Clicks, scrolling, and dragging work in both modes.</p>
+          <label>Scroll step<select name="scrollStep" aria-describedby="scroll-help"><option value="auto">Automatic (recommended)</option><option value="line">One line (trackpad)</option><option value="notch">100 px (mouse wheel)</option></select></label>
+          <p id="scroll-help" class="hint">How far each scroll report from the terminal moves the page. Trackpads send one report per line of travel, so 100 px moves too far. Automatic uses one line on macOS and 100 px elsewhere.</p>
         </fieldset>
       </details>
       <button type="button" id="defaults" disabled>Restore defaults</button>

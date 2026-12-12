@@ -40,6 +40,8 @@ test('management URLs and validation', async t => {
   assert.ok(settingError('language', 'bad language!'));
   assert.ok(settingError('unknown', true));
   assert.equal(settingError('language', 'ja-JP'), '');
+  assert.equal(settingError('scrollStep', 'line'), '');
+  assert.ok(settingError('scrollStep', 17));
   assert.equal(settingError('homeUrl', 'casty://settings'), '');
   const url = await pages.resolve('casty://BOOKMARKS/');
   assert.equal(pages.display(url), 'casty://bookmarks');

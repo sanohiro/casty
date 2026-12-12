@@ -87,7 +87,7 @@ fonts-noto-color-emoji`. Then select `/usr/bin/chromium-headless-shell` as above
 
 ### Requirements
 
-- A terminal with **Kitty graphics protocol** support (tested on Ghostty, kitty, bcon)
+- A terminal with **Kitty graphics protocol** support (tested on Ghostty, kitty, WezTerm 20240203, iTerm2 3.7, bcon)
 - Node.js >= 18
 - `unzip` (for Chrome auto-install)
 
@@ -167,6 +167,8 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 Press **Alt+L** to enter a URL or search query. While editing, Ctrl+W deletes the word to the left of the cursor. A multiline terminal paste stays in the address bar as one edit. Press Enter to submit it. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
 
 Ctrl+V shows “Waiting for clipboard…” in the address bar while the terminal processes the request. It allows up to a minute for a permission prompt. You can keep typing or press Esc to cancel the pending paste.
+
+Ctrl+V reads the clipboard with OSC 52. WezTerm does not support OSC 52 reads, so paste with the terminal's own shortcut (Cmd+V) there.
 
 On terminals without bracketed paste, a carriage return or a single trailing line feed can also mean Enter. Use **Ctrl+V** to paste multiline text as one edit on those terminals.
 
@@ -271,9 +273,10 @@ You can also edit `~/.casty/config.json` directly.
 | `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
 | `searchUrl` | Search engine URL | `https://www.google.com/search?q=` |
 | `language` | Browser language, such as `ja-JP` | System locale |
-| `transport` | Image transfer: `auto`, `file`, `inline` | `auto` (bcon/kitty→file; others→file if a startup probe succeeds, e.g. local Ghostty, else inline) |
+| `transport` | Image transfer: `auto`, `file`, `inline` | `auto` (bcon→file; others→file if a startup probe succeeds, e.g. local kitty or Ghostty, else inline) |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file transfer; otherwise PNG) | `auto` (bcon file→jpeg adaptive, others→png) |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
+| `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` on macOS or with `--mac-option`, else `notch`) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
 
 Ghostty uses pixel-level mouse coordinates for precise hover and clicks. Inside tmux, casty uses cell coordinates.
