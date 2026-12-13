@@ -87,6 +87,7 @@ fonts-noto-color-emoji`. Then select `/usr/bin/chromium-headless-shell` as above
 
 ### Requirements
 
+- macOS, Linux, or Windows via WSL 2 (native Windows is not supported)
 - A terminal with **Kitty graphics protocol** support (tested on Ghostty, kitty, Rio 0.5, iTerm2 3.7, WezTerm 20240203, bcon)
 - Node.js >= 18
 - `unzip` (for Chrome auto-install)
