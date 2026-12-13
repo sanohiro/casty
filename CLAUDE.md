@@ -29,6 +29,8 @@ Key points:
 
 ## Requirements
 
+- macOS, Linux, or Windows via WSL 2 (native Windows is not supported:
+  Unix socket, SIGWINCH, bash installer)
 - **Kitty graphics protocol** — bcon, kitty, Ghostty, etc.
 - Node.js >= 18
 - `unzip` (for Chrome auto-install)
