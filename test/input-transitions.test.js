@@ -631,5 +631,8 @@ test('a download completes whether the host report comes first, last or never', 
   client.emit('Browser.downloadProgress', { guid: 'g3', state: 'completed' });
   output = '';
   await wait(2100);
-  assert.ok(output.includes('Download complete: lost.bin'));
+  assert.ok(output.includes('Download complete'));
+  output = '';
+  inputApi.downloadSaved({ guid: 'g3', name: 'lost (1).bin' }, [bar]);
+  assert.ok(output.includes('Download complete: lost (1).bin'), 'a late report still shows the saved name');
 }));
