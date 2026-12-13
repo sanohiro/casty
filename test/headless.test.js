@@ -2,7 +2,7 @@
 // The browser uses a disposable profile and an HTTP server bound to loopback.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
@@ -10,6 +10,8 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { launchChrome } from '../lib/chrome.js';
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
+import { CDPClient } from '../lib/cdp.js';
+import { trackDownloads } from '../lib/downloads.js';
 import { dispatchClick } from '../lib/click.js';
 import { HintMode } from '../lib/hints.js';
 import { printableKey, dispatchKey } from '../lib/input.js';
@@ -18,8 +20,15 @@ import { pageIcon } from '../lib/tabbar.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
+  let finishSlowDownload;
   const server = createServer((req, res) => {
     if (req.url === '/stalled-icon') return;
+    if (req.url === '/slow-download') {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="slow.bin"', 'Content-Length': 200003 });
+      res.write(Buffer.alloc(200000));
+      finishSlowDownload = () => res.end('end');
+      return;
+    }
     if (req.url.startsWith('/download/')) {
       res.writeHead(200, { 'Content-Disposition': 'attachment; filename="' + req.url.slice(10) + '"' });
       return res.end('download');
@@ -100,6 +109,33 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       for (const unsubscribe of subscriptions) unsubscribe();
       await other.client.send('Target.closeTarget', { targetId: other.targetId }).catch(() => {});
       other.client.close();
+    }
+  });
+
+  await t.test('the browser connection names a download that finishes after its tab closed', async () => {
+    const dir = join(profile, 'downloads');
+    await mkdir(dir);
+    await writeFile(join(dir, 'slow.bin'), 'existing');
+    const control = new CDPClient();
+    await control.connect(browser.wsUrl);
+    const page = await setupPage(browser, { width: 800, height: 600 });
+    try {
+      await trackDownloads(control, dir);
+      await page.client.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: dir, eventsEnabled: true });
+      const begun = once(control, 'Browser.downloadWillBegin');
+      void page.client.send('Page.navigate', { url: url + '/slow-download' }).catch(() => {});
+      await within(begun, 3000);
+      await control.send('Target.closeTarget', { targetId: page.targetId });
+      const done = new Promise(resolve => control.on('Browser.downloadProgress', e => { if (e.state === 'completed') resolve(); }));
+      await within((async () => { while (!finishSlowDownload) await delay(20); })(), 3000);
+      finishSlowDownload();
+      await within(done, 3000);
+      await within((async () => { while (!(await readdir(dir)).includes('slow (1).bin')) await delay(20); })(), 3000);
+      assert.deepEqual((await readdir(dir)).sort(), ['slow (1).bin', 'slow.bin']);
+      assert.equal(await readFile(join(dir, 'slow.bin'), 'utf8'), 'existing');
+    } finally {
+      page.client.close();
+      control.close();
     }
   });
 

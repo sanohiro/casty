@@ -5,7 +5,8 @@ import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promi
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { saveDownload, startScreencast, stopScreencast } from '../lib/browser.js';
+import { startScreencast, stopScreencast } from '../lib/browser.js';
+import { saveDownload } from '../lib/downloads.js';
 
 function delayedClient() {
   const client = new EventEmitter();

@@ -482,8 +482,11 @@ test('window messages keep line separators from page text inside one line', asyn
   let closed = false;
   peer.on('close', () => { closed = true; });
   try {
-    peer.write({ method: 'changed', params: { title: 'a 1 b' } });
-    assert.deepEqual(await received, { title: 'a 1 b' });
+    // Reserved event names neither throw nor fake a disconnect
+    peer.write({ method: 'error', params: {} });
+    peer.write({ method: 'close' });
+    peer.write({ method: 'changed', params: { title: 'a\u20281\u2029b' } });
+    assert.deepEqual(await received, { title: 'a\u20281\u2029b' });
     assert.equal(closed, false);
   } finally {
     socket.destroy();
