@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
-import { startScreencast, stopScreencast } from '../lib/browser.js';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { saveDownload, startScreencast, stopScreencast } from '../lib/browser.js';
 
 function delayedClient() {
   const client = new EventEmitter();
@@ -198,4 +201,18 @@ test('an exhausted stream switch retries while still in the same mode', async ()
     await delay(650);
     assert.equal(attempts, 22);
   } finally { await stopScreencast(client, stream.cleanup); }
+});
+
+test('a finished download takes its suggested name without replacing an existing file', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'casty-download-'));
+  try {
+    await writeFile(join(dir, 'report.pdf'), 'old');
+    await writeFile(join(dir, 'guid-1'), 'new');
+    await writeFile(join(dir, 'guid-2'), 'odd');
+    assert.equal(await saveDownload('guid-1', 'report.pdf', dir), 'report (1).pdf');
+    assert.equal(await saveDownload('guid-2', '../.hidden\x01', dir), 'hidden_');
+    assert.deepEqual((await readdir(dir)).sort(), ['hidden_', 'report (1).pdf', 'report.pdf']);
+    assert.equal(await readFile(join(dir, 'report.pdf'), 'utf8'), 'old');
+    assert.equal(await readFile(join(dir, 'report (1).pdf'), 'utf8'), 'new');
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });

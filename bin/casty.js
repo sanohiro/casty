@@ -184,7 +184,7 @@ function queryTermSize({ keepAlive = false } = {}) {
   // The Kitty file transfer probe rides on the same sentinel (startup only)
   const probe = useSentinel && !keepAlive ? fileProbeQuery() : '';
   let buf = '', sawDa1 = false;
-  let frameReplies = holdFrames();
+  let frameReplies = holdFrames(true, keepAlive && useSentinel);
   const grace = () => {
     fallbackTimer ??= setTimeout(() => finish(cellSize || windowSize), TERM_SENTINEL_GRACE);
   };

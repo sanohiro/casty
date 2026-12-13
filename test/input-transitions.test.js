@@ -587,3 +587,18 @@ test('an unbound Ctrl+C arrives as a browser shortcut', () => terminal(async () 
   assert.equal(down.modifiers, 2);
   assert.equal(text(), '');
 }));
+
+test('a cell size reply split across reads during a size query is never typed', () => terminal(async () => {
+  let querying = true;
+  const { events, text } = tab({ queryingSize: () => querying });
+  for (const [head, tail] of [['\x1b]13', '37;ReportCellSize=17.00;8.00;2.0\x1b\\'], ['\x1b]1337;ReportCellSize=17.00;8', '.00;2.0\x1b\\'], ['\x1b]1337;ReportCellSize=17.00;8.00;2.0\x1b', '\\']]) {
+    input(head); await turn();
+    input(tail); await turn();
+  }
+  assert.equal(text(), '');
+  assert.ok(!events.some(e => e.type === 'rawKeyDown'));
+  // Outside a query Alt+] still reaches the page
+  querying = false;
+  input('\x1b]'); await wait(75);
+  assert.ok(events.some(e => e.type === 'rawKeyDown' && e.key === ']'));
+}));

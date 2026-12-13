@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { fork, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { createConnection } from 'node:net';
+import { createConnection, createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -467,4 +467,26 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   cli.send('resume'); await displayed('! First');
   assert.ok(!screen.includes('Leave this page?'), 'a late confirmation stays on its own tab');
   cli.send({ keys: '\x1b[1;3A' }); await displayed('Leave this page?');
+});
+
+test('window messages keep line separators from page text inside one line', async () => {
+  const net = createNetServer();
+  const received = new Promise(resolve => net.on('connection', socket => {
+    new WindowConnection(socket, async () => {}).on('changed', resolve);
+  }));
+  net.listen(0, '127.0.0.1');
+  await once(net, 'listening');
+  const socket = createConnection(net.address().port, '127.0.0.1');
+  await once(socket, 'connect');
+  const peer = new WindowConnection(socket, async () => {});
+  let closed = false;
+  peer.on('close', () => { closed = true; });
+  try {
+    peer.write({ method: 'changed', params: { title: 'a 1 b' } });
+    assert.deepEqual(await received, { title: 'a 1 b' });
+    assert.equal(closed, false);
+  } finally {
+    socket.destroy();
+    net.close();
+  }
 });
