@@ -70,7 +70,7 @@ try {
 
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
 import { sendFrame, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks } from '../lib/kitty.js';
-import { enableMouse, disableMouse, deferResizeDuringPaste, mouseMode, mouseFormat, startInputHandling, setImageShift } from '../lib/input.js';
+import { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, setImageShift } from '../lib/input.js';
 import { createInternalPages } from '../lib/internal-pages.js';
 import { connectWindow, WindowPage } from '../lib/window-session.js';
 import { TabBar, nextTabMetadata, pageIcon, windowTitle } from '../lib/tabbar.js';
@@ -300,7 +300,7 @@ async function main() {
   setActivity(browser.activity);
   peer.on('activity', setActivity);
   peer.on('downloadSaved', result => {
-    for (const tab of tabs.values()) tab.input?.downloadSaved?.(result);
+    downloadSaved(result, [...tabs.values()].map(tab => tab.input).filter(Boolean));
   });
   peer.on('pageEvent', ({ id, method, params }) => {
     tabs.get(id)?.client?.receiveEvent(method, params);

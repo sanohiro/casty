@@ -614,3 +614,22 @@ test('Esc cancels a stalled hint start, and a swallowed press sends no release',
   input('\x1b[<1;3;1m'); await turn();
   assert.ok(!events.some(e => e.type === 'mousePressed' || e.type === 'mouseReleased'));
 }));
+
+test('a download completes whether the host report comes first, last or never', () => terminal(async () => {
+  const { bar, client } = tab();
+  inputApi.downloadSaved({ guid: 'g1', name: 'early (1).bin' }, [bar]);
+  client.emit('Browser.downloadWillBegin', { guid: 'g1', suggestedFilename: 'early.bin' });
+  output = '';
+  client.emit('Browser.downloadProgress', { guid: 'g1', state: 'completed' });
+  assert.ok(output.includes('Download complete: early (1).bin'));
+  client.emit('Browser.downloadWillBegin', { guid: 'g2', suggestedFilename: 'late.bin' });
+  client.emit('Browser.downloadProgress', { guid: 'g2', state: 'completed' });
+  output = '';
+  inputApi.downloadSaved({ guid: 'g2', error: 'EACCES' }, [bar]);
+  assert.ok(output.includes('Download kept as g2: EACCES'));
+  client.emit('Browser.downloadWillBegin', { guid: 'g3', suggestedFilename: 'lost.bin' });
+  client.emit('Browser.downloadProgress', { guid: 'g3', state: 'completed' });
+  output = '';
+  await wait(2100);
+  assert.ok(output.includes('Download complete: lost.bin'));
+}));
