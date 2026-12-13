@@ -235,7 +235,9 @@ function queryTermSize({ keepAlive = false } = {}) {
 
 // Get terminal info
 // keepAlive: true during operation (SIGWINCH) to avoid killing stdin
-async function getTermInfo({ keepAlive = false } = {}) {
+// previous: the current geometry during a resize. A reply that came too late
+// (a slow link busy with frames) keeps its cell size rather than the default.
+async function getTermInfo({ keepAlive = false, previous } = {}) {
   const reportedSize = await queryTermSize({ keepAlive });
   const cols = process.stdout.columns || 80;
   const rows = process.stdout.rows || 24;
@@ -251,14 +253,15 @@ async function getTermInfo({ keepAlive = false } = {}) {
     return { cols, rows, width, height, cellWidth, cellHeight, zoom, sizeSource };
   }
 
-  const cellWidth = Math.max(1, parseInt(process.env.CASTY_CELL_WIDTH) || 10);
-  const cellHeight = Math.max(1, parseInt(process.env.CASTY_CELL_HEIGHT) || 20);
+  const known = previous && previous.sizeSource !== 'fallback';
+  const cellWidth = known ? previous.cellWidth : Math.max(1, parseInt(process.env.CASTY_CELL_WIDTH) || 10);
+  const cellHeight = known ? previous.cellHeight : Math.max(1, parseInt(process.env.CASTY_CELL_HEIGHT) || 20);
   const zoom = calcZoom(cellWidth);
   return {
     cols, rows,
     width: cols * cellWidth,
     height: rows * cellHeight,
-    cellWidth, cellHeight, zoom, sizeSource: 'fallback',
+    cellWidth, cellHeight, zoom, sizeSource: known ? previous.sizeSource : 'fallback',
   };
 }
 
@@ -296,6 +299,9 @@ async function main() {
   }
   setActivity(browser.activity);
   peer.on('activity', setActivity);
+  peer.on('downloadSaved', result => {
+    for (const tab of tabs.values()) tab.input?.downloadSaved?.(result);
+  });
   peer.on('pageEvent', ({ id, method, params }) => {
     tabs.get(id)?.client?.receiveEvent(method, params);
   });
@@ -732,7 +738,7 @@ async function main() {
       if (deferResizeDuringPaste(resize)) return;
       queryingSize = true;
       let t;
-      try { t = await getTermInfo({ keepAlive: true }); }
+      try { t = await getTermInfo({ keepAlive: true, previous: geometry }); }
       finally { queryingSize = false; }
       if (shuttingDown) return;
       if (['cols', 'rows', 'cellHeight', 'cellWidth'].every(k => t[k] === geometry[k])) {

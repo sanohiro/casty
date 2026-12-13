@@ -602,3 +602,15 @@ test('a cell size reply split across reads during a size query is never typed', 
   input('\x1b]'); await wait(75);
   assert.ok(events.some(e => e.type === 'rawKeyDown' && e.key === ']'));
 }));
+
+test('Esc cancels a stalled hint start, and a swallowed press sends no release', () => terminal(async () => {
+  const { events, text } = tab({}, method => method === 'Runtime.evaluate' ? new Promise(() => {}) : {});
+  input('\x1bf'); await turn();
+  input('\x1b'); await wait(75);
+  input('a'); await turn(); await turn();
+  assert.equal(text(), 'a', 'typing reaches the page again');
+  // A press on the bar row is never the page's, nor is its release
+  input('\x1b[<1;3;1M'); await turn();
+  input('\x1b[<1;3;1m'); await turn();
+  assert.ok(!events.some(e => e.type === 'mousePressed' || e.type === 'mouseReleased'));
+}));

@@ -120,7 +120,8 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await control.connect(browser.wsUrl);
     const page = await setupPage(browser, { width: 800, height: 600 });
     try {
-      await trackDownloads(control, dir);
+      const saved = [];
+      const tracking = await trackDownloads(control, { dir, saved: result => saved.push(result) });
       await page.client.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: dir, eventsEnabled: true });
       const begun = once(control, 'Browser.downloadWillBegin');
       void page.client.send('Page.navigate', { url: url + '/slow-download' }).catch(() => {});
@@ -132,6 +133,8 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       await within(done, 3000);
       await within((async () => { while (!(await readdir(dir)).includes('slow (1).bin')) await delay(20); })(), 3000);
       assert.deepEqual((await readdir(dir)).sort(), ['slow (1).bin', 'slow.bin']);
+      await tracking.settle();
+      assert.deepEqual(saved.map(({ name }) => name), ['slow (1).bin']);
       assert.equal(await readFile(join(dir, 'slow.bin'), 'utf8'), 'existing');
     } finally {
       page.client.close();
