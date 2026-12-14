@@ -2,7 +2,7 @@
 
 Run a real Chrome browser inside your terminal.
 
-**[Japanese](README.ja.md)**
+**[Japanese](README.ja.md)** · [Installation](#installation) · [Keybindings](#keybindings) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
 
 casty is not a text-mode browser like w3m or lynx. It launches headless Chrome, grabs the rendered frames over CDP, and draws them in your terminal via Kitty graphics protocol. Think of it as a remote desktop for Chrome that fits in a terminal window.
 
@@ -27,19 +27,19 @@ Terminal (you)          casty               Chrome (headless)
 
 Chrome renders each page. casty streams the frames to your terminal and sends keyboard and mouse input back to Chrome over CDP.
 
-Since it's real Chrome, JavaScript, CSS, Canvas, and WebGL all work. Google login works too (stealth patches bypass bot detection). Mouse clicks, scrolling, dragging, typing — everything you'd expect.
+Chrome handles JavaScript, CSS, Canvas and WebGL. You can click, scroll, drag and type. Sign-in behavior varies by site and environment.
 
 ## Why use this?
 
-If you're working over SSH on a headless server and need to check a web page, your options are usually `curl`, `lynx`, or forwarding X11. casty gives you an actual browser without leaving the terminal. No X11, no VNC, no Wayland — just a Kitty-compatible terminal.
+For example, use casty over SSH to interact with a web app running on a headless server. A terminal with Kitty graphics support can display the page without X11 forwarding or VNC.
 
 ### Google Meet with camera & mic (experimental)
 
 ![Google Meet on casty](docs/screenshot-meet.png)
 
-Camera and microphone can be streamed to WebRTC sites (Google Meet, Zoom, …) through ffmpeg. Install `ffmpeg` and enable `media` in [Configuration](#configuration). Background effects are not available.
+To use a camera or microphone on WebRTC sites such as Google Meet, install `ffmpeg` on the machine running casty, enable `media` in [Configuration](#configuration), then close all casty windows and reopen casty. Over SSH, the devices are on the remote host. Background effects are unavailable.
 
-When a site asks for a device, the address bar prompts: **F2** allows, **Esc** denies. An allowed device stays allowed for that site until the last window closes. While capturing, **[Mic]**, **[Cam]** or **[Mic+Cam]** appears before the URL.
+When a top-level page on HTTPS or a loopback address such as localhost requests a device, press **F2** to allow it or **Esc** to deny it. Windows share grants per origin and device until the last window closes. During capture, **[Mic]**, **[Cam]** or **[Mic+Cam]** appears before the URL.
 
 <p><img src="docs/screenshot-media-permission.png" alt="Address bar asking whether to allow a site to use the microphone" width="780"></p>
 
@@ -69,31 +69,26 @@ To use an existing standalone headless shell instead (not a desktop Chrome), pas
 - macOS, Linux, or Windows via WSL 2 (native Windows is not supported)
 - A terminal with **Kitty graphics protocol** support (tested on Ghostty, kitty, Rio 0.5, iTerm2 3.7, WezTerm 20240203, bcon)
 - Node.js >= 18
-- `unzip` (for Chrome auto-install)
+- Bash. Automatic browser installation uses `curl` and `unzip` on macOS and x64 Linux, or `npx` on ARM64 Linux.
 
 ### Windows with WSL 2
 
-[Rio](https://github.com/raphamorim/rio/releases) works out of the box and is recommended. WezTerm works too, but its bundled ConPTY is too old (only the address bar shows): replace `conpty.dll` and `OpenConsole.exe` next to `wezterm-gui.exe` with those from the latest [Microsoft.Windows.Console.ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY) package. Test reports: [Rio](docs/rio-wsl/README.md), [WezTerm](docs/wezterm-wsl/README.md).
+Install Node.js and casty inside WSL 2, then run casty from a WSL shell in your Windows terminal. [Rio](https://github.com/raphamorim/rio/releases) 0.5.32 worked with its default settings. [Rio test report](docs/rio-wsl/README.md) · [Blank pages in WezTerm](#blank-pages-in-wezterm-on-windows)
 
 ### tmux
 
-casty runs inside tmux **3.3 or later** (`allow-passthrough` is needed for
-Kitty graphics). Add to `~/.tmux.conf`:
+To display images in tmux 3.3 or later, add this line to `~/.tmux.conf`.
 
 ```tmux
-set -g allow-passthrough on      # required: images (tmux >= 3.3)
-set -g set-clipboard on          # Ctrl+V paste reads the clipboard
-set -g get-clipboard request     # paste from the system clipboard (tmux >= 3.5)
+set -g allow-passthrough on
 ```
 
-- Without `allow-passthrough on` no page is shown.
-- Copy (Alt+C) works with passthrough alone.
+**Alt+C** needs a terminal that accepts OSC 52 writes. For **Ctrl+V**, check `tmux -V` and add the settings for your version.
+
+- On tmux 3.7 or later, add `set -s set-clipboard on` and `set -s get-clipboard request` on separate lines. Enable OSC 52 reads in the terminal as well.
+- On tmux 3.3–3.6, `set -s set-clipboard on` pastes the newest tmux buffer. Use the terminal’s paste shortcut for the system clipboard.
 - If swapping two equally sized tmux panes leaves the image in its old position, resize the pane to refresh it.
-- Paste (Ctrl+V) needs `set-clipboard on`. On tmux 3.3–3.4, which lack
-  `get-clipboard`, it pastes the tmux buffer instead of the system clipboard.
-- Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty
-  (`TERM=xterm-ghostty`), copy it once:
-  `infocmp -x xterm-ghostty | ssh SERVER -- tic -x -`.
+- Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty (`TERM=xterm-ghostty`), copy it once with `infocmp -x xterm-ghostty | ssh SERVER tic -x -`.
 
 ## Usage
 
@@ -127,11 +122,11 @@ A Mac sends Option as characters (Option+L is `¬`), which casty on a remote hos
 
 ### Hint Mode
 
-**Alt+F** shows labels on clickable elements. Type the label to click. Labels use home-row keys (`a s d f j k l`).
+**Alt+F** labels up to 300 visible links, fields and other interactive elements. Type a label using `a s d f j k l` to select it, or press **Esc** to cancel.
 
 ### Address Bar
 
-**Alt+L** edits the URL; anything that is not a URL is searched. `/b` lists bookmarks, `/b query` opens the first match. Copy and paste work as usual (Alt+C / Ctrl+V; in WezTerm paste with Cmd+V). Right-click the bar for Back, Forward, Reload and Home.
+**Alt+L** edits the URL. Other text becomes a search. `/b` lists bookmarks and `/b query` opens the first bookmark whose name or URL contains the query. Right-click the bar for Back, Forward, Reload and Home.
 
 <p><img src="docs/screenshot-address-menu.png" alt="Address bar menu with Back, Forward, Reload, and Home" width="780"></p>
 
@@ -150,7 +145,7 @@ Mouse side buttons go back and forward. A horizontal swipe or tilt-wheel over th
 
 ### Page dialogs
 
-`alert`, `confirm`, `prompt` and unsaved-change warnings appear in the address bar.
+`alert`, `confirm`, `prompt` and unsaved-change warnings appear in the address bar. You can also click the dialog buttons with the mouse.
 
 <p><img src="docs/screenshot-alert.png" alt="An alert that Enter or Esc dismisses" width="780"></p>
 
@@ -188,7 +183,13 @@ Files are saved to `~/Downloads`. An existing file is never replaced: the new on
 
 ### Configuration
 
-`casty://settings` edits `~/.casty/config.json` (editing the file directly works too, and open settings pages follow). Most changes apply at once; language, camera/microphone and the Chrome path need all windows closed first. If pages stay blank over SSH, set image transfer to **Inline**.
+Open `casty://settings` or edit `~/.casty/config.json` directly. Open settings pages follow file changes.
+
+| When changes take effect | Settings |
+|---|---|
+| Next use in any open window | Home page, search URL |
+| Next launch of a casty window | Language, image transfer, capture format, mouse tracking, scroll step |
+| After closing all casty windows and reopening casty | Camera and microphone, Chrome Headless Shell path |
 
 ![Settings page with home page, search URL, browser language, and camera and microphone controls](docs/screenshot-settings.png)
 
@@ -207,12 +208,12 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 |-----|-------------|---------|
 | `homeUrl` | Start page | `https://github.com/sanohiro/casty` |
 | `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
-| `searchUrl` | Search engine URL | `https://www.google.com/search?q=` |
+| `searchUrl` | URL prefix to which casty appends the encoded search terms | `https://www.google.com/search?q=` |
 | `language` | Browser language, such as `ja-JP` | System locale |
 | `transport` | Image transfer: `auto`, `file`, `inline` | `auto` (bcon→file; others→file if a startup probe succeeds, e.g. local kitty or Ghostty, else inline) |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file transfer; otherwise PNG) | `auto` (bcon file→jpeg adaptive, others→png) |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
-| `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` on macOS or with `--mac-option`, else `notch`) |
+| `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
 
 ## Comparison
@@ -220,7 +221,7 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | | casty | Browsh | w3m/lynx |
 |---|---|---|---|
 | Engine | Chrome | Firefox | Custom parser |
-| Rendering | Pixel-perfect | Text approximation | Text only |
+| Rendering | Chrome-rendered images | Text approximation | Text only |
 | JavaScript | Yes | Yes | No |
 | Display | Kitty graphics | Character cells | Character cells |
 | Dependencies | Node.js + Chrome | Go + Firefox | Standalone |
@@ -231,23 +232,47 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 - Launches chrome-headless-shell and talks to it via raw CDP WebSocket
 - `Runtime.enable` is never sent (it breaks Google login — discovered the hard way)
 - Stealth patches are injected via `Page.addScriptToEvaluateOnNewDocument` before any page loads
-- Frame capture is hybrid: low-res Screencast triggers change detection, then `Page.captureScreenshot` grabs hi-res frames with proper DPR
+- During input, casty displays high-resolution screencast frames directly. About two seconds after the last input, a low-resolution stream resumes change detection and `Page.captureScreenshot` supplies high-resolution frames.
 - bcon file transfer uses adaptive JPEG→PNG: fast JPEG during scrolling/video, crisp PNG after things settle
 - Cell size is detected via CSI 16t (CSI 14t as a fallback) for auto-zoom
 
-See [CLAUDE.md](CLAUDE.md) for the source layout and implementation notes.
+[Source layout and implementation notes](CLAUDE.md) · [Running the tests](test/README.md)
 
 </details>
 
 ## Troubleshooting
 
-### Only the address bar appears in bcon
+### Only the address bar appears
 
-bcon 1.7.1 supports local file transfer with its default settings, including in the systemd login console. If your bcon version or configuration blocks file transfer, try inline images for one session. [bcon 1.7.1 release notes](https://github.com/sanohiro/bcon/releases/tag/v1.7.1)
+Check that your terminal supports the Kitty graphics protocol. If you use [tmux](#tmux), try running casty outside tmux first.
+
+If the terminal cannot read casty’s temporary files, for example over SSH, try sending images directly for one session.
 
 ```sh
-CASTY_TRANSPORT=inline casty http://info.cern.ch/
+CASTY_TRANSPORT=inline casty https://example.com
 ```
+
+If this works, open `casty://settings`, select **Advanced settings → Image transfer → Inline**, save and open a new window. For Windows WezTerm, also [check ConPTY](#blank-pages-in-wezterm-on-windows).
+
+### Ctrl+V does not paste
+
+**Ctrl+V** uses OSC 52 to request clipboard contents from your terminal. If the terminal does not support reads, use its paste shortcut (usually **Cmd+V** on macOS). Check the [tmux settings](#tmux) if applicable.
+
+### casty fails to start or Chrome crashes
+
+If you use `--headless-shell` or `headlessShellPath`, check the executable path and permissions. Close all casty windows before switching browsers.
+
+If the managed browser installation is damaged, close all casty windows, then move the installation aside and download a fresh copy. This keeps settings, bookmarks and sign-ins.
+
+```bash
+mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
+```
+
+To try a fresh profile and default settings, close all windows and rename the entire `~/.casty` directory. Your original bookmarks and sign-ins stay in the renamed directory.
+
+### No audio
+
+Chrome plays audio on the machine running casty. SSH does not forward it to your terminal. Check the output device and volume on the host. On Linux with PulseAudio, run `pactl info` as the user running casty to check connectivity to the audio server.
 
 ### Videos fail to load on ARM64 Linux
 
@@ -256,8 +281,7 @@ not support H.264 video or AAC audio, even when AV1/VP9 video and Opus audio wor
 A video that fails to load or reports a duration of zero can be affected by this
 limitation. Changing the terminal's image transfer format does not add codecs.
 
-To inspect playback from a source checkout, keep casty open on the affected page
-and run this in another terminal as the same user:
+Run the following from the source checkout as the same user running casty. The script selects the first YouTube tab it finds, otherwise the first page Chrome lists. Keep only the affected tab open to target it reliably.
 
 ```bash
 node scripts/diagnose-playback.mjs
@@ -267,31 +291,9 @@ The script records the browser version, codec support, media errors, playback
 state, and Linux audio output information in `.local-logs/playback-*.json`.
 It observes the existing session without navigating the page.
 
-### No audio on YouTube (Ubuntu Server)
+### Blank pages in WezTerm on Windows
 
-Chrome plays audio directly through the system audio server. If there's no sound:
-
-```bash
-sudo apt install pulseaudio
-sudo usermod -aG audio $USER
-# Log out and back in, then:
-pulseaudio --start
-```
-
-### Chrome crashes
-
-If casty fails to start or Chrome crashes, try removing the browser cache:
-
-```bash
-rm -rf ~/.casty/browsers
-casty  # re-downloads Chrome automatically
-```
-
-To reset all settings and profile data:
-
-```bash
-rm -rf ~/.casty
-```
+On Windows x64, WezTerm 20240203’s bundled ConPTY dropped graphics commands from WSL 2, leaving only the address bar. To reproduce the [tested setup](docs/wezterm-wsl/README.md), copy WezTerm to a separate folder. Next to `wezterm-gui.exe` in that copy, replace `conpty.dll` and `OpenConsole.exe` with the x64 files from [Microsoft.Windows.Console.ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY) 1.25.261109001. Launch the copy to test it.
 
 ## Acknowledgments
 

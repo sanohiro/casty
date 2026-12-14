@@ -1,6 +1,6 @@
 # Windows 版 WezTerm と WSL 2 の実機試験
 
-[English](README.md) · [ConPTY の更新手順](../../README.ja.md#windows-で-wsl-2-を使う場合)
+[English](README.md) · [ConPTY の更新手順](../../README.ja.md#windows-版-wezterm-でページが表示されない)
 
 Windows x64 版 WezTerm 20240203 の同梱版 ConPTY ではアドレスバーだけが表示された。WSL から小さな画像を送って `wezterm record` の記録を調べると、前後の文字は残り、Kitty の画像表示命令が消えていた。WezTerm を別フォルダにコピーし、`conpty.dll` と `OpenConsole.exe` の 2 ファイルを更新すると、同じ命令が記録され、本文も表示された。更新後の構成は **40 項目すべてに合格**した。
 

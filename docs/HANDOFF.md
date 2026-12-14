@@ -1,10 +1,26 @@
-# Handoff: open issues
+# December 2026 review notes
 
-Issues found during the December 2026 review that were left unfixed because they
-need a design decision or a larger change. Everything else from that review is
-fixed on `fix/ws-security-update`.
+This is a historical record of the review on `fix/ws-security-update`.
+The measurements and proposed changes below describe that revision.
+For current behavior see the [README](../README.md), [implementation notes](../CLAUDE.md)
+and [test guide](../test/README.md).
 
-## 1. Blocking terminal writes stall input (responsiveness)
+## Changes since the review
+
+- The media relay now asks for permission per origin and device. Only the
+  top-level document receives a credential, which expires on navigation or close.
+- OSC 52 reads allow up to 60 seconds for a permission prompt. Once a reply
+  starts, the decoder allows one second between chunks.
+- Motion mode also covers navigation. Ghostty uses pixel mouse reports outside
+  tmux. Horizontal scrolling, the address-bar menu, tabs and dialogs are implemented.
+- Local tmux can use file transfer after a successful probe. The blocking-write
+  measurements below concern inline transfer.
+- Later WSL 2 results are available for [Rio](rio-wsl/README.md) and
+  [WezTerm](wezterm-wsl/README.md).
+
+## Original findings
+
+### 1. Blocking terminal writes stall input (responsiveness)
 
 **Where:** `lib/kitty.js` (`writeFrame`, `sendFrame`)
 
@@ -36,7 +52,7 @@ Possible directions, from least to most invasive:
 
 Measure on bcon and on Ghostty over SSH before choosing.
 
-## 2. Media: any site gets silent camera/mic access (security)
+### 2. Media access before permission prompts (resolved)
 
 **Where:** `lib/browser.js` (stealth script, `media && mediaPort` block)
 
@@ -59,7 +75,7 @@ Possible directions:
   without `Runtime.enable`. Sending `Runtime.enable` is forbidden because it
   breaks Google login.
 
-## 3. Pointer input waits behind an in-flight screenshot (latency, by design)
+### 3. Pointer input waits behind an in-flight screenshot (latency, by design)
 
 **Where:** `lib/cdp.js` (`VIEWPORT_COMMANDS` queue)
 
@@ -83,7 +99,7 @@ latency becomes a complaint, one option is to let a press or release jump ahead
 of a capture that has not been sent yet. Captures already in flight cannot be
 interrupted.
 
-### Action timings after motion mode (`npm run bench:actions`)
+#### Action timings after motion mode (`npm run bench:actions`)
 
 Median ms until the first frame after the input (light / photo-like / busy),
 Ghostty: hover 27/85/38, click 27/79/22, click without prior pointer movement
@@ -120,7 +136,7 @@ kitty: hover 44/105/38, click 35/86/29, click without prior movement
   a slow response, a timer redirect, a hint-selected link and the address
   bar all show a frame 5-32 ms after the new page appears.
 
-### Video playback (YouTube, Ghostty)
+#### Video playback (YouTube, Ghostty)
 
 Playback works: autoplay, click pause/play, `k`, `f`, Esc (exits fullscreen),
 arrow seek, scroll and resize while playing. A playing video counts as idle,
@@ -131,7 +147,7 @@ While the motion stream runs (pointer moving), the same video shows at
 screencast frame rate) would double video fps; costs: the stream frame can be
 one row taller and is the last frame shown until the hold ends.
 
-## 4. Minor
+### 4. Minor
 
 - **Alt+Shift+key:** `ESC L` is treated as `alt+l`, because `toKeyName`
   lowercases the key and does not add `shift`.
@@ -143,7 +159,7 @@ one row taller and is the last frame shown until the hold ends.
   the user's previous terminal contents. This is a design choice; flag it if
   users complain.
 
-## 5. Ideas from forks not taken yet
+### 5. Ideas from forks at the time of review
 
 From jjtseng93/casty (see its commit log). The file transfer probe was taken.
 - **Screencast frames shown directly** (333bdec, 6a328db): taken for scroll
@@ -169,7 +185,7 @@ From jjtseng93/casty (see its commit log). The file transfer probe was taken.
 
 From vroby65/casty: tabs and JS dialogs are open as PRs #13/#14.
 
-## 6. Not yet verified on real terminals
+### 6. Terminal coverage at the time of review
 
 `scripts/e2e/checks.mjs` covers, in Ghostty and kitty on macOS: click accuracy
 where targets are drawn (within 1 CSS px, also after scroll, resize, kitty

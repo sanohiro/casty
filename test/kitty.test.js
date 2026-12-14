@@ -213,10 +213,16 @@ function noisePng(seed) {
 
 // Runs Kitty's actual parser and graphics state without opening a GUI window.
 test('native Kitty retains a displayed image throughout chunked frame replacement', { skip: !process.env.CASTY_TEST_KITTY }, async () => {
-  await withKitty({ TERM_PROGRAM: 'ghostty' }, kitty => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, kitty => {
     const frames = [];
     kitty.setDisplaySize(20, 10);
-    for (let seed = 1; seed <= 6; seed++) frames.push(captureStdout(() => kitty.sendFrame(noisePng(seed))));
+    for (let seed = 1; seed <= 6; seed++) {
+      const frame = captureStdout(() => kitty.sendFrame(noisePng(seed)));
+      assert.ok(frame.includes('m=1;') && frame.includes('m=0;'));
+      frames.push(frame);
+      kitty.frameAcknowledged();
+    }
+    const clear = captureStdout(() => kitty.clearScreen());
     const script = `
 import base64, json, re
 from kitty.fast_data_types import Screen, set_options
@@ -254,7 +260,11 @@ for index, frame in enumerate(json.loads(base64.b64decode('${Buffer.from(JSON.st
             check(any(img and img['root_frame_data_loaded'] and img['refs.count'] for img in images), 'No complete image remains during transfer')
         check(screen.grman.image_count <= 2, 'Old images are accumulating')
     check(len(layers) == 1, f'Frame {index}: layers={layers}')
-    check(screen.grman.image_count == 1, f'Frame {index}: count={screen.grman.image_count}')
+    # Placement deletion keeps the two alternating image IDs until clearScreen.
+    check(screen.grman.image_count == min(index + 1, 2), f'Frame {index}: count={screen.grman.image_count}')
+    check(displayed == {uploading}, f'Frame {index}: displayed={displayed}')
+parse(base64.b64decode('${Buffer.from(clear).toString('base64')}'))
+check(screen.grman.image_count == 0, 'Images remain after clearing the screen')
 print('Six frames retained an image throughout transfer; no image leak')
 `;
     const result = spawnSync(process.env.CASTY_TEST_KITTY, ['+runpy', script], {

@@ -646,3 +646,17 @@ test('a download completes whether the host report comes first, last or never', 
   inputApi.downloadSaved({ guid: 'g3', name: 'lost (1).bin' }, [bar]);
   assert.ok(output.includes('Download complete: lost (1).bin'), 'a late report still shows the saved name');
 }));
+
+test('closing a page discards its pending download reports and timers', () => terminal(async () => {
+  const { bar, client } = tab();
+  // Duplicate notifications must not leave an older timer behind.
+  for (let i = 0; i < 2; i++) {
+    client.emit('Browser.downloadWillBegin', { guid: 'g', suggestedFilename: 'file.bin' });
+    client.emit('Browser.downloadProgress', { guid: 'g', state: 'completed' });
+  }
+  client.emit('close');
+  output = '';
+  await wait(2100);
+  assert.ok(!output.includes('Download complete'));
+  assert.equal(bar.downloadSaved({ guid: 'g', name: 'file.bin' }), false);
+}));

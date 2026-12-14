@@ -2,7 +2,7 @@
 
 ターミナルで本物の Chrome ブラウザを動かす。
 
-**[English](README.md)**
+**[English](README.md)** · [インストール](#インストール) · [キーバインド](#キーバインド) · [設定](#設定) · [トラブルシューティング](#トラブルシューティング)
 
 casty は w3m や lynx のようなテキストブラウザではありません。ヘッドレス Chrome を起動し、CDP でレンダリング結果を取得して、Kitty graphics protocol でターミナルに描画します。Chrome のリモートデスクトップがターミナルに収まった感じです。
 
@@ -27,19 +27,19 @@ casty は w3m や lynx のようなテキストブラウザではありません
 
 ページの描画は Chrome が行います。casty は画面をターミナルに表示し、キーとマウスの入力を CDP で Chrome に送ります。
 
-本物の Chrome なので JavaScript, CSS, Canvas, WebGL 全部動きます。ステルスパッチで Google ログインも通ります。マウスのクリック、スクロール、ドラッグ、キーボード入力 — 普通のブラウザと同じ操作ができます。
+JavaScript、CSS、Canvas、WebGL を使うページを、マウスやキーボードで操作できます。ログインの可否はサイトや実行環境によって異なります。
 
 ## どういうときに使う？
 
-SSH でヘッドレスサーバーに入っていて Web ページを確認したいとき、普通は `curl` か `lynx` か X11 転送しかない。casty ならターミナルを離れずに本物のブラウザが使えます。X11 も VNC も Wayland もいらない。Kitty 対応ターミナルさえあれば OK。
+たとえば SSH 接続先で動かしている Web アプリを、ターミナルからそのまま操作できます。Kitty graphics protocol 対応の端末があれば、X11 転送や VNC は不要です。
 
 ### Google Meet でカメラ＆マイク（実験的）
 
 ![casty で Google Meet](docs/screenshot-meet.png)
 
-ffmpeg 経由でカメラとマイクを Google Meet や Zoom などの WebRTC サイトで使えます。`ffmpeg` をインストールし、[設定](#設定)で `media` を有効にしてください。背景エフェクトは使えません。
+Google Meet などの WebRTC サイトでカメラやマイクを使うには、casty を実行するマシンに `ffmpeg` をインストールし、[設定](#設定)で `media` を有効にします。すべての casty ウィンドウを閉じて起動し直してください。SSH 接続時に使えるのは接続先の機器です。背景エフェクトには対応していません。
 
-サイトが機器を要求すると、アドレスバーに確認が出ます。**F2** で許可、**Esc** で拒否です。許可は最後のウィンドウを閉じるまで、そのサイトに対して有効です。使用中は URL の前に **[Mic]**、**[Cam]**、**[Mic+Cam]** が表示されます。
+HTTPS または localhost などのループバックアドレスで開いたページが機器を要求すると、アドレスバーに確認が出ます。**F2** で許可、**Esc** で拒否します。許可は機器とオリジンごとに最後のウィンドウを閉じるまで共有されます。使用中は URL の前に **[Mic]**、**[Cam]**、**[Mic+Cam]** が表示されます。
 
 <p><img src="docs/screenshot-media-permission.png" alt="サイトがマイクを要求したときの許可表示" width="780"></p>
 
@@ -66,27 +66,29 @@ cd casty && npm install
 
 ### 必要環境
 
+- macOS、Linux、または Windows 上の WSL 2（Windows ネイティブ実行は非対応）
 - **Kitty graphics protocol** 対応ターミナル（動作確認済みの端末は Ghostty, kitty, Rio 0.5, iTerm2 3.7, WezTerm 20240203, bcon）
 - Node.js >= 18
-- `unzip`（Chrome 自動インストールに必要）
+- Bash。ブラウザの自動インストールには macOS と Linux x64 で `curl` と `unzip`、Linux ARM64 で `npx` が必要です。
 
 ### Windows で WSL 2 を使う場合
 
-[Rio](https://github.com/raphamorim/rio/releases) はインストールするだけで動くので、おすすめです。WezTerm も動きますが、同梱の ConPTY が古く、そのままではアドレスバーしか表示されません。最新の [Microsoft.Windows.Console.ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY) パッケージから `conpty.dll` と `OpenConsole.exe` を取り出し、`wezterm-gui.exe` と同じ場所のファイルを置き換えてください。実機試験レポート: [Rio](docs/rio-wsl/README.ja.md)、[WezTerm](docs/wezterm-wsl/README.ja.md)
+WSL 2 内に Node.js と casty をインストールし、Windows 側のターミナルから WSL を開いて実行します。[Rio](https://github.com/raphamorim/rio/releases) 0.5.32 は既定の設定で動作しました。[Rio の試験結果](docs/rio-wsl/README.ja.md) · [WezTerm でページが表示されない場合](#windows-版-wezterm-でページが表示されない)
 
 ### tmux
 
-tmux 3.3 以降で使えます。画像を表示するには、`~/.tmux.conf` で passthrough を有効にします。
+画像を表示するには、tmux 3.3 以降で `~/.tmux.conf` に次の行を追加します。
 
 ```tmux
 set -g allow-passthrough on
-set -g set-clipboard on
-set -g get-clipboard request     # tmux 3.5 以降
 ```
 
-コピー（Alt+C）には passthrough、貼り付け（Ctrl+V）には `set-clipboard on` が必要です。tmux 3.5 以降では `get-clipboard request` で端末のクリップボードを読み取れます。tmux 3.3〜3.4 では tmux のバッファを貼り付けます。
+**Alt+C** でコピーするには、端末が OSC 52 の書き込みに対応している必要があります。**Ctrl+V** の貼り付け設定は tmux のバージョンで異なります。`tmux -V` で確認してください。
 
-同じ大きさのペインを入れ替えて画像が元の位置に残った場合は、ペインをリサイズすると新しい位置に描画されます。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER -- tic -x -` で端末情報をコピーしてください。
+- tmux 3.7 以降では `set -s set-clipboard on` と `set -s get-clipboard request` を追加します。端末側でも OSC 52 の読み取りを許可してください。
+- tmux 3.3〜3.6 では `set -s set-clipboard on` で tmux の最新バッファを貼り付けます。システムのクリップボードから貼り付けるには端末の貼り付け操作を使います。
+
+同じ大きさのペインを入れ替えて画像が元の位置に残った場合は、ペインをリサイズすると新しい位置に描画されます。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
 
 ## 使い方
 
@@ -120,11 +122,11 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 ### ヒントモード
 
-**Alt+F** でクリック可能な要素にラベルを表示。ラベルを入力してクリック。ホームロウキー (`a s d f j k l`) を使用。
+**Alt+F** で画面内のリンクや入力欄などに最大 300 個のラベルを表示します。`a s d f j k l` の組み合わせを入力して選択し、**Esc** でキャンセルします。
 
 ### アドレスバー
 
-**Alt+L** で URL を編集します。URL でない入力は検索になります。`/b` でブックマーク一覧、`/b 検索語` で最初に一致したブックマークを開きます。コピー・貼り付けは Alt+C / Ctrl+V で使えます（WezTerm では Cmd+V で貼り付け）。右クリックで Back、Forward、Reload、Home を表示します。
+**Alt+L** で URL を編集します。URL 以外の入力は検索になります。`/b` でブックマーク一覧、`/b 検索語` で名前または URL に部分一致する最初のブックマークを開きます。右クリックで Back、Forward、Reload、Home を表示します。
 
 <p><img src="docs/screenshot-address-menu.png" alt="アドレスバーの右クリックメニュー" width="780"></p>
 
@@ -143,7 +145,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 ### ページのダイアログ
 
-`alert`、`confirm`、`prompt`、未保存ページの離脱確認はアドレスバーに表示されます。
+`alert`、`confirm`、`prompt`、未保存ページの離脱確認はアドレスバーに表示されます。表示されたボタンはマウスでもクリックできます。
 
 <p><img src="docs/screenshot-alert.png" alt="EnterまたはEscで閉じる通知" width="780"></p>
 
@@ -181,7 +183,13 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 ### 設定
 
-`casty://settings` で `~/.casty/config.json` を編集します（ファイルを直接編集しても、開いている設定ページに反映されます）。ほとんどの変更はすぐ反映されます。言語、カメラ・マイク、Chrome のパスは、すべてのウィンドウを閉じてから反映されます。SSH 越しにページが表示されないときは、画像転送を **Inline** にしてください。
+`casty://settings` で設定を変更できます。`~/.casty/config.json` を直接編集した場合も、開いている設定ページに変更が反映されます。
+
+| 反映のタイミング | 設定 |
+|---|---|
+| 開いているウィンドウで次に使うとき | ホームページ、検索 URL |
+| 新しい casty ウィンドウを開いたとき | 言語、画像転送、キャプチャ形式、マウス追跡、スクロール量 |
+| すべての casty ウィンドウを閉じて起動し直したとき | カメラ・マイク、Chrome Headless Shell のパス |
 
 ![ホームページ、検索URL、ブラウザの言語、カメラ・マイクを変更できる設定画面](docs/screenshot-settings.png)
 
@@ -200,12 +208,12 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 |------|------|-----------|
 | `homeUrl` | スタートページ | `https://github.com/sanohiro/casty` |
 | `headlessShellPath` | 外部の standalone headless shell の実行ファイル | 空（自動取得版） |
-| `searchUrl` | 検索エンジン URL | `https://www.google.com/search?q=` |
+| `searchUrl` | 検索 URL の先頭部分。末尾にエンコードした検索語を追加 | `https://www.google.com/search?q=` |
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
 | `transport` | 画像転送方式: `auto`, `file`, `inline` | `auto` (bcon→file、他は起動時の確認で読めれば file（ローカルの kitty や Ghostty など）、だめなら inline) |
-| `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file 転送のみ。他は PNG） | `auto` (bcon の file→jpeg adaptive、他→png) |
+| `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file 転送のみ。他は PNG） | `auto` (bcon の file 転送では JPEG と PNG を自動切替、それ以外は PNG) |
 | `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
-| `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（macOS か `--mac-option` 指定時は `line`、それ以外は `notch`） |
+| `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（Option 変換が有効なら `line`、無効なら `notch`。macOS では既定で有効） |
 | `media` | WebRTC 用カメラ/マイク有効化（実験的、`ffmpeg` 必要） | `false` |
 
 ## 比較
@@ -213,7 +221,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | | casty | Browsh | w3m/lynx |
 |---|---|---|---|
 | エンジン | Chrome | Firefox | 独自パーサー |
-| 描画 | ピクセルそのまま | テキスト近似 | テキストのみ |
+| 描画 | Chrome の描画画像 | テキスト近似 | テキストのみ |
 | JavaScript | 動く | 動く | 動かない |
 | 表示方式 | Kitty graphics | 文字セル | 文字セル |
 | 依存 | Node.js + Chrome | Go + Firefox | 単体 |
@@ -224,29 +232,53 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 - chrome-headless-shell を起動して生 CDP WebSocket で通信
 - `Runtime.enable` は絶対に送らない（Google ログインが壊れる。これは苦労して発見した）
 - ステルスパッチは `Page.addScriptToEvaluateOnNewDocument` でページロード前に注入
-- フレーム取得はハイブリッド方式: 低解像度 Screencast で変更を検知して、`Page.captureScreenshot` で DPR 対応の高解像度フレームを取得
+- 操作中は高解像度の映像を直接表示します。最後の入力から約 2 秒後に低解像度の映像で変化を検知する方式に戻り、`Page.captureScreenshot` で高解像度の画像を取得します。
 - bcon のファイル転送では JPEG→PNG のアダプティブ切替: スクロール中や動画再生中は高速な JPEG、止まったら鮮明な PNG
 - CSI 16t でセルサイズを取得して自動ズーム（CSI 14t はフォールバック）
 
-ソースの構成と実装メモは [CLAUDE.md](CLAUDE.md) を参照してください。
+[ソース構成と実装メモ](CLAUDE.md) · [テストの実行方法](test/README.md)
 
 </details>
 
 ## トラブルシューティング
 
-### bconでアドレスバーだけが表示される
+### アドレスバーしか表示されない
 
-bcon 1.7.1 では、systemd のログインコンソールでも既定の設定でローカルのファイル転送が使えます。お使いの版や設定でファイル転送が無効になっている場合は、次のコマンドでその回だけ画像を端末に直接送れます。[bcon 1.7.1 のリリースノート](https://github.com/sanohiro/bcon/releases/tag/v1.7.1)
+端末が Kitty graphics protocol に対応しているか確認してください。[tmux](#tmux) を使っている場合は、まず tmux の外で試します。
+
+SSH 接続などで端末から casty の一時ファイルを読めない場合は、次のコマンドで画像を端末に直接送ります。
 
 ```sh
-CASTY_TRANSPORT=inline casty http://info.cern.ch/
+CASTY_TRANSPORT=inline casty https://example.com
 ```
+
+これで表示できたら、`casty://settings` の **Advanced settings → Image transfer** で **Inline** を保存し、新しいウィンドウで開きます。Windows 版 WezTerm では [ConPTY の確認](#windows-版-wezterm-でページが表示されない)も参照してください。
+
+### Ctrl+V で貼り付けられない
+
+**Ctrl+V** は端末に OSC 52 でクリップボードの内容を問い合わせます。読み取りに対応していない端末では、端末の貼り付け操作（macOS では通常 **Cmd+V**）を使います。[tmux の設定](#tmux)も確認してください。
+
+### casty が起動しない、または Chrome がクラッシュする
+
+`--headless-shell` または `headlessShellPath` を指定している場合は、実行ファイルのパスと権限を確認します。ブラウザを切り替えるときは、先にすべての casty ウィンドウを閉じてください。
+
+自動インストールしたブラウザが破損している場合は、すべてのウィンドウを閉じてから次のコマンドで退避し、再ダウンロードします。設定やブックマーク、ログイン情報はそのまま残ります。
+
+```bash
+mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
+```
+
+設定やプロファイルも初期状態で試したい場合は、すべてのウィンドウを閉じてから `~/.casty` 全体を別名で退避します。元のブックマークやログイン情報は退避先に残ります。
+
+### 音が出ない
+
+音声は Chrome を実行しているマシンから出ます。SSH 接続では手元の端末に音声は転送されません。接続先の出力デバイスと音量を確認してください。Linux で PulseAudio を使っている場合は、casty と同じユーザーで `pactl info` を実行し、音声サーバーに接続できるか確認します。
 
 ### ARM64 Linux で動画を読み込めない
 
 対応する動画・音声形式は headless-shell のビルドによって異なります。一部の ARM64 Linux 版は、AV1／VP9 動画や Opus 音声には対応していても、H.264 動画や AAC 音声には対応していません。動画が読み込めない、長さが 0 秒と表示される場合は、この制限が関係している可能性があります。端末への画像転送形式を変更してもコーデックは追加されません。
 
-ソースコードを取得している場合は、問題のページを casty で開いたまま、同じユーザーの別端末から診断できます。
+ソースのルートディレクトリで、casty と同じユーザーとして次のコマンドを実行します。診断対象は最初に見つかった YouTube のタブ、なければ Chrome が返す最初のページです。対象を確実に選ぶには、問題のタブだけを開いておいてください。
 
 ```bash
 node scripts/diagnose-playback.mjs
@@ -254,31 +286,9 @@ node scripts/diagnose-playback.mjs
 
 ブラウザのバージョン、対応形式、再生エラー、再生状態、Linux の音声出力情報が `.local-logs/playback-*.json` に保存されます。既存のセッションを調べるだけで、ページの移動は行いません。
 
-### YouTube で音が出ない（Ubuntu Server）
+### Windows 版 WezTerm でページが表示されない
 
-Chrome はシステムのオーディオサーバーを通じて直接音声を再生します。音が出ない場合：
-
-```bash
-sudo apt install pulseaudio
-sudo usermod -aG audio $USER
-# ログアウトして再ログイン後：
-pulseaudio --start
-```
-
-### Chrome がクラッシュする
-
-casty が起動しない、または Chrome がクラッシュする場合、ブラウザキャッシュを削除してください：
-
-```bash
-rm -rf ~/.casty/browsers
-casty  # Chrome が自動で再ダウンロードされます
-```
-
-すべての設定とプロファイルをリセットするには：
-
-```bash
-rm -rf ~/.casty
-```
+Windows x64 版 WezTerm 20240203 では、同梱の ConPTY が WSL 2 からの画像表示命令を通さず、アドレスバーだけが表示されました。[試験時の構成](docs/wezterm-wsl/README.ja.md)を再現するには、WezTerm を別フォルダにコピーし、`wezterm-gui.exe` と同じ場所の `conpty.dll` と `OpenConsole.exe` を [Microsoft.Windows.Console.ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY) 1.25.261109001 の x64 版に置き換えます。コピー先から起動して確認してください。
 
 ## 謝辞
 
