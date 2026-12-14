@@ -402,3 +402,19 @@ test('capture format uses PNG unless the terminal supports JPEG file decoding', 
     }
   });
 });
+
+test('a size query still expects the replies of frames whose ack timed out', async () => {
+  await withKitty({ TERM_PROGRAM: 'ghostty', CASTY_TRANSPORT: 'inline' }, async kitty => {
+    try {
+      captureStdout(() => kitty.sendFrame(Buffer.from('one').toString('base64')));
+      await new Promise(resolve => setTimeout(resolve, 1100));
+      // The late reply comes before the query's sentinel, which is counted too
+      assert.equal(kitty.holdFrames(true, true), 1);
+      assert.equal(kitty.holdFrames(true), 2);
+      kitty.frameAcknowledged();
+      kitty.frameAcknowledged();
+      assert.equal(kitty.holdFrames(true), 0);
+      captureStdout(() => kitty.holdFrames(false));
+    } finally { kitty.cleanup(); }
+  });
+});
