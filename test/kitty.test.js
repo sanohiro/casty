@@ -365,7 +365,7 @@ test('inline keeps two frames in flight; size queries hold frames; a silent term
   });
 });
 
-test('SSH always sends inline PNG without a file or shared memory probe', async () => {
+test('Direct SSH sends inline PNG without a file or shared memory probe', async () => {
   assert.equal(transferContext('darwin', {}), 'mac-shm');
   assert.equal(transferContext('linux', {}), 'linux');
   for (const variable of ['SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY']) {
@@ -398,16 +398,37 @@ echo "$SESSION_VALUE"
   assert.equal(transferContext('linux', { ...env, SSH_TTY: '/dev/pts/1', SESSION_VALUE: '-SSH_CONNECTION' }), 'ssh');
 });
 
-test('SSH takes precedence inside tmux and Zellij', async () => {
-  for (const mux of [{ TMUX: '/tmp/tmux-1/default,1,0' }, { ZELLIJ: '0' }]) {
-    await withKitty({ ...mux, SSH_CONNECTION: '192.0.2.1 4000 192.0.2.2 22', CASTY_TRANSPORT: 'shm' }, kitty => {
+test('SSH forces inline through tmux passthrough', async () => {
+  const env = { TMUX: '/tmp/tmux-1/default,1,0', SSH_CONNECTION: '192.0.2.1 4000 192.0.2.2 22' };
+  await withKitty({ ...env, CASTY_TRANSPORT: 'shm' }, kitty => {
+    try {
+      assert.equal(kitty.fileProbeQuery(), '');
+      kitty.finishTransportProbe();
+      assert.equal(kitty.transport, 'inline');
+      const frame = captureStdout(() => kitty.sendFrame('iVBORw0KGgo='));
+      assert.match(frame, /Ptmux;/);
+      assert.match(frame, /;iVBORw0KGgo=/);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('Zellij reads images locally even over SSH', async () => {
+  const env = { ZELLIJ: '0', SSH_CONNECTION: '192.0.2.1 4000 192.0.2.2 22', SSH_TTY: '/dev/pts/1' };
+  assert.equal(transferContext('linux', env), 'linux');
+  assert.equal(transferContext('darwin', env), 'mac-shm');
+  for (const mode of ['auto', 'file', 'shm', 'inline']) {
+    await withKitty({ ...env, CASTY_TRANSPORT: mode }, kitty => {
       try {
+        const query = kitty.fileProbeQuery();
+        if (mode === 'auto') {
+          const id = query.match(/t=f,[^;]*i=(\d+);/)[1];
+          kitty.checkFileProbeReply(`\x1b_Gi=${id};OK\x1b\\`);
+        } else if (mode === 'shm') {
+          assert.throws(kitty.finishTransportProbe, /transport=shm unavailable/);
+          return;
+        } else assert.equal(query, '');
         kitty.finishTransportProbe();
-        assert.equal(kitty.transport, 'inline');
-        assert.equal(kitty.fileProbeQuery(), '');
-        const frame = captureStdout(() => kitty.sendFrame('iVBORw0KGgo='));
-        assert.equal(frame.includes('Ptmux;'), !!mux.TMUX);
-        assert.match(frame, /;iVBORw0KGgo=/);
+        assert.equal(kitty.transport, mode === 'auto' ? 'file' : mode);
       } finally { kitty.cleanup(); }
     });
   }

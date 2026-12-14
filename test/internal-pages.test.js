@@ -26,7 +26,7 @@ function launchCLI(home, url, ssh = false) {
   return spawn(process.execPath, ['--input-type=module', '-e',
     "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
     '--', '--headless-shell', shell, url], {
-    env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline',
+    env: { ...process.env, HOME: home, TMUX: '', ZELLIJ: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline',
       SSH_TTY: '', SSH_CLIENT: '', SSH_CONNECTION: ssh ? '192.0.2.1 54321 192.0.2.2 22' : '' }, stdio: 'pipe',
   });
 }

@@ -174,6 +174,8 @@ Three transfer modes:
 - **File transfer (t=f)**: fast, sends file path only (bcon, kitty)
 - **Inline (t=d)**: sends base64 data in 4096B chunks (SSH, others)
 
+Zellij reads images locally and handles its own client link. A nonempty
+`ZELLIJ` (including `0`) is the only exception to SSH detection. Otherwise
 SSH indicators (`SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY`) force inline for
 that window, including explicit file/shm settings. When these are absent in a
 tmux pane, check the session's SSH_CONNECTION at startup to catch SSH attaches
