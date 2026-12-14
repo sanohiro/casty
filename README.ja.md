@@ -102,7 +102,7 @@ set -g allow-passthrough on
 
 同じ大きさのペインを入れ替えて画像が元の位置に残った場合は、ペインをリサイズすると新しい位置に描画されます。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
 
-SSH 接続前から開いていたペインでも接続を判定できるよう、casty は起動時に tmux セッションの `SSH_CONNECTION` も確認します。ローカル接続と SSH 接続を切り替えた場合は、casty を再起動してください。
+ローカル接続と SSH 接続を切り替えた場合は、casty を再起動してください。
 
 ## 使い方
 
@@ -232,36 +232,23 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 ### 画像転送方式の選択
 
-`auto` は起動時に上から順に使える方式を選び、終了まで固定します。
+`auto` は起動時に表の上から順に使える方式を選びます。
 
-| 優先順 | 転送方式 | Linux | macOS |
-|---|---|---|---|
-| 1 | `shm`（POSIX 共有メモリ） | 端末と共有する `/dev/shm` | `shm_open`（`/dev/shm` は不要） |
-| 2 | `file`（ファイルパス） | `/dev/shm`（tmpfs）→ 通常の一時ディレクトリ | 通常の一時ディレクトリ |
-| 3 | `inline` | PNG を端末に直接送信 | PNG を端末に直接送信 |
+| 方式 | 特徴 |
+|---|---|
+| `shm` | 共有メモリを使います。 |
+| `file` | 一時ファイルを使います。Linux ではメモリ上の一時ファイル（tmpfs）を優先します。 |
+| `inline` | 画像を端末に直接送ります。 |
 
-Linux では `file` を直接指定しても tmpfs 上の専用ディレクトリを優先します。
-tmpfs が使えないときや容量不足のときは、転送方式を `file`（`t=f`）に保ったまま保存先を切り替えます。
-bcon の既定設定で共有メモリ転送（`t=s`）が無効でも、tmpfs を利用できます。
-
-- **SSH** を検出すると、tmux 内でも、直接指定の有無にかかわらず `inline` に固定します。Herdr・Zellij 内、または SSH を検出できない環境ではローカル扱いです。
-- **直接指定**では別の方式に切り替わりません。`CASTY_TRANSPORT` は `casty://settings` や `~/.casty/config.json` の設定より優先されます。
-- **`shm` の直接指定に失敗**すると、ページを開く前にエラーで終了します。`CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
-
-SSH 判定には `SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY` と、tmux セッションの `SSH_CONNECTION` を使います。
-[Linux 仮想環境でのテスト](test/README.md#linux-desktop-terminals-in-qemu)
+- SSH 接続を検出すると、tmux 内でも設定にかかわらず `inline` を使います。Herdr と Zellij は例外です。
+- `CASTY_TRANSPORT` は保存した設定より優先されます。方式を直接指定すると、失敗しても別の方式に切り替わりません。
+- 起動できない場合は `CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
 
 bcon で共有メモリ転送が無効な場合は、設定ファイルの `[security]` に
 `allow_kitty_remote = true` を設定します。端末への出力からローカルファイルの読み取りや
 共有メモリの削除を要求できるようになるため、信頼できるセッションでのみ有効にしてください。
 
-### macOS の共有メモリ転送
-
-Apple Silicon と Intel Mac ではオプションのビルド済み Koffi を使います。
-読み込めない場合、`auto` はファイル転送を試します。
-M1 Mac では `auto` で iTerm2、Ghostty、kitty、Rio が `shm`、
-WezTerm 20240203 が `file` を選択しました。
-[端末別の動作確認と速度測定](test/README.md#apple-m1-terminal-results)
+[Linux の動作確認](test/README.md#linux-desktop-terminals-in-qemu) · [M1 Mac の端末別動作確認と速度測定](test/README.md#apple-m1-terminal-results)
 
 ## 比較
 
@@ -273,19 +260,7 @@ WezTerm 20240203 が `file` を選択しました。
 | 表示方式 | Kitty graphics | 文字セル | 文字セル |
 | 依存 | Node.js + Chrome | Go + Firefox | 単体 |
 
-<details>
-<summary>技術詳細</summary>
-
-- chrome-headless-shell を起動して生 CDP WebSocket で通信
-- `Runtime.enable` は絶対に送らない（Google ログインが壊れる。これは苦労して発見した）
-- ステルスパッチは `Page.addScriptToEvaluateOnNewDocument` でページロード前に注入
-- 操作中は高解像度の映像を直接表示します。Linux の file・shm 転送時や bcon の JPEG 使用時は、動画のように画面が連続して変わる間も直接表示を続けます。操作や連続更新が止まって約 2 秒後に低解像度の映像で変化を検知する方式に戻り、`Page.captureScreenshot` で高解像度の画像を取得します。
-- bcon のファイル転送と共有メモリ転送では JPEG→PNG のアダプティブ切替: スクロール中や動画再生中は高速な JPEG、止まったら鮮明な PNG
-- CSI 16t でセルサイズを取得して自動ズーム（CSI 14t はフォールバック）
-
 [ソース構成と実装メモ](CLAUDE.md) · [テストの実行方法](test/README.md)
-
-</details>
 
 ## トラブルシューティング
 

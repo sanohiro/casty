@@ -102,7 +102,7 @@ set -g allow-passthrough on
 - If swapping two equally sized tmux panes leaves the image in its old position, resize the pane to refresh it.
 - Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty (`TERM=xterm-ghostty`), copy it once with `infocmp -x xterm-ghostty | ssh SERVER tic -x -`.
 
-To detect SSH connections in panes opened before you attached, casty also checks the tmux session’s `SSH_CONNECTION` at startup. Restart casty if you switch between local and SSH connections.
+Restart casty if you switch between local and SSH connections.
 
 ## Usage
 
@@ -232,36 +232,23 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 
 ### Image transfer
 
-At startup, `auto` selects the first available mode below and keeps it for the life of the window.
+At startup, `auto` selects the first available mode in the order shown below.
 
-| Priority | Transfer | Linux | macOS |
-|---|---|---|---|
-| 1 | `shm` (POSIX shared memory) | `/dev/shm` shared with the terminal | `shm_open` without `/dev/shm` |
-| 2 | `file` (file path) | `/dev/shm` (tmpfs) → system temporary directory | System temporary directory |
-| 3 | `inline` | PNG sent directly to the terminal | PNG sent directly to the terminal |
+| Mode | Description |
+|---|---|
+| `shm` | Uses shared memory. |
+| `file` | Uses temporary files. On Linux, casty prefers memory-backed files (tmpfs). |
+| `inline` | Sends images directly to the terminal. |
 
-On Linux even forced `file` prefers a private directory on tmpfs. If tmpfs is
-unavailable or fills up, casty uses the system temporary directory and keeps
-sending file paths (`t=f`). This works with bcon's default settings, even
-when POSIX shared memory transfer (`t=s`) is disabled.
-
-- **Detected SSH** forces `inline`, including in tmux and with explicit settings. Herdr, Zellij and shells without SSH indicators use local rules.
-- **Explicit modes** never fall back. `CASTY_TRANSPORT` overrides the mode saved in `casty://settings` or `~/.casty/config.json`.
-- **If forced `shm` fails**, casty exits before opening the page. Run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
-
-casty checks `SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY` and the tmux session's `SSH_CONNECTION` for SSH.
-See the [Linux terminal tests](test/README.md#linux-desktop-terminals-in-qemu).
+- When casty detects SSH, it always uses `inline`, even in tmux. Herdr and Zellij are exceptions.
+- `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
+- If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
 
 If bcon has shared memory disabled, set `allow_kitty_remote = true` under
 `[security]` in its config only for trusted sessions. This lets terminal output
 request access to local files and removal of shared memory objects.
 
-### macOS shared memory
-
-Apple Silicon and Intel Macs use an optional prebuilt Koffi binary. If it
-is missing, `auto` continues with the file probe. On an M1 Mac, `auto` selected
-shared memory in iTerm2, Ghostty, kitty and Rio, and file transfer in WezTerm
-20240203. See the [terminal checks and benchmarks](test/README.md#apple-m1-terminal-results).
+[Linux terminal tests](test/README.md#linux-desktop-terminals-in-qemu) · [M1 Mac terminal tests and benchmarks](test/README.md#apple-m1-terminal-results)
 
 ## Comparison
 
@@ -273,19 +260,7 @@ shared memory in iTerm2, Ghostty, kitty and Rio, and file transfer in WezTerm
 | Display | Kitty graphics | Character cells | Character cells |
 | Dependencies | Node.js + Chrome | Go + Firefox | Standalone |
 
-<details>
-<summary>Technical Details</summary>
-
-- Launches chrome-headless-shell and talks to it via raw CDP WebSocket
-- `Runtime.enable` is never sent (it breaks Google login — discovered the hard way)
-- Stealth patches are injected via `Page.addScriptToEvaluateOnNewDocument` before any page loads
-- During input, casty displays high-resolution screencast frames directly. Sustained changes such as video playback also keep this stream active with file or shared memory transfer on Linux and with adaptive JPEG on bcon. About two seconds after activity stops, a low-resolution stream resumes change detection and `Page.captureScreenshot` supplies high-resolution frames.
-- bcon file and shared memory transfers use adaptive JPEG→PNG: fast JPEG during scrolling/video, crisp PNG after things settle
-- Cell size is detected via CSI 16t (CSI 14t as a fallback) for auto-zoom
-
 [Source layout and implementation notes](CLAUDE.md) · [Running the tests](test/README.md)
-
-</details>
 
 ## Troubleshooting
 

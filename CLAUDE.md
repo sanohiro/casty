@@ -10,6 +10,12 @@ Remote desktop-like architecture: Chrome renders everything, casty bridges scree
 - Keep code concise and idiomatic
 - Prefer performance and readability
 
+## README guidelines
+
+- Keep README.md and README.ja.md concise and in sync. Write for users deciding whether casty works for them, how to set it up, and how to fix problems.
+- Use a table for compatibility. Put the observed result in its own column and keep setup instructions or limitations in the notes column. Do not repeat the table in prose.
+- Keep implementation details, protocol internals, and design rationale in CLAUDE.md. Put test procedures and detailed measurements in test/README.md. Link to them when useful.
+
 ## Architecture
 
 ```
