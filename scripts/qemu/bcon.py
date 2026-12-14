@@ -51,7 +51,7 @@ exec "$HOME/checkout/bin/casty.js" "$@"
     def check_transport(self):
         if self.term != "bcon":
             return
-        medium = {"file": "file: /tmp/casty-", "shm": "shared memory: /casty-"}[self.mode]
+        medium = {"file": "file: /dev/shm/casty-", "shm": "shared memory: /casty-"}[self.mode]
         reads = int(self.shell(f"tail -n +{self.start} bcon.log | grep -Fc 'reading image from {medium}' || true"))
         if reads < 2:
             raise AssertionError(f"No {self.mode} frames in bcon.log")

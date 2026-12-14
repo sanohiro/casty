@@ -245,11 +245,13 @@ At startup, `auto` selects the first available mode below and keeps it for the l
 | Priority | Transfer | Linux | macOS |
 |---|---|---|---|
 | 1 | `shm` (POSIX shared memory) | `/dev/shm` shared with the terminal | `shm_open` without `/dev/shm` |
-| 2 | `file` (file path) | System temporary directory | System temporary directory |
+| 2 | `file` (file path) | `/dev/shm` (tmpfs) → system temporary directory | System temporary directory |
 | 3 | `inline` | PNG sent directly to the terminal | PNG sent directly to the terminal |
 
-`shm` avoids writing a temporary file for each frame. Preferring `/dev/shm` for
-`file` transfers on Linux is a proposal and has not been implemented.
+On Linux even forced `file` prefers a private directory on tmpfs. If tmpfs is
+unavailable or fills up, casty uses the system temporary directory and keeps
+sending file paths (`t=f`). This works with bcon's default settings, even
+when POSIX shared memory transfer (`t=s`) is disabled.
 
 - **Detected SSH** forces `inline`, including in tmux and with explicit settings. Herdr, Zellij and shells without SSH indicators use local rules.
 - **Explicit modes** never fall back. `CASTY_TRANSPORT` overrides the mode saved in `casty://settings` or `~/.casty/config.json`.

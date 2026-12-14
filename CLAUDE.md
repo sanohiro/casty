@@ -183,7 +183,11 @@ to a pre-existing shell. The shared Chrome host does not decide the transport.
 
 Locally `CASTY_TRANSPORT` overrides the saved setting. `auto` probes shm and
 file using separate IDs before one DA1 sentinel (bcon assumes file support).
-Prefer shm, then file, then inline. Select once at startup. Explicit modes
+Prefer shm, then file, then inline. Linux file mode prefers a private directory
+under /dev/shm on tmpfs. Probe both file locations when available, even for
+forced file mode, except on bcon. Retry a failed tmpfs write in the system
+temp directory and keep using that location without changing the transport.
+Select the transport once at startup. Explicit modes
 never fall back. Forced shm requires a successful probe before Chrome starts.
 On macOS load only the architecture-specific optional Koffi prebuild when
 probing shm. Never invoke a compiler during install.

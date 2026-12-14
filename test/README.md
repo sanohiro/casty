@@ -204,6 +204,8 @@ external networking disabled. Only the overlay enables bcon's
 binary and uses the guest's Chromium Headless Shell. Both commands accept a
 sequence of transports and default to `file shm`. They verify the selected
 transport in bcon's log and check for leftover shared memory after exit.
+For `file`, expect a path under `/dev/shm/casty-*/` and a regular file read.
+For `shm`, expect a POSIX name such as `/casty-…`. Both use tmpfs on Linux.
 Screenshots, logs and benchmark JSON go under `work/qemu-*/`.
 
 The interaction test clicks a form, submits text, checks the HTTP request
