@@ -6,7 +6,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startScreencast, stopScreencast } from '../lib/browser.js';
-import { saveDownload } from '../lib/downloads.js';
+import { saveDownload, trackDownloads } from '../lib/downloads.js';
 
 function delayedClient() {
   const client = new EventEmitter();
@@ -253,4 +253,25 @@ test('a numbered download still fits the filename limit', async t => {
   await writeFile(join(dir, 'guid2'), 'more');
   const unicode = await saveDownload('guid2', '資料'.repeat(150) + '.txt', dir);
   assert.equal(unicode, '資料'.repeat(41) + '資.txt');
+});
+
+test('each tab close restores the download policy even after an earlier restore failed', async () => {
+  const control = new EventEmitter();
+  const calls = [], errors = [];
+  const failure = new Error('interrupted');
+  control.send = async (method, params) => {
+    calls.push({ method, params });
+    if (calls.length === 2) throw failure;
+  };
+  await trackDownloads(control, { dir: '/downloads', reportError: err => errors.push(err) });
+  control.emit('Target.targetDestroyed', { targetId: 'first' });
+  await nextTurn();
+  assert.deepEqual(errors, [failure]);
+  control.emit('Target.targetDestroyed', { targetId: 'second' });
+  await nextTurn();
+  assert.deepEqual(calls, Array(3).fill({
+    method: 'Browser.setDownloadBehavior',
+    params: { behavior: 'allowAndName', downloadPath: '/downloads', eventsEnabled: true },
+  }));
+  assert.deepEqual(errors, [failure]);
 });

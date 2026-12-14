@@ -121,12 +121,17 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     const page = await setupPage(browser, { width: 800, height: 600 });
     try {
       const saved = [];
+      await control.send('Target.setDiscoverTargets', { discover: true, filter: [{ type: 'page' }] });
       const tracking = await trackDownloads(control, { dir, saved: result => saved.push(result) });
       await page.client.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: dir, eventsEnabled: true });
       const begun = once(control, 'Browser.downloadWillBegin');
       void page.client.send('Page.navigate', { url: url + '/slow-download' }).catch(() => {});
       await within(begun, 3000);
+      const closed = new Promise(resolve => control.on('Target.targetDestroyed', e => {
+        if (e.targetId === page.targetId) resolve();
+      }));
       await control.send('Target.closeTarget', { targetId: page.targetId });
+      await within(closed, 3000);
       const done = new Promise(resolve => control.on('Browser.downloadProgress', e => { if (e.state === 'completed') resolve(); }));
       await within((async () => { while (!finishSlowDownload) await delay(20); })(), 3000);
       finishSlowDownload();
@@ -136,6 +141,15 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       await tracking.settle();
       assert.deepEqual(saved.map(({ name }) => name), ['slow (1).bin']);
       assert.equal(await readFile(join(dir, 'slow.bin'), 'utf8'), 'existing');
+
+      // Closing the other tab must not disable downloads in the surviving one.
+      const next = new Promise(resolve => control.on('Browser.downloadProgress', e => {
+        if (e.state === 'completed' || e.state === 'canceled') resolve(e.state);
+      }));
+      await client.send('Page.navigate', { url: url + '/download/next.txt' });
+      assert.equal(await within(next, 3000), 'completed');
+      await tracking.settle();
+      assert.equal(await readFile(join(dir, 'next.txt'), 'utf8'), 'download');
     } finally {
       page.client.close();
       control.close();
