@@ -77,7 +77,7 @@ cd casty && npm install
 
 Node.js と casty は WSL 2 内にインストールします。Windows 版の Rio や WezTerm では、WSL の共有メモリを利用できず、Linux のパスでファイルを開けないため、画像転送は `inline` のみです。
 
-共有メモリやファイル転送で高速化を試すには、casty と同じ WSL ディストリビューションに Linux 版の Ghostty や kitty をインストールし、[WSLg](https://learn.microsoft.com/ja-jp/windows/wsl/tutorials/gui-apps) で起動して casty を実行します。
+共有メモリやファイル転送で高速化を試すには、casty と同じ WSL ディストリビューションに Ghostty、kitty、Rio などの Kitty graphics 対応ターミナル（Linux 版）をインストールし、[WSLg](https://learn.microsoft.com/ja-jp/windows/wsl/tutorials/gui-apps) で起動して casty を実行します。
 
 [Rio の試験結果](docs/rio-wsl/README.ja.md) · [WezTerm でページが表示されない場合](#windows-版-wezterm-でページが表示されない)
 
