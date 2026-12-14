@@ -145,7 +145,7 @@ Mouse side buttons go back and forward. A horizontal swipe or tilt-wheel over th
 
 ### Page dialogs
 
-`alert`, `confirm`, `prompt` and unsaved-change warnings appear in the address bar.
+`alert`, `confirm`, `prompt` and unsaved-change warnings appear in the address bar. You can also click the dialog buttons with the mouse.
 
 <p><img src="docs/screenshot-alert.png" alt="An alert that Enter or Esc dismisses" width="780"></p>
 

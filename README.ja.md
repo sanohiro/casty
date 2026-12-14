@@ -145,7 +145,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 ### ページのダイアログ
 
-`alert`、`confirm`、`prompt`、未保存ページの離脱確認はアドレスバーに表示されます。
+`alert`、`confirm`、`prompt`、未保存ページの離脱確認はアドレスバーに表示されます。表示されたボタンはマウスでもクリックできます。
 
 <p><img src="docs/screenshot-alert.png" alt="EnterまたはEscで閉じる通知" width="780"></p>
 
