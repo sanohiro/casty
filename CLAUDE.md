@@ -49,9 +49,21 @@ Key points:
   or the seven-day window.
 - Test existing pins first when a Node.js major ships. Weekly macOS CI checks
   Node.js 22 and the latest stable release on Apple Silicon and Intel.
-  Before merging dependency updates, run `npm test` on Linux and verify the
-  macOS CDP and shared memory checks. Confirm that casty still works without
-  optional dependencies.
+
+Before adopting a candidate, including an urgent fix:
+
+1. Compare the candidate with the pinned release. Verify the upstream source
+   and npm release, inspect the package diff and investigate unexpected
+   changes to maintainers, scripts or bundled binaries.
+2. Test in a clean checkout with the proposed pins. Run
+   `npm install --ignore-scripts --omit=optional`, `npm audit` and `npm test`
+   on Linux. Verify the macOS CDP and shared memory CI checks with optional
+   packages installed. For Koffi changes, also check macOS fallback with
+   optional packages omitted.
+3. Record the reason, upstream release or advisory, tested versions, results
+   and relevant skips in the PR. Merge only after review and passing checks.
+   If a regression or suspicious change remains unexplained, keep the
+   existing pins and document the issue.
 
 ## Files
 
