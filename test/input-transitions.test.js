@@ -597,8 +597,13 @@ test('a cell size reply split across reads during a size query is never typed', 
   }
   assert.equal(text(), '');
   assert.ok(!events.some(e => e.type === 'rawKeyDown'));
-  // Outside a query Alt+] still reaches the page
+  // A reply after its query timed out, split right after ESC ], loses only Alt+]
   querying = false;
+  input('\x1b]'); await wait(75);
+  input('1337;ReportCellSize=17.00;8'); await turn();
+  input('.00;2.0\x1b\\'); await turn();
+  assert.equal(text(), '');
+  // Alt+] alone still reaches the page
   input('\x1b]'); await wait(75);
   assert.ok(events.some(e => e.type === 'rawKeyDown' && e.key === ']'));
 }));
