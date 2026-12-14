@@ -23,7 +23,7 @@ Chrome (headless-shell)      casty                Terminal (Ghostty/bcon/kitty)
 
 Key points:
 - Chrome does all rendering, JS execution, and WebRTC
-- casty is just a screen + input bridge (~7400 lines)
+- casty bridges screen frames and input events
 - Raw CDP via `ws` package (no Playwright runtime dependency)
 - `Runtime.enable` must never be sent (breaks Google login)
 
@@ -33,13 +33,13 @@ Key points:
   Unix socket, SIGWINCH, bash installer)
 - **Kitty graphics protocol** — bcon, kitty, Ghostty, etc.
 - Node.js >= 18
-- `unzip` (for Chrome auto-install)
+- Bash, plus `curl` and `unzip` for managed installs on macOS and x64 Linux, or `npx` on ARM64 Linux
 - chrome-headless-shell (auto-downloaded), or an explicitly selected external headless shell
 
 ## Files
 
 ```
-bin/casty            Shell wrapper (Chrome install/update, then casty.js)
+bin/casty            Shell wrapper for casty.js and host-invoked browser installer
 bin/casty.js         Entry point, terminal setup, main loop
 lib/cli.js           Command-line options
 lib/browser.js       CDP browser control, hybrid frame capture, stealth patches
@@ -126,14 +126,14 @@ capture, pointer input, and viewport changes are serialized.
   skip DA1 (a received cell size is always kept). tmux answers DA1 itself, so
   there the sentinel (startup only) is wrapped in passthrough for the outer terminal.
 - Each terminal is a window. A detached host starts one Chrome per profile and assigns new page targets to their originating window. Each terminal streams its own active tab directly. Closing the last window shuts down Chrome.
-- If a headless shell is already installed, the daily update check runs detached.
+- If a managed shell is installed, the daily update check runs detached. Explicitly selected shells skip installation and updates.
 
 ### Stealth Patches
 
 Injected via `Page.addScriptToEvaluateOnNewDocument` (no `Runtime.enable`).
 Hides headless signals: plugins, mimeTypes, languages, window.chrome,
 WebGL renderer, Permissions API, navigator.connection.
-UA is unified to macOS Chrome with matching platform string.
+The UA and platform match the host OS (macOS or Linux, including WSL 2).
 
 ### Kitty Graphics
 
@@ -153,7 +153,8 @@ pages). Each frame carries its own cursor move inside the passthrough, in outer
 coordinates from `tmux display` (pane offset, top status line), refreshed on
 resize: tmux syncs the outer cursor only when it redraws. OSC 52 writes also go
 through passthrough (tmux drops them by default); reads stay plain, since tmux
-consumes the outer reply: they need `set-clipboard on` and `get-clipboard request`.
+consumes the outer reply. With `set-clipboard on`, tmux 3.3–3.6 returns its paste
+buffer. On tmux 3.7+, add `get-clipboard request` to query the outer terminal.
 
 Adaptive format: JPEG during rapid updates, PNG refinement after idle (bcon file transfer).
 Other terminals and inline transfers always use PNG (Kitty protocol has no JPEG format code).
@@ -183,9 +184,9 @@ plausible value (at most two cells).
 
 ### Input
 
-- SGR 1006 mouse protocol for clicks, drag, scroll
+- SGR 1006 mouse reports for clicks, drag and scroll. Ghostty outside tmux also uses pixel coordinates (1016).
 - Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 300 px); stale wheel reports are discarded
-- A wheel report scrolls 100 px (a notch), or one terminal row (config `scrollStep`;
+- A wheel report scrolls 100 CSS px (a notch), or one terminal row (config `scrollStep`,
   `auto` = row when macOption):
   trackpads send one report per line of travel (Ghostty ~300/s on a flick,
   iTerm2 ~110/s, WezTerm at most one per frame, its delta dropped)

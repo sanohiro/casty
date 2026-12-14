@@ -15,7 +15,7 @@ We adapted a local copy of the [macOS tests](../../scripts/e2e) to start Windows
 
 - All [6 display checks](rio-report.json) passed. All four captures during scrolling showed page content. The first capture showing the destination arrived 172 ms after Enter in the address bar.
 - All [34 functional checks](rio-checks.json) passed, including drag selection, hints, navigation, Japanese text input, tabs and dialogs.
-- We clicked six targets located in window captures at rest, during motion, after scrolling, after shrinking the PTY and after going back. The maximum difference between the expected cell-center coordinates and those reported by the page was 0 CSS px.
+- We clicked six targets in each of five conditions — at rest, during motion, after scrolling, after shrinking the PTY and after going back. The maximum difference between the expected cell-center coordinates and those reported by the page was 0 CSS px.
 
 [Tab screenshot](tabs.png) · [Continuous rendering samples](rio-long.json) · [Final capture](animation.png)
 

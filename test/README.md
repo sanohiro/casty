@@ -1,4 +1,6 @@
-Run the test suite with:
+# Testing casty
+
+Run the test suite from the repository root after `npm install`.
 
 ```sh
 npm test
@@ -11,15 +13,25 @@ shell. To select another shell, set `CASTY_TEST_HEADLESS_SHELL`:
 CASTY_TEST_HEADLESS_SHELL=/path/to/chrome-headless-shell node --test test/hover.test.js
 ```
 
-To include the HTTP/WebSocket navigation and hint regressions, run the full
-suite with an explicit shell path:
+Set an explicit shell path to include navigation, hints, tabs, multi-window
+and media integration tests.
 
 ```sh
 CASTY_TEST_HEADLESS_SHELL=/path/to/chrome-headless-shell npm test
 ```
 
-The same command runs on macOS and Linux. If no managed shell or explicit path
-is available, the browser tests are skipped; they do not download a browser.
+On macOS and Linux, browser tests skip when their required shell is unavailable.
+The tests do not download a browser. To include the native Kitty parser test,
+set `CASTY_TEST_KITTY` to the kitty executable. For example, on macOS run
+
+```sh
+CASTY_TEST_KITTY=/Applications/kitty.app/Contents/MacOS/kitty \
+CASTY_TEST_HEADLESS_SHELL=/path/to/chrome-headless-shell npm test
+```
+
+The parser test checks six chunked transfers, one visible image after each
+transfer, reuse of two image IDs and release of both images on screen clear.
+It runs without opening a terminal window.
 
 The hover tests feed synthetic SGR pixel and cell reports into the production
 input handler, run the production CDP command queue and capture loop against a
@@ -77,11 +89,15 @@ which is ignored by Git. Standard output remains attached to the terminal.
 ## End-to-end check in a real terminal (macOS)
 
 ```sh
-npm run e2e -- [--terminal ghostty|kitty] [outDir]
-npm run bench:transport -- [--terminal ghostty|kitty] [--runs N] [outDir]
-npm run bench:actions -- [--terminal ghostty|kitty] [--reps N] [outDir]
-npm run e2e:checks -- [--terminal ghostty|kitty] [--only name,...] [outDir]
+npm run e2e -- [--terminal NAME] [outDir]
+npm run bench:transport -- [--terminal NAME] [--runs N] [outDir]
+npm run bench:actions -- [--terminal NAME] [--reps N] [outDir]
+npm run e2e:checks -- [--terminal NAME] [--only name,...] [outDir]
 ```
+
+Choose `ghostty` (default), `kitty`, `wezterm`, `iterm` or `rio`. Install the
+managed headless shell first by running `./bin/casty` once. The local harness
+links to `~/.casty/browsers`. For example, run `npm run e2e:checks -- --terminal kitty`.
 
 `e2e` opens a terminal window running casty on a local test page and checks,
 from captures of that window only: the startup frame and file transfer, a
@@ -101,10 +117,9 @@ back; drag selection, double click, copy, OSC 52 paste, a slider; hints
 paste/copy, emoji, resize while editing). In kitty it also reads the screen
 text over remote control.
 
-Every run uses a throwaway HOME (its own profile, config and bookmarks; only
-the downloaded headless shell is shared) and local pages, so nothing reaches
-the network. The clipboard is saved and restored around the checks; the test
-windows allow OSC 52 reads without a prompt.
+Local runs serve test pages locally and use a throwaway HOME with a separate
+profile, configuration and bookmarks. The checks save and restore clipboard
+text. OSC 52 reads depend on the terminal and its permissions.
 
 Input is injected through a pty relay (`scripts/e2e/relay.py`), so no
 Accessibility permission is needed and no keystrokes reach other apps. The
@@ -115,7 +130,8 @@ takes focus while the check runs. Screenshots and reports go to `outDir`.
 
 `--wrap tmux` (checks and actions) runs casty in a private tmux server with
 `allow-passthrough on`; `--tmux-conf 'set -g x y; ...'` adds options, e.g.
-`set -s set-clipboard on; set -s get-clipboard request` for OSC 52 reads.
+`set -s set-clipboard on; set -s get-clipboard request` for OSC 52 reads on
+tmux 3.7 or later. See [tmux setup](../README.md#tmux) for earlier versions.
 Verified: Ghostty and kitty, status line off or at the bottom. A status line
 on top draws correctly, but the checks' screen analysis does not handle it.
 
