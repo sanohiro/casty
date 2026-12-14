@@ -70,6 +70,7 @@ try {
 
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
 import { sendFrame, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks } from '../lib/kitty.js';
+import { expectSizeReplies } from '../lib/terminal-input.js';
 import { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, setImageShift } from '../lib/input.js';
 import { createInternalPages } from '../lib/internal-pages.js';
 import { connectWindow, WindowPage } from '../lib/window-session.js';
@@ -739,7 +740,7 @@ async function main() {
       queryingSize = true;
       let t;
       try { t = await getTermInfo({ keepAlive: true, previous: geometry }); }
-      finally { queryingSize = false; }
+      finally { queryingSize = false; expectSizeReplies(); }
       if (shuttingDown) return;
       if (['cols', 'rows', 'cellHeight', 'cellWidth'].every(k => t[k] === geometry[k])) {
         if (refreshFrameOrigin() && active) {
