@@ -302,12 +302,9 @@ Chrome plays audio on the machine running casty. SSH does not forward it to your
 
 ### Videos fail to load on ARM64 Linux
 
-Codec support depends on the headless-shell build. Some ARM64 Linux builds do
-not support H.264 video or AAC audio, even when AV1/VP9 video and Opus audio work.
-A video that fails to load or reports a duration of zero can be affected by this
-limitation. Changing the terminal's image transfer format does not add codecs.
+If a video fails to load or shows a duration of zero, your headless-shell build may lack H.264 or AAC support.
 
-Run the following from the source checkout as the same user running casty. The script selects the first YouTube tab it finds, otherwise the first page Chrome lists. Keep only the affected tab open to target it reliably.
+Keep only the affected tab open in casty. From the repository root, run this command as the user running casty.
 
 ```bash
 node scripts/diagnose-playback.mjs
