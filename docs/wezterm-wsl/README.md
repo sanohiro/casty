@@ -1,6 +1,6 @@
 # WezTerm on Windows with WSL 2
 
-[日本語](README.ja.md) · [ConPTY setup](../../README.md#updating-conpty)
+[日本語](README.ja.md) · [ConPTY setup](../../README.md#windows-with-wsl-2)
 
 With the ConPTY bundled with WezTerm 20240203, casty showed the address bar but the page stayed blank. A `wezterm record` capture of a small image sent through `wsl.exe` showed that the Kitty graphics command disappeared while the surrounding text survived. After we replaced `conpty.dll` and `OpenConsole.exe` in a separate copy of WezTerm, the recording contained the command and the page rendered. The updated setup passed **40 of 40 checks** with this update.
 

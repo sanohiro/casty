@@ -73,9 +73,7 @@ To use an existing standalone headless shell instead (not a desktop Chrome), pas
 
 ### Windows with WSL 2
 
-**We recommend Rio for running casty in WSL 2.** The [official Rio 0.5.32 Windows x64 installer](https://github.com/raphamorim/rio/releases/tag/v0.5.32) (`rio-installer-x86_64.msi`) includes a version of ConPTY that supports page graphics out of the box. See the [Rio test report](docs/rio-wsl/README.md).
-
-If you use WezTerm 20240203 on Windows, [update ConPTY](#updating-conpty). The bundled version drops Kitty graphics commands sent through `wsl.exe`, leaving only the address bar visible.
+[Rio](https://github.com/raphamorim/rio/releases) works out of the box and is recommended. WezTerm works too, but its bundled ConPTY is too old (only the address bar shows): replace `conpty.dll` and `OpenConsole.exe` next to `wezterm-gui.exe` with those from the latest [Microsoft.Windows.Console.ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY) package. Test reports: [Rio](docs/rio-wsl/README.md), [WezTerm](docs/wezterm-wsl/README.md).
 
 ### tmux
 
@@ -242,17 +240,6 @@ See [CLAUDE.md](CLAUDE.md) for the source layout and implementation notes.
 </details>
 
 ## Troubleshooting
-
-### Updating ConPTY
-
-On Windows x64, we verified that WezTerm 20240203 displays pages through `wsl.exe` with [Microsoft.Windows.Console.ConPTY 1.25.261109001](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.25.261109001). To try it without changing your installation, copy the WezTerm folder and extract these two files from the NuGet package (a ZIP archive) into the copy, next to `wezterm-gui.exe`, replacing both bundled files.
-
-- `runtimes/win-x64/native/conpty.dll`
-- `build/native/runtimes/x64/OpenConsole.exe`
-
-Run `.\wezterm-gui.exe start --always-new-process` from the copy to avoid reusing an existing WezTerm process. Open WSL and run casty as usual.
-
-[Windows WezTerm and WSL 2 test report](docs/wezterm-wsl/README.md)
 
 ### Only the address bar appears in bcon
 
