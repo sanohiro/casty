@@ -79,21 +79,13 @@ WSL 2 内に Node.js と casty をインストールし、Windows 側のター�
 
 ### ターミナルマルチプレクサ
 
-Linux の kitty 0.41.1 を外側の端末として、casty のページ表示を確認しました。
-
-| マルチプレクサ | ページ表示 | 設定・対処方法 |
-|---|---|---|
-| [tmux](#tmux) 3.5a | 表示できました | 画像コマンドを外側の端末に渡すため、パススルーを有効にします。 |
-| Zellij 0.46.1 | 表示できました | Zellij 自体が Kitty graphics に対応しており、追加設定は不要でした。 |
-| GNU Screen 4.9.1 | 画像データが文字列として表示されました | casty は Screen 専用のパススルーに未対応です。Screen の外で起動するか、tmux または Zellij を使ってください。 |
-
-tmux は画像コマンドを外側の端末に渡します。Zellij は自分で画像を読み込み、
-外側の端末への転送方式を選びます。macOS では casty → Zellij 0.46.1 が `file`、
-Zellij → kitty 0.45.0 が `inline` でした。
-[Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) も画像を自分で読み込みます。
-SSH 接続時にローカルと同じ判定をするのは、Herdr（`HERDR_PANE_ID`）と
-Zellij（`ZELLIJ`）のペインだけです。Zellij の [Kitty 画像設定](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol)
-は画像対応の有効・無効を切り替えるもので、tmux のようなパススルーにはなりません。
+| マルチプレクサ | ページ表示 | kitty での確認結果 |
+|---|:---:|---|
+| [tmux](#tmux) 3.5a | ○ | Linux。パススルーの有効化が必要です。 |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | Linux・macOS。SSH でもローカル扱いです。 |
+| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | ○ | macOS。SSH でもローカル扱いです。 |
+| [zmx](https://zmx.sh/) 1.0.2 | ○ | macOS。追加設定は不要です。 |
+| GNU Screen 4.9.1 | × | Linux。画像データが文字列として表示されました。 |
 
 #### tmux
 

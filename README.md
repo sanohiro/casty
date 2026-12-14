@@ -79,21 +79,13 @@ Install Node.js and casty inside WSL 2, then run casty from a WSL shell in your 
 
 ### Terminal multiplexers
 
-We tested casty with kitty 0.41.1 as the outer terminal on Linux.
-
-| Multiplexer | Page display | Setup |
-|---|---|---|
-| [tmux](#tmux) 3.5a | Works | Enable passthrough so image commands reach the outer terminal. |
-| Zellij 0.46.1 | Works | Zellij handles Kitty graphics directly. No extra configuration was needed. |
-| GNU Screen 4.9.1 | Image data appeared as text | casty has no Screen-specific passthrough. Run it outside Screen or use tmux or Zellij. |
-
-tmux passes graphics through to the outer terminal. Zellij reads the image
-itself and chooses its own transfer to the terminal. On macOS, we observed
-casty → Zellij 0.46.1 using `file` and Zellij → kitty 0.45.0 using `inline`.
-[Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) also reads images locally.
-Only Herdr (`HERDR_PANE_ID`) and Zellij (`ZELLIJ`) use local transfer rules
-when SSH is detected. Zellij's [Kitty graphics option](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol)
-enables or disables image support. It does not enable tmux-style passthrough.
+| Multiplexer | Page displayed | Notes (tested in kitty) |
+|---|:---:|---|
+| [tmux](#tmux) 3.5a | Yes | Linux. Enable passthrough. |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | Linux and macOS. Uses local transfer rules even over SSH. |
+| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | macOS. Uses local transfer rules even over SSH. |
+| [zmx](https://zmx.sh/) 1.0.2 | Yes | macOS. No extra setup needed. |
+| GNU Screen 4.9.1 | No | Linux. Image data appeared as text. |
 
 #### tmux
 
