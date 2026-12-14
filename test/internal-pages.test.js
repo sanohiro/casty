@@ -327,7 +327,12 @@ test('settings sync across tabs, windows and external edits without replacing dr
     }
     const wait = expression => until(() => js(expression), expression);
     if (ready) await wait("!document.getElementById('defaults').disabled");
-    return { js, wait, fill: (key, value) => js(`(() => {
+    async function save() {
+      await js("document.querySelector('#save').click()");
+      // Other windows can see the write before the submitting form receives its response.
+      await wait('!document.forms.settings.inert');
+    }
+    return { js, wait, save, fill: (key, value) => js(`(() => {
       const field = document.forms.settings.elements[${JSON.stringify(key)}];
       field.focus(); field.value = ${JSON.stringify(value)}; field.dispatchEvent(new Event('input', {bubbles:true}));
     })()`) };
@@ -342,12 +347,12 @@ test('settings sync across tabs, windows and external edits without replacing dr
   const b = await nextSettings();
   await b.fill('searchUrl', 'https://search.example/?q=');
   await a.fill('homeUrl', 'about:blank');
-  await a.js("document.querySelector('#save').click()");
+  await a.save();
   const homeField = 'document.forms.settings.homeUrl.value';
   await Promise.all([b.wait(homeField + " === 'about:blank'"), sibling.wait(homeField + " === 'about:blank'")]);
   assert.deepEqual(await b.js("[document.activeElement.name,document.forms.settings.searchUrl.value,document.querySelector('#save').disabled]"),
     ['searchUrl', 'https://search.example/?q=', false]);
-  await b.js("document.querySelector('#save').click()");
+  await b.save();
   await a.wait("document.forms.settings.searchUrl.value === 'https://search.example/?q='");
 
   await b.fill('homeUrl', 'https://mine.example/');
@@ -369,7 +374,7 @@ test('settings sync across tabs, windows and external edits without replacing dr
   right.stdin.write('\r');
   await b.wait('!' + conflict);
   assert.equal(await b.js(homeField), 'https://mine.example/');
-  await b.js("document.querySelector('#save').click()");
+  await b.save();
   await until(() => JSON.parse(readFileSync(path)).homeUrl === 'https://mine.example/', 'kept edit saved to the symlink target');
 
   // Hold the push just for this document so its save arrives with an old version.
@@ -377,9 +382,9 @@ test('settings sync across tabs, windows and external edits without replacing dr
   await b.fill('homeUrl', 'https://stale.example/');
   await a.wait(homeField + " === 'https://mine.example/'");
   await a.fill('homeUrl', 'https://newer.example/');
-  await a.js("document.querySelector('#save').click()");
+  await a.save();
   await sibling.wait(homeField + " === 'https://newer.example/'");
-  await b.js("document.querySelector('#save').click()");
+  await b.save();
   await b.wait(conflict + "?.textContent.includes('https://newer.example/')");
   assert.equal(await b.js(homeField), 'https://stale.example/');
   assert.equal(JSON.parse(readFileSync(path)).homeUrl, 'https://newer.example/');
@@ -416,6 +421,6 @@ test('settings sync across tabs, windows and external edits without replacing dr
   replace({ homeUrl: 'about:blank' });
   await sibling.wait(homeField + " === 'about:blank' && !document.querySelector('#save').disabled");
   assert.equal(await sibling.js('document.forms.settings.language.value'), 'fr');
-  await sibling.js("document.querySelector('#save').click()");
+  await sibling.save();
   await until(() => JSON.parse(readFileSync(path)).language === 'fr', 'draft saved after restoring the symlink target');
 });

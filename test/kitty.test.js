@@ -3,7 +3,7 @@ import test from 'node:test';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 const moduleUrl = new URL('../lib/kitty.js', import.meta.url);
@@ -330,9 +330,22 @@ test('a frame waits for the terminal to answer the previous one; silence is not 
       captureStdout(() => kitty.sendFrame(Buffer.from('four').toString('base64')));
       const late = captureStdout(() => kitty.sendFrame(Buffer.from('five').toString('base64')));
       assert.equal(late, '');
-      const released = await new Promise(resolve => {
-        const write = process.stdout.write;
-        process.stdout.write = chunk => { process.stdout.write = write; resolve(String(chunk)); return true; };
+      const write = process.stdout.write;
+      let timer;
+      const released = await new Promise((resolve, reject) => {
+        // Keep the event loop alive for the unref'ed ACK timer.
+        timer = setTimeout(() => reject(new Error('No frame after ACK timeout')), 3000);
+        process.stdout.write = function (chunk, ...args) {
+          // The test runner also writes binary reports to stdout.
+          if (typeof chunk !== 'string' || !chunk.startsWith(CURSOR_HOME)) {
+            return write.call(this, chunk, ...args);
+          }
+          resolve(chunk);
+          return true;
+        };
+      }).finally(() => {
+        clearTimeout(timer);
+        process.stdout.write = write;
       });
       assert.match(released, /a=T,f=100,t=f/);
     } finally { kitty.cleanup(); }
@@ -425,6 +438,21 @@ test('a size query still expects the replies of frames whose ack timed out', asy
       kitty.frameAcknowledged();
       assert.equal(kitty.holdFrames(true), 0);
       captureStdout(() => kitty.holdFrames(false));
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('a failed frame rename leaves no temporary file and falls back to inline PNG', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'file' }, kitty => {
+    try {
+      const first = captureStdout(() => kitty.sendFrame('YWJj'));
+      const file = Buffer.from(first.match(/;([A-Za-z0-9+/=]+)\x1b\\/)[1], 'base64').toString();
+      kitty.frameAcknowledged();
+      const next = join(dirname(file), 'frame-2.png');
+      mkdirSync(next);
+      const fallback = captureStdout(() => kitty.sendFrame('iVBORw0KGgo='));
+      assert.match(fallback, /;iVBORw0KGgo=/);
+      assert.equal(existsSync(next + '.tmp'), false);
     } finally { kitty.cleanup(); }
   });
 });

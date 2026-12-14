@@ -1,10 +1,12 @@
 # Testing casty
 
-Run the test suite from the repository root after `npm install`.
+Use Node.js 22 or later. Run `npm install` from the repository root, then run the test suite.
 
 ```sh
 npm test
 ```
+
+For release testing, run the suite on Node.js 22, 24 and 26 with the browser and Kitty checks enabled as described below.
 
 The hover integration tests automatically use an installed casty-managed headless
 shell. To select another shell, set `CASTY_TEST_HEADLESS_SHELL`:

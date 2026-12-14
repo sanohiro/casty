@@ -60,6 +60,8 @@ cd casty && npm install
 ./bin/casty
 ```
 
+After upgrading, close all casty windows and reopen casty so the shared browser host also runs the new version.
+
 Chrome Headless Shell is auto-installed to `~/.casty/browsers/` on first run.
 
 To use an existing standalone headless shell instead (not a desktop Chrome), pass `--headless-shell PATH` or set `"headlessShellPath"` in `~/.casty/config.json`. casty then skips its own download and updates. On Debian: `apt install chromium-headless-shell fonts-noto-cjk fonts-noto-color-emoji`, then use `/usr/bin/chromium-headless-shell`.
@@ -68,7 +70,7 @@ To use an existing standalone headless shell instead (not a desktop Chrome), pas
 
 - macOS, Linux, or Windows via WSL 2 (native Windows is not supported)
 - A terminal with **Kitty graphics protocol** support (tested on Ghostty, kitty, Rio 0.5, iTerm2 3.7, WezTerm 20240203, bcon)
-- Node.js >= 18
+- Node.js 22 or later. We recommend Node.js 24 or 26 LTS.
 - Bash. Automatic browser installation uses `curl` and `unzip` on macOS and x64 Linux, or `npx` on ARM64 Linux.
 
 ### Windows with WSL 2

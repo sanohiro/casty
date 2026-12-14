@@ -239,3 +239,18 @@ test('a finished download takes its suggested name without replacing an existing
     assert.equal(await readFile(join(dir, 'report (1).pdf'), 'utf8'), 'new');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('a numbered download still fits the filename limit', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'casty-download-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const name = 'a'.repeat(251) + '.pdf';
+  await writeFile(join(dir, name), 'old');
+  await writeFile(join(dir, 'guid'), 'new');
+  const result = await saveDownload('guid', name, dir);
+  assert.equal(result, 'a'.repeat(247) + ' (1).pdf');
+  assert.equal(await readFile(join(dir, name), 'utf8'), 'old');
+  assert.equal(await readFile(join(dir, result), 'utf8'), 'new');
+  await writeFile(join(dir, 'guid2'), 'more');
+  const unicode = await saveDownload('guid2', '資料'.repeat(150) + '.txt', dir);
+  assert.equal(unicode, '資料'.repeat(41) + '資.txt');
+});
