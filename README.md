@@ -75,11 +75,11 @@ To use an existing standalone headless shell instead (not a desktop Chrome), pas
 
 ### Windows with WSL 2
 
-Install Node.js and casty inside WSL 2, then run casty from a WSL shell in your Windows terminal. [Rio](https://github.com/raphamorim/rio/releases) 0.5.32 worked with its default settings. [Rio test report](docs/rio-wsl/README.md) · [Blank pages in WezTerm](#blank-pages-in-wezterm-on-windows)
+Install Node.js and casty inside WSL 2. Rio and WezTerm on Windows can only use `inline` image transfer because they cannot access WSL shared memory or open files using Linux paths.
 
-When launched normally on Windows, Rio and WezTerm cannot access WSL shared memory or open files using Linux paths. With the default `auto` setting, casty selects `inline` and sends image data directly to the terminal. This is expected and requires no configuration changes.
+For potentially faster transfers via shared memory or files, install a Linux terminal such as Ghostty or kitty in the same WSL distribution as casty. Launch it with [WSLg](https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps) and run casty there.
 
-To use shared memory or file transfer, install a Linux terminal with Kitty graphics support (such as Ghostty, kitty, Rio, or WezTerm) in the same WSL distribution as casty. Launch it with [WSLg](https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps) and run casty inside it. As on any Linux desktop, `auto` selects a transfer method supported by the terminal.
+[Rio test report](docs/rio-wsl/README.md) · [Blank pages in WezTerm](#blank-pages-in-wezterm-on-windows)
 
 ### Terminal multiplexers
 

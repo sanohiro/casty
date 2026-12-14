@@ -75,11 +75,11 @@ cd casty && npm install
 
 ### Windows で WSL 2 を使う場合
 
-WSL 2 内に Node.js と casty をインストールし、Windows 側のターミナルから WSL を開いて実行します。[Rio](https://github.com/raphamorim/rio/releases) 0.5.32 は既定の設定で動作しました。[Rio の試験結果](docs/rio-wsl/README.ja.md) · [WezTerm でページが表示されない場合](#windows-版-wezterm-でページが表示されない)
+Node.js と casty は WSL 2 内にインストールします。Windows 版の Rio や WezTerm では、WSL の共有メモリを利用できず、Linux のパスでファイルを開けないため、画像転送は `inline` のみです。
 
-Windows 版の Rio や WezTerm を通常どおり起動すると、WSL 内の共有メモリを利用できず、Linux のパスを指定してもファイルを開けません。そのため、既定の `auto` では画像データを端末に直接送る `inline` が選ばれます。これは正常な動作で、設定の変更は不要です。
+共有メモリやファイル転送で高速化を試すには、casty と同じ WSL ディストリビューションに Linux 版の Ghostty や kitty をインストールし、[WSLg](https://learn.microsoft.com/ja-jp/windows/wsl/tutorials/gui-apps) で起動して casty を実行します。
 
-共有メモリやファイル転送を使いたい場合は、casty と同じ WSL ディストリビューションに Kitty graphics 対応の Linux 版ターミナル（Ghostty、kitty、Rio、WezTerm など）をインストールし、[WSLg](https://learn.microsoft.com/ja-jp/windows/wsl/tutorials/gui-apps) で起動します。そのターミナルで casty を実行すると、通常の Linux 環境と同様に `auto` が利用可能な転送方式を選びます。
+[Rio の試験結果](docs/rio-wsl/README.ja.md) · [WezTerm でページが表示されない場合](#windows-版-wezterm-でページが表示されない)
 
 ### ターミナルマルチプレクサ
 
