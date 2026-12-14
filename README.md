@@ -86,7 +86,7 @@ To use shared memory or file transfer, install a Linux terminal with Kitty graph
 | Multiplexer | Page displayed | Notes (tested in kitty) |
 |---|:---:|---|
 | [tmux](#tmux) 3.5a | Yes | Linux. Enable passthrough. |
-| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | Transfers from casty to Zellij could not use `shm` even when the outer terminal supported it. `auto` selected `file` on Linux and macOS. Zellij reads images itself, so casty treats it as local even over SSH. |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | On Linux and macOS, `auto` selected `file` for transfers to Zellij even when the outer terminal supported `shm`. Linux prefers memory-backed temporary storage (tmpfs). **On macOS, writing a temporary file for each frame may increase SSD writes.** |
 | [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | Herdr reads Kitty images itself, so casty treats it as local even over SSH. `auto` selected `shm` on macOS. |
 | [zmx](https://zmx.sh/) 1.0.2 | Yes | macOS. No extra setup needed. |
 | GNU Screen 4.9.1 | No | Linux. Image data appeared as text. |

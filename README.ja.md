@@ -86,7 +86,7 @@ Windows 版の Rio や WezTerm を通常どおり起動すると、WSL 内の共
 | マルチプレクサ | ページ表示 | kitty での確認結果 |
 |---|:---:|---|
 | [tmux](#tmux) 3.5a | ○ | Linux。パススルーの有効化が必要です。 |
-| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | 外側の端末が `shm` 対応でも、casty から Zellij への転送には `shm` を使えませんでした。Linux・macOS ともに `auto` は `file` を選択しました。Zellij が画像を読み込むため、SSH でもローカル扱いです。 |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | 外側の端末が `shm` 対応でも、Zellij への転送では Linux・macOS ともに `auto` が `file` を選びました。Linux ではメモリ上の一時領域（tmpfs）を優先します。**macOS ではフレームごとに一時ファイルを作るため、SSD への書き込みが増える場合があります。** |
 | [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | ○ | Herdr が Kitty 画像を読み込むため、SSH でもローカル扱いです。`auto` では macOS で `shm` が選ばれました。 |
 | [zmx](https://zmx.sh/) 1.0.2 | ○ | macOS。追加設定は不要です。 |
 | GNU Screen 4.9.1 | × | Linux。画像データが文字列として表示されました。 |
