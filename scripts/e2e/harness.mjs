@@ -180,9 +180,6 @@ mode = "Plain"
 // tmuxConf adds lines to it); 'ssh' runs it on the SSH host, 'ssh-tmux' in tmux there
 export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, rows = 32, fontSize = 14, outDir, wrap, tmuxConf = '' }) {
   const remote = wrap === 'ssh' || wrap === 'ssh-tmux';
-  if (!remote && process.env.CASTY_EXPERIMENTAL_MAC_SHM === '1') {
-    env = { CASTY_EXPERIMENTAL_MAC_SHM: '1', ...env };
-  }
   env = { HOME: env.HOME ?? isolatedHome({}, { remote }), ...env };
   const work = mkdtempSync(join(remote ? ssh.work : tmpdir(), 'casty-e2e-'));
   outDir ??= join(work, 'out');

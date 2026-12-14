@@ -350,7 +350,7 @@ test('settings sync across tabs, windows and external edits without replacing dr
     const field = document.forms.settings.transport;
     return [field.value, field.disabled, !!field.querySelector('[value=shm]')];
   })()`;
-  assert.deepEqual(await a.js(transfer), process.platform === 'linux' ? ['shm', false, true] : ['auto', false, false]);
+  assert.deepEqual(await a.js(transfer), ['linux', 'darwin'].includes(process.platform) ? ['shm', false, true] : ['auto', false, false]);
   assert.deepEqual(await b.js(transfer), ['inline', true, false]);
   await b.fill('searchUrl', 'https://search.example/?q=');
   await a.fill('homeUrl', 'about:blank');

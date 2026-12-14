@@ -19,7 +19,7 @@ function tmuxWrap(seq) {
 }
 
 async function withKitty(env, fn) {
-  const keys = ['CASTY_EXPERIMENTAL_MAC_SHM', 'TMUX', 'TMUX_PANE', 'ZELLIJ', 'TERM_PROGRAM', 'CASTY_TRANSPORT', 'SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'];
+  const keys = ['TMUX', 'TMUX_PANE', 'ZELLIJ', 'TERM_PROGRAM', 'CASTY_TRANSPORT', 'SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'];
   function apply(values) {
     for (const key of keys) {
       if (values[key] === undefined) delete process.env[key];
@@ -366,7 +366,7 @@ test('inline keeps two frames in flight; size queries hold frames; a silent term
 });
 
 test('SSH always sends inline PNG without a file or shared memory probe', async () => {
-  assert.equal(transferContext('darwin', {}), 'local');
+  assert.equal(transferContext('darwin', {}), 'mac-shm');
   assert.equal(transferContext('linux', {}), 'linux');
   for (const variable of ['SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY']) {
     for (const setting of ['auto', 'file', 'shm', 'inline']) {
@@ -400,8 +400,9 @@ echo "$SESSION_VALUE"
 
 test('SSH takes precedence inside tmux and Zellij', async () => {
   for (const mux of [{ TMUX: '/tmp/tmux-1/default,1,0' }, { ZELLIJ: '0' }]) {
-    await withKitty({ ...mux, SSH_CONNECTION: '192.0.2.1 4000 192.0.2.2 22', CASTY_TRANSPORT: 'file' }, kitty => {
+    await withKitty({ ...mux, SSH_CONNECTION: '192.0.2.1 4000 192.0.2.2 22', CASTY_TRANSPORT: 'shm' }, kitty => {
       try {
+        kitty.finishTransportProbe();
         assert.equal(kitty.transport, 'inline');
         assert.equal(kitty.fileProbeQuery(), '');
         const frame = captureStdout(() => kitty.sendFrame('iVBORw0KGgo='));
@@ -416,7 +417,7 @@ test('auto transport probes unknown terminals and switches to file on OK', async
   await withKitty({ TMUX: undefined, TERM_PROGRAM: 'ghostty' }, async (kitty) => {
     assert.equal(kitty.transport, 'inline');
     const query = kitty.fileProbeQuery();
-    const m = query.match(/^\x1b_Ga=q,t=f,f=100,i=(\d+);([A-Za-z0-9+/=]+)\x1b\\$/);
+    const m = query.match(/\x1b_Ga=q,t=f,f=100,i=(\d+);([A-Za-z0-9+/=]+)\x1b\\$/);
     assert.ok(m, JSON.stringify(query));
     const file = Buffer.from(m[2], 'base64').toString();
     assert.equal(readFileSync(file).subarray(1, 4).toString(), 'PNG');
@@ -426,24 +427,29 @@ test('auto transport probes unknown terminals and switches to file on OK', async
     assert.equal(kitty.transport, 'inline');
     kitty.checkFileProbeReply(`\x1b[6;20;10t\x1b_Gi=${m[1]};OK\x1b\\\x1b[?62c`);
     assert.equal(kitty.transport, 'file');
+    kitty.finishTransportProbe();
+    kitty.checkFileProbeReply(`\x1b_Gi=${kitty.windowImageId(0x7ca58)};OK\x1b\\`);
+    assert.equal(kitty.transport, 'file');
     const output = captureStdout(() => kitty.sendFrame(Buffer.from('frame').toString('base64')));
     assert.match(output, /\x1b_Ga=T,f=100,t=f,/);
     kitty.cleanup();
   });
 });
 
-test('known terminals skip the transport probe; tmux probes through passthrough', async () => {
+test('bcon skips the file probe; tmux probes through passthrough', async () => {
   await withKitty({ TMUX: undefined, TERM_PROGRAM: 'bcon' }, async (kitty) => {
     assert.equal(kitty.transport, 'file');
-    assert.equal(kitty.fileProbeQuery(), '');
+    try { assert.doesNotMatch(kitty.fileProbeQuery(), /t=f,/); }
+    finally { kitty.cleanup(); }
   });
   await withKitty({ TMUX: '/tmp/tmux-1/default,1,0', TERM_PROGRAM: 'tmux' }, async (kitty) => {
     const query = kitty.fileProbeQuery();
     // Wrapped for the outer terminal, every ESC doubled inside the envelope
-    assert.match(query, /^\x1bPtmux;\x1b\x1b_Ga=q,t=f,f=100,i=\d+;[A-Za-z0-9+/=]+\x1b\x1b\\\x1b\\$/);
+    assert.match(query, /\x1bPtmux;\x1b\x1b_Ga=q,t=f,f=100,i=\d+;[A-Za-z0-9+/=]+\x1b\x1b\\\x1b\\$/);
     assert.equal(kitty.transport, 'inline');
     kitty.checkFileProbeReply(`\x1b_Gi=${kitty.windowImageId(0x7ca57)};OK\x1b\\`);
     assert.equal(kitty.transport, 'file');
+    kitty.cleanup();
   });
 });
 
@@ -476,7 +482,7 @@ test('a size query still expects the replies of frames whose ack timed out', asy
   });
 });
 
-test('a failed frame rename leaves no temporary file and falls back to inline PNG', async () => {
+test('a failed frame rename cleans up without sending inline in forced file mode', async () => {
   await withKitty({ CASTY_TRANSPORT: 'file' }, kitty => {
     try {
       const first = captureStdout(() => kitty.sendFrame('YWJj'));
@@ -485,17 +491,39 @@ test('a failed frame rename leaves no temporary file and falls back to inline PN
       const next = join(dirname(file), 'frame-2.png');
       mkdirSync(next);
       const fallback = captureStdout(() => kitty.sendFrame('iVBORw0KGgo='));
-      assert.match(fallback, /;iVBORw0KGgo=/);
+      assert.equal(fallback, '');
+      assert.equal(kitty.transport, 'file');
       assert.equal(existsSync(next + '.tmp'), false);
     } finally { kitty.cleanup(); }
   });
+});
+
+test('forced shm never accepts a file reply or an unanswered probe', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'shm' }, kitty => {
+    try {
+      assert.doesNotMatch(kitty.fileProbeQuery(), /t=f,/);
+      kitty.checkFileProbeReply(`\x1b_Gi=${kitty.windowImageId(0x7ca57)};OK\x1b\\`);
+      assert.throws(kitty.finishTransportProbe, /transport=shm unavailable/);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('explicit file and inline skip probes and ignore replies', async () => {
+  for (const mode of ['file', 'inline']) {
+    await withKitty({ CASTY_TRANSPORT: mode }, kitty => {
+      assert.equal(kitty.fileProbeQuery(), '');
+      kitty.checkFileProbeReply(`\x1b_Gi=${kitty.windowImageId(0x7ca58)};OK\x1b\\`);
+      kitty.finishTransportProbe();
+      assert.equal(kitty.transport, mode);
+    });
+  }
 });
 
 test('local shm prefers shared memory, then a confirmed file, then inline', {
   skip: !(process.platform === 'linux' && existsSync('/dev/shm') ||
     process.platform === 'darwin' && process.env.CASTY_TEST_MAC_SHM),
 }, async t => {
-  const env = { CASTY_EXPERIMENTAL_MAC_SHM: '1', CASTY_TRANSPORT: 'shm', TERM_PROGRAM: 'kitty' };
+  const env = { CASTY_TRANSPORT: 'auto', TERM_PROGRAM: 'kitty' };
   for (const first of ['file', 'shm']) {
     await withKitty(env, kitty => {
       try {
@@ -516,13 +544,14 @@ test('local shm prefers shared memory, then a confirmed file, then inline', {
           kitty.checkFileProbeReply(reply(file));
         }
         assert.equal(kitty.transport, 'shm');
+        kitty.finishTransportProbe();
         if (first === 'shm') {
           // Fail the next POSIX name allocation after both probes succeeded.
           const random = t.mock.method(crypto, 'randomBytes', () => { throw new Error('no name'); });
           try {
             syncBuiltinESMExports();
-            assert.match(captureStdout(() => kitty.sendFrame('YWJj')), /a=T,f=100,t=f,/);
-            assert.equal(kitty.transport, 'file');
+            assert.equal(captureStdout(() => kitty.sendFrame('YWJj')), '');
+            assert.equal(kitty.transport, 'shm');
           } finally {
             random.mock.restore();
             syncBuiltinESMExports();
@@ -552,9 +581,10 @@ test('Linux shm probes, sends private one-use names and cleans up unread frames'
           const id = probe.match(/i=(\d+);/)[1];
           assert.equal(readFileSync(pathOf(probe)).subarray(1, 4).toString(), 'PNG');
           kitty.checkFileProbeReply(`\x1b_Gi=${id};ENOENT\x1b\\`);
-          assert.equal(kitty.transport, terminal === 'bcon' ? 'file' : 'inline');
+          assert.throws(kitty.finishTransportProbe, /transport=shm unavailable/);
           rmSync(paths[0]); // Terminal consumes the probe.
           kitty.checkFileProbeReply(`\x1b_Gi=${id};OK\x1b\\`);
+          kitty.finishTransportProbe();
           assert.equal(kitty.transport, 'shm');
           assert.equal(kitty.selectCaptureFormat(), terminal === 'bcon' ? 'jpeg' : 'png');
           const send = data => kitty.sendFrame(Buffer.from(data).toString('base64'));
@@ -602,6 +632,7 @@ print(screen.grman.image_count, out.getvalue().decode('ascii'))
     };
     try {
       kitty.checkFileProbeReply(parse(kitty.fileProbeQuery()));
+      kitty.finishTransportProbe();
       assert.equal(kitty.transport, 'shm');
       const frame = captureStdout(() => kitty.sendFrame(noisePng(1)));
       assert.match(parse(frame), /^1 /);

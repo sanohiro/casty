@@ -25,6 +25,7 @@ try {
   process.stdout.write(kitty.fileProbeQuery() + '\x1b[c');
   await ack();
   kitty.checkFileProbeReply(reply);
+  kitty.finishTransportProbe();
   for (let i = 0; i < 330; i++) {
     reply = '';
     const start = performance.now();

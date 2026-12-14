@@ -87,7 +87,7 @@ Linux の kitty 0.41.1 を外側の端末として、casty のページ表示を
 | Zellij 0.46.1 | 表示できました | Zellij 自体が Kitty graphics に対応しており、追加設定は不要でした。 |
 | GNU Screen 4.9.1 | 画像データが文字列として表示されました | casty は Screen 専用のパススルーに未対応です。Screen の外で起動するか、tmux または Zellij を使ってください。 |
 
-tmux と Zellij では、ローカルで既定の `auto` を使うとファイル転送が選ばれ、SSH を検出すると inline 転送に切り替わりました。
+tmux や Zellij の中でも SSH を検出した場合は、転送方式の指定にかかわらず `inline` を使います。
 
 #### tmux
 
@@ -226,54 +226,42 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `headlessShellPath` | 外部の standalone headless shell の実行ファイル | 空（自動取得版） |
 | `searchUrl` | 検索 URL の先頭部分。末尾にエンコードした検索語を追加 | `https://www.google.com/search?q=` |
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
-| `transport` | 画像転送方式: `auto`, `file`, `shm`, `inline` | `auto` (bcon→file、他は起動時の確認で読めれば file（ローカルの kitty や Ghostty など）、だめなら inline) |
+| `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto`（ローカルは shm → file → inline、SSH は inline） |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file / shm 転送のみ。他は PNG） | `auto` (bcon の file / shm 転送では JPEG と PNG を自動切替、それ以外は PNG) |
 | `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
 | `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（Option 変換が有効なら `line`、無効なら `notch`。macOS では既定で有効） |
 | `media` | WebRTC 用カメラ/マイク有効化（実験的、`ffmpeg` 必要） | `false` |
 
-### Linux で共有メモリ転送を試す
+### 画像転送方式の選択
 
-動画再生やスクロールの滑らかさを重視する方は、POSIX 共有メモリ転送を試してみてください。
-効果は端末によって異なります。[Linux 仮想環境でのテスト](test/README.md#linux-desktop-terminals-in-qemu)では、
-Ghostty、WezTerm、kitty、Rio、bcon のすべてで動作を確認しました。
-既定の `auto` では、いずれもファイル転送が選ばれました。
+Linux と macOS の `auto` は起動時に端末の対応状況を確認し、共有メモリ（`shm`）、
+ファイル（`file`）、インライン（`inline`）の順で使える方式を選びます。
+共有メモリならフレームごとの一時ファイル書き込みが不要です。選んだ方式は終了まで固定です。
 
-```sh
-CASTY_TRANSPORT=shm casty
-```
+`casty://settings` または `~/.casty/config.json` の `transport` で指定できます。
+環境変数 `CASTY_TRANSPORT` は保存済みの設定より優先されます。
+直接指定した場合は、別の方式に切り替わりません。`shm` を指定して端末の対応を確認できなかった場合は、
+ページを開く前にエラーを表示して終了します。設定を戻すには
+`CASTY_TRANSPORT=auto casty casty://settings` で起動してください。
 
-このコマンドで今回だけ試せます。常に使うには、`casty://settings` で **Shared memory**
-を選ぶか、`~/.casty/config.json` に `"transport": "shm"` を設定して casty を再起動します。
+SSH を検出した場合は tmux や Zellij の中でも常に `inline` です。
+`SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY` に加え、tmux では再接続時のセッションの
+`SSH_CONNECTION` も確認します。既存のシェルに SSH 情報がない場合は
+`CASTY_TRANSPORT=inline casty` で起動してください。
 
-Kitty の `t=s` で画像を渡すには、casty と端末が同じ `/dev/shm` にアクセスできる必要があります。
-共有メモリが使えない場合、bcon または起動時にファイルを読めた端末では `file` に、
-どちらも使えない場合は `inline` に切り替わります。
-通常、共有メモリを選択できるのはローカルの Linux だけです。Linux 以外では `shm` は `auto` と同じ動作です。
-`SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY` のいずれかで SSH 接続を検出すると、
-そのウィンドウでは画像転送を inline に固定します。保存済みの設定は変わりません。
+Linux では casty と端末が同じ `/dev/shm` にアクセスできる必要があります。
+[Linux 仮想環境でのテスト](test/README.md#linux-desktop-terminals-in-qemu)
 
 bcon で共有メモリ転送が無効な場合は、設定ファイルの `[security]` に
 `allow_kitty_remote = true` を設定します。端末への出力からローカルファイルの読み取りや
 共有メモリの削除を要求できるようになるため、信頼できるセッションでのみ有効にしてください。
 
-### macOS の共有メモリ転送（試験機能）
+### macOS の共有メモリ転送
 
-Apple Silicon または Intel Mac のローカル端末で試すには、このリポジトリで
-`npm install` を実行した後、次のコマンドで起動します。
-
-```sh
-CASTY_EXPERIMENTAL_MAC_SHM=1 CASTY_TRANSPORT=shm ./bin/casty
-```
-
-ビルド済みの Koffi を使うため、手元でのコンパイルは不要です。バイナリを読み込めない場合は
-`auto` を使います。共有メモリが使えないときは、起動時にファイルを読めた端末では
-`file` に、どちらも使えないときは `inline` に切り替わります。
-試験用の環境変数を指定しなければ、設定ファイルに `shm` と書いてあっても macOS では
-従来どおり `auto` として扱います。
-
-M1 Mac では iTerm2、Ghostty、kitty、Rio で共有メモリ転送を確認しました。
-WezTerm 20240203 では `shm` を指定すると自動的に `file` に切り替わりました。
+Apple Silicon と Intel Mac ではオプションのビルド済み Koffi を使います。
+読み込めない場合、`auto` はファイル転送を試します。
+M1 Mac では `auto` で iTerm2、Ghostty、kitty、Rio が `shm`、
+WezTerm 20240203 が `file` を選択しました。
 [端末別の動作確認と速度測定](test/README.md#apple-m1-terminal-results)
 
 ## 比較

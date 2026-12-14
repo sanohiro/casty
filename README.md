@@ -87,7 +87,7 @@ We tested casty with kitty 0.41.1 as the outer terminal on Linux.
 | Zellij 0.46.1 | Works | Zellij handles Kitty graphics directly. No extra configuration was needed. |
 | GNU Screen 4.9.1 | Image data appeared as text | casty has no Screen-specific passthrough. Run it outside Screen or use tmux or Zellij. |
 
-With tmux and Zellij, `auto` selected file transfer locally. When casty detected SSH, it sent images inline.
+SSH detection takes priority inside tmux and Zellij, including when a local transport is forced.
 
 #### tmux
 
@@ -226,57 +226,43 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
 | `searchUrl` | URL prefix to which casty appends the encoded search terms | `https://www.google.com/search?q=` |
 | `language` | Browser language, such as `ja-JP` | System locale |
-| `transport` | Image transfer: `auto`, `file`, `shm`, `inline` | `auto` (bcon→file; others→file if a startup probe succeeds, e.g. local kitty or Ghostty, else inline) |
+| `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` (local: shm → file → inline, SSH: inline) |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
 
-### Try shared memory on Linux
+### Image transfer
 
-For smoother video or scrolling, try POSIX shared memory and compare it with
-the default `auto` setting. Performance varies by terminal. We tested both
-modes on Ghostty, WezTerm, kitty, Rio and bcon in [Linux VMs](test/README.md#linux-desktop-terminals-in-qemu).
-All five used file transfer in `auto` mode.
+On Linux and macOS, `auto` checks the local terminal once at startup. It prefers
+POSIX shared memory (`shm`), then file transfer, then inline PNG. Shared memory
+avoids writing a temporary file for each frame. The selected mode stays fixed
+until the window closes.
 
-```sh
-CASTY_TRANSPORT=shm casty
-```
+Choose a mode in `casty://settings` or set `transport` in `~/.casty/config.json`.
+`CASTY_TRANSPORT` overrides that choice for one launch. Explicit modes never
+fall back. If the terminal cannot confirm `shm`, casty reports an error and
+exits before opening the page. To recover from an incompatible saved setting,
+run `CASTY_TRANSPORT=auto casty casty://settings`.
 
-This applies to one run. To keep using shared memory, choose **Shared memory**
-in `casty://settings` or set `"transport": "shm"` in `~/.casty/config.json` and restart casty.
+Detected SSH always forces `inline`, even inside tmux or Zellij. casty checks
+`SSH_CONNECTION`, `SSH_CLIENT` and `SSH_TTY`, plus the tmux session's
+`SSH_CONNECTION` on reattach. If a reused shell lacks SSH indicators,
+run `CASTY_TRANSPORT=inline casty`.
 
-casty and the terminal must share `/dev/shm` for Kitty `t=s` transfers.
-If shared memory fails, casty uses file transfer on bcon or when the terminal
-confirmed file access at startup. Otherwise it sends PNG inline.
-By default only local Linux windows offer the shared memory option.
-Other operating systems treat `shm` as `auto`. When casty detects SSH via `SSH_CONNECTION`,
-`SSH_CLIENT` or `SSH_TTY`, it always uses inline transfer and disables the
-transfer selector for that window. Your saved preference stays unchanged.
+On Linux, casty and the terminal must share `/dev/shm`.
+See the [Linux terminal tests](test/README.md#linux-desktop-terminals-in-qemu).
 
 If bcon has shared memory disabled, set `allow_kitty_remote = true` under
 `[security]` in its config only for trusted sessions. This lets terminal output
 request access to local files and removal of shared memory objects.
 
-### Experimental macOS shared memory
+### macOS shared memory
 
-To test the macOS sender for one local session on Apple Silicon or Intel,
-run the following command from this checkout after `npm install`.
-
-```sh
-CASTY_EXPERIMENTAL_MAC_SHM=1 CASTY_TRANSPORT=shm ./bin/casty
-```
-
-This uses an optional, prebuilt Koffi binary. No local compilation is needed.
-If the binary cannot load, casty uses `auto`. If shared memory fails, casty uses
-file transfer when the startup file probe succeeded, then inline PNG if needed.
-Without the experimental
-flag a saved `shm` setting continues to behave like `auto` on macOS.
-
-On an M1 Mac, iTerm2, Ghostty, kitty and Rio used shared memory.
-WezTerm 20240203 rejected the shared memory probe and automatically
-used file transfer. See the
-[terminal checks and benchmarks](test/README.md#apple-m1-terminal-results).
+Apple Silicon and Intel Macs use an optional prebuilt Koffi binary. If it
+is missing, `auto` continues with the file probe. On an M1 Mac, `auto` selected
+shared memory in iTerm2, Ghostty, kitty and Rio, and file transfer in WezTerm
+20240203. See the [terminal checks and benchmarks](test/README.md#apple-m1-terminal-results).
 
 ## Comparison
 

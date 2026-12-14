@@ -17,7 +17,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : def; };
 const terminal = opt('--terminal', 'ghostty');
 const transport = opt('--transport', 'auto');
-const expected = opt('--expect', transport === 'auto' ? 'file' : transport);
+const expected = opt('--expect', transport === 'auto' ? null : transport);
 const env = { CASTY_TRANSPORT: transport };
 const outDir = args[0];
 if (outDir) mkdirSync(outDir, { recursive: true });
@@ -67,7 +67,7 @@ await step('startup', async () => {
   s = await launch({ terminal, env, url: `http://127.0.0.1:${port}/a`, outDir });
   await sleep(500);
   const colors = colorsOf((await s.screenshot('startup')).img);
-  if (s.info.transport !== expected) throw new Error(`transport=${s.info.transport}, expected ${expected}`);
+  if (expected && s.info.transport !== expected) throw new Error(`transport=${s.info.transport}, expected ${expected}`);
   if (colors.some(c => c !== 'red')) throw new Error(`expected red page, saw ${colors}`);
   return { firstFrameMs: s.firstFrameMs, ...s.info, colors };
 });
@@ -139,6 +139,7 @@ if (results[0].ok) {
 }
 
 if (s) await step('frame transport', async () => {
+  const expected = s.info.transport;
   const frames = s.trace().filter(e => e.event === 'frame-sent');
   const modes = [...new Set(frames.map(e => e.transport))];
   if (modes.length !== 1 || modes[0] !== expected) throw new Error(`expected ${expected}, saw ${modes}`);

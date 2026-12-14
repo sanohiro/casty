@@ -92,7 +92,7 @@ exec node "$HOME/checkout/scripts/qemu/replay.mjs"
         events = [json.loads(line) for line in trace.splitlines()]
         modes = sorted({e["transport"] for e in events if e["event"] == "frame-sent"})
         print("actual", modes)
-        expected = "file" if self.mode == "auto" else self.mode
+        expected = "shm" if self.mode == "auto" else self.mode
         if modes != [expected]:
             raise AssertionError(f"Expected {expected} frames, saw {modes}")
         if not ok:
@@ -137,7 +137,7 @@ def run(term, path):
         guest.install(term)
         if args.bench:
             guest.video()
-        for i, mode in enumerate(args.modes or ["file" if term == "bcon" else "auto", "shm"]):
+        for i, mode in enumerate(args.modes or ["file", "shm"]):
             print(mode)
             guest.artifacts = path / f"{i}-{mode}"
             guest.artifacts.mkdir()

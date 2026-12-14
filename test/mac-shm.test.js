@@ -5,11 +5,9 @@ import test from 'node:test';
 import { transferContext } from '../lib/config.js';
 import { bindMacShm } from '../lib/mac-shm.js';
 
-test('macOS shared memory requires opt-in and never overrides SSH', () => {
-  const env = { CASTY_EXPERIMENTAL_MAC_SHM: '1' };
-  assert.equal(transferContext('darwin', {}), 'local');
-  assert.equal(transferContext('darwin', env), 'mac-shm');
-  assert.equal(transferContext('darwin', { ...env, SSH_TTY: '/dev/ttys001' }), 'ssh');
+test('macOS supports automatic shared memory and never overrides SSH', () => {
+  assert.equal(transferContext('darwin', {}), 'mac-shm');
+  assert.equal(transferContext('darwin', { SSH_TTY: '/dev/ttys001' }), 'ssh');
 });
 
 test('Darwin shm writes clean up only objects created by this process', () => {
@@ -48,7 +46,7 @@ test('macOS publishes a Kitty probe and a frame across processes', {
 }, async t => {
   const saved = { ...process.env };
   t.after(() => { process.env = saved; });
-  process.env = { ...saved, CASTY_EXPERIMENTAL_MAC_SHM: '1', CASTY_TRANSPORT: 'shm',
+  process.env = { ...saved, CASTY_TRANSPORT: 'shm',
     TERM_PROGRAM: 'kitty', SSH_CONNECTION: '', SSH_CLIENT: '', SSH_TTY: '', TMUX: '' };
   const kitty = await import('../lib/kitty.js');
   t.after(kitty.cleanup);
@@ -80,6 +78,7 @@ else:
   assert.match(query, /a=q,t=s,/);
   assert.equal(read(query, 8, true), hash(Buffer.from('89504e470d0a1a0a', 'hex')));
   kitty.checkFileProbeReply(`\x1b_Gi=${query.match(/i=(\d+);/)[1]};OK\x1b\\`);
+  kitty.finishTransportProbe();
   assert.equal(kitty.transport, 'shm');
   const bytes = randomBytes(1024 * 1024 + 17);
   const write = process.stdout.write;

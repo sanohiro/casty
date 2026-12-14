@@ -102,7 +102,7 @@ managed headless shell first by running `./bin/casty` once. The local harness
 links to `~/.casty/browsers`. For example, run `npm run e2e:checks -- --terminal kitty`.
 
 `e2e` opens a terminal window running casty on a local test page and checks,
-from captures of that window only: the startup frame and file transfer, a
+from captures of that window only: the startup frame and selected transport, a
 click, scrolling without blank frames, resize, address-bar navigation, and
 quit. `bench:transport` runs casty with `CASTY_TRANSPORT=inline` and `file`
 alternately on a photo-like page and reports idle wheel-to-frame time, frame
@@ -249,11 +249,12 @@ npm run e2e:linux
 npm run bench:linux
 # Select specific terminals or repeat a transport
 bash scripts/qemu/run.sh --term kitty ghostty
-bash scripts/qemu/run.sh --bench shm auto shm --term rio
+bash scripts/qemu/run.sh --bench shm file shm --term rio
 ```
 
 By default each desktop terminal runs twice. The runner checks casty's
-`frame-sent` traces for `file` in auto mode and `shm` in shared memory mode.
+`frame-sent` traces for the requested `file` and `shm` modes. An explicit
+`auto` run on these Linux images expects `shm`.
 An unexpected fallback fails the test. The interaction test checks a form
 submission, the HTTP request and back navigation using QEMU screen captures.
 The benchmark uses the same numbered video as the console test. Desktop
@@ -297,7 +298,7 @@ To test an actual local terminal, try the same page with both commands.
 
 ```sh
 CASTY_TRANSPORT=file ./bin/casty https://example.org
-CASTY_EXPERIMENTAL_MAC_SHM=1 CASTY_TRANSPORT=shm ./bin/casty https://example.org
+CASTY_TRANSPORT=shm ./bin/casty https://example.org
 ```
 
 Check the startup diagnostic for `transport=shm`. If needed, enable
@@ -305,8 +306,8 @@ Check the startup diagnostic for `transport=shm`. If needed, enable
 Try a scroll, a tab switch, a resize and a video. Record the Mac architecture,
 Node and terminal versions, selected transport and any blank or stale frames.
 A successful fallback to inline or file does not verify shared memory support.
-Skip the experiment flag to verify the default Mac behavior with a saved
-`shm` preference. SSH should always select inline.
+Use `CASTY_TRANSPORT=auto` to test selection at startup. Detected SSH always
+selects inline, including with a forced local mode.
 
 ### Apple M1 terminal results
 
@@ -317,11 +318,11 @@ and quit with both modes listed below. Window captures also showed the video
 in a new tab and the original canvas after switching back.
 
 WezTerm replied `ERROR:Device not configured (os error 6)` to the shared
-memory probe. At the measured revision this selected inline. After adding
-the file probe, a repeat with `shm` selected `file` for all 18 frames of the
-WezTerm interaction test. The inline row below is an explicit comparison.
-The other four terminals used `shm`
-throughout the shared memory runs. Each run checked the startup diagnostic
+memory probe. The inline row is an explicit comparison. With the current
+startup policy, `auto` selected file for all 19 frames in the WezTerm
+interaction test and shared memory in the other four terminals. Forced
+`shm` exited with status 1 in WezTerm before opening a page.
+Each run checked the startup diagnostic
 and the transport of every sent frame.
 
 | Terminal | Terminal pixels | Mode | Scroll fps | Video fps | Input lag | Frame files |
@@ -361,7 +362,6 @@ and FFmpeg with libvpx. Set `terminal` to `iterm`, `ghostty`, `kitty`,
 ```sh
 terminal=kitty
 out=$(mktemp -d)
-export CASTY_EXPERIMENTAL_MAC_SHM=1
 ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -t 5 \
   -c:v libvpx -threads 3 -deadline realtime -cpu-used 8 -b:v 2M "$out/test.webm"
 node scripts/e2e/run.mjs --terminal "$terminal" --transport file "$out/file"
@@ -370,9 +370,9 @@ node scripts/e2e/bench.mjs --terminal "$terminal" --runs 1 \
   --transports file,shm --video "$out/test.webm" "$out/bench"
 ```
 
-For the tested WezTerm build, add `--expect file` before the output directory
-in the `--transport shm` check. Use `--transports file,inline` to reproduce
-the timing comparison.
+For the tested WezTerm build, replace `--transport shm` with
+`--transport auto --expect file` and use `--transports file,inline` for timing.
+On the other four builds, use `--transport auto --expect shm` to test selection.
 The benchmark rejects unexpected transfer changes. With `--video` it skips
 the idle wheel trials. Inspect the saved `-video.png` and `-back.png` captures
 for the test pattern and the restored canvas.

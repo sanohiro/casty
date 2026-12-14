@@ -170,26 +170,21 @@ The UA and platform match the host OS (macOS or Linux, including WSL 2).
 ### Kitty Graphics
 
 Three transfer modes:
-- **Shared memory (t=s)**: opt-in `shm` on Linux. Probe a private, single-use
-  POSIX name and the file path with separate IDs before the same DA1.
-  Prefer shm regardless of reply order. On probe or write failure, use file
-  if confirmed, otherwise inline. bcon needs `allow_kitty_remote` for shm
-  and always has file as a fallback.
+- **Shared memory (t=s)**: POSIX shared memory on Linux and macOS.
 - **File transfer (t=f)**: fast, sends file path only (bcon, kitty)
 - **Inline (t=d)**: sends base64 data in 4096B chunks (SSH, others)
 
 SSH indicators (`SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY`) force inline for
 that window, including explicit file/shm settings. When these are absent in a
 tmux pane, check the session's SSH_CONNECTION at startup to catch SSH attaches
-to a pre-existing shell. Local Linux windows offer shm in Settings.
-On macOS, CASTY_EXPERIMENTAL_MAC_SHM=1 enables the same option. Without it,
-shm uses auto. Load only the architecture-specific optional Koffi prebuild
-when shm was explicitly selected. Never invoke a compiler during install. The shared Chrome host does not decide the transport.
+to a pre-existing shell. The shared Chrome host does not decide the transport.
 
-Locally, `auto` uses file transfer for bcon. Other terminals are probed at
-startup: an `a=q,t=f` query with a 1×1 PNG rides on the DA1 sentinel, and an
-`OK` reply switches to file transfer (local Ghostty). Over SSH the file is not
-readable, so it stays inline. A late reply is dropped by the input tokenizer.
+Locally `CASTY_TRANSPORT` overrides the saved setting. `auto` probes shm and
+file using separate IDs before one DA1 sentinel (bcon assumes file support).
+Prefer shm, then file, then inline. Select once at startup. Explicit modes
+never fall back. Forced shm requires a successful probe before Chrome starts.
+On macOS load only the architecture-specific optional Koffi prebuild when
+probing shm. Never invoke a compiler during install.
 
 tmux (needs `allow-passthrough on`): graphics, the probe and its sentinel go
 through DCS passthrough, and tmux delivers the outer terminal's replies, so
