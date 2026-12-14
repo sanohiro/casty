@@ -89,7 +89,7 @@ Windows 版の Rio や WezTerm を通常どおり起動すると、WSL 内の共
 | [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | Linux・macOS ともに共有メモリ転送は使えず、ファイル転送になりました。Linux ではメモリ上の一時領域（tmpfs）を優先します。**macOS では SSD への書き込みが増える場合があります。** |
 | [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | ○ | macOS で共有メモリ転送を確認しました。Herdr が画像を読み込むため、SSH でもローカル扱いです。 |
 | [zmx](https://zmx.sh/) 1.0.2 | ○ | 追加設定は不要です。 |
-| GNU Screen 4.9.1 | × | casty は GNU Screen 経由の画像転送に対応していません。Screen の外で実行してください。 |
+| GNU Screen 4.9.1 | × | Kitty graphics の画像を表示できず、casty から外側の端末へのパススルーも使えません。 |
 
 #### tmux
 
