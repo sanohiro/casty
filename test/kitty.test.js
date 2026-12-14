@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import crypto from 'node:crypto';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -17,7 +19,7 @@ function tmuxWrap(seq) {
 }
 
 async function withKitty(env, fn) {
-  const keys = ['TMUX', 'TMUX_PANE', 'ZELLIJ', 'TERM_PROGRAM', 'CASTY_TRANSPORT', 'SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'];
+  const keys = ['CASTY_EXPERIMENTAL_MAC_SHM', 'TMUX', 'TMUX_PANE', 'ZELLIJ', 'TERM_PROGRAM', 'CASTY_TRANSPORT', 'SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'];
   function apply(values) {
     for (const key of keys) {
       if (values[key] === undefined) delete process.env[key];
@@ -487,6 +489,48 @@ test('a failed frame rename leaves no temporary file and falls back to inline PN
       assert.equal(existsSync(next + '.tmp'), false);
     } finally { kitty.cleanup(); }
   });
+});
+
+test('local shm prefers shared memory, then a confirmed file, then inline', {
+  skip: !(process.platform === 'linux' && existsSync('/dev/shm') ||
+    process.platform === 'darwin' && process.env.CASTY_TEST_MAC_SHM),
+}, async t => {
+  const env = { CASTY_EXPERIMENTAL_MAC_SHM: '1', CASTY_TRANSPORT: 'shm', TERM_PROGRAM: 'kitty' };
+  for (const first of ['file', 'shm']) {
+    await withKitty(env, kitty => {
+      try {
+        const query = kitty.fileProbeQuery();
+        const shm = query.match(/t=s,[^;]*i=(\d+);/)[1];
+        const file = query.match(/t=f,[^;]*i=(\d+);/)[1];
+        assert.notEqual(shm, file);
+        const reply = (id, status = 'OK') => `\x1b_Gi=${id};${status}\x1b\\`;
+        kitty.checkFileProbeReply(reply(shm, 'ERROR') + reply(file, 'ENOENT'));
+        assert.equal(kitty.transport, 'inline');
+        if (first === 'file') {
+          kitty.checkFileProbeReply(reply(shm, 'ERROR') + reply(file));
+          assert.equal(kitty.transport, 'file');
+          assert.match(captureStdout(() => kitty.sendFrame('YWJj')), /a=T,f=100,t=f,/);
+          kitty.checkFileProbeReply(reply(shm));
+        } else {
+          kitty.checkFileProbeReply(reply(shm));
+          kitty.checkFileProbeReply(reply(file));
+        }
+        assert.equal(kitty.transport, 'shm');
+        if (first === 'shm') {
+          // Fail the next POSIX name allocation after both probes succeeded.
+          const random = t.mock.method(crypto, 'randomBytes', () => { throw new Error('no name'); });
+          try {
+            syncBuiltinESMExports();
+            assert.match(captureStdout(() => kitty.sendFrame('YWJj')), /a=T,f=100,t=f,/);
+            assert.equal(kitty.transport, 'file');
+          } finally {
+            random.mock.restore();
+            syncBuiltinESMExports();
+          }
+        }
+      } finally { kitty.cleanup(); }
+    });
+  }
 });
 
 test('Linux shm probes, sends private one-use names and cleans up unread frames',

@@ -247,7 +247,8 @@ CASTY_TRANSPORT=shm casty
 を選ぶか、`~/.casty/config.json` に `"transport": "shm"` を設定して casty を再起動します。
 
 Kitty の `t=s` で画像を渡すには、casty と端末が同じ `/dev/shm` にアクセスできる必要があります。
-起動時の確認に失敗すると bcon では file、それ以外では inline に切り替わります。
+共有メモリが使えない場合、bcon または起動時にファイルを読めた端末では `file` に、
+どちらも使えない場合は `inline` に切り替わります。
 通常、共有メモリを選択できるのはローカルの Linux だけです。Linux 以外では `shm` は `auto` と同じ動作です。
 `SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY` のいずれかで SSH 接続を検出すると、
 そのウィンドウでは画像転送を inline に固定します。保存済みの設定は変わりません。
@@ -266,13 +267,13 @@ CASTY_EXPERIMENTAL_MAC_SHM=1 CASTY_TRANSPORT=shm ./bin/casty
 ```
 
 ビルド済みの Koffi を使うため、手元でのコンパイルは不要です。バイナリを読み込めない場合は
-`auto`、端末が共有メモリの読み込みを確認できない場合は inline に切り替わります。
+`auto` を使います。共有メモリが使えないときは、起動時にファイルを読めた端末では
+`file` に、どちらも使えないときは `inline` に切り替わります。
 試験用の環境変数を指定しなければ、設定ファイルに `shm` と書いてあっても macOS では
 従来どおり `auto` として扱います。
 
 M1 Mac では iTerm2、Ghostty、kitty、Rio で共有メモリ転送を確認しました。
-WezTerm 20240203 では `shm` を指定すると inline に切り替わるため、
-ローカルでは `file` も試してください。
+WezTerm 20240203 では `shm` を指定すると自動的に `file` に切り替わりました。
 [端末別の動作確認と速度測定](test/README.md#apple-m1-terminal-results)
 
 ## 比較

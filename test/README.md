@@ -317,8 +317,10 @@ and quit with both modes listed below. Window captures also showed the video
 in a new tab and the original canvas after switching back.
 
 WezTerm replied `ERROR:Device not configured (os error 6)` to the shared
-memory probe. The interaction test confirmed the inline fallback. Its second
-benchmark explicitly selected inline. The other four terminals used `shm`
+memory probe. At the measured revision this selected inline. After adding
+the file probe, a repeat with `shm` selected `file` for all 18 frames of the
+WezTerm interaction test. The inline row below is an explicit comparison.
+The other four terminals used `shm`
 throughout the shared memory runs. Each run checked the startup diagnostic
 and the transport of every sent frame.
 
@@ -368,8 +370,9 @@ node scripts/e2e/bench.mjs --terminal "$terminal" --runs 1 \
   --transports file,shm --video "$out/test.webm" "$out/bench"
 ```
 
-For the tested WezTerm build, add `--expect inline` before the output directory
-in the `--transport shm` check and use `--transports file,inline` for timing.
+For the tested WezTerm build, add `--expect file` before the output directory
+in the `--transport shm` check. Use `--transports file,inline` to reproduce
+the timing comparison.
 The benchmark rejects unexpected transfer changes. With `--video` it skips
 the idle wheel trials. Inspect the saved `-video.png` and `-back.png` captures
 for the test pattern and the restored canvas.

@@ -171,8 +171,10 @@ The UA and platform match the host OS (macOS or Linux, including WSL 2).
 
 Three transfer modes:
 - **Shared memory (t=s)**: opt-in `shm` on Linux. Probe a private, single-use
-  POSIX name before use. bcon needs `allow_kitty_remote` and falls back to
-  file, other terminals fall back to inline. Other platforms use auto.
+  POSIX name and the file path with separate IDs before the same DA1.
+  Prefer shm regardless of reply order. On probe or write failure, use file
+  if confirmed, otherwise inline. bcon needs `allow_kitty_remote` for shm
+  and always has file as a fallback.
 - **File transfer (t=f)**: fast, sends file path only (bcon, kitty)
 - **Inline (t=d)**: sends base64 data in 4096B chunks (SSH, others)
 

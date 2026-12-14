@@ -247,7 +247,8 @@ This applies to one run. To keep using shared memory, choose **Shared memory**
 in `casty://settings` or set `"transport": "shm"` in `~/.casty/config.json` and restart casty.
 
 casty and the terminal must share `/dev/shm` for Kitty `t=s` transfers.
-If the startup probe fails, casty uses file transfer on bcon and inline elsewhere.
+If shared memory fails, casty uses file transfer on bcon or when the terminal
+confirmed file access at startup. Otherwise it sends PNG inline.
 By default only local Linux windows offer the shared memory option.
 Other operating systems treat `shm` as `auto`. When casty detects SSH via `SSH_CONNECTION`,
 `SSH_CLIENT` or `SSH_TTY`, it always uses inline transfer and disables the
@@ -267,13 +268,14 @@ CASTY_EXPERIMENTAL_MAC_SHM=1 CASTY_TRANSPORT=shm ./bin/casty
 ```
 
 This uses an optional, prebuilt Koffi binary. No local compilation is needed.
-If the binary cannot load, casty uses `auto`. If the terminal does not confirm
-the shared memory probe, casty sends PNG inline. Without the experimental
+If the binary cannot load, casty uses `auto`. If shared memory fails, casty uses
+file transfer when the startup file probe succeeded, then inline PNG if needed.
+Without the experimental
 flag a saved `shm` setting continues to behave like `auto` on macOS.
 
 On an M1 Mac, iTerm2, Ghostty, kitty and Rio used shared memory.
-WezTerm 20240203 fell back to inline PNG when asked for `shm`. For local
-WezTerm sessions, try `file` as well. See the
+WezTerm 20240203 rejected the shared memory probe and automatically
+used file transfer. See the
 [terminal checks and benchmarks](test/README.md#apple-m1-terminal-results).
 
 ## Comparison
