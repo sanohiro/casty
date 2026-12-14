@@ -240,7 +240,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `file` | 一時ファイルを使います。Linux ではメモリ上の一時ファイル（tmpfs）を優先します。 |
 | `inline` | 画像を端末に直接送ります。 |
 
-- SSH 接続を検出すると、tmux 内でも設定にかかわらず `inline` を使います。Herdr と Zellij は例外です。
+- SSH 接続を検出すると、Zellij と Herdr を除き、設定にかかわらず `inline` を使います。
 - `CASTY_TRANSPORT` は保存した設定より優先されます。方式を直接指定すると、失敗しても別の方式に切り替わりません。
 - 起動できない場合は `CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
 

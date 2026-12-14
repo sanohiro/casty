@@ -240,7 +240,7 @@ At startup, `auto` selects the first available mode in the order shown below.
 | `file` | Uses temporary files. On Linux, casty prefers memory-backed files (tmpfs). |
 | `inline` | Sends images directly to the terminal. |
 
-- When casty detects SSH, it always uses `inline`, even in tmux. Herdr and Zellij are exceptions.
+- When casty detects SSH, it uses `inline` regardless of your settings, except in Zellij and Herdr.
 - `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
 - If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
 
