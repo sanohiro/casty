@@ -268,7 +268,12 @@ CASTY_EXPERIMENTAL_MAC_SHM=1 CASTY_TRANSPORT=shm ./bin/casty
 ビルド済みの Koffi を使うため、手元でのコンパイルは不要です。バイナリを読み込めない場合は
 `auto`、端末が共有メモリの読み込みを確認できない場合は inline に切り替わります。
 試験用の環境変数を指定しなければ、設定ファイルに `shm` と書いてあっても macOS では
-従来どおり `auto` として扱います。[macOS のテスト手順](test/README.md#macos-shared-memory)
+従来どおり `auto` として扱います。
+
+M1 Mac では iTerm2、Ghostty、kitty、Rio で共有メモリ転送を確認しました。
+WezTerm 20240203 では `shm` を指定すると inline に切り替わるため、
+ローカルでは `file` も試してください。
+[端末別の動作確認と速度測定](test/README.md#apple-m1-terminal-results)
 
 ## 比較
 

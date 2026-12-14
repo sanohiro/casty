@@ -1,6 +1,6 @@
 // End-to-end check of casty in a real terminal window on macOS.
 //
-//   node scripts/e2e/run.mjs [--terminal ghostty|kitty|wezterm|iterm|rio] [outDir]
+//   node scripts/e2e/run.mjs [--terminal ghostty|kitty|wezterm|iterm|rio] [--transport MODE] [--expect MODE] [outDir]
 //
 // Opens a new terminal window running casty behind a pty relay (relay.py),
 // injects keys and mouse reports through the relay, and verifies what is on
@@ -14,8 +14,11 @@ import { join } from 'node:path';
 import { launch, sleep } from './harness.mjs';
 
 const args = process.argv.slice(2);
-const ti = args.indexOf('--terminal');
-const terminal = ti >= 0 ? args.splice(ti, 2)[1] : 'ghostty';
+const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : def; };
+const terminal = opt('--terminal', 'ghostty');
+const transport = opt('--transport', 'auto');
+const expected = opt('--expect', transport === 'auto' ? 'file' : transport);
+const env = { CASTY_TRANSPORT: transport };
 const outDir = args[0];
 if (outDir) mkdirSync(outDir, { recursive: true });
 
@@ -61,10 +64,10 @@ async function step(name, fn) {
 
 let s = null;
 await step('startup', async () => {
-  s = await launch({ terminal, url: `http://127.0.0.1:${port}/a`, outDir });
+  s = await launch({ terminal, env, url: `http://127.0.0.1:${port}/a`, outDir });
   await sleep(500);
   const colors = colorsOf((await s.screenshot('startup')).img);
-  if (s.info.transport !== 'file') throw new Error(`transport=${s.info.transport}, expected file`);
+  if (s.info.transport !== expected) throw new Error(`transport=${s.info.transport}, expected ${expected}`);
   if (colors.some(c => c !== 'red')) throw new Error(`expected red page, saw ${colors}`);
   return { firstFrameMs: s.firstFrameMs, ...s.info, colors };
 });
@@ -134,6 +137,13 @@ if (results[0].ok) {
     return { enterToVisibleMs: Math.round(performance.now() - t0) };
   });
 }
+
+if (s) await step('frame transport', async () => {
+  const frames = s.trace().filter(e => e.event === 'frame-sent');
+  const modes = [...new Set(frames.map(e => e.transport))];
+  if (modes.length !== 1 || modes[0] !== expected) throw new Error(`expected ${expected}, saw ${modes}`);
+  return { transport: expected, frames: frames.length };
+});
 
 if (s) await step('quit', async () => { await s.quit(); return {}; });
 

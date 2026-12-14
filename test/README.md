@@ -307,3 +307,69 @@ Node and terminal versions, selected transport and any blank or stale frames.
 A successful fallback to inline or file does not verify shared memory support.
 Skip the experiment flag to verify the default Mac behavior with a saved
 `shm` preference. SSH should always select inline.
+
+### Apple M1 terminal results
+
+Tested casty `c9c97e5` on macOS 27.2.1 with Node 24.1.0 and Chrome Headless
+Shell 159.0.8154.59. All five terminals passed startup, click, scrolling
+without blank frames in the samples, resize and restore, address bar navigation
+and quit with both modes listed below. Window captures also showed the video
+in a new tab and the original canvas after switching back.
+
+WezTerm replied `ERROR:Device not configured (os error 6)` to the shared
+memory probe. The interaction test confirmed the inline fallback. Its second
+benchmark explicitly selected inline. The other four terminals used `shm`
+throughout the shared memory runs. Each run checked the startup diagnostic
+and the transport of every sent frame.
+
+| Terminal | Terminal pixels | Mode | Scroll fps | Video fps | Input lag | Frame files |
+|---|---:|---|---:|---:|---:|---:|
+| iTerm2 3.7.9 | 2200×1408 | `file` | 9.9 | 13.2 | 75 ms | 263.9 MB |
+|  | 2200×1408 | `shm` | 9.2 | 14.0 | 62 ms | 0.0 MB |
+| Ghostty 1.4.0 | 1568×990 | `file` | 19.0 | 20.0 | 32 ms | 257.5 MB |
+|  | 1568×990 | `shm` | 19.3 | 19.8 | 35 ms | 0.0 MB |
+| kitty 0.45.0 | 1870×1056 | `file` | 11.2 | 15.5 | 59 ms | 204.0 MB |
+|  | 1870×1056 | `shm` | 12.2 | 15.2 | 45 ms | 0.0 MB |
+| WezTerm 20240203-110809-5046fc22 | 1870×1184 | `file` | 4.7 | 10.5 | 47 ms | 115.1 MB |
+|  | 1870×1184 | `inline` | 5.2 | 10.2 | 98 ms | 0.0 MB |
+| Rio 0.5.32 | 1776×1056 | `file` | 18.9 | 18.7 | 38 ms | 284.1 MB |
+|  | 1776×1056 | `shm` | 19.2 | 19.5 | 40 ms | 0.0 MB |
+
+Each row is one run. Compare modes within a terminal since the same requested
+110×32 grid produced different pixel sizes. Scroll and video rates count PNG
+frames sent by casty over separate four-second intervals. The Linux tests
+above count distinct frames visible on screen. The scroll test sends a wheel
+report every 50 ms over a noisy canvas. Input lag is the median time from
+injecting a click to casty processing its mouse report while scrolling.
+The video test opens a local 1280×720, 30 fps VP8 clip in a new tab and
+allows three seconds for startup before counting frames.
+
+Shared memory avoids writing each PNG to a temporary file. The frame files column
+estimates the PNG data written across the entire run, including startup and
+tab switches, from the base64 lengths in `frame-sent` traces. It excludes
+browser caches, logs and other writes. Physical SSD writes and drive wear
+were not measured. These short runs cannot establish a consistent speedup.
+
+#### Reproduce the Mac measurements
+
+Use the [real terminal setup](#end-to-end-check-in-a-real-terminal-macos)
+and FFmpeg with libvpx. Set `terminal` to `iterm`, `ghostty`, `kitty`,
+`wezterm` or `rio`. Use a fresh output directory for each trial.
+
+```sh
+terminal=kitty
+out=$(mktemp -d)
+export CASTY_EXPERIMENTAL_MAC_SHM=1
+ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 -t 5 \
+  -c:v libvpx -threads 3 -deadline realtime -cpu-used 8 -b:v 2M "$out/test.webm"
+node scripts/e2e/run.mjs --terminal "$terminal" --transport file "$out/file"
+node scripts/e2e/run.mjs --terminal "$terminal" --transport shm "$out/shm"
+node scripts/e2e/bench.mjs --terminal "$terminal" --runs 1 \
+  --transports file,shm --video "$out/test.webm" "$out/bench"
+```
+
+For the tested WezTerm build, add `--expect inline` before the output directory
+in the `--transport shm` check and use `--transports file,inline` for timing.
+The benchmark rejects unexpected transfer changes. With `--video` it skips
+the idle wheel trials. Inspect the saved `-video.png` and `-back.png` captures
+for the test pattern and the restored canvas.

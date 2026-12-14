@@ -270,7 +270,11 @@ This uses an optional, prebuilt Koffi binary. No local compilation is needed.
 If the binary cannot load, casty uses `auto`. If the terminal does not confirm
 the shared memory probe, casty sends PNG inline. Without the experimental
 flag a saved `shm` setting continues to behave like `auto` on macOS.
-See the [macOS test instructions](test/README.md#macos-shared-memory).
+
+On an M1 Mac, iTerm2, Ghostty, kitty and Rio used shared memory.
+WezTerm 20240203 fell back to inline PNG when asked for `shm`. For local
+WezTerm sessions, try `file` as well. See the
+[terminal checks and benchmarks](test/README.md#apple-m1-terminal-results).
 
 ## Comparison
 
