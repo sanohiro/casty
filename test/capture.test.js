@@ -104,6 +104,26 @@ test('unchanged screencast frames do not start redundant screenshots', async () 
   } finally { capture.cleanup(); }
 });
 
+test('a failed screenshot does not suppress the next identical change notification', async () => {
+  const client = new EventEmitter(), frames = [];
+  let screenshots = 0;
+  client.send = async method => {
+    if (method !== 'Page.captureScreenshot') return {};
+    if (++screenshots === 2) throw new Error('Capture interrupted');
+    if (screenshots === 3) return { data: '' };
+    return { data: String(screenshots) };
+  };
+  const stream = await startScreencast(client, { width: 800, height: 600, onFrame: f => frames.push(f) });
+  try {
+    for (const sessionId of [1, 2, 3]) {
+      await delay(80);
+      client.emit('Page.screencastFrame', { data: 'changed', sessionId });
+    }
+    await nextTurn();
+    assert.deepEqual(frames, ['1', '4']);
+  } finally { stream.cleanup(); }
+});
+
 test('motion mode shows stream frames only and drops captures from before it', async () => {
   const client = new EventEmitter();
   const captures = [], casts = [], log = [];
@@ -115,6 +135,8 @@ test('motion mode shows stream frames only and drops captures from before it', a
   };
   const capture = await startScreencast(client, { width: 800, height: 600, onFrame: f => log.push(f) });
   try {
+    // The first detection frame after motion can match the last one before it.
+    client.emit('Page.screencastFrame', { data: 'detect', sessionId: 5 });
     // The startup capture is in flight when scrolling starts
     capture.noteMotion();
     // A detection frame arriving during the switch is never shown
@@ -126,7 +148,7 @@ test('motion mode shows stream frames only and drops captures from before it', a
     await nextTurn();
     client.emit('Page.screencastFrame', { data: 'cast 1', sessionId: 7 });
     await nextTurn();
-    assert.deepEqual(log, ['ack 6', 'cast 1', 'ack 7'], 'old stream dropped, shown before ack, stale capture dropped');
+    assert.deepEqual(log, ['ack 5', 'ack 6', 'cast 1', 'ack 7'], 'old stream dropped, shown before ack, stale capture dropped');
     void capture.forceCapture();
     await nextTurn();
     assert.equal(captures.length, 1, 'no captures during motion');
