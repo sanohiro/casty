@@ -597,16 +597,14 @@ test('a cell size reply split across reads during a size query is never typed', 
   }
   assert.equal(text(), '');
   assert.ok(!events.some(e => e.type === 'rawKeyDown'));
-  // A reply after its query timed out, split right after ESC ], loses only Alt+]
+  // After its query timed out, a reply split after its head is never typed
   querying = false;
-  const { expectSizeReplies } = await import('./lib/terminal-input.js');
-  expectSizeReplies(500);
-  input('\x1b]'); await wait(75);
-  input('1337;ReportCellSize=17.00;8'); await turn();
-  input('.00;2.0\x1b\\'); await turn();
+  for (const [head, tail] of [['\x1b]1337;Report', 'CellSize=17.00;8.00;2.0\x1b\\'], ['\x1b', ']1337;ReportCellSize=17.00;8.00;2.0\x07']]) {
+    input(head); await wait(75);
+    input(tail); await turn();
+  }
   assert.equal(text(), '');
-  // Long after a query, Alt+] and a digit are typing
-  await wait(500);
+  // Outside a query, Alt+] and a digit are typing
   input('\x1b]'); await wait(75);
   input('1'); await turn();
   assert.equal(text(), '1');

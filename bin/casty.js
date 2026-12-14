@@ -70,7 +70,6 @@ try {
 
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
 import { sendFrame, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks } from '../lib/kitty.js';
-import { expectSizeReplies } from '../lib/terminal-input.js';
 import { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, setImageShift } from '../lib/input.js';
 import { createInternalPages } from '../lib/internal-pages.js';
 import { connectWindow, WindowPage } from '../lib/window-session.js';
@@ -132,9 +131,6 @@ const macOption = options.macOption ?? (process.platform === 'darwin');
 let sideMargin = 0; // iTerm2 side margin in device px, see queryTermSize
 const DA1 = /\x1b\[\?[\d;]*c/;
 
-// Whether this terminal answers OSC 1337 ReportCellSize, and the last query lacked it
-let answersCellSize = false, cellReplyMissing = false;
-
 // Query exact cell size via CSI 16t, with CSI 14t as a fallback.
 // keepAlive: true when called during operation (SIGWINCH) — don't touch stdin state
 function queryTermSize({ keepAlive = false } = {}) {
@@ -148,8 +144,6 @@ function queryTermSize({ keepAlive = false } = {}) {
   let cellSize = null;
   let reportedCell = null; // OSC 1337 ReportCellSize: points and backing scale
   function finish(size) {
-    // A terminal that answers ReportCellSize may still send this one late
-    cellReplyMissing = answersCellSize && !reportedCell;
     // CSI 14t (points) covers the side margins too: half the rest is one margin
     const points = size?.points;
     if (points) {
@@ -199,10 +193,7 @@ function queryTermSize({ keepAlive = false } = {}) {
     const cell = buf.match(/\x1b\[6;(\d+);(\d+)t/);
     // Precedes the CSI 16t reply, so it is seen first
     const scaled = buf.match(/\x1b\]1337;ReportCellSize=([\d.]+);([\d.]+);([\d.]+)/);
-    if (scaled && +scaled[1] > 0 && +scaled[2] > 0 && +scaled[3] > 0) {
-      reportedCell ??= { height: +scaled[1], width: +scaled[2], scale: +scaled[3] };
-      answersCellSize = true;
-    }
+    if (scaled && +scaled[1] > 0 && +scaled[2] > 0 && +scaled[3] > 0) reportedCell ??= { height: +scaled[1], width: +scaled[2], scale: +scaled[3] };
     if (cell && +cell[1] > 0 && +cell[2] > 0) {
       // A CSI 16t reply equal to the reported points is in points (iTerm2), so it needs
       // the scale; WezTerm answers both, but CSI 16t there is already in pixels
@@ -748,10 +739,7 @@ async function main() {
       queryingSize = true;
       let t;
       try { t = await getTermInfo({ keepAlive: true, previous: geometry }); }
-      finally {
-        queryingSize = false;
-        if (cellReplyMissing) expectSizeReplies();
-      }
+      finally { queryingSize = false; }
       if (shuttingDown) return;
       if (['cols', 'rows', 'cellHeight', 'cellWidth'].every(k => t[k] === geometry[k])) {
         if (refreshFrameOrigin() && active) {
