@@ -60,6 +60,8 @@ cd casty && npm install
 ./bin/casty
 ```
 
+アップデート後は、共有しているブラウザの管理プロセスも新版に切り替わるよう、すべての casty ウィンドウを閉じてから起動し直してください。
+
 初回起動時に Chrome Headless Shell が `~/.casty/browsers/` に自動インストールされます。
 
 既存の standalone headless shell（デスクトップ版 Chrome ではないもの）を使うときは、`--headless-shell PATH` を指定するか、`~/.casty/config.json` に `"headlessShellPath"` を設定します。この場合は casty による自動ダウンロードと更新を行いません。Debian なら `apt install chromium-headless-shell fonts-noto-cjk fonts-noto-color-emoji` で入れ、`/usr/bin/chromium-headless-shell` を指定します。
@@ -68,7 +70,7 @@ cd casty && npm install
 
 - macOS、Linux、または Windows 上の WSL 2（Windows ネイティブ実行は非対応）
 - **Kitty graphics protocol** 対応ターミナル（動作確認済みの端末は Ghostty, kitty, Rio 0.5, iTerm2 3.7, WezTerm 20240203, bcon）
-- Node.js >= 18
+- Node.js 22 以上（推奨は Node.js 24 または 26 の LTS 版）
 - Bash。ブラウザの自動インストールには macOS と Linux x64 で `curl` と `unzip`、Linux ARM64 で `npx` が必要です。
 
 ### Windows で WSL 2 を使う場合

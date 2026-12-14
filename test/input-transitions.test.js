@@ -660,3 +660,11 @@ test('closing a page discards its pending download reports and timers', () => te
   assert.ok(!output.includes('Download complete'));
   assert.equal(bar.downloadSaved({ guid: 'g', name: 'file.bin' }), false);
 }));
+
+test('a delayed frame reply split twice does not type its parameters', () => terminal(async () => {
+  const { text } = tab();
+  input('\x1b['); await wait(75);
+  input('?62;'); await turn();
+  input('4;6cnext'); await turn();
+  assert.equal(text(), 'next');
+}));

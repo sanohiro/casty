@@ -32,7 +32,7 @@ Key points:
 - macOS, Linux, or Windows via WSL 2 (native Windows is not supported:
   Unix socket, SIGWINCH, bash installer)
 - **Kitty graphics protocol** — bcon, kitty, Ghostty, etc.
-- Node.js >= 18
+- Node.js >= 22
 - Bash, plus `curl` and `unzip` for managed installs on macOS and x64 Linux, or `npx` on ARM64 Linux
 - chrome-headless-shell (auto-downloaded), or an explicitly selected external headless shell
 
