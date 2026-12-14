@@ -347,3 +347,10 @@ test('status expiry and the loading spinner repaint a static page', async () => 
     assert.equal(bar._spinTimer, null);
   } finally { bar.setHidden(true); process.stdout.write = write; }
 });
+
+test('handleInput strips C1 and bidi control characters', () => {
+  withBar(30, 'example.com', ({ bar }) => {
+    bar.handleInput('a\u009b31m\u202eb');
+    assert.equal(bar.text, 'a 31m b');
+  });
+});

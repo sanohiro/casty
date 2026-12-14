@@ -694,9 +694,11 @@ async function main() {
   });
   peer.on('destroyed', id => { void changeView(() => remove(id)); });
   peer.on('close', () => { void shutdown('browser connection closed'); });
-  const firstTab = { id: await peer.request('create'), url: 'about:blank' };
-  try { await prepare(firstTab); }
-  catch (err) { if (shuttingDown) return; throw err; }
+  let firstTab;
+  try {
+    firstTab = { id: await peer.request('create'), url: 'about:blank' };
+    await prepare(firstTab);
+  } catch (err) { if (shuttingDown) return; throw err; }
   if (shuttingDown) return;
 
   diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat} macOption=${macOption}`);

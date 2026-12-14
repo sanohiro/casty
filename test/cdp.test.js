@@ -84,3 +84,13 @@ test('navigation abandons old screenshots and restores metrics before queued inp
   socket.send(JSON.stringify({ id: commands[3].id, result: {} }));
   await pointer;
 });
+
+test('closing a parent CDP client rejects pending child session commands immediately', async t => {
+  const { client, socket } = await connection(t);
+  const child = client.session('session-1');
+  const received = once(socket, 'message');
+  const pending = child.send('Page.enable', {}, 5000);
+  await received;
+  client.close();
+  await assert.rejects(pending, /Connection closed/);
+});

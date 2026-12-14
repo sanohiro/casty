@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -39,4 +40,23 @@ test('a save preserves editor changes made while the replacement is being writte
     assert.equal(fs.readFileSync(path, 'utf8'), edited);
     assert.deepEqual(fs.readdirSync(dir), ['config.json']);
   }
+});
+
+test('saving a setting keeps invalid disk homeUrl and searchUrl out of the running config', t => {
+  const home = fs.mkdtempSync(join(tmpdir(), 'casty-save-invalid-'));
+  const dir = join(home, '.casty'), path = join(dir, 'config.json');
+  fs.mkdirSync(dir);
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path, JSON.stringify({ homeUrl: 'javascript:alert(1)', searchUrl: 123 }));
+  // Run in a fresh process so lib/config.js resolves configPath against the temp HOME.
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { DEFAULTS, loadConfig } from './lib/config.js';
+    import { readPage, savePage } from './lib/page-data.js';
+    const { version } = readPage('settings');
+    savePage('settings', { version, changes: { language: 'ja' } });
+    const running = loadConfig();
+    assert.equal(running.homeUrl, DEFAULTS.homeUrl);
+    assert.equal(running.searchUrl, DEFAULTS.searchUrl);
+  `], { env: { ...process.env, HOME: home } });
 });
