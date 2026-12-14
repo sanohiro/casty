@@ -37,19 +37,13 @@ SSH でヘッドレスサーバーに入っていて Web ページを確認し�
 
 ![casty で Google Meet](docs/screenshot-meet.png)
 
-ffmpeg 経由でカメラとマイクをキャプチャし、Google Meet や Zoom 等の WebRTC サイトで使えます。`ffmpeg` のインストールが必要です。映像はデバイスから直接取得するため、背景エフェクトは使えません。有効にするには[設定](#設定)を参照。
+ffmpeg 経由でカメラとマイクを Google Meet や Zoom などの WebRTC サイトで使えます。`ffmpeg` をインストールし、[設定](#設定)で `media` を有効にしてください。背景エフェクトは使えません。
 
-サイトがカメラやマイクを要求すると、アドレスバーにサイト名と機器名が出ます。**F2** で許可、**Esc** で拒否できます。表示された操作名をクリックしても応答できます。許可はサイト・機器ごとに全ウィンドウで共有され、最後のウィンドウを閉じるまで有効です。
+サイトが機器を要求すると、アドレスバーに確認が出ます。**F2** で許可、**Esc** で拒否です。許可は最後のウィンドウを閉じるまで、そのサイトに対して有効です。使用中は URL の前に **[Mic]**、**[Cam]**、**[Mic+Cam]** が表示されます。
 
 <p><img src="docs/screenshot-media-permission.png" alt="サイトがマイクを要求したときの許可表示" width="780"></p>
 
-機器の使用中は、別のタブでもURLの先頭に **[Mic]**、**[Cam]**、または **[Mic+Cam]** が表示されます。
-
-<p><img src="docs/screenshot-microphone-active.png" alt="マイクだけを使用中のアドレスバー" width="780"></p>
-
-<p><img src="docs/screenshot-camera-and-microphone-active.png" alt="カメラとマイクの使用中に別のタブで見える表示" width="780"></p>
-
-**Alt+L** でURLを編集中は表示だけが隠れ、収録は続きます。別ページへ移動すると、元のページの収録と未回答の許可要求は終了します。ページ内リンク（`#`）での移動中や、別のタブが同じ機器を使っている間は収録が続きます。
+<p><img src="docs/screenshot-camera-and-microphone-active.png" alt="カメラとマイクの使用中の表示" width="780"></p>
 
 ## インストール
 
@@ -68,21 +62,7 @@ cd casty && npm install
 
 初回起動時に Chrome Headless Shell が `~/.casty/browsers/` に自動インストールされます。
 
-既存の standalone headless shell を使う場合は、実行ファイルを明示的に指定できます。
-
-```bash
-casty --headless-shell /usr/bin/chromium-headless-shell https://example.com
-```
-
-`~/.casty/config.json` に `"headlessShellPath": "/usr/bin/chromium-headless-shell"`
-を保存することもできます。起動引数が設定ファイルより優先されます。明示指定した場合は
-自動ダウンロード・更新確認を行わず、無効なパスはエラーになります。指定がなければ
-casty 管理の headless shell を使い、システムの Chrome/Chromium は自動選択しません。
-外部の実行ファイルも、デスクトップ版ではなく standalone headless shell が対象です。
-
-最小構成の Debian で外部の headless shell を選ぶ場合は、
-`apt install chromium-headless-shell ca-certificates fonts-noto-cjk fonts-noto-color-emoji`
-でブラウザとフォントを導入し、上の例のように実行ファイルを指定できます。
+既存の standalone headless shell（デスクトップ版 Chrome ではないもの）を使うときは、`--headless-shell PATH` を指定するか、`~/.casty/config.json` に `"headlessShellPath"` を設定します。この場合は casty による自動ダウンロードと更新を行いません。Debian なら `apt install chromium-headless-shell fonts-noto-cjk fonts-noto-color-emoji` で入れ、`/usr/bin/chromium-headless-shell` を指定します。
 
 ### 必要環境
 
@@ -129,16 +109,16 @@ casty   # ホームページを開く
 | Alt+↑ / Alt+↓ | 前のタブ / 次のタブ（Ctrl+PageUp / PageDown でも切替可能） |
 | Alt+C | 選択テキストをコピー |
 | Ctrl+V | ペースト |
-| Ctrl+Q | 現在のcastyウィンドウとそのタブをすぐ閉じる |
-| Ctrl+C | 閲覧中はウィンドウを閉じる。編集中やヒント・メニュー・ダイアログの表示中はキャンセル |
+| Ctrl+Q | ウィンドウを閉じる |
+| Ctrl+C | ウィンドウを閉じる。アドレスバー、ヒント、メニュー、ダイアログの表示中はキャンセル |
 
-ページ内のシェルなどに Ctrl+C を渡す場合は、`~/.casty/keys.json` に `"ctrl+c": "none"` を設定します。この場合も Ctrl+Q でウィンドウを閉じられます。
+キーバインドは `~/.casty/keys.json` で変更できます。`"ctrl+c": "none"` にすると Ctrl+C をページに渡します。
 
-macOS で Option を使って **ç** や **ƒ** を入力したい場合は、`--no-mac-option` で起動できます。端末が Option+F と Option+右矢印の両方で `Esc f` を送る場合は、Alt+F の割り当てが優先されます。「進む」には、Alt+右矢印のシーケンス（`CSI 1;3C`）を送る端末設定が使えます。
+macOS では Option が Alt として働きます。Option で **ç** などの文字を入力したいときは `--no-mac-option` で起動します。
 
 ### Mac から SSH で使う場合
 
-Mac の端末が Option+L を `¬` のような文字として送る場合は、SSH 先で `casty --mac-option` を実行すると、アドレスバーやヒントのショートカットを使えます。Mac 上で直接起動するときや、端末側で Option を Alt として送る設定にしているときは、通常どおり `casty` で起動できます。
+Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先の casty には普通の入力と区別できません。SSH 先では `--mac-option` を付けて起動するか、端末側で Option を Alt として送る設定にしてください。
 
 ### ヒントモード
 
@@ -146,21 +126,13 @@ Mac の端末が Option+L を `¬` のような文字として送る場合は、
 
 ### アドレスバー
 
-**Alt+L** で開き、URL か検索語を入力して Enter で移動します。`/b` でブックマーク一覧、`/b 検索語` で最初に一致したブックマークを開きます。
-
-- **Ctrl+W** でカーソルの左の単語を削除します。
-- 複数行を貼り付けると1行にまとまり、編集してから Enter で確定できます。bracketed paste のない端末では改行が Enter 扱いになることがあるので、**Ctrl+V** で貼り付けてください。
-- **Ctrl+V** は OSC 52 でクリップボードを読み、端末の許可ダイアログを最大1分待ちます。**Esc** で取り消せます。WezTerm は OSC 52 の読み取りに非対応なので、端末側の貼り付け（Cmd+V）を使ってください。
-- 端末からの貼り付けが1秒以上止まったら、**Esc** で破棄できます。
-- 右クリックで **Back**、**Forward**、**Reload**、**Home** を表示します（クリック、または **← / →** と **Enter**。**Esc** で閉じる）。
+**Alt+L** で URL を編集します。URL でない入力は検索になります。`/b` でブックマーク一覧、`/b 検索語` で最初に一致したブックマークを開きます。コピー・貼り付けは Alt+C / Ctrl+V で使えます（WezTerm では Cmd+V で貼り付け）。右クリックで Back、Forward、Reload、Home を表示します。
 
 <p><img src="docs/screenshot-address-menu.png" alt="アドレスバーの右クリックメニュー" width="780"></p>
 
 ### マウスとトラックパッドで戻る・進む
 
-対応端末ではマウスの戻る・進むボタンで履歴を1件ずつ移動できます。横スクロールを送れる端末では、トラックパッドやマウスの横ホイールも使えます。アドレスバー上で横にスクロールすると履歴を移動します。本文上ではページの横スクロールが優先され、端でさらに同じ方向にスクロールすると履歴を移動できます。
-
-長いスワイプでは履歴を2件以上移動することがあります。1件ずつ移動するには、サイドボタンか **Alt+← / Alt+→** を使います。
+マウスのサイドボタンで戻る・進むができます。アドレスバー上、またはページの端を越えての横スワイプ・横ホイールでも移動します。
 
 ### タブ
 
@@ -168,13 +140,12 @@ Mac の端末が Option+L を `¬` のような文字として送る場合は、
 
 - **Ctrl+T** で新規、**Ctrl+W** で閉じる、**Alt+↑ / Alt+↓**（または Ctrl+PageUp / PageDown）で前後のタブに移動します。
 - 2枚目を開くと画面下にタブ行が出ます。タブ名クリックで切り替え、**＋** で新規、**×** か中クリックで閉じ、**‹ / ›** で隠れたタブへ移動します。**!** の付いたタブはダイアログの応答待ちです。
-- リンクを **Ctrl+クリック** か中クリックすると背景タブで開き、**Shift** も押すとそのタブに切り替わります。`target="_blank"` や `window.open()` は同じウィンドウの新しいタブで開きます。bcon は Ctrl+クリックを URL コピーに使うので、中ボタン（または3本指タップ）を使ってください。
-- `casty` を起動した端末ごとに別ウィンドウになり、タブ、表示サイズ、入力は独立します。同じプロファイルのウィンドウは Chrome とサイトデータを共有し、最後のウィンドウを閉じると Chrome も終了します。
-- 端末のタイトルに `ページタイトル | casty` を表示し、終了時に元に戻します。
+- リンクを **Ctrl+クリック** か中クリックすると背景タブで開き、**Shift** も押すとそのタブに切り替わります。bcon は Ctrl+クリックを URL コピーに使うので、中ボタンを使ってください。
+- `casty` を起動した端末ごとに別ウィンドウになり、それぞれタブを持ちます。ウィンドウ間で Chrome とサイトデータを共有します。
 
 ### ページのダイアログ
 
-ページの通知、確認、テキスト入力、未保存ページからの離脱確認は、画面最上部のアドレスバーに表示されます。表示されたキーを押すか、キー名をクリックして応答できます。
+`alert`、`confirm`、`prompt`、未保存ページの離脱確認はアドレスバーに表示されます。
 
 <p><img src="docs/screenshot-alert.png" alt="EnterまたはEscで閉じる通知" width="780"></p>
 
@@ -187,27 +158,21 @@ Mac の端末が Option+L を `¬` のような文字として送る場合は、
 | テキスト入力（`prompt`） | 編集した文字列を送信 | キャンセル |
 | 未保存の変更（`beforeunload`） | ページを離れる | ページに残る |
 
-ページのダイアログでは **Ctrl+C** も **Esc** と同じ操作です。現在の casty ウィンドウを閉じるには **Ctrl+Q** を押します。
-
-テキスト入力では初期値が選択されており、文字を入力すると置き換わります。アドレスバーの編集と同じように、**Ctrl+W** でカーソルの左の単語を削除できます。
-
 <p><img src="docs/screenshot-prompt.png" alt="表示名の入力欄で初期値Guestが選択された状態" width="780"></p>
 
 <p><img src="docs/screenshot-beforeunload.png" alt="未保存のページを離れるときの確認" width="780"></p>
 
-通知や確認の長いメッセージはアドレスバーの幅に合わせてページ分けされます。**← / →** で前後のページを読み、**Home / End** で先頭・末尾へ移動できます。表示幅に余裕があれば、`1/3 →` のように現在のページと総ページ数も表示されます。どのページでも **Enter** と **Esc** は上の表のとおりに使えます。
+長いメッセージは **← / →** で送ります。
 
 ### ダウンロード
 
-ダウンロードは `~/Downloads` にサイトが指定した名前で保存します。同じ名前のファイルがあれば上書きせず、`report (1).pdf` のように番号を付けます。進行状況と保存した名前はアドレスバーに表示します。
+`~/Downloads` に保存します。既存のファイルは上書きせず、`report (1).pdf` のように番号を付けます。
 
 ### ブックマーク
 
-`casty://bookmarks`（アドレスバーでは `/b`）で、ブックマークの絞り込み、追加、編集、削除ができます。手で編集するときと同じ `~/.casty/bookmarks.json` に保存されます。
+`casty://bookmarks`（または `/b`）でブックマークを管理します。保存先は `~/.casty/bookmarks.json` です。
 
 ![検索欄、保存したリンク、編集・削除ボタンが並ぶブックマーク画面](docs/screenshot-bookmarks.png)
-
-ブックマークの名前かURLをクリックすると開きます。キーボードでは **Tab / Shift+Tab** でリンクやボタンを選び、**Enter** で開きます。追加・編集を取り消すには **Esc** を押します。削除の確認では **Enter** で確定、**Esc** で取り消せます。
 
 ```json
 {
@@ -218,17 +183,11 @@ Mac の端末が Option+L を `¬` のような文字として送る場合は、
 
 ### 設定
 
-`casty://settings` で、ホームページ、検索URL、言語、カメラ・マイク、下の表の詳細設定を変更できます。
+`casty://settings` で `~/.casty/config.json` を編集します（ファイルを直接編集しても、開いている設定ページに反映されます）。ほとんどの変更はすぐ反映されます。言語、カメラ・マイク、Chrome のパスは、すべてのウィンドウを閉じてから反映されます。SSH 越しにページが表示されないときは、画像転送を **Inline** にしてください。
 
 ![ホームページ、検索URL、ブラウザの言語、カメラ・マイクを変更できる設定画面](docs/screenshot-settings.png)
 
-- ホームページと検索URLはすぐ反映されます。言語は新しいウィンドウから、カメラ・マイクと Chrome のパスはすべてのウィンドウを閉じて起動し直すと反映されます。
-- 画像転送・キャプチャ形式は **Automatic**、マウス追跡は **Hover and drag**（既定値）でほとんどの端末に合います。SSH 越しにページが表示されないときは、画像転送を **Inline** にしてください。
-- `~/.casty/config.json` をエディタで編集すると、開いている設定ページにも反映されます。同じ項目が両方で変わったときは **Keep my edit** か **Use saved value** を選びます。JSON が壊れている間は、直前の正しい値を使います。
-- **Clear cache…** は HTTP キャッシュだけを消します。Cookie、サイトの保存データ、ブックマークは残ります。
-- サイトデータ（Cookie、localStorage、IndexedDB）は `~/.casty/profile` に残ります。セッション Cookie は最後のウィンドウを閉じると失効します。
-
-`~/.casty/config.json` を直接編集することもできます。
+サイトデータは `~/.casty/profile` に残ります。**Clear cache…** は HTTP キャッシュだけを消します。
 
 ```json
 {
@@ -250,8 +209,6 @@ Mac の端末が Option+L を `¬` のような文字として送る場合は、
 | `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
 | `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（macOS か `--mac-option` 指定時は `line`、それ以外は `notch`） |
 | `media` | WebRTC 用カメラ/マイク有効化（実験的、`ffmpeg` 必要） | `false` |
-
-Ghostty ではピクセル単位のマウス座標を使い、拡大時のホバーとクリックを正確にします。tmux 内ではセル座標を使います。
 
 ## 比較
 

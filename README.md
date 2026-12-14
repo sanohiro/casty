@@ -37,19 +37,13 @@ If you're working over SSH on a headless server and need to check a web page, yo
 
 ![Google Meet on casty](docs/screenshot-meet.png)
 
-Camera and microphone can be streamed to WebRTC sites like Google Meet, Zoom, etc. via ffmpeg. Requires `ffmpeg` installed. Background effects are not available since the video is captured directly from the device. See [Configuration](#configuration) to enable.
+Camera and microphone can be streamed to WebRTC sites (Google Meet, Zoom, …) through ffmpeg. Install `ffmpeg` and enable `media` in [Configuration](#configuration). Background effects are not available.
 
-When a site requests a camera or microphone, the address bar shows the site and requested devices. Press **F2** to allow or **Esc** to deny, or click the displayed action. casty remembers each allowed device for that site across windows until the last window closes.
+When a site asks for a device, the address bar prompts: **F2** allows, **Esc** denies. An allowed device stays allowed for that site until the last window closes. While capturing, **[Mic]**, **[Cam]** or **[Mic+Cam]** appears before the URL.
 
 <p><img src="docs/screenshot-media-permission.png" alt="Address bar asking whether to allow a site to use the microphone" width="780"></p>
 
-While a device is in use, **[Mic]**, **[Cam]**, or **[Mic+Cam]** appears before the URL, even in another tab.
-
-<p><img src="docs/screenshot-microphone-active.png" alt="Address bar while only the microphone is active" width="780"></p>
-
-<p><img src="docs/screenshot-camera-and-microphone-active.png" alt="Camera and microphone indicator after switching tabs" width="780"></p>
-
-Editing the URL with **Alt+L** hides the indicator while capture continues. Navigating to a new page ends the previous page’s capture and dismisses any pending request. Following a same-page link (`#`) keeps capture running. Other tabs keep any devices they are using.
+<p><img src="docs/screenshot-camera-and-microphone-active.png" alt="Camera and microphone indicator" width="780"></p>
 
 ## Installation
 
@@ -68,22 +62,7 @@ cd casty && npm install
 
 Chrome Headless Shell is auto-installed to `~/.casty/browsers/` on first run.
 
-To use an existing standalone headless shell, select its executable explicitly:
-
-```bash
-casty --headless-shell /usr/bin/chromium-headless-shell https://example.com
-```
-
-You can also set `"headlessShellPath": "/usr/bin/chromium-headless-shell"` in
-`~/.casty/config.json`. The command-line option overrides the config. An explicit
-path skips managed downloads and update checks; an invalid path reports an error.
-Without a path, casty uses its managed headless shell and does not select a system
-Chrome/Chromium automatically. External executables must be standalone headless
-shells, not full desktop browsers.
-
-On a minimal Debian installation, the optional external shell and fonts can be
-installed with `apt install chromium-headless-shell ca-certificates fonts-noto-cjk
-fonts-noto-color-emoji`. Then select `/usr/bin/chromium-headless-shell` as above.
+To use an existing standalone headless shell instead (not a desktop Chrome), pass `--headless-shell PATH` or set `"headlessShellPath"` in `~/.casty/config.json`. casty then skips its own download and updates. On Debian: `apt install chromium-headless-shell fonts-noto-cjk fonts-noto-color-emoji`, then use `/usr/bin/chromium-headless-shell`.
 
 ### Requirements
 
@@ -137,33 +116,16 @@ casty   # opens home page
 | Alt+Up / Alt+Down | Previous tab / Next tab (also Ctrl+PageUp / Ctrl+PageDown) |
 | Alt+C | Copy selected text |
 | Ctrl+V | Paste |
-| Ctrl+Q | Close this casty window and its tabs immediately |
-| Ctrl+C | Close the window while browsing, or cancel the current editor, hint, menu, or dialog |
+| Ctrl+Q | Close the window |
+| Ctrl+C | Close the window, or cancel the address bar, hints, menu or dialog |
 
-To send Ctrl+C to a page, such as a shell running in a browser tab, set `"ctrl+c": "none"` in `~/.casty/keys.json`. Ctrl+Q still closes the window.
+Bindings are configurable in `~/.casty/keys.json`; set `"ctrl+c": "none"` to pass Ctrl+C to the page.
 
-On macOS, use `--no-mac-option` to type characters such as **ç** and **ƒ** with Option. If the terminal sends `Esc f` for both Option+F and Option+Right, the Alt+F binding takes precedence. For Forward, use a terminal binding that sends the Alt+Right arrow sequence (`CSI 1;3C`).
+On macOS, Option works as Alt; use `--no-mac-option` to type characters such as **ç** with Option instead.
 
 ### From a Mac over SSH
 
-When you use casty on a Linux server over SSH from a Mac, some keys stop
-working: Alt+L, Alt+F, Alt+C and Alt+Left / Right. The Mac sends the
-Option key as characters (Option+L is `¬`), and casty on the server cannot
-tell that the keyboard is a Mac's. Start casty with `--mac-option` there:
-
-```bash
-casty --mac-option https://google.com
-```
-
-If that is tedious, add an alias on the server, for example in `~/.bashrc`:
-
-```bash
-alias mcasty='casty --mac-option'
-```
-
-Running casty on the Mac itself needs nothing. Neither does a terminal set
-to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
-`macos_option_as_alt yes`).
+A Mac sends Option as characters (Option+L is `¬`), which casty on a remote host cannot tell apart from typing. Run it with `--mac-option` there, or set your terminal to send Option as Alt.
 
 ### Hint Mode
 
@@ -171,21 +133,13 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 ### Address Bar
 
-Press **Alt+L** to enter a URL or search query, and Enter to go. `/b` opens your bookmarks; `/b query` opens the first match.
-
-- **Ctrl+W** deletes the word to the left of the cursor.
-- A multiline paste becomes one line you can edit before pressing Enter. Terminals without bracketed paste may treat a newline as Enter: paste with **Ctrl+V** there.
-- **Ctrl+V** reads the clipboard via OSC 52 and waits up to a minute for the terminal's permission prompt; **Esc** cancels. WezTerm cannot read OSC 52, so use its own paste (Cmd+V).
-- **Esc** discards a terminal paste that stalls for a second.
-- Right-click the bar for **Back**, **Forward**, **Reload** and **Home** (click, or **← / →** and **Enter**; **Esc** closes).
+**Alt+L** edits the URL; anything that is not a URL is searched. `/b` lists bookmarks, `/b query` opens the first match. Copy and paste work as usual (Alt+C / Ctrl+V; in WezTerm paste with Cmd+V). Right-click the bar for Back, Forward, Reload and Home.
 
 <p><img src="docs/screenshot-address-menu.png" alt="Address bar menu with Back, Forward, Reload, and Home" width="780"></p>
 
 ### Mouse and trackpad navigation
 
-Use the mouse's Back and Forward buttons to move one history entry at a time in terminals that report side buttons. If your terminal reports horizontal scrolling, you can also use a trackpad or tilt wheel. Scroll horizontally over the address bar to navigate history. Over the page, the content scrolls first. Continuing in the same direction at its edge can navigate history.
-
-A long swipe can move more than one history entry. Use the side buttons or **Alt+Left / Alt+Right** to move one entry at a time.
+Mouse side buttons go back and forward. A horizontal swipe or tilt-wheel over the address bar, or past the edge of the page, does too.
 
 ### Tabs
 
@@ -193,13 +147,12 @@ A long swipe can move more than one history entry. Use the side buttons or **Alt
 
 - **Ctrl+T** new tab, **Ctrl+W** close, **Alt+Up / Alt+Down** (or Ctrl+PageUp / PageDown) previous / next.
 - The tab row appears at the bottom once a second tab opens: click a title to switch, **+** for a new tab, **×** or a middle click to close, **‹ / ›** to reach hidden tabs. **!** marks a tab waiting on a dialog.
-- **Ctrl-click** or **middle-click** a link opens it in a background tab; add **Shift** to switch to it. `target="_blank"` and `window.open()` open a tab in the same window. On bcon, Ctrl-click copies URLs, so use the middle button (or a three-finger tap).
-- Each terminal running `casty` is a separate window with its own tabs, viewport and input. Windows of one profile share a Chrome process and site data; Chrome exits with the last window.
-- The terminal title shows `Page title | casty` and is restored on exit.
+- **Ctrl-click** or **middle-click** a link opens it in a background tab; add **Shift** to switch to it. On bcon, Ctrl-click copies URLs, so use the middle button.
+- Each terminal running `casty` is a separate window with its own tabs. Windows share one Chrome and its site data.
 
 ### Page dialogs
 
-Page alerts, confirmations, text prompts, and unsaved-change warnings appear in the address bar at the top of the terminal. Press a displayed key or click its name to respond.
+`alert`, `confirm`, `prompt` and unsaved-change warnings appear in the address bar.
 
 <p><img src="docs/screenshot-alert.png" alt="An alert that Enter or Esc dismisses" width="780"></p>
 
@@ -212,27 +165,21 @@ Page alerts, confirmations, text prompts, and unsaved-change warnings appear in 
 | Text input (`prompt`) | Submit the edited text | Cancel |
 | Unsaved changes (`beforeunload`) | Leave the page | Stay on the page |
 
-Ctrl+C has the same effect as Esc in a page dialog. Ctrl+Q closes the current casty window.
-
-In a text prompt, type to replace the selected default value. Ctrl+W deletes the word to the left of the cursor.
-
 <p><img src="docs/screenshot-prompt.png" alt="Display name prompt with the default value Guest selected" width="780"></p>
 
 <p><img src="docs/screenshot-beforeunload.png" alt="Confirmation before leaving a page with unsaved changes" width="780"></p>
 
-Read long alert and confirmation messages one row at a time with **← / →**, or jump to the beginning or end with **Home / End**. When space permits, a counter such as `1/3 →` shows your place. **Enter** and **Esc** work from any page of the message.
+Long messages scroll with **← / →**.
 
 ### Downloads
 
-Downloads are saved to `~/Downloads` under the name the site suggests. If that name is taken, casty adds a number (`report (1).pdf`) instead of replacing the file. The address bar shows progress and the saved name.
+Files are saved to `~/Downloads`. An existing file is never replaced: the new one gets a number (`report (1).pdf`).
 
 ### Bookmarks
 
-Open `casty://bookmarks` (or enter `/b` in the address bar) to filter, add, edit, or delete bookmarks. The page uses the same `~/.casty/bookmarks.json` file you can edit by hand.
+`casty://bookmarks` (or `/b`) manages bookmarks, stored in `~/.casty/bookmarks.json`:
 
 ![Bookmarks page with a search field, saved links, and Edit and Delete buttons](docs/screenshot-bookmarks.png)
-
-Click a bookmark's name or URL to open it. Use **Tab** or **Shift+Tab** to move between links and buttons, then **Enter** to activate one. Press **Esc** to cancel an edit. When deleting a bookmark, press **Enter** to confirm or **Esc** to cancel.
 
 ```json
 {
@@ -243,17 +190,11 @@ Click a bookmark's name or URL to open it. Use **Tab** or **Shift+Tab** to move 
 
 ### Configuration
 
-Open `casty://settings` to change the home page, search URL, language, camera and microphone access, and the advanced options in the table below.
+`casty://settings` edits `~/.casty/config.json` (editing the file directly works too, and open settings pages follow). Most changes apply at once; language, camera/microphone and the Chrome path need all windows closed first. If pages stay blank over SSH, set image transfer to **Inline**.
 
 ![Settings page with home page, search URL, browser language, and camera and microphone controls](docs/screenshot-settings.png)
 
-- Home page and search URL apply at once. Language applies to new windows; camera/microphone and the Chrome path after all windows are closed.
-- The defaults (**Automatic** transfer and format, **Hover and drag** mouse tracking) suit most terminals. If pages stay blank over SSH, try **Inline** transfer.
-- Edits to `~/.casty/config.json` in an editor show up in open settings pages. If both change the same field, choose **Keep my edit** or **Use saved value**. Invalid JSON keeps the last working values.
-- **Clear cache…** removes the HTTP cache only; cookies, site storage and bookmarks stay.
-- Site data (cookies, localStorage, IndexedDB) persists in `~/.casty/profile`; session cookies end with the last window.
-
-You can also edit `~/.casty/config.json` directly.
+Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HTTP cache.
 
 ```json
 {
@@ -275,8 +216,6 @@ You can also edit `~/.casty/config.json` directly.
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` on macOS or with `--mac-option`, else `notch`) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
-
-Ghostty uses pixel-level mouse coordinates for precise hover and clicks. Inside tmux, casty uses cell coordinates.
 
 ## Comparison
 
