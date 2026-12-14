@@ -82,8 +82,8 @@ Install Node.js and casty inside WSL 2, then run casty from a WSL shell in your 
 | Multiplexer | Page displayed | Notes (tested in kitty) |
 |---|:---:|---|
 | [tmux](#tmux) 3.5a | Yes | Linux. Enable passthrough. |
-| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | Linux and macOS. Uses local transfer rules even over SSH. |
-| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | macOS. Uses local transfer rules even over SSH. |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | Zellij reads Kitty images itself, so casty treats it as local even over SSH. `auto` selected `file` on Linux and macOS. |
+| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | Herdr reads Kitty images itself, so casty treats it as local even over SSH. `auto` selected `shm` on macOS. |
 | [zmx](https://zmx.sh/) 1.0.2 | Yes | macOS. No extra setup needed. |
 | GNU Screen 4.9.1 | No | Linux. Image data appeared as text. |
 
