@@ -75,9 +75,23 @@ To use an existing standalone headless shell instead (not a desktop Chrome), pas
 
 ### Windows with WSL 2
 
-Install Node.js and casty inside WSL 2, then run casty from a WSL shell in your Windows terminal. [Rio](https://github.com/raphamorim/rio/releases) 0.5.32 worked with its default settings. [Rio test report](docs/rio-wsl/README.md) · [Blank pages in WezTerm](#blank-pages-in-wezterm-on-windows)
+Install Node.js and casty inside WSL 2. Rio and WezTerm on Windows can only use `inline` image transfer because they cannot access WSL shared memory or open files using Linux paths.
 
-### tmux
+For potentially faster transfers via shared memory or files, install a Linux terminal that supports Kitty graphics, such as Ghostty, kitty, or Rio, in the same WSL distribution as casty. Launch it with [WSLg](https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps) and run casty there.
+
+[Rio test report](docs/rio-wsl/README.md) · [Blank pages in WezTerm](#blank-pages-in-wezterm-on-windows)
+
+### Terminal multiplexers
+
+| Multiplexer | Page displayed | Notes (tested in kitty) |
+|---|:---:|---|
+| [tmux](#tmux) 3.5a | Yes | Enable passthrough. |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | Zellij reads images itself, so casty treats it as local even over SSH. Shared memory was unavailable, so casty used file transfer. Linux prefers memory-backed temporary storage (tmpfs). **On macOS, file transfer may increase SSD writes.** |
+| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | Herdr reads images itself, so casty treats it as local even over SSH. |
+| [zmx](https://zmx.sh/) 1.0.2 | Yes | No extra setup needed. |
+| GNU Screen 4.9.1 | No | casty does not support GNU Screen’s passthrough mechanism. |
+
+#### tmux
 
 To display images in tmux 3.3 or later, add this line to `~/.tmux.conf`.
 
@@ -91,6 +105,8 @@ set -g allow-passthrough on
 - On tmux 3.3–3.6, `set -s set-clipboard on` pastes the newest tmux buffer. Use the terminal’s paste shortcut for the system clipboard.
 - If swapping two equally sized tmux panes leaves the image in its old position, resize the pane to refresh it.
 - Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty (`TERM=xterm-ghostty`), copy it once with `infocmp -x xterm-ghostty | ssh SERVER tic -x -`.
+
+Restart casty if you switch between local and SSH connections.
 
 ## Usage
 
@@ -212,11 +228,31 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
 | `searchUrl` | URL prefix to which casty appends the encoded search terms | `https://www.google.com/search?q=` |
 | `language` | Browser language, such as `ja-JP` | System locale |
-| `transport` | Image transfer: `auto`, `file`, `inline` | `auto` (bcon→file; others→file if a startup probe succeeds, e.g. local kitty or Ghostty, else inline) |
-| `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file transfer; otherwise PNG) | `auto` (bcon file→jpeg adaptive, others→png) |
+| `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` |
+| `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
+
+### Image transfer
+
+At startup, `auto` selects the first available mode in the order shown below.
+
+| Mode | Description |
+|---|---|
+| `shm` | Uses shared memory. |
+| `file` | Uses temporary files. On Linux, casty prefers memory-backed files (tmpfs). |
+| `inline` | Sends images directly to the terminal. |
+
+- When casty detects SSH, it uses `inline` regardless of your settings, except in Zellij and Herdr.
+- `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
+- If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
+
+If bcon has shared memory disabled, set `allow_kitty_remote = true` under
+`[security]` in its config only for trusted sessions. This lets terminal output
+request access to local files and removal of shared memory objects.
+
+[Linux terminal tests](test/README.md#linux-desktop-terminals-in-qemu) · [M1 Mac terminal tests and benchmarks](test/README.md#apple-m1-terminal-results)
 
 ## Comparison
 
@@ -228,19 +264,7 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | Display | Kitty graphics | Character cells | Character cells |
 | Dependencies | Node.js + Chrome | Go + Firefox | Standalone |
 
-<details>
-<summary>Technical Details</summary>
-
-- Launches chrome-headless-shell and talks to it via raw CDP WebSocket
-- `Runtime.enable` is never sent (it breaks Google login — discovered the hard way)
-- Stealth patches are injected via `Page.addScriptToEvaluateOnNewDocument` before any page loads
-- During input, casty displays high-resolution screencast frames directly. About two seconds after the last input, a low-resolution stream resumes change detection and `Page.captureScreenshot` supplies high-resolution frames.
-- bcon file transfer uses adaptive JPEG→PNG: fast JPEG during scrolling/video, crisp PNG after things settle
-- Cell size is detected via CSI 16t (CSI 14t as a fallback) for auto-zoom
-
 [Source layout and implementation notes](CLAUDE.md) · [Running the tests](test/README.md)
-
-</details>
 
 ## Troubleshooting
 
@@ -278,12 +302,9 @@ Chrome plays audio on the machine running casty. SSH does not forward it to your
 
 ### Videos fail to load on ARM64 Linux
 
-Codec support depends on the headless-shell build. Some ARM64 Linux builds do
-not support H.264 video or AAC audio, even when AV1/VP9 video and Opus audio work.
-A video that fails to load or reports a duration of zero can be affected by this
-limitation. Changing the terminal's image transfer format does not add codecs.
+If a video fails to load or shows a duration of zero, your headless-shell build may lack H.264 or AAC support.
 
-Run the following from the source checkout as the same user running casty. The script selects the first YouTube tab it finds, otherwise the first page Chrome lists. Keep only the affected tab open to target it reliably.
+Keep only the affected tab open in casty. From the repository root, run this command as the user running casty.
 
 ```bash
 node scripts/diagnose-playback.mjs

@@ -75,9 +75,23 @@ cd casty && npm install
 
 ### Windows で WSL 2 を使う場合
 
-WSL 2 内に Node.js と casty をインストールし、Windows 側のターミナルから WSL を開いて実行します。[Rio](https://github.com/raphamorim/rio/releases) 0.5.32 は既定の設定で動作しました。[Rio の試験結果](docs/rio-wsl/README.ja.md) · [WezTerm でページが表示されない場合](#windows-版-wezterm-でページが表示されない)
+Node.js と casty は WSL 2 内にインストールします。Windows 版の Rio や WezTerm では、WSL の共有メモリを利用できず、Linux のパスでファイルを開けないため、画像転送は `inline` のみです。
 
-### tmux
+共有メモリやファイル転送で高速化を試すには、casty と同じ WSL ディストリビューションに Ghostty、kitty、Rio などの Kitty graphics 対応ターミナル（Linux 版）をインストールし、[WSLg](https://learn.microsoft.com/ja-jp/windows/wsl/tutorials/gui-apps) で起動して casty を実行します。
+
+[Rio の試験結果](docs/rio-wsl/README.ja.md) · [WezTerm でページが表示されない場合](#windows-版-wezterm-でページが表示されない)
+
+### ターミナルマルチプレクサ
+
+| マルチプレクサ | ページ表示 | kitty での確認結果 |
+|---|:---:|---|
+| [tmux](#tmux) 3.5a | ○ | パススルーの有効化が必要です。 |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | Zellij が画像を読み込むため、SSH でもローカル扱いです。共有メモリ転送は使えず、ファイル転送になりました。Linux ではメモリ上の一時領域（tmpfs）を優先します。**macOS では SSD への書き込みが増える場合があります。** |
+| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | ○ | Herdr が画像を読み込むため、SSH でもローカル扱いです。 |
+| [zmx](https://zmx.sh/) 1.0.2 | ○ | 追加設定は不要です。 |
+| GNU Screen 4.9.1 | × | casty は GNU Screen 専用のパススルーに対応していません。 |
+
+#### tmux
 
 画像を表示するには、tmux 3.3 以降で `~/.tmux.conf` に次の行を追加します。
 
@@ -91,6 +105,8 @@ set -g allow-passthrough on
 - tmux 3.3〜3.6 では `set -s set-clipboard on` で tmux の最新バッファを貼り付けます。システムのクリップボードから貼り付けるには端末の貼り付け操作を使います。
 
 同じ大きさのペインを入れ替えて画像が元の位置に残った場合は、ペインをリサイズすると新しい位置に描画されます。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
+
+ローカル接続と SSH 接続を切り替えた場合は、casty を再起動してください。
 
 ## 使い方
 
@@ -212,11 +228,31 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `headlessShellPath` | 外部の standalone headless shell の実行ファイル | 空（自動取得版） |
 | `searchUrl` | 検索 URL の先頭部分。末尾にエンコードした検索語を追加 | `https://www.google.com/search?q=` |
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
-| `transport` | 画像転送方式: `auto`, `file`, `inline` | `auto` (bcon→file、他は起動時の確認で読めれば file（ローカルの kitty や Ghostty など）、だめなら inline) |
-| `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file 転送のみ。他は PNG） | `auto` (bcon の file 転送では JPEG と PNG を自動切替、それ以外は PNG) |
+| `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto` |
+| `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file / shm 転送のみ。他は PNG） | `auto` (bcon の file / shm 転送では JPEG と PNG を自動切替、それ以外は PNG) |
 | `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
 | `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（Option 変換が有効なら `line`、無効なら `notch`。macOS では既定で有効） |
 | `media` | WebRTC 用カメラ/マイク有効化（実験的、`ffmpeg` 必要） | `false` |
+
+### 画像転送方式の選択
+
+`auto` は起動時に表の上から順に使える方式を選びます。
+
+| 方式 | 特徴 |
+|---|---|
+| `shm` | 共有メモリを使います。 |
+| `file` | 一時ファイルを使います。Linux ではメモリ上の一時ファイル（tmpfs）を優先します。 |
+| `inline` | 画像を端末に直接送ります。 |
+
+- SSH 接続を検出すると、Zellij と Herdr を除き、設定にかかわらず `inline` を使います。
+- `CASTY_TRANSPORT` は保存した設定より優先されます。方式を直接指定すると、失敗しても別の方式に切り替わりません。
+- 起動できない場合は `CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
+
+bcon で共有メモリ転送が無効な場合は、設定ファイルの `[security]` に
+`allow_kitty_remote = true` を設定します。端末への出力からローカルファイルの読み取りや
+共有メモリの削除を要求できるようになるため、信頼できるセッションでのみ有効にしてください。
+
+[Linux の動作確認](test/README.md#linux-desktop-terminals-in-qemu) · [M1 Mac の端末別動作確認と速度測定](test/README.md#apple-m1-terminal-results)
 
 ## 比較
 
@@ -228,19 +264,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | 表示方式 | Kitty graphics | 文字セル | 文字セル |
 | 依存 | Node.js + Chrome | Go + Firefox | 単体 |
 
-<details>
-<summary>技術詳細</summary>
-
-- chrome-headless-shell を起動して生 CDP WebSocket で通信
-- `Runtime.enable` は絶対に送らない（Google ログインが壊れる。これは苦労して発見した）
-- ステルスパッチは `Page.addScriptToEvaluateOnNewDocument` でページロード前に注入
-- 操作中は高解像度の映像を直接表示します。最後の入力から約 2 秒後に低解像度の映像で変化を検知する方式に戻り、`Page.captureScreenshot` で高解像度の画像を取得します。
-- bcon のファイル転送では JPEG→PNG のアダプティブ切替: スクロール中や動画再生中は高速な JPEG、止まったら鮮明な PNG
-- CSI 16t でセルサイズを取得して自動ズーム（CSI 14t はフォールバック）
-
 [ソース構成と実装メモ](CLAUDE.md) · [テストの実行方法](test/README.md)
-
-</details>
 
 ## トラブルシューティング
 
@@ -278,9 +302,9 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 
 ### ARM64 Linux で動画を読み込めない
 
-対応する動画・音声形式は headless-shell のビルドによって異なります。一部の ARM64 Linux 版は、AV1／VP9 動画や Opus 音声には対応していても、H.264 動画や AAC 音声には対応していません。動画が読み込めない、長さが 0 秒と表示される場合は、この制限が関係している可能性があります。端末への画像転送形式を変更してもコーデックは追加されません。
+動画が読み込めない、または長さが 0 秒と表示される場合は、headless-shell が H.264 や AAC に対応していない可能性があります。
 
-ソースのルートディレクトリで、casty と同じユーザーとして次のコマンドを実行します。診断対象は最初に見つかった YouTube のタブ、なければ Chrome が返す最初のページです。対象を確実に選ぶには、問題のタブだけを開いておいてください。
+診断するには、casty で問題のタブだけを開き、casty と同じユーザーでリポジトリのルートから次を実行します。
 
 ```bash
 node scripts/diagnose-playback.mjs

@@ -190,7 +190,7 @@ export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, 
   spawnSync('mkfifo', [fifo]);
   const python = execFileSync('which', ['python3'], { encoding: 'utf8' }).trim();
   const vars = Object.entries({ CASTY_TRACE_MOUSE: '1', CASTY_TRACE_DIR: work, ...env })
-    .map(([k, v]) => `${k}='${v}'`).join(' ');
+    .map(([k, v]) => `${k}=${shq(v)}`).join(' ');
   let inner = `exec env ${vars} '${process.execPath}' '${CASTY}' '${url}' 2>'${logFile}'`;
   if (remote) {
     // The share cannot hold symlinks (Parallels): HOME is a copy in the remote

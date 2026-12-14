@@ -69,7 +69,7 @@ try {
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
-import { sendFrame, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks } from '../lib/kitty.js';
+import { sendFrame, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, finishTransportProbe, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks } from '../lib/kitty.js';
 import { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, setImageShift } from '../lib/input.js';
 import { createInternalPages } from '../lib/internal-pages.js';
 import { connectWindow, WindowPage } from '../lib/window-session.js';
@@ -178,10 +178,10 @@ function queryTermSize({ keepAlive = false } = {}) {
   // waiting out timeouts, without leaving a late reply to leak into the shell.
   // A short grace covers terminals that answer out of order or skip DA1.
   // tmux answers DA1 itself, so in tmux the sentinel goes through passthrough
-  // to the outer terminal, after the file probe it orders (startup only).
+  // to the outer terminal, after the transfer probes it orders (startup only).
   const tmux = !!process.env.TMUX;
   const useSentinel = !tmux || !keepAlive;
-  // The Kitty file transfer probe rides on the same sentinel (startup only)
+  // The Kitty transfer probes ride on the same sentinel (startup only)
   const probe = useSentinel && !keepAlive ? fileProbeQuery() : '';
   let buf = '', sawDa1 = false;
   let frameReplies = holdFrames(true, keepAlive && useSentinel);
@@ -267,6 +267,7 @@ async function getTermInfo({ keepAlive = false, previous } = {}) {
 
 async function main() {
   const term = await getTermInfo();
+  finishTransportProbe();
   const tabs = new Map();
   let settings;
   function applySettings(next) {
@@ -515,6 +516,7 @@ async function main() {
   }
   async function startStream(tab, motion) {
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
+      playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && transport !== 'inline'),
       onFrame(data) {
         if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;
         tab.repaintPaused = false;

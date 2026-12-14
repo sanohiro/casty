@@ -275,3 +275,40 @@ test('each tab close restores the download policy even after an earlier restore 
   }));
   assert.deepEqual(errors, [failure]);
 });
+
+test('PNG playback tracking is opt-in and never displays a low-resolution preview', async () => {
+  for (const playback of [false, true]) {
+    const { client } = delayedClient();
+    const frames = [];
+    const stream = await startScreencast(client, { width: 800, height: 600, playback, onFrame: f => frames.push(f) });
+    try {
+      for (let i = 0; i < 8; i++) client.emit('Page.screencastFrame', { data: 'preview' + i, sessionId: 1 });
+      await nextTurn();
+      assert.equal(stream.motion, playback);
+      assert.deepEqual(frames, []);
+      client.emit('Page.screencastFrame', { data: 'next', sessionId: 1 });
+      assert.deepEqual(frames, playback ? ['next'] : []);
+    } finally { stream.cleanup(); }
+  }
+});
+
+test('sustained JPEG changes enter direct streaming and a paused video returns to capture', async () => {
+  const { client, captures } = delayedClient();
+  const frames = [];
+  const stream = await startScreencast(client, { width: 800, height: 600, format: 'jpeg', onFrame: f => frames.push(f) });
+  const emit = data => client.emit('Page.screencastFrame', { data, sessionId: 1 });
+  try {
+    for (let i = 0; i < 10; i++) emit('static');
+    assert.equal(stream.motion, false);
+    for (let i = 0; i < 8; i++) emit('preview' + i);
+    await nextTurn();
+    assert.equal(stream.motion, true);
+    captures[0]({ data: 'stale' });
+    await nextTurn();
+    emit('full');
+    assert.deepEqual(frames, ['full']);
+    await delay(2100);
+    assert.equal(stream.motion, false);
+    assert.equal(captures.length, 2);
+  } finally { stream.cleanup(); }
+});

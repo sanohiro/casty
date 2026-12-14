@@ -10,6 +10,12 @@ Remote desktop-like architecture: Chrome renders everything, casty bridges scree
 - Keep code concise and idiomatic
 - Prefer performance and readability
 
+## README guidelines
+
+- Keep README.md and README.ja.md concise and in sync. Write for users deciding whether casty works for them, how to set it up, and how to fix problems.
+- Use a table for compatibility. Put the observed result in its own column and keep setup instructions or limitations in the notes column. Do not repeat the table in prose.
+- Keep implementation details, protocol internals, and design rationale in CLAUDE.md. Put test procedures and detailed measurements in test/README.md. Link to them when useful.
+
 ## Architecture
 
 ```
@@ -36,6 +42,35 @@ Key points:
 - Bash, plus `curl` and `unzip` for managed installs on macOS and x64 Linux, or `npx` on ARM64 Linux
 - chrome-headless-shell (auto-downloaded), or an explicitly selected external headless shell
 
+## Dependency updates
+
+- Pin direct runtime and optional dependencies to exact versions in `package.json`.
+  Keep both Darwin Koffi packages on the same release.
+- Review updates on the first Monday of each month and before publishing casty.
+  Check upstream release notes, advisories, new dependencies and install scripts.
+  For routine updates, wait at least seven days after publication and use a
+  reviewed PR. Skip releases with no benefit to casty.
+- Assess security fixes and Node.js compatibility regressions immediately.
+  Ship an expedited fix when needed, without waiting for the monthly review
+  or the seven-day window.
+- Test existing pins first when a Node.js major ships. Weekly macOS CI checks
+  Node.js 22 and the latest stable release on Apple Silicon and Intel.
+
+Before adopting a candidate, including an urgent fix:
+
+1. Compare the candidate with the pinned release. Verify the upstream source
+   and npm release, inspect the package diff and investigate unexpected
+   changes to maintainers, scripts or bundled binaries.
+2. Test in a clean checkout with the proposed pins. Run
+   `npm install --ignore-scripts --omit=optional`, `npm audit` and `npm test`
+   on Linux. Verify the macOS CDP and shared memory CI checks with optional
+   packages installed. For Koffi changes, also check macOS fallback with
+   optional packages omitted.
+3. Record the reason, upstream release or advisory, tested versions, results
+   and relevant skips in the PR. Merge only after review and passing checks.
+   If a regression or suspicious change remains unexplained, keep the
+   existing pins and document the issue.
+
 ## Files
 
 ```
@@ -54,7 +89,8 @@ lib/terminal-text.js Control-character stripping for displayed text
 lib/input.js         Tab-level keyboard/mouse handling and key bindings
 lib/click.js         Trusted clicks for hint mode
 lib/swipe.js         Horizontal wheel history navigation at scroll edges
-lib/kitty.js         Kitty graphics protocol output (file/inline transfer)
+lib/kitty.js         Kitty graphics protocol output (file/shm/inline transfer)
+lib/mac-shm.js       Experimental POSIX shm via prebuilt Darwin Koffi bindings
 lib/urlbar.js        Address bar (always visible on line 1), page dialogs
 lib/tabbar.js        Bottom tab row layout and hit testing
 lib/tab-art.js       Tab row images (curves, default icon)
@@ -99,8 +135,10 @@ Motion mode: on any page input (keys, clicks, scroll, drag, pointer movement,
 hints, address-bar and history navigation; noteMotion), the screencast
 is restarted (stop first: Chrome refuses a second start) as an uncapped stream
 in the capture format, and its frames are shown directly, acked after the
-write. No captures run or are shown meanwhile (running both slows both). 2 s
-after the last input the 1/4 detection stream returns, and once it runs one
+write. No captures run or are shown meanwhile (running both slows both). With JPEG
+or Linux file/shm transfers, six changes at most 100 ms apart also start or
+extend motion mode for video. 2 s
+after the last input or burst of changes the 1/4 detection stream returns, and once it runs one
 capture restores the exact frame (its first frame is not skipped: it may
 show a change painted after that capture). A screencast started at the same moment as a
 navigation never delivers frames, so casty-initiated navigation awaits
@@ -137,14 +175,28 @@ The UA and platform match the host OS (macOS or Linux, including WSL 2).
 
 ### Kitty Graphics
 
-Two transfer modes:
+Three transfer modes:
+- **Shared memory (t=s)**: POSIX shared memory on Linux and macOS.
 - **File transfer (t=f)**: fast, sends file path only (bcon, kitty)
 - **Inline (t=d)**: sends base64 data in 4096B chunks (SSH, others)
 
-`auto` uses file transfer for bcon. Other terminals are probed at
-startup: an `a=q,t=f` query with a 1×1 PNG rides on the DA1 sentinel, and an
-`OK` reply switches to file transfer (local Ghostty). Over SSH the file is not
-readable, so it stays inline. A late reply is dropped by the input tokenizer.
+Herdr and Zellij read images locally and handle their own client links.
+Only nonempty `HERDR_PANE_ID` or `ZELLIJ` (including `0`) override SSH detection.
+Otherwise, SSH indicators (`SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY`) force inline for
+that window, including explicit file/shm settings. When these are absent in a
+tmux pane, check the session's SSH_CONNECTION at startup to catch SSH attaches
+to a pre-existing shell. The shared Chrome host does not decide the transport.
+
+Locally `CASTY_TRANSPORT` overrides the saved setting. `auto` probes shm and
+file using separate IDs before one DA1 sentinel (bcon assumes file support).
+Prefer shm, then file, then inline. Linux file mode prefers a private directory
+under /dev/shm on tmpfs. Probe both file locations when available, even for
+forced file mode, except on bcon. Retry a failed tmpfs write in the system
+temp directory and keep using that location without changing the transport.
+Select the transport once at startup. Explicit modes
+never fall back. Forced shm requires a successful probe before Chrome starts.
+On macOS load only the architecture-specific optional Koffi prebuild when
+probing shm. Never invoke a compiler during install.
 
 tmux (needs `allow-passthrough on`): graphics, the probe and its sentinel go
 through DCS passthrough, and tmux delivers the outer terminal's replies, so
@@ -156,7 +208,7 @@ through passthrough (tmux drops them by default); reads stay plain, since tmux
 consumes the outer reply. With `set-clipboard on`, tmux 3.3–3.6 returns its paste
 buffer. On tmux 3.7+, add `get-clipboard request` to query the outer terminal.
 
-Adaptive format: JPEG during rapid updates, PNG refinement after idle (bcon file transfer).
+Adaptive format: JPEG during rapid updates, PNG refinement after idle (bcon file/shm transfer).
 Other terminals and inline transfers always use PNG (Kitty protocol has no JPEG format code).
 Alternate image IDs preserve the old frame until the new frame is transferred.
 The old frame loses only its placement (`d=i`); the next transmit of that id
@@ -164,7 +216,7 @@ replaces its data. Rio lowers its image memory count only on such a
 replacement: freeing with `d=I` made it evict the new frame after ~320 MB.
 Slow output retains only the latest pending frame.
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
-waits for its reply (file: 1 in flight, inline: 2, so SSH is not capped at one
+waits for its reply (file/shm: 1 in flight, inline: 2, so SSH is not capped at one
 frame per round trip; 1 s timeout). After 3 unanswered, or when startup saw
 no DA1 reply, frames stop waiting and DA1 is only a probe every 2 s; any reply
 resumes waiting. A size query holds frames and skips the replies of frames

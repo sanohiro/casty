@@ -1,0 +1,41 @@
+name: macOS shared memory
+on:
+  schedule:
+    - cron: '17 1 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/mac-shm.yml'
+      - 'lib/config.js'
+      - 'lib/cdp.js'
+      - 'lib/kitty.js'
+      - 'lib/mac-shm.js'
+      - 'package.json'
+      - 'test/cdp.test.js'
+      - 'test/mac-shm.test.js'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+        node: ['22', 'latest']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+          package-manager-cache: false
+      - run: npm install --ignore-scripts --include=optional
+      - run: node --test test/cdp.test.js test/mac-shm.test.js test/kitty.test.js
+        env:
+          CASTY_TEST_MAC_SHM: '1'
