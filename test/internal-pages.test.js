@@ -22,11 +22,12 @@ async function until(fn, label) {
   throw new Error('Timed out waiting for ' + label, { cause: last });
 }
 
-function launchCLI(home, url) {
+function launchCLI(home, url, ssh = false) {
   return spawn(process.execPath, ['--input-type=module', '-e',
     "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
     '--', '--headless-shell', shell, url], {
-    env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline' }, stdio: 'pipe',
+    env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline',
+      SSH_TTY: '', SSH_CLIENT: '', SSH_CONNECTION: ssh ? '192.0.2.1 54321 192.0.2.2 22' : '' }, stdio: 'pipe',
   });
 }
 
@@ -294,12 +295,12 @@ test('settings sync across tabs, windows and external edits without replacing dr
   const home = mkdtempSync(join(tmpdir(), 'casty-sync-'));
   mkdirSync(join(home, '.casty'));
   const path = join(home, 'settings.json');
-  const initial = { homeUrl: 'casty://settings', searchUrl: 'https://example.org/?q=', custom: 'keep' };
+  const initial = { homeUrl: 'casty://settings', searchUrl: 'https://example.org/?q=', custom: 'keep', transport: 'shm' };
   writeFileSync(path, '{');
   symlinkSync(path, join(home, '.casty/config.json'));
   const windows = [], clients = [];
-  function launch() {
-    const cli = launchCLI(home, 'casty://settings');
+  function launch(ssh) {
+    const cli = launchCLI(home, 'casty://settings', ssh);
     cli.stdout.resume(); cli.stderr.resume();
     windows.push({ cli, exit: once(cli, 'exit') });
     return cli;
@@ -343,8 +344,14 @@ test('settings sync across tabs, windows and external edits without replacing dr
   await a.wait("document.forms.settings.homeUrl.value === 'casty://settings' && !document.forms.settings.inert");
   left.stdin.write('\x14');
   const sibling = await nextSettings();
-  const right = launch();
+  const right = launch(true);
   const b = await nextSettings();
+  const transfer = `(() => {
+    const field = document.forms.settings.transport;
+    return [field.value, field.disabled, !!field.querySelector('[value=shm]')];
+  })()`;
+  assert.deepEqual(await a.js(transfer), process.platform === 'linux' ? ['shm', false, true] : ['auto', false, false]);
+  assert.deepEqual(await b.js(transfer), ['inline', true, false]);
   await b.fill('searchUrl', 'https://search.example/?q=');
   await a.fill('homeUrl', 'about:blank');
   await a.save();
@@ -354,6 +361,8 @@ test('settings sync across tabs, windows and external edits without replacing dr
     ['searchUrl', 'https://search.example/?q=', false]);
   await b.save();
   await a.wait("document.forms.settings.searchUrl.value === 'https://search.example/?q='");
+  assert.equal(JSON.parse(readFileSync(path)).transport, 'shm');
+  assert.deepEqual(await b.js(transfer), ['inline', true, false]);
 
   await b.fill('homeUrl', 'https://mine.example/');
   await b.js('document.forms.settings.homeUrl.setSelectionRange(2,6)');

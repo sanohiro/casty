@@ -18,7 +18,11 @@
     "e2e": "node scripts/e2e/run.mjs",
     "bench:transport": "node scripts/e2e/bench.mjs",
     "bench:actions": "node scripts/e2e/actions.mjs",
-    "e2e:checks": "node scripts/e2e/checks.mjs"
+    "e2e:checks": "node scripts/e2e/checks.mjs",
+    "e2e:bcon": "bash scripts/qemu/run.sh",
+    "bench:bcon": "bash scripts/qemu/run.sh --bench",
+    "bench:linux": "bash scripts/qemu/run.sh --bench --term ghostty wezterm kitty rio",
+    "e2e:linux": "bash scripts/qemu/run.sh --term ghostty wezterm kitty rio"
   },
   "keywords": [
     "browser",

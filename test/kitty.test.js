@@ -3,8 +3,10 @@ import test from 'node:test';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
+
+import { transferContext } from '../lib/config.js';
 
 const moduleUrl = new URL('../lib/kitty.js', import.meta.url);
 const CURSOR_HOME = '\x1b[2;1H';
@@ -15,35 +17,18 @@ function tmuxWrap(seq) {
 }
 
 async function withKitty(env, fn) {
-  const saved = {
-    TMUX: process.env.TMUX,
-    TERM_PROGRAM: process.env.TERM_PROGRAM,
-    CASTY_TRANSPORT: process.env.CASTY_TRANSPORT,
-  };
-
-  if (env.TMUX === undefined) delete process.env.TMUX;
-  else process.env.TMUX = env.TMUX;
-
-  if (env.TERM_PROGRAM === undefined) delete process.env.TERM_PROGRAM;
-  else process.env.TERM_PROGRAM = env.TERM_PROGRAM;
-
-  if (env.CASTY_TRANSPORT === undefined) delete process.env.CASTY_TRANSPORT;
-  else process.env.CASTY_TRANSPORT = env.CASTY_TRANSPORT;
-
-  const mod = await import(`${moduleUrl.href}?test=${Date.now()}-${Math.random()}`);
-
-  try {
-    return await fn(mod);
-  } finally {
-    if (saved.TMUX === undefined) delete process.env.TMUX;
-    else process.env.TMUX = saved.TMUX;
-
-    if (saved.TERM_PROGRAM === undefined) delete process.env.TERM_PROGRAM;
-    else process.env.TERM_PROGRAM = saved.TERM_PROGRAM;
-
-    if (saved.CASTY_TRANSPORT === undefined) delete process.env.CASTY_TRANSPORT;
-    else process.env.CASTY_TRANSPORT = saved.CASTY_TRANSPORT;
+  const keys = ['TMUX', 'TMUX_PANE', 'ZELLIJ', 'TERM_PROGRAM', 'CASTY_TRANSPORT', 'SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'];
+  function apply(values) {
+    for (const key of keys) {
+      if (values[key] === undefined) delete process.env[key];
+      else process.env[key] = values[key];
+    }
   }
+  const saved = { ...process.env };
+  try {
+    apply(env);
+    return await fn(await import(`${moduleUrl.href}?test=${Date.now()}-${Math.random()}`));
+  } finally { apply(saved); }
 }
 
 function captureStdout(fn) {
@@ -378,6 +363,53 @@ test('inline keeps two frames in flight; size queries hold frames; a silent term
   });
 });
 
+test('SSH always sends inline PNG without a file or shared memory probe', async () => {
+  assert.equal(transferContext('darwin', {}), 'local');
+  assert.equal(transferContext('linux', {}), 'linux');
+  for (const variable of ['SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY']) {
+    for (const setting of ['auto', 'file', 'shm', 'inline']) {
+      await withKitty({ TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: setting, [variable]: 'present' }, kitty => {
+        try {
+          assert.equal(kitty.fileProbeQuery(), '');
+          kitty.checkFileProbeReply(`\x1b_Gi=${kitty.windowImageId(0x7ca57)};OK\x1b\\`);
+          assert.equal(kitty.transport, 'inline');
+          assert.equal(kitty.selectCaptureFormat(), 'png');
+          const frame = captureStdout(() => kitty.sendFrame('iVBORw0KGgo='));
+          assert.match(frame, /;iVBORw0KGgo=/);
+          assert.doesNotMatch(frame, /,t=[fs],/);
+        } finally { kitty.cleanup(); }
+      });
+    }
+  }
+});
+
+test('a tmux pane opened before an SSH attach uses the session environment', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'casty-tmux-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = { PATH: dir, TMUX: '/tmp/tmux-1/default,1,0', TMUX_PANE: '%7' };
+  writeFileSync(join(dir, 'tmux'), `#!/bin/sh
+[ "$*" = 'show-environment -t %7 SSH_CONNECTION' ] || exit 1
+echo "$SESSION_VALUE"
+`, { mode: 0o700 });
+  assert.equal(transferContext('linux', { ...env, SESSION_VALUE: 'SSH_CONNECTION=192.0.2.1 4000 192.0.2.2 22' }), 'ssh');
+  assert.equal(transferContext('linux', { ...env, SESSION_VALUE: '-SSH_CONNECTION' }), 'linux');
+  assert.equal(transferContext('linux', { ...env, SSH_TTY: '/dev/pts/1', SESSION_VALUE: '-SSH_CONNECTION' }), 'ssh');
+});
+
+test('SSH takes precedence inside tmux and Zellij', async () => {
+  for (const mux of [{ TMUX: '/tmp/tmux-1/default,1,0' }, { ZELLIJ: '0' }]) {
+    await withKitty({ ...mux, SSH_CONNECTION: '192.0.2.1 4000 192.0.2.2 22', CASTY_TRANSPORT: 'file' }, kitty => {
+      try {
+        assert.equal(kitty.transport, 'inline');
+        assert.equal(kitty.fileProbeQuery(), '');
+        const frame = captureStdout(() => kitty.sendFrame('iVBORw0KGgo='));
+        assert.equal(frame.includes('Ptmux;'), !!mux.TMUX);
+        assert.match(frame, /;iVBORw0KGgo=/);
+      } finally { kitty.cleanup(); }
+    });
+  }
+});
+
 test('auto transport probes unknown terminals and switches to file on OK', async () => {
   await withKitty({ TMUX: undefined, TERM_PROGRAM: 'ghostty' }, async (kitty) => {
     assert.equal(kitty.transport, 'inline');
@@ -453,6 +485,84 @@ test('a failed frame rename leaves no temporary file and falls back to inline PN
       const fallback = captureStdout(() => kitty.sendFrame('iVBORw0KGgo='));
       assert.match(fallback, /;iVBORw0KGgo=/);
       assert.equal(existsSync(next + '.tmp'), false);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('Linux shm probes, sends private one-use names and cleans up unread frames',
+  { skip: process.platform !== 'linux' || !existsSync('/dev/shm') }, async () => {
+    for (const terminal of ['kitty', 'bcon']) {
+      await withKitty({ TERM_PROGRAM: terminal, CASTY_TRANSPORT: 'shm' }, kitty => {
+        const paths = [];
+        function pathOf(command) {
+          const encoded = command.match(/t=s,[^;]+;([^\x1b]+)\x1b/)[1];
+          const name = Buffer.from(encoded, 'base64').toString();
+          assert.match(name, /^\/casty-[0-9a-f]+$/);
+          const path = '/dev/shm' + name;
+          assert.equal(statSync(path).mode & 0o777, 0o600);
+          paths.push(path);
+          return path;
+        }
+        try {
+          const probe = kitty.fileProbeQuery();
+          const id = probe.match(/i=(\d+);/)[1];
+          assert.equal(readFileSync(pathOf(probe)).subarray(1, 4).toString(), 'PNG');
+          kitty.checkFileProbeReply(`\x1b_Gi=${id};ENOENT\x1b\\`);
+          assert.equal(kitty.transport, terminal === 'bcon' ? 'file' : 'inline');
+          rmSync(paths[0]); // Terminal consumes the probe.
+          kitty.checkFileProbeReply(`\x1b_Gi=${id};OK\x1b\\`);
+          assert.equal(kitty.transport, 'shm');
+          assert.equal(kitty.selectCaptureFormat(), terminal === 'bcon' ? 'jpeg' : 'png');
+          const send = data => kitty.sendFrame(Buffer.from(data).toString('base64'));
+          const first = pathOf(captureStdout(() => send('first')));
+          assert.equal(readFileSync(first, 'utf8'), 'first');
+          assert.equal(captureStdout(() => { send('old'); send('latest'); }), '');
+          const next = pathOf(captureStdout(() => kitty.frameAcknowledged()));
+          assert.equal(readFileSync(next, 'utf8'), 'latest');
+          kitty.frameAcknowledged();
+          assert.equal(captureStdout(() => send('latest')), '');
+          for (const data of ['third', 'fourth']) {
+            pathOf(captureStdout(() => send(data)));
+            kitty.frameAcknowledged();
+          }
+          assert.equal(new Set(paths).size, paths.length);
+          assert.ok(!existsSync(first));
+        } finally { kitty.cleanup(); }
+        assert.ok(paths.every(path => !existsSync(path)));
+      });
+    }
+  });
+
+test('native Kitty accepts the shm probe and loads the PNG', {
+  skip: process.platform !== 'linux' || !process.env.CASTY_TEST_KITTY,
+}, async () => {
+  await withKitty({ TERM_PROGRAM: 'kitty', CASTY_TRANSPORT: 'shm' }, kitty => {
+    const parse = command => {
+      const script = `
+import base64, io
+from kitty.fast_data_types import Screen, set_options
+from kitty.options.types import defaults
+set_options(defaults)
+out = io.BytesIO()
+screen = Screen(None, 24, 80, 100, 10, 20, 0, out)
+data = memoryview(base64.b64decode('${Buffer.from(command).toString('base64')}'))
+while data:
+    target = screen.test_create_write_buffer()
+    data = data[screen.test_commit_write_buffer(data, target):]
+    screen.test_parse_written_data(None)
+print(screen.grman.image_count, out.getvalue().decode('ascii'))
+`;
+      const result = spawnSync(process.env.CASTY_TEST_KITTY, ['+runpy', script], { encoding: 'utf8', timeout: 10000 });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout;
+    };
+    try {
+      kitty.checkFileProbeReply(parse(kitty.fileProbeQuery()));
+      assert.equal(kitty.transport, 'shm');
+      const frame = captureStdout(() => kitty.sendFrame(noisePng(1)));
+      assert.match(parse(frame), /^1 /);
+      const name = Buffer.from(frame.match(/;([^;]+)\x1b\\/)[1], 'base64').toString();
+      assert.equal(existsSync('/dev/shm' + name), false);
     } finally { kitty.cleanup(); }
   });
 });

@@ -77,7 +77,19 @@ cd casty && npm install
 
 WSL 2 内に Node.js と casty をインストールし、Windows 側のターミナルから WSL を開いて実行します。[Rio](https://github.com/raphamorim/rio/releases) 0.5.32 は既定の設定で動作しました。[Rio の試験結果](docs/rio-wsl/README.ja.md) · [WezTerm でページが表示されない場合](#windows-版-wezterm-でページが表示されない)
 
-### tmux
+### ターミナルマルチプレクサ
+
+Linux の kitty 0.41.1 を外側の端末として、casty のページ表示を確認しました。
+
+| マルチプレクサ | ページ表示 | 設定・対処方法 |
+|---|---|---|
+| [tmux](#tmux) 3.5a | 表示できました | 画像コマンドを外側の端末に渡すため、パススルーを有効にします。 |
+| Zellij 0.46.1 | 表示できました | Zellij 自体が Kitty graphics に対応しており、追加設定は不要でした。 |
+| GNU Screen 4.9.1 | 画像データが文字列として表示されました | casty は Screen 専用のパススルーに未対応です。Screen の外で起動するか、tmux または Zellij を使ってください。 |
+
+tmux と Zellij では、ローカルで既定の `auto` を使うとファイル転送が選ばれ、SSH を検出すると inline 転送に切り替わりました。
+
+#### tmux
 
 画像を表示するには、tmux 3.3 以降で `~/.tmux.conf` に次の行を追加します。
 
@@ -91,6 +103,8 @@ set -g allow-passthrough on
 - tmux 3.3〜3.6 では `set -s set-clipboard on` で tmux の最新バッファを貼り付けます。システムのクリップボードから貼り付けるには端末の貼り付け操作を使います。
 
 同じ大きさのペインを入れ替えて画像が元の位置に残った場合は、ペインをリサイズすると新しい位置に描画されます。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
+
+SSH 接続前から開いていたペインでも接続を判定できるよう、casty は起動時に tmux セッションの `SSH_CONNECTION` も確認します。ローカル接続と SSH 接続を切り替えた場合は、casty を再起動してください。
 
 ## 使い方
 
@@ -212,11 +226,35 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `headlessShellPath` | 外部の standalone headless shell の実行ファイル | 空（自動取得版） |
 | `searchUrl` | 検索 URL の先頭部分。末尾にエンコードした検索語を追加 | `https://www.google.com/search?q=` |
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
-| `transport` | 画像転送方式: `auto`, `file`, `inline` | `auto` (bcon→file、他は起動時の確認で読めれば file（ローカルの kitty や Ghostty など）、だめなら inline) |
-| `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file 転送のみ。他は PNG） | `auto` (bcon の file 転送では JPEG と PNG を自動切替、それ以外は PNG) |
+| `transport` | 画像転送方式: `auto`, `file`, `shm`, `inline` | `auto` (bcon→file、他は起動時の確認で読めれば file（ローカルの kitty や Ghostty など）、だめなら inline) |
+| `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file / shm 転送のみ。他は PNG） | `auto` (bcon の file / shm 転送では JPEG と PNG を自動切替、それ以外は PNG) |
 | `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
 | `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（Option 変換が有効なら `line`、無効なら `notch`。macOS では既定で有効） |
 | `media` | WebRTC 用カメラ/マイク有効化（実験的、`ffmpeg` 必要） | `false` |
+
+### Linux で共有メモリ転送を試す
+
+動画再生やスクロールの滑らかさを重視する方は、POSIX 共有メモリ転送を試してみてください。
+効果は端末によって異なります。[Linux 仮想環境でのテスト](test/README.md#linux-desktop-terminals-in-qemu)では、
+Ghostty、WezTerm、kitty、Rio、bcon のすべてで動作を確認しました。
+既定の `auto` では、いずれもファイル転送が選ばれました。
+
+```sh
+CASTY_TRANSPORT=shm casty
+```
+
+このコマンドで今回だけ試せます。常に使うには、`casty://settings` で **Shared memory**
+を選ぶか、`~/.casty/config.json` に `"transport": "shm"` を設定して casty を再起動します。
+
+Kitty の `t=s` で画像を渡すには、casty と端末が同じ `/dev/shm` にアクセスできる必要があります。
+起動時の確認に失敗すると bcon では file、それ以外では inline に切り替わります。
+共有メモリを選択できるのはローカルの Linux だけです。Linux 以外では `shm` は `auto` と同じ動作です。
+`SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY` のいずれかで SSH 接続を検出すると、
+そのウィンドウでは画像転送を inline に固定します。保存済みの設定は変わりません。
+
+bcon で共有メモリ転送が無効な場合は、設定ファイルの `[security]` に
+`allow_kitty_remote = true` を設定します。端末への出力からローカルファイルの読み取りや
+共有メモリの削除を要求できるようになるため、信頼できるセッションでのみ有効にしてください。
 
 ## 比較
 
@@ -234,8 +272,8 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 - chrome-headless-shell を起動して生 CDP WebSocket で通信
 - `Runtime.enable` は絶対に送らない（Google ログインが壊れる。これは苦労して発見した）
 - ステルスパッチは `Page.addScriptToEvaluateOnNewDocument` でページロード前に注入
-- 操作中は高解像度の映像を直接表示します。最後の入力から約 2 秒後に低解像度の映像で変化を検知する方式に戻り、`Page.captureScreenshot` で高解像度の画像を取得します。
-- bcon のファイル転送では JPEG→PNG のアダプティブ切替: スクロール中や動画再生中は高速な JPEG、止まったら鮮明な PNG
+- 操作中は高解像度の映像を直接表示します。Linux の file・shm 転送時や bcon の JPEG 使用時は、動画のように画面が連続して変わる間も直接表示を続けます。操作や連続更新が止まって約 2 秒後に低解像度の映像で変化を検知する方式に戻り、`Page.captureScreenshot` で高解像度の画像を取得します。
+- bcon のファイル転送と共有メモリ転送では JPEG→PNG のアダプティブ切替: スクロール中や動画再生中は高速な JPEG、止まったら鮮明な PNG
 - CSI 16t でセルサイズを取得して自動ズーム（CSI 14t はフォールバック）
 
 [ソース構成と実装メモ](CLAUDE.md) · [テストの実行方法](test/README.md)

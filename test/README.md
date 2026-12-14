@@ -182,3 +182,99 @@ The host appends commands (`move X Y`, `down`, `up`, `wheel N`, `sleep MS`,
 `quit`) to `mouse/cmd` and waits for the count in `mouse/ack`. Page state can
 be read with a second CDP client started in the guest next to casty, and
 timings from `CASTY_TRACE_MOUSE=1`.
+
+## bcon in QEMU
+
+Use an x86-64 Linux host with bcon's QEMU test dependencies, a standalone
+Node.js 22+ binary on PATH that runs in Debian 13, and an npm install of
+casty. The benchmark also needs FFmpeg with libvpx. The runner looks for
+`../bcon` or the checkout named by `BCON_DIR`. Prepare bcon's cached guest
+once following its `tests/automation/README.md`. For the default layout run
+
+```sh
+(cd ../bcon && tests/automation/qemu/test --only casty)
+npm run e2e:bcon
+npm run bench:bcon
+npm run bench:bcon -- file shm shm file
+```
+
+Each invocation builds release bcon and boots a disposable overlay with
+external networking disabled. Only the overlay enables bcon's
+`allow_kitty_remote`. The runner uploads the working tree, ws and host Node
+binary and uses the guest's Chromium Headless Shell. Both commands accept a
+sequence of transports and default to `file shm`. They verify the selected
+transport in bcon's log and check for leftover shared memory after exit.
+Screenshots, logs and benchmark JSON go under `work/qemu-*/`.
+
+The interaction test clicks a form, submits text, checks the HTTP request
+and verifies the displayed page after back and forward navigation.
+
+The benchmark plays a local 1280×720 VP8 WebM at 60 fps in a 1000×720
+viewport. It decodes a counter and its complement from QEMU screenshots,
+counting distinct frames observed during four seconds of video. Sampling
+can miss displayed frames. Check the elapsed host time alongside the count
+to detect slow playback. A separate test alternates two pre-encoded JPEGs
+with 30 warmups and 300 timed transfers. `send` measures casty's synchronous
+sendFrame call including base64 decoding. `ack` measures from the same start
+until the terminal's DA1 reply. DA1 confirms parsing and does not measure
+physical display latency.
+
+### Example measurements
+
+KVM, four vCPUs, bcon 2685d8c, Node 24.18.0 and Chromium 156.0.8078.149.
+The control used the same transport code with `lib/browser.js` from b12bfa2.
+The updated runs used the order `file shm shm file`.
+
+| Capture | Transfer | Frames observed out of 240 | Median JPEG send | Median DA1 round trip |
+|---|---|---:|---:|---:|
+| Control | file | 78 | 220 µs | 6.89 ms |
+| Control | shm | 79 | 215 µs | 6.99 ms |
+| Sustained JPEG stream | file | 239, 240 | 281, 254 µs | 7.64, 7.44 ms |
+| Sustained JPEG stream | shm | 240, 240 | 320, 302 µs | 8.08, 7.86 ms |
+
+Keeping the direct stream active during playback delivered almost every
+frame in this fixture. Shared memory showed no consistent speed advantage.
+These results cover synthetic video in the guest. YouTube, other resolutions
+and other terminals can have different bottlenecks.
+
+### Linux desktop terminals in QEMU
+
+The same bcon checkout provides the Weston test environment for Ghostty,
+WezTerm, kitty and Rio. The first run downloads and caches the desktop
+guest layers if absent. Each terminal runs the local casty checkout and
+guest Chromium in its own disposable Linux VM with software rendering.
+
+```sh
+npm run e2e:linux
+npm run bench:linux
+# Select specific terminals or repeat a transport
+bash scripts/qemu/run.sh --term kitty ghostty
+bash scripts/qemu/run.sh --bench shm auto shm --term rio
+```
+
+By default each desktop terminal runs twice. The runner checks casty's
+`frame-sent` traces for `file` in auto mode and `shm` in shared memory mode.
+An unexpected fallback fails the test. The interaction test checks a form
+submission, the HTTP request and back navigation using QEMU screen captures.
+The benchmark uses the same numbered video as the console test. Desktop
+terminals use PNG, so the bcon-specific JPEG replay is omitted. Results in
+`work/qemu-*/<terminal>/` include the version, terminal grid, selected
+transport and, for playback, the observed frame numbers and timestamps.
+Compare results from an otherwise idle host. Guest software rendering and
+screen sampling can both limit the observed rate.
+
+One sequential run with the sustained PNG stream on Linux, four KVM vCPUs,
+Chromium 156.0.8078.149 and a 1024×768 virtual display yielded the following
+counts. Each rate is the number of distinct visible frames divided by four
+seconds of source video. Both transports passed form submission and back
+navigation in all four terminals.
+
+| Terminal | Grid | Auto (file) | Shared memory |
+|---|---:|---:|---:|
+| Ghostty 1.4.0 | 102×40 | 29.00 fps | 30.75 fps |
+| WezTerm 20240203 | 100×39 | 17.25 fps | 16.75 fps |
+| kitty 0.41.1 | 102×40 | 26.50 fps | 27.75 fps |
+| Rio 0.5.32 | 100×37 | 51.00 fps | 53.50 fps |
+
+A single run cannot establish a transport speedup. The terminal grids,
+renderers and capture formats also differ from the bcon console test.

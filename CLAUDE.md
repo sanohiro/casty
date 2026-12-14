@@ -54,7 +54,7 @@ lib/terminal-text.js Control-character stripping for displayed text
 lib/input.js         Tab-level keyboard/mouse handling and key bindings
 lib/click.js         Trusted clicks for hint mode
 lib/swipe.js         Horizontal wheel history navigation at scroll edges
-lib/kitty.js         Kitty graphics protocol output (file/inline transfer)
+lib/kitty.js         Kitty graphics protocol output (file/shm/inline transfer)
 lib/urlbar.js        Address bar (always visible on line 1), page dialogs
 lib/tabbar.js        Bottom tab row layout and hit testing
 lib/tab-art.js       Tab row images (curves, default icon)
@@ -99,8 +99,10 @@ Motion mode: on any page input (keys, clicks, scroll, drag, pointer movement,
 hints, address-bar and history navigation; noteMotion), the screencast
 is restarted (stop first: Chrome refuses a second start) as an uncapped stream
 in the capture format, and its frames are shown directly, acked after the
-write. No captures run or are shown meanwhile (running both slows both). 2 s
-after the last input the 1/4 detection stream returns, and once it runs one
+write. No captures run or are shown meanwhile (running both slows both). With JPEG
+or Linux file/shm transfers, six changes at most 100 ms apart also start or
+extend motion mode for video. 2 s
+after the last input or burst of changes the 1/4 detection stream returns, and once it runs one
 capture restores the exact frame (its first frame is not skipped: it may
 show a change painted after that capture). A screencast started at the same moment as a
 navigation never delivers frames, so casty-initiated navigation awaits
@@ -137,11 +139,20 @@ The UA and platform match the host OS (macOS or Linux, including WSL 2).
 
 ### Kitty Graphics
 
-Two transfer modes:
+Three transfer modes:
+- **Shared memory (t=s)**: opt-in `shm` on Linux. Probe a private, single-use
+  POSIX name before use. bcon needs `allow_kitty_remote` and falls back to
+  file, other terminals fall back to inline. Other platforms use auto.
 - **File transfer (t=f)**: fast, sends file path only (bcon, kitty)
 - **Inline (t=d)**: sends base64 data in 4096B chunks (SSH, others)
 
-`auto` uses file transfer for bcon. Other terminals are probed at
+SSH indicators (`SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY`) force inline for
+that window, including explicit file/shm settings. When these are absent in a
+tmux pane, check the session's SSH_CONNECTION at startup to catch SSH attaches
+to a pre-existing shell. Local Linux windows alone
+offer shm in Settings. The shared Chrome host does not decide the transport.
+
+Locally, `auto` uses file transfer for bcon. Other terminals are probed at
 startup: an `a=q,t=f` query with a 1×1 PNG rides on the DA1 sentinel, and an
 `OK` reply switches to file transfer (local Ghostty). Over SSH the file is not
 readable, so it stays inline. A late reply is dropped by the input tokenizer.
@@ -156,7 +167,7 @@ through passthrough (tmux drops them by default); reads stay plain, since tmux
 consumes the outer reply. With `set-clipboard on`, tmux 3.3–3.6 returns its paste
 buffer. On tmux 3.7+, add `get-clipboard request` to query the outer terminal.
 
-Adaptive format: JPEG during rapid updates, PNG refinement after idle (bcon file transfer).
+Adaptive format: JPEG during rapid updates, PNG refinement after idle (bcon file/shm transfer).
 Other terminals and inline transfers always use PNG (Kitty protocol has no JPEG format code).
 Alternate image IDs preserve the old frame until the new frame is transferred.
 The old frame loses only its placement (`d=i`); the next transmit of that id
@@ -164,7 +175,7 @@ replaces its data. Rio lowers its image memory count only on such a
 replacement: freeing with `d=I` made it evict the new frame after ~320 MB.
 Slow output retains only the latest pending frame.
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
-waits for its reply (file: 1 in flight, inline: 2, so SSH is not capped at one
+waits for its reply (file/shm: 1 in flight, inline: 2, so SSH is not capped at one
 frame per round trip; 1 s timeout). After 3 unanswered, or when startup saw
 no DA1 reply, frames stop waiting and DA1 is only a probe every 2 s; any reply
 resumes waiting. A size query holds frames and skips the replies of frames

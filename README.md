@@ -77,7 +77,19 @@ To use an existing standalone headless shell instead (not a desktop Chrome), pas
 
 Install Node.js and casty inside WSL 2, then run casty from a WSL shell in your Windows terminal. [Rio](https://github.com/raphamorim/rio/releases) 0.5.32 worked with its default settings. [Rio test report](docs/rio-wsl/README.md) · [Blank pages in WezTerm](#blank-pages-in-wezterm-on-windows)
 
-### tmux
+### Terminal multiplexers
+
+We tested casty with kitty 0.41.1 as the outer terminal on Linux.
+
+| Multiplexer | Page display | Setup |
+|---|---|---|
+| [tmux](#tmux) 3.5a | Works | Enable passthrough so image commands reach the outer terminal. |
+| Zellij 0.46.1 | Works | Zellij handles Kitty graphics directly. No extra configuration was needed. |
+| GNU Screen 4.9.1 | Image data appeared as text | casty has no Screen-specific passthrough. Run it outside Screen or use tmux or Zellij. |
+
+With tmux and Zellij, `auto` selected file transfer locally. When casty detected SSH, it sent images inline.
+
+#### tmux
 
 To display images in tmux 3.3 or later, add this line to `~/.tmux.conf`.
 
@@ -91,6 +103,8 @@ set -g allow-passthrough on
 - On tmux 3.3–3.6, `set -s set-clipboard on` pastes the newest tmux buffer. Use the terminal’s paste shortcut for the system clipboard.
 - If swapping two equally sized tmux panes leaves the image in its old position, resize the pane to refresh it.
 - Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty (`TERM=xterm-ghostty`), copy it once with `infocmp -x xterm-ghostty | ssh SERVER tic -x -`.
+
+To detect SSH connections in panes opened before you attached, casty also checks the tmux session’s `SSH_CONNECTION` at startup. Restart casty if you switch between local and SSH connections.
 
 ## Usage
 
@@ -212,11 +226,36 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
 | `searchUrl` | URL prefix to which casty appends the encoded search terms | `https://www.google.com/search?q=` |
 | `language` | Browser language, such as `ja-JP` | System locale |
-| `transport` | Image transfer: `auto`, `file`, `inline` | `auto` (bcon→file; others→file if a startup probe succeeds, e.g. local kitty or Ghostty, else inline) |
-| `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file transfer; otherwise PNG) | `auto` (bcon file→jpeg adaptive, others→png) |
+| `transport` | Image transfer: `auto`, `file`, `shm`, `inline` | `auto` (bcon→file; others→file if a startup probe succeeds, e.g. local kitty or Ghostty, else inline) |
+| `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
+
+### Try shared memory on Linux
+
+For smoother video or scrolling, try POSIX shared memory and compare it with
+the default `auto` setting. Performance varies by terminal. We tested both
+modes on Ghostty, WezTerm, kitty, Rio and bcon in [Linux VMs](test/README.md#linux-desktop-terminals-in-qemu).
+All five used file transfer in `auto` mode.
+
+```sh
+CASTY_TRANSPORT=shm casty
+```
+
+This applies to one run. To keep using shared memory, choose **Shared memory**
+in `casty://settings` or set `"transport": "shm"` in `~/.casty/config.json` and restart casty.
+
+casty and the terminal must share `/dev/shm` for Kitty `t=s` transfers.
+If the startup probe fails, casty uses file transfer on bcon and inline elsewhere.
+Only local Linux windows offer the shared memory option. Other operating
+systems treat `shm` as `auto`. When casty detects SSH via `SSH_CONNECTION`,
+`SSH_CLIENT` or `SSH_TTY`, it always uses inline transfer and disables the
+transfer selector for that window. Your saved preference stays unchanged.
+
+If bcon has shared memory disabled, set `allow_kitty_remote = true` under
+`[security]` in its config only for trusted sessions. This lets terminal output
+request access to local files and removal of shared memory objects.
 
 ## Comparison
 
@@ -234,8 +273,8 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 - Launches chrome-headless-shell and talks to it via raw CDP WebSocket
 - `Runtime.enable` is never sent (it breaks Google login — discovered the hard way)
 - Stealth patches are injected via `Page.addScriptToEvaluateOnNewDocument` before any page loads
-- During input, casty displays high-resolution screencast frames directly. About two seconds after the last input, a low-resolution stream resumes change detection and `Page.captureScreenshot` supplies high-resolution frames.
-- bcon file transfer uses adaptive JPEG→PNG: fast JPEG during scrolling/video, crisp PNG after things settle
+- During input, casty displays high-resolution screencast frames directly. Sustained changes such as video playback also keep this stream active with file or shared memory transfer on Linux and with adaptive JPEG on bcon. About two seconds after activity stops, a low-resolution stream resumes change detection and `Page.captureScreenshot` supplies high-resolution frames.
+- bcon file and shared memory transfers use adaptive JPEG→PNG: fast JPEG during scrolling/video, crisp PNG after things settle
 - Cell size is detected via CSI 16t (CSI 14t as a fallback) for auto-zoom
 
 [Source layout and implementation notes](CLAUDE.md) · [Running the tests](test/README.md)
