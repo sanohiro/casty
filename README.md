@@ -85,11 +85,11 @@ To use shared memory or file transfer, install a Linux terminal with Kitty graph
 
 | Multiplexer | Page displayed | Notes (tested in kitty) |
 |---|:---:|---|
-| [tmux](#tmux) 3.5a | Yes | Linux. Enable passthrough. |
+| [tmux](#tmux) 3.5a | Yes | Enable passthrough. |
 | [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | Shared memory was unavailable on Linux and macOS, so casty used file transfer. Linux prefers memory-backed temporary storage (tmpfs). **On macOS, file transfer may increase SSD writes.** |
 | [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | Shared memory worked on macOS. Herdr reads images itself, so casty treats it as local even over SSH. |
-| [zmx](https://zmx.sh/) 1.0.2 | Yes | macOS. No extra setup needed. |
-| GNU Screen 4.9.1 | No | Linux. Image data appeared as text. |
+| [zmx](https://zmx.sh/) 1.0.2 | Yes | No extra setup needed. |
+| GNU Screen 4.9.1 | No | casty does not support image transfer through GNU Screen. Run casty outside Screen. |
 
 #### tmux
 
