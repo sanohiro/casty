@@ -232,7 +232,7 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
 | `searchUrl` | URL prefix to which casty appends the encoded search terms | `https://www.google.com/search?q=` |
 | `language` | Browser language, such as `ja-JP` | System locale |
-| `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` (local, Herdr or Zellij: shm → file → inline, other SSH: inline) |
+| `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
@@ -240,23 +240,22 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 
 ### Image transfer
 
-On Linux and macOS, `auto` checks the local terminal once at startup. It prefers
-POSIX shared memory (`shm`), then file transfer, then inline PNG. Shared memory
-avoids writing a temporary file for each frame. The selected mode stays fixed
-until the window closes.
+At startup, `auto` selects the first available mode below and keeps it for the life of the window.
 
-Choose a mode in `casty://settings` or set `transport` in `~/.casty/config.json`.
-`CASTY_TRANSPORT` overrides that choice for one launch. Explicit modes never
-fall back. If the terminal cannot confirm `shm`, casty reports an error and
-exits before opening the page. To recover from an incompatible saved setting,
-run `CASTY_TRANSPORT=auto casty casty://settings`.
+| Priority | Transfer | Linux | macOS |
+|---|---|---|---|
+| 1 | `shm` (POSIX shared memory) | `/dev/shm` shared with the terminal | `shm_open` without `/dev/shm` |
+| 2 | `file` (file path) | System temporary directory | System temporary directory |
+| 3 | `inline` | PNG sent directly to the terminal | PNG sent directly to the terminal |
 
-Outside Herdr and Zellij, detected SSH forces `inline`, including in tmux. casty checks
-`SSH_CONNECTION`, `SSH_CLIENT` and `SSH_TTY`, plus the tmux session's
-`SSH_CONNECTION` on reattach. If a reused shell lacks SSH indicators,
-casty follows the local rules. You can force `CASTY_TRANSPORT=inline casty`.
+`shm` avoids writing a temporary file for each frame. Preferring `/dev/shm` for
+`file` transfers on Linux is a proposal and has not been implemented.
 
-On Linux, casty and the terminal must share `/dev/shm`.
+- **Detected SSH** forces `inline`, including in tmux and with explicit settings. Herdr, Zellij and shells without SSH indicators use local rules.
+- **Explicit modes** never fall back. `CASTY_TRANSPORT` overrides the mode saved in `casty://settings` or `~/.casty/config.json`.
+- **If forced `shm` fails**, casty exits before opening the page. Run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
+
+casty checks `SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY` and the tmux session's `SSH_CONNECTION` for SSH.
 See the [Linux terminal tests](test/README.md#linux-desktop-terminals-in-qemu).
 
 If bcon has shared memory disabled, set `allow_kitty_remote = true` under

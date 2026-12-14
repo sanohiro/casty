@@ -232,7 +232,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `headlessShellPath` | 外部の standalone headless shell の実行ファイル | 空（自動取得版） |
 | `searchUrl` | 検索 URL の先頭部分。末尾にエンコードした検索語を追加 | `https://www.google.com/search?q=` |
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
-| `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto`（ローカル・Herdr・Zellij は shm → file → inline、その他の SSH は inline） |
+| `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file / shm 転送のみ。他は PNG） | `auto` (bcon の file / shm 転送では JPEG と PNG を自動切替、それ以外は PNG) |
 | `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
 | `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（Option 変換が有効なら `line`、無効なら `notch`。macOS では既定で有効） |
@@ -240,22 +240,22 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 ### 画像転送方式の選択
 
-Linux と macOS の `auto` は起動時に端末の対応状況を確認し、共有メモリ（`shm`）、
-ファイル（`file`）、インライン（`inline`）の順で使える方式を選びます。
-共有メモリならフレームごとの一時ファイル書き込みが不要です。選んだ方式は終了まで固定です。
+`auto` は起動時に上から順に使える方式を選び、終了まで固定します。
 
-`casty://settings` または `~/.casty/config.json` の `transport` で指定できます。
-環境変数 `CASTY_TRANSPORT` は保存済みの設定より優先されます。
-直接指定した場合は、別の方式に切り替わりません。`shm` を指定して端末の対応を確認できなかった場合は、
-ページを開く前にエラーを表示して終了します。設定を戻すには
-`CASTY_TRANSPORT=auto casty casty://settings` で起動してください。
+| 優先順 | 転送方式 | Linux | macOS |
+|---|---|---|---|
+| 1 | `shm`（POSIX 共有メモリ） | 端末と共有する `/dev/shm` | `shm_open`（`/dev/shm` は不要） |
+| 2 | `file`（ファイルパス） | システムの一時ディレクトリ | システムの一時ディレクトリ |
+| 3 | `inline` | PNG を端末に直接送信 | PNG を端末に直接送信 |
 
-SSH を検出した場合は tmux 内でも `inline` に固定します。例外は Herdr と Zellij だけです。
-`SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY` に加え、tmux では再接続時のセッションの
-`SSH_CONNECTION` も確認します。既存のシェルに SSH 情報がない場合は
-ローカルと同じ判定になります。必要に応じて `CASTY_TRANSPORT=inline casty` で固定できます。
+`shm` ならフレームごとの一時ファイル書き込みが不要です。Linux で `file` の保存先としても
+`/dev/shm` を優先する案は未実装です。
 
-Linux では casty と端末が同じ `/dev/shm` にアクセスできる必要があります。
+- **SSH** を検出すると、tmux 内でも、直接指定の有無にかかわらず `inline` に固定します。Herdr・Zellij 内、または SSH を検出できない環境ではローカル扱いです。
+- **直接指定**では別の方式に切り替わりません。`CASTY_TRANSPORT` は `casty://settings` や `~/.casty/config.json` の設定より優先されます。
+- **`shm` の直接指定に失敗**すると、ページを開く前にエラーで終了します。`CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
+
+SSH 判定には `SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY` と、tmux セッションの `SSH_CONNECTION` を使います。
 [Linux 仮想環境でのテスト](test/README.md#linux-desktop-terminals-in-qemu)
 
 bcon で共有メモリ転送が無効な場合は、設定ファイルの `[security]` に
