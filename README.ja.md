@@ -86,7 +86,7 @@ Node.js と casty は WSL 2 内にインストールします。Windows 版の R
 | マルチプレクサ | ページ表示 | kitty での確認結果 |
 |---|:---:|---|
 | [tmux](#tmux) 3.5a | ○ | パススルーの有効化が必要です。 |
-| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | Linux・macOS ともに共有メモリ転送は使えず、ファイル転送になりました。Linux ではメモリ上の一時領域（tmpfs）を優先します。**macOS では SSD への書き込みが増える場合があります。** |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | Zellij が画像を読み込むため、SSH でもローカル扱いです。共有メモリ転送は使えず、ファイル転送になりました。Linux ではメモリ上の一時領域（tmpfs）を優先します。**macOS では SSD への書き込みが増える場合があります。** |
 | [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | ○ | Herdr が画像を読み込むため、SSH でもローカル扱いです。 |
 | [zmx](https://zmx.sh/) 1.0.2 | ○ | 追加設定は不要です。 |
 | GNU Screen 4.9.1 | × | casty は GNU Screen 専用のパススルーに対応していません。 |
