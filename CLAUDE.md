@@ -55,6 +55,7 @@ lib/input.js         Tab-level keyboard/mouse handling and key bindings
 lib/click.js         Trusted clicks for hint mode
 lib/swipe.js         Horizontal wheel history navigation at scroll edges
 lib/kitty.js         Kitty graphics protocol output (file/shm/inline transfer)
+lib/mac-shm.js       Experimental POSIX shm via prebuilt Darwin Koffi bindings
 lib/urlbar.js        Address bar (always visible on line 1), page dialogs
 lib/tabbar.js        Bottom tab row layout and hit testing
 lib/tab-art.js       Tab row images (curves, default icon)
@@ -149,8 +150,10 @@ Three transfer modes:
 SSH indicators (`SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY`) force inline for
 that window, including explicit file/shm settings. When these are absent in a
 tmux pane, check the session's SSH_CONNECTION at startup to catch SSH attaches
-to a pre-existing shell. Local Linux windows alone
-offer shm in Settings. The shared Chrome host does not decide the transport.
+to a pre-existing shell. Local Linux windows offer shm in Settings.
+On macOS, CASTY_EXPERIMENTAL_MAC_SHM=1 enables the same option. Without it,
+shm uses auto. Load only the architecture-specific optional Koffi prebuild
+when shm was explicitly selected. Never invoke a compiler during install. The shared Chrome host does not decide the transport.
 
 Locally, `auto` uses file transfer for bcon. Other terminals are probed at
 startup: an `a=q,t=f` query with a 1×1 PNG rides on the DA1 sentinel, and an

@@ -278,3 +278,32 @@ navigation in all four terminals.
 
 A single run cannot establish a transport speedup. The terminal grids,
 renderers and capture formats also differ from the bcon console test.
+
+## macOS shared memory
+
+On an Intel or Apple Silicon Mac with Node 22+ and Python 3, run
+
+```sh
+npm install --ignore-scripts --include=optional
+CASTY_TEST_MAC_SHM=1 node --test test/mac-shm.test.js
+```
+
+The test reopens the probe and a 1 MiB unaligned payload from Python via
+`shm_open` and `mmap`. It verifies the bytes and checks both terminal-side
+unlink and sender cleanup. Python is used only for this independent reader.
+The PR workflow runs the test on both Mac architectures.
+
+To test an actual local terminal, try the same page with both commands.
+
+```sh
+CASTY_TRANSPORT=file ./bin/casty https://example.org
+CASTY_EXPERIMENTAL_MAC_SHM=1 CASTY_TRANSPORT=shm ./bin/casty https://example.org
+```
+
+Check the startup diagnostic for `transport=shm`. If needed, enable
+`CASTY_TRACE_MOUSE=1` and check the `transport` field of `frame-sent`.
+Try a scroll, a tab switch, a resize and a video. Record the Mac architecture,
+Node and terminal versions, selected transport and any blank or stale frames.
+A successful fallback to inline or file does not verify shared memory support.
+Skip the experiment flag to verify the default Mac behavior with a saved
+`shm` preference. SSH should always select inline.

@@ -248,13 +248,27 @@ CASTY_TRANSPORT=shm casty
 
 Kitty の `t=s` で画像を渡すには、casty と端末が同じ `/dev/shm` にアクセスできる必要があります。
 起動時の確認に失敗すると bcon では file、それ以外では inline に切り替わります。
-共有メモリを選択できるのはローカルの Linux だけです。Linux 以外では `shm` は `auto` と同じ動作です。
+通常、共有メモリを選択できるのはローカルの Linux だけです。Linux 以外では `shm` は `auto` と同じ動作です。
 `SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY` のいずれかで SSH 接続を検出すると、
 そのウィンドウでは画像転送を inline に固定します。保存済みの設定は変わりません。
 
 bcon で共有メモリ転送が無効な場合は、設定ファイルの `[security]` に
 `allow_kitty_remote = true` を設定します。端末への出力からローカルファイルの読み取りや
 共有メモリの削除を要求できるようになるため、信頼できるセッションでのみ有効にしてください。
+
+### macOS の共有メモリ転送（試験機能）
+
+Apple Silicon または Intel Mac のローカル端末で試すには、このリポジトリで
+`npm install` を実行した後、次のコマンドで起動します。
+
+```sh
+CASTY_EXPERIMENTAL_MAC_SHM=1 CASTY_TRANSPORT=shm ./bin/casty
+```
+
+ビルド済みの Koffi を使うため、手元でのコンパイルは不要です。バイナリを読み込めない場合は
+`auto`、端末が共有メモリの読み込みを確認できない場合は inline に切り替わります。
+試験用の環境変数を指定しなければ、設定ファイルに `shm` と書いてあっても macOS では
+従来どおり `auto` として扱います。[macOS のテスト手順](test/README.md#macos-shared-memory)
 
 ## 比較
 

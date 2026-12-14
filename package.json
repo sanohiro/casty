@@ -46,5 +46,9 @@
   },
   "dependencies": {
     "ws": "^8.23.1"
+  },
+  "optionalDependencies": {
+    "@koromix/koffi-darwin-arm64": "3.5.0",
+    "@koromix/koffi-darwin-x64": "3.5.0"
   }
 }

@@ -248,14 +248,29 @@ in `casty://settings` or set `"transport": "shm"` in `~/.casty/config.json` and 
 
 casty and the terminal must share `/dev/shm` for Kitty `t=s` transfers.
 If the startup probe fails, casty uses file transfer on bcon and inline elsewhere.
-Only local Linux windows offer the shared memory option. Other operating
-systems treat `shm` as `auto`. When casty detects SSH via `SSH_CONNECTION`,
+By default only local Linux windows offer the shared memory option.
+Other operating systems treat `shm` as `auto`. When casty detects SSH via `SSH_CONNECTION`,
 `SSH_CLIENT` or `SSH_TTY`, it always uses inline transfer and disables the
 transfer selector for that window. Your saved preference stays unchanged.
 
 If bcon has shared memory disabled, set `allow_kitty_remote = true` under
 `[security]` in its config only for trusted sessions. This lets terminal output
 request access to local files and removal of shared memory objects.
+
+### Experimental macOS shared memory
+
+To test the macOS sender for one local session on Apple Silicon or Intel,
+run the following command from this checkout after `npm install`.
+
+```sh
+CASTY_EXPERIMENTAL_MAC_SHM=1 CASTY_TRANSPORT=shm ./bin/casty
+```
+
+This uses an optional, prebuilt Koffi binary. No local compilation is needed.
+If the binary cannot load, casty uses `auto`. If the terminal does not confirm
+the shared memory probe, casty sends PNG inline. Without the experimental
+flag a saved `shm` setting continues to behave like `auto` on macOS.
+See the [macOS test instructions](test/README.md#macos-shared-memory).
 
 ## Comparison
 
