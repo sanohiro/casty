@@ -89,8 +89,10 @@ Linux の kitty 0.41.1 を外側の端末として、casty のページ表示を
 
 tmux は画像コマンドを外側の端末に渡します。Zellij は自分で画像を読み込み、
 外側の端末への転送方式を選びます。macOS では casty → Zellij 0.46.1 が `file`、
-Zellij → kitty 0.45.0 が `inline` でした。SSH 接続時も `ZELLIJ` が設定されていれば
-ローカルと同じ扱いになります。Zellij の [Kitty 画像設定](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol)
+Zellij → kitty 0.45.0 が `inline` でした。
+[Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) も画像を自分で読み込みます。
+SSH 接続時にローカルと同じ判定をするのは、Herdr（`HERDR_PANE_ID`）と
+Zellij（`ZELLIJ`）のペインだけです。Zellij の [Kitty 画像設定](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol)
 は画像対応の有効・無効を切り替えるもので、tmux のようなパススルーにはなりません。
 
 #### tmux
@@ -230,7 +232,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `headlessShellPath` | 外部の standalone headless shell の実行ファイル | 空（自動取得版） |
 | `searchUrl` | 検索 URL の先頭部分。末尾にエンコードした検索語を追加 | `https://www.google.com/search?q=` |
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
-| `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto`（ローカル・Zellij は shm → file → inline、その他の SSH は inline） |
+| `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto`（ローカル・Herdr・Zellij は shm → file → inline、その他の SSH は inline） |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file / shm 転送のみ。他は PNG） | `auto` (bcon の file / shm 転送では JPEG と PNG を自動切替、それ以外は PNG) |
 | `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
 | `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（Option 変換が有効なら `line`、無効なら `notch`。macOS では既定で有効） |
@@ -248,7 +250,7 @@ Linux と macOS の `auto` は起動時に端末の対応状況を確認し、�
 ページを開く前にエラーを表示して終了します。設定を戻すには
 `CASTY_TRANSPORT=auto casty casty://settings` で起動してください。
 
-SSH を検出した場合は tmux 内でも `inline` に固定します。例外は Zellij だけです。
+SSH を検出した場合は tmux 内でも `inline` に固定します。例外は Herdr と Zellij だけです。
 `SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY` に加え、tmux では再接続時のセッションの
 `SSH_CONNECTION` も確認します。既存のシェルに SSH 情報がない場合は
 ローカルと同じ判定になります。必要に応じて `CASTY_TRANSPORT=inline casty` で固定できます。

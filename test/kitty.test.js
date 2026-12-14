@@ -19,7 +19,7 @@ function tmuxWrap(seq) {
 }
 
 async function withKitty(env, fn) {
-  const keys = ['TMUX', 'TMUX_PANE', 'ZELLIJ', 'TERM_PROGRAM', 'CASTY_TRANSPORT', 'SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'];
+  const keys = ['TMUX', 'TMUX_PANE', 'ZELLIJ', 'HERDR_PANE_ID', 'TERM_PROGRAM', 'CASTY_TRANSPORT', 'SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'];
   function apply(values) {
     for (const key of keys) {
       if (values[key] === undefined) delete process.env[key];
@@ -412,27 +412,35 @@ test('SSH forces inline through tmux passthrough', async () => {
   });
 });
 
-test('Zellij reads images locally even over SSH', async () => {
-  const env = { ZELLIJ: '0', SSH_CONNECTION: '192.0.2.1 4000 192.0.2.2 22', SSH_TTY: '/dev/pts/1' };
+test('unknown multiplexers use SSH detection and empty markers do not override it', () => {
+  const env = { TERM_PROGRAM: 'other', HERDR_PANE_ID: '', ZELLIJ: '', HERDR_SOCKET_PATH: '/tmp/socket' };
   assert.equal(transferContext('linux', env), 'linux');
-  assert.equal(transferContext('darwin', env), 'mac-shm');
-  for (const mode of ['auto', 'file', 'shm', 'inline']) {
-    await withKitty({ ...env, CASTY_TRANSPORT: mode }, kitty => {
-      try {
-        const query = kitty.fileProbeQuery();
-        if (mode === 'auto') {
-          const id = query.match(/t=f,[^;]*i=(\d+);/)[1];
-          kitty.checkFileProbeReply(`\x1b_Gi=${id};OK\x1b\\`);
-        } else if (mode === 'shm') {
-          assert.throws(kitty.finishTransportProbe, /transport=shm unavailable/);
-          return;
-        } else assert.equal(query, '');
-        kitty.finishTransportProbe();
-        assert.equal(kitty.transport, mode === 'auto' ? 'file' : mode);
-      } finally { kitty.cleanup(); }
-    });
-  }
+  assert.equal(transferContext('linux', { ...env, SSH_CLIENT: '192.0.2.1 4000 22' }), 'ssh');
 });
+
+for (const [name, marker] of [['Herdr', { HERDR_PANE_ID: 'w1:p2' }], ['Zellij', { ZELLIJ: '0' }]]) {
+  test(`${name} reads images locally even over SSH`, async () => {
+    const env = { ...marker, SSH_CONNECTION: '192.0.2.1 4000 192.0.2.2 22', SSH_TTY: '/dev/pts/1' };
+    assert.equal(transferContext('linux', env), 'linux');
+    assert.equal(transferContext('darwin', env), 'mac-shm');
+    for (const mode of ['auto', 'file', 'shm', 'inline']) {
+      await withKitty({ ...env, CASTY_TRANSPORT: mode }, kitty => {
+        try {
+          const query = kitty.fileProbeQuery();
+          if (mode === 'auto') {
+            const id = query.match(/t=f,[^;]*i=(\d+);/)[1];
+            kitty.checkFileProbeReply(`\x1b_Gi=${id};OK\x1b\\`);
+          } else if (mode === 'shm') {
+            assert.throws(kitty.finishTransportProbe, /transport=shm unavailable/);
+            return;
+          } else assert.equal(query, '');
+          kitty.finishTransportProbe();
+          assert.equal(kitty.transport, mode === 'auto' ? 'file' : mode);
+        } finally { kitty.cleanup(); }
+      });
+    }
+  });
+}
 
 test('auto transport probes unknown terminals and switches to file on OK', async () => {
   await withKitty({ TMUX: undefined, TERM_PROGRAM: 'ghostty' }, async (kitty) => {

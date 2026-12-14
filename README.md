@@ -90,8 +90,9 @@ We tested casty with kitty 0.41.1 as the outer terminal on Linux.
 tmux passes graphics through to the outer terminal. Zellij reads the image
 itself and chooses its own transfer to the terminal. On macOS, we observed
 casty → Zellij 0.46.1 using `file` and Zellij → kitty 0.45.0 using `inline`.
-Zellij is the only SSH exception. With `ZELLIJ` set, casty treats the image
-reader as local. Zellij's [Kitty graphics option](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol)
+[Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) also reads images locally.
+Only Herdr (`HERDR_PANE_ID`) and Zellij (`ZELLIJ`) use local transfer rules
+when SSH is detected. Zellij's [Kitty graphics option](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol)
 enables or disables image support. It does not enable tmux-style passthrough.
 
 #### tmux
@@ -231,7 +232,7 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
 | `searchUrl` | URL prefix to which casty appends the encoded search terms | `https://www.google.com/search?q=` |
 | `language` | Browser language, such as `ja-JP` | System locale |
-| `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` (local or Zellij: shm → file → inline, other SSH: inline) |
+| `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` (local, Herdr or Zellij: shm → file → inline, other SSH: inline) |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
@@ -250,7 +251,7 @@ fall back. If the terminal cannot confirm `shm`, casty reports an error and
 exits before opening the page. To recover from an incompatible saved setting,
 run `CASTY_TRANSPORT=auto casty casty://settings`.
 
-Outside Zellij, detected SSH forces `inline`, including in tmux. casty checks
+Outside Herdr and Zellij, detected SSH forces `inline`, including in tmux. casty checks
 `SSH_CONNECTION`, `SSH_CLIENT` and `SSH_TTY`, plus the tmux session's
 `SSH_CONNECTION` on reattach. If a reused shell lacks SSH indicators,
 casty follows the local rules. You can force `CASTY_TRANSPORT=inline casty`.

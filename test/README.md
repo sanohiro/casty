@@ -307,9 +307,10 @@ Try a scroll, a tab switch, a resize and a video. Record the Mac architecture,
 Node and terminal versions, selected transport and any blank or stale frames.
 A successful fallback to inline or file does not verify shared memory support.
 Use `CASTY_TRANSPORT=auto` to test selection at startup. Direct SSH and SSH with
-tmux force inline even for explicit file or shm. Zellij uses the local rules.
-With a simulated `SSH_CONNECTION` in Zellij 0.46.1 on macOS, casty selected
-file and Zellij sent inline Kitty graphics to kitty 0.45.0.
+tmux force inline even for explicit file or shm. Only Herdr and Zellij use the local rules over SSH.
+With a simulated `SSH_CONNECTION` on macOS, casty selected `shm` in Herdr
+0.9.5 and `file` in Zellij 0.46.1. Both sent inline Kitty graphics to kitty
+0.45.0, as verified by capturing the outer PTY stream.
 
 ### Apple M1 terminal results
 
