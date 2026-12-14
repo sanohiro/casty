@@ -87,7 +87,10 @@ We tested casty with kitty 0.41.1 as the outer terminal on Linux.
 | Zellij 0.46.1 | Works | Zellij handles Kitty graphics directly. No extra configuration was needed. |
 | GNU Screen 4.9.1 | Image data appeared as text | casty has no Screen-specific passthrough. Run it outside Screen or use tmux or Zellij. |
 
-SSH detection takes priority inside tmux and Zellij, including when a local transport is forced.
+tmux passes graphics through to the outer terminal. Zellij reads the image
+itself and chooses its own transfer to the terminal. On macOS, we observed
+casty → Zellij 0.46.1 using `file` and Zellij → kitty 0.45.0 using `inline`.
+When casty detects SSH, it uses `inline` in either multiplexer.
 
 #### tmux
 
@@ -248,7 +251,7 @@ run `CASTY_TRANSPORT=auto casty casty://settings`.
 Detected SSH always forces `inline`, even inside tmux or Zellij. casty checks
 `SSH_CONNECTION`, `SSH_CLIENT` and `SSH_TTY`, plus the tmux session's
 `SSH_CONNECTION` on reattach. If a reused shell lacks SSH indicators,
-run `CASTY_TRANSPORT=inline casty`.
+casty follows the local rules. You can force `CASTY_TRANSPORT=inline casty`.
 
 On Linux, casty and the terminal must share `/dev/shm`.
 See the [Linux terminal tests](test/README.md#linux-desktop-terminals-in-qemu).

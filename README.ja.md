@@ -87,7 +87,10 @@ Linux の kitty 0.41.1 を外側の端末として、casty のページ表示を
 | Zellij 0.46.1 | 表示できました | Zellij 自体が Kitty graphics に対応しており、追加設定は不要でした。 |
 | GNU Screen 4.9.1 | 画像データが文字列として表示されました | casty は Screen 専用のパススルーに未対応です。Screen の外で起動するか、tmux または Zellij を使ってください。 |
 
-tmux や Zellij の中でも SSH を検出した場合は、転送方式の指定にかかわらず `inline` を使います。
+tmux は画像コマンドを外側の端末に渡します。Zellij は自分で画像を読み込み、
+外側の端末への転送方式を選びます。macOS では casty → Zellij 0.46.1 が `file`、
+Zellij → kitty 0.45.0 が `inline` でした。どちらの環境でも casty が SSH を検出した場合は
+`inline` を使います。
 
 #### tmux
 
@@ -247,7 +250,7 @@ Linux と macOS の `auto` は起動時に端末の対応状況を確認し、�
 SSH を検出した場合は tmux や Zellij の中でも常に `inline` です。
 `SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY` に加え、tmux では再接続時のセッションの
 `SSH_CONNECTION` も確認します。既存のシェルに SSH 情報がない場合は
-`CASTY_TRANSPORT=inline casty` で起動してください。
+ローカルと同じ判定になります。必要に応じて `CASTY_TRANSPORT=inline casty` で固定できます。
 
 Linux では casty と端末が同じ `/dev/shm` にアクセスできる必要があります。
 [Linux 仮想環境でのテスト](test/README.md#linux-desktop-terminals-in-qemu)
