@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { fork, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { createConnection, createServer as createNetServer } from 'node:net';
+import { createConnection, createServer as createNetServer, Socket } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -467,6 +467,15 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   cli.send('resume'); await displayed('! First');
   assert.ok(!screen.includes('Leave this page?'), 'a late confirmation stays on its own tab');
   cli.send({ keys: '\x1b[1;3A' }); await displayed('Leave this page?');
+});
+
+test('a window request that cannot be encoded releases its pending call', async t => {
+  const socket = new Socket();
+  t.after(() => socket.destroy());
+  const peer = new WindowConnection(socket);
+  await assert.rejects(peer.request('save', { value: 1n }, 1000, 'starting'), TypeError);
+  assert.equal(peer.pending.size, 0);
+  assert.equal(peer.listenerCount('starting'), 0);
 });
 
 test('window messages keep line separators from page text inside one line', async () => {

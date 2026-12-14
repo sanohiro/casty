@@ -211,11 +211,25 @@ test('pending approval and document credentials expire on navigation', { timeout
   await until(() => !!decide);
   const second = tab.navigate(origin);
   assert.notEqual(first, second);
-  decide(true);
   await refused;
+  decide(true);
   await assert.rejects(once(f.connect(media, `/${first}/audio`), 'open'), /403/);
   tab.close();
   await assert.rejects(once(f.connect(media, `/${second}/audio`), 'open'), /403/);
+  assert.deepEqual(await f.counts(), { starts: 0, stops: 0 });
+});
+
+test('cleanup rejects a pending media handshake without waiting for permission', { timeout: 3000 }, async t => {
+  const f = await fixture(t);
+  const media = await f.start();
+  let decide;
+  const tab = media.createTab(() => new Promise(resolve => { decide = resolve; }));
+  const token = tab.navigate('https://meeting.example');
+  const refused = assert.rejects(once(f.connect(media, `/${token}/audio`), 'open'), /403/);
+  await until(() => !!decide);
+  await media.cleanup();
+  await refused;
+  decide(true);
   assert.deepEqual(await f.counts(), { starts: 0, stops: 0 });
 });
 
