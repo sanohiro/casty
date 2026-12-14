@@ -171,17 +171,13 @@ to send Option as Alt (Ghostty `macos-option-as-alt = true`, kitty
 
 ### Address Bar
 
-Press **Alt+L** to enter a URL or search query. While editing, Ctrl+W deletes the word to the left of the cursor. A multiline terminal paste stays in the address bar as one edit. Press Enter to submit it. Enter `/b` to browse your bookmarks, or `/b query` to open the first match.
+Press **Alt+L** to enter a URL or search query, and Enter to go. `/b` opens your bookmarks; `/b query` opens the first match.
 
-Ctrl+V shows “Waiting for clipboard…” in the address bar while the terminal processes the request. It allows up to a minute for a permission prompt. You can keep typing or press Esc to cancel the pending paste.
-
-Ctrl+V reads the clipboard with OSC 52. WezTerm does not support OSC 52 reads, so paste with the terminal's own shortcut (Cmd+V) there.
-
-On terminals without bracketed paste, a carriage return or a single trailing line feed can also mean Enter. Use **Ctrl+V** to paste multiline text as one edit on those terminals.
-
-If a terminal paste stalls for a second, **Esc** discards it and leaves the address bar. **Ctrl+Q** can still close the window, even while you move the pointer or scroll.
-
-Right-click the address bar to show **Back**, **Forward**, **Reload**, and **Home** on the same row. Home opens your configured home page. Click an item, or select it with **← / →** and press **Enter**. **Esc** closes the menu.
+- **Ctrl+W** deletes the word to the left of the cursor.
+- A multiline paste becomes one line you can edit before pressing Enter. Terminals without bracketed paste may treat a newline as Enter: paste with **Ctrl+V** there.
+- **Ctrl+V** reads the clipboard via OSC 52 and waits up to a minute for the terminal's permission prompt; **Esc** cancels. WezTerm cannot read OSC 52, so use its own paste (Cmd+V).
+- **Esc** discards a terminal paste that stalls for a second.
+- Right-click the bar for **Back**, **Forward**, **Reload** and **Home** (click, or **← / →** and **Enter**; **Esc** closes).
 
 <p><img src="docs/screenshot-address-menu.png" alt="Address bar menu with Back, Forward, Reload, and Home" width="780"></p>
 
@@ -193,19 +189,13 @@ A long swipe can move more than one history entry. Use the side buttons or **Alt
 
 ### Tabs
 
-Run `casty` in another terminal tab, window, or tmux pane to open a second browser window. An invocation without an explicit headless shell joins the shell already running for that profile. Each invocation has its own active tab, viewport, and keyboard and mouse input. Windows using the same profile on this computer share one Chrome process and the same site data. Ctrl+Q closes the current window. Closing the last tab with Ctrl+W also closes that window. Chrome exits when the last window closes.
-
-The terminal window title shows `Page title | casty` for the active page. On exit, casty restores the previous title on terminals with a title stack and resets to the terminal default elsewhere. Opening a second tab shows a single tab row at the bottom. If more tabs are open than fit on the row, click **‹** or **›** to select the first hidden tab on that side. Click a title to switch tabs, **+** to open your home page in a new tab, or **×** to close the selected tab. Middle-click any tab to close it. A **!** before a background tab’s title means that the page is waiting for a dialog response. An underlined arrow points toward a waiting tab outside the visible row.
-
 ![Field Notes selected between Reading List and Reference](docs/screenshot-tabs.png)
 
-Press **Ctrl+T** to open a tab, **Alt+Up** or **Alt+Down** to switch to the previous or next tab, and **Ctrl+W** to close the current tab.
-
-Keystrokes typed as a new tab opens go to its home page once it is ready. Closing a popup returns to its opener if that tab is still open. Ctrl+W, the ×, and a middle-click on a tab let the page ask about unsaved changes before closing, including on the last tab. You can open or switch tabs while a close is pending. A delayed confirmation stays on the tab being closed.
-
-Each tab has its own history. When space permits, a favicon appears beside the title. A gray globe takes its place while the favicon loads or if the site has no usable icon. After a failed lookup, casty tries again when you reload or reopen the page, or when the page changes its icon URL. When Chrome opens a page through a link or form with `target="_blank"`, or through `window.open()`, casty selects the new tab in the originating window. Popups use that terminal's viewport even when the site requests a specific size. A page created by an external CDP client without an opener goes to the window that most recently created or selected a tab. Ctrl-click or middle-click a regular web link to open it in the background. Hold Shift as well to select the new tab. These mouse shortcuts require a terminal that forwards the button and modifiers.
-
-**bcon** reserves Ctrl-click for copying URLs in terminal text. To open a link in a background tab, point to it and press the middle mouse button (usually the scroll wheel). On a trackpad that supports three-finger taps, leave the pointer over the link and tap with three fingers. This uses tap-to-click, which bcon enables by default.
+- **Ctrl+T** new tab, **Ctrl+W** close, **Alt+Up / Alt+Down** (or Ctrl+PageUp / PageDown) previous / next.
+- The tab row appears at the bottom once a second tab opens: click a title to switch, **+** for a new tab, **×** or a middle click to close, **‹ / ›** to reach hidden tabs. **!** marks a tab waiting on a dialog.
+- **Ctrl-click** or **middle-click** a link opens it in a background tab; add **Shift** to switch to it. `target="_blank"` and `window.open()` open a tab in the same window. On bcon, Ctrl-click copies URLs, so use the middle button (or a three-finger tap).
+- Each terminal running `casty` is a separate window with its own tabs, viewport and input. Windows of one profile share a Chrome process and site data; Chrome exits with the last window.
+- The terminal title shows `Page title | casty` and is restored on exit.
 
 ### Page dialogs
 
@@ -232,6 +222,10 @@ In a text prompt, type to replace the selected default value. Ctrl+W deletes the
 
 Read long alert and confirmation messages one row at a time with **← / →**, or jump to the beginning or end with **Home / End**. When space permits, a counter such as `1/3 →` shows your place. **Enter** and **Esc** work from any page of the message.
 
+### Downloads
+
+Downloads are saved to `~/Downloads` under the name the site suggests. If that name is taken, casty adds a number (`report (1).pdf`) instead of replacing the file. The address bar shows progress and the saved name.
+
 ### Bookmarks
 
 Open `casty://bookmarks` (or enter `/b` in the address bar) to filter, add, edit, or delete bookmarks. The page uses the same `~/.casty/bookmarks.json` file you can edit by hand.
@@ -249,19 +243,15 @@ Click a bookmark's name or URL to open it. Use **Tab** or **Shift+Tab** to move 
 
 ### Configuration
 
-Open `casty://settings` to change your home page, search URL, browser language, or camera and microphone access. Select **Save changes** to apply your edits. The home page and search URL update immediately. New casty windows use the saved language when requesting pages. To apply a camera or microphone change, close all casty windows and reopen casty.
+Open `casty://settings` to change the home page, search URL, language, camera and microphone access, and the advanced options in the table below.
 
 ![Settings page with home page, search URL, browser language, and camera and microphone controls](docs/screenshot-settings.png)
 
-Under **Advanced settings**, the recommended setup is the browser casty installs, **Automatic** for image transfer and capture format, and **Hover and drag** for mouse tracking. If pages appear blank over SSH, try **Inline** image transfer. To switch Chrome executables, save the path, close all casty windows, then reopen casty. **Restore defaults** previews the default values before you save.
-
-Open settings pages stay in sync across tabs and terminal windows using the same local profile, including when you edit `~/.casty/config.json` in a text editor. The host listens for filesystem notifications, so replacing the file or saving through a symlink also updates open settings pages. Changes to other fields leave your draft and keyboard focus in place. If the same field changes in both places, choose **Keep my edit** or **Use saved value** under that field before saving. If the JSON is invalid, casty keeps the last working home and search URLs until you fix the file.
-
-If your config is a symlink and its target goes missing, the settings page keeps your edits. Restore the target to resume saving.
-
-Under **Browser cache**, select **Clear cache…** to remove cached images and files for all sites. When the confirmation appears, press **Enter** to clear the cache, **Esc** to dismiss it, or **Tab** then **Enter** to select **Cancel**. Cookies, site storage, and bookmarks are kept.
-
-When you reopen casty with the same profile (`~/.casty/profile`), sites keep their IndexedDB records, localStorage, and unexpired persistent cookies. Session cookies expire when the last casty window closes.
+- Home page and search URL apply at once. Language applies to new windows; camera/microphone and the Chrome path after all windows are closed.
+- The defaults (**Automatic** transfer and format, **Hover and drag** mouse tracking) suit most terminals. If pages stay blank over SSH, try **Inline** transfer.
+- Edits to `~/.casty/config.json` in an editor show up in open settings pages. If both change the same field, choose **Keep my edit** or **Use saved value**. Invalid JSON keeps the last working values.
+- **Clear cache…** removes the HTTP cache only; cookies, site storage and bookmarks stay.
+- Site data (cookies, localStorage, IndexedDB) persists in `~/.casty/profile`; session cookies end with the last window.
 
 You can also edit `~/.casty/config.json` directly.
 
@@ -306,24 +296,9 @@ Ghostty uses pixel-level mouse coordinates for precise hover and clicks. Inside 
 - Stealth patches are injected via `Page.addScriptToEvaluateOnNewDocument` before any page loads
 - Frame capture is hybrid: low-res Screencast triggers change detection, then `Page.captureScreenshot` grabs hi-res frames with proper DPR
 - bcon file transfer uses adaptive JPEG→PNG: fast JPEG during scrolling/video, crisp PNG after things settle
-- Terminal pixel size is detected via CSI 14t for auto-zoom
+- Cell size is detected via CSI 16t (CSI 14t as a fallback) for auto-zoom
 
-```
-bin/casty          Shell wrapper (Chrome install/update)
-bin/casty.js       Entry point (terminal, zoom, resize)
-lib/browser.js     CDP browser control, frame capture
-lib/cdp.js         Lightweight CDP WebSocket client
-lib/chrome.js      Chrome detection, launch, profile cleanup
-lib/window-host.js Shared Chrome process, tab ownership and settings updates
-lib/terminal-input.js  Terminal input decoding and clipboard replies
-lib/kitty.js       Kitty graphics protocol (file/inline)
-lib/input.js       Mouse/keyboard handling
-lib/hints.js       Vimium-style hint mode
-lib/urlbar.js      Address/search bar
-lib/config.js      User configuration
-lib/keys.js        Keybinding config
-lib/bookmarks.js   Bookmark search
-```
+See [CLAUDE.md](CLAUDE.md) for the source layout and implementation notes.
 
 </details>
 

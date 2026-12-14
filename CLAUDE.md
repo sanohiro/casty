@@ -23,7 +23,7 @@ Chrome (headless-shell)      casty                Terminal (Ghostty/bcon/kitty)
 
 Key points:
 - Chrome does all rendering, JS execution, and WebRTC
-- casty is just a screen + input bridge (~2300 lines)
+- casty is just a screen + input bridge (~7400 lines)
 - Raw CDP via `ws` package (no Playwright runtime dependency)
 - `Runtime.enable` must never be sent (breaks Google login)
 
@@ -39,33 +39,49 @@ Key points:
 ## Files
 
 ```
+bin/casty            Shell wrapper (Chrome install/update, then casty.js)
 bin/casty.js         Entry point, terminal setup, main loop
+lib/cli.js           Command-line options
 lib/browser.js       CDP browser control, hybrid frame capture, stealth patches
 lib/cdp.js           Lightweight CDP WebSocket client
 lib/chrome.js        Chrome binary detection and process launch
 lib/window-host.js   Shared Chrome lifetime, tab ownership, media and settings writes
 lib/window-session.js Private terminal-to-host socket and per-tab CDP routing
+lib/downloads.js     Host-side renaming of GUID-named downloads
+lib/media.js         Camera/mic capture via ffmpeg, WebSocket relay to pages
 lib/terminal-input.js  Window-level terminal input decoding, paste and clipboard replies
+lib/terminal-text.js Control-character stripping for displayed text
 lib/input.js         Tab-level keyboard/mouse handling and key bindings
+lib/click.js         Trusted clicks for hint mode
+lib/swipe.js         Horizontal wheel history navigation at scroll edges
 lib/kitty.js         Kitty graphics protocol output (file/inline transfer)
-lib/urlbar.js        Address bar (always visible on line 1)
+lib/urlbar.js        Address bar (always visible on line 1), page dialogs
+lib/tabbar.js        Bottom tab row layout and hit testing
+lib/tab-art.js       Tab row images (curves, default icon)
 lib/hints.js         Vimium-style hint mode (Alt+F)
+lib/internal-pages.js  casty://bookmarks and casty://settings server
+lib/pages/           Built-in page HTML/CSS/JS and setting validation
+lib/page-data.js     Revision-checked writes of settings and bookmarks
 lib/config.js        Config loading (~/.casty/config.json)
+lib/watch-config.js  config.json change watching
 lib/keys.js          Key binding config (~/.casty/keys.json)
 lib/bookmarks.js     Bookmark search (~/.casty/bookmarks.json)
+lib/trace.js         Opt-in mouse diagnostics
 ```
 
 ## Key Bindings (default)
 
-| Key       | Action        |
-|-----------|---------------|
-| Ctrl+Q    | Close window  |
-| Alt+Left  | Back          |
-| Alt+Right | Forward       |
-| Alt+L     | Address bar   |
-| Alt+C     | Copy          |
-| Ctrl+V    | Paste         |
-| Alt+F     | Hint mode     |
+| Key                 | Action                          |
+|---------------------|---------------------------------|
+| Ctrl+Q              | Close window                    |
+| Ctrl+C              | Close window, or cancel UI      |
+| Alt+Left / Right    | Back / Forward                  |
+| Ctrl+T / Ctrl+W     | New tab / Close tab             |
+| Alt+Up / Down       | Previous / next tab (also Ctrl+PageUp / PageDown) |
+| Alt+L               | Address bar                     |
+| Alt+C               | Copy                            |
+| Ctrl+V              | Paste                           |
+| Alt+F               | Hint mode                       |
 
 Customizable via `~/.casty/keys.json`.
 
