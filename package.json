@@ -45,7 +45,7 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "ws": "^8.23.1"
+    "ws": "8.23.2"
   },
   "optionalDependencies": {
     "@koromix/koffi-darwin-arm64": "3.5.0",

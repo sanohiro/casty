@@ -36,6 +36,23 @@ Key points:
 - Bash, plus `curl` and `unzip` for managed installs on macOS and x64 Linux, or `npx` on ARM64 Linux
 - chrome-headless-shell (auto-downloaded), or an explicitly selected external headless shell
 
+## Dependency updates
+
+- Pin direct runtime and optional dependencies to exact versions in `package.json`.
+  Keep both Darwin Koffi packages on the same release.
+- Review updates on the first Monday of each month and before publishing casty.
+  Check upstream release notes, advisories, new dependencies and install scripts.
+  For routine updates, wait at least seven days after publication and use a
+  reviewed PR. Skip releases with no benefit to casty.
+- Assess security fixes and Node.js compatibility regressions immediately.
+  Ship an expedited fix when needed, without waiting for the monthly review
+  or the seven-day window.
+- Test existing pins first when a Node.js major ships. Weekly macOS CI checks
+  Node.js 22 and the latest stable release on Apple Silicon and Intel.
+  Before merging dependency updates, run `npm test` on Linux and verify the
+  macOS CDP and shared memory checks. Confirm that casty still works without
+  optional dependencies.
+
 ## Files
 
 ```
