@@ -187,4 +187,6 @@ else
   command -v unzip >/dev/null || { echo "casty: unzip is required to install Chrome Headless Shell" >&2; exit 1; }
   install_chromium || exit 1
 fi
-touch "$PRUNE_PENDING" && prune_if_idle
+if touch "$PRUNE_PENDING"; then
+  prune_if_idle || true
+fi

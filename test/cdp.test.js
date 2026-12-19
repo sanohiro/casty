@@ -115,3 +115,26 @@ test('a failing page connection callback releases the newly opened socket', { ti
     if (socket.readyState !== socket.CLOSED) await once(socket, 'close');
   }
 });
+
+test('large CDP base64 frame fast-path preserves payloads and UTF-8 IO.read text', async t => {
+  const { client, socket, commands } = await connection(t);
+  const bigBase64 = 'QUJDRA'.repeat(20000); // 120 KB (> 64 KiB fast-path threshold)
+  const frameReceived = once(client, 'Page.screencastFrame');
+  socket.send(Buffer.from(JSON.stringify({ method: 'Page.screencastFrame', params: { data: bigBase64, sessionId: 7, metadata: { deviceWidth: 800 } } })));
+  const [frame] = await frameReceived;
+  assert.equal(frame.data, bigBase64);
+  assert.equal(frame.sessionId, 7);
+
+  let next = once(socket, 'message');
+  const shot = client.send('Page.captureScreenshot');
+  await next;
+  socket.send(Buffer.from(JSON.stringify({ id: commands[0].id, result: { data: bigBase64 } })));
+  assert.equal((await shot).data, bigBase64);
+
+  next = once(socket, 'message');
+  const io = client.send('IO.read', { handle: '1' });
+  await next;
+  const utf8Text = '日本語テスト'.repeat(15000);
+  socket.send(Buffer.from(JSON.stringify({ id: commands[1].id, result: { data: utf8Text, eof: true, base64Encoded: false } })));
+  assert.equal((await io).data, utf8Text);
+});

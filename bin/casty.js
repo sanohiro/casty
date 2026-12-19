@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // casty - TTY web browser using raw CDP and Kitty graphics protocol
 
-// Handle stdout/stderr write errors (SSH disconnect, terminal close, etc.)
+// Handle stdout/stderr/stdin errors (SSH disconnect, terminal close, etc.)
 process.stdout.on('error', (err) => {
+  if (err.code === 'EIO' || err.code === 'EPIPE') process.exit(0);
+});
+process.stdin.on('error', (err) => {
   if (err.code === 'EIO' || err.code === 'EPIPE') process.exit(0);
 });
 process.stderr.on('error', () => {});
@@ -12,8 +15,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { parseArgs } from '../lib/cli.js';
-import { findChrome } from '../lib/chrome.js';
-import { toURL } from '../lib/urlbar.js';
 
 let options;
 try { options = parseArgs(process.argv.slice(2)); }
@@ -62,21 +63,44 @@ https://github.com/sanohiro/casty`);
   process.exit(0);
 }
 
+const [
+  { loadConfig },
+  { findChrome },
+  { toURL },
+  { setupPage, startScreencast, stopScreencast },
+  kitty,
+  { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, setImageShift },
+  { internalAddress },
+  { connectWindow, WindowPage },
+  { TabBar, nextTabMetadata, pageIcon, windowTitle },
+  { loadKeyBindings },
+  { mouseTraceFile, traceMouse },
+] = await Promise.all([
+  import('../lib/config.js'),
+  import('../lib/chrome.js'),
+  import('../lib/urlbar.js'),
+  import('../lib/browser.js'),
+  import('../lib/kitty.js'),
+  import('../lib/input.js'),
+  import('../lib/pages/validation.js'),
+  import('../lib/window-session.js'),
+  import('../lib/tabbar.js'),
+  import('../lib/keys.js'),
+  import('../lib/trace.js'),
+]);
+// Keep kitty as a module namespace so kitty.transport stays a live binding after probing.
+const {
+  sendFrame, endSync, clearPageFrame, resetFrameCache, clearScreen, clearForResize,
+  hideCursor, showCursor, cleanup: cleanupTmp, selectCaptureFormat, fileProbeQuery,
+  checkFileProbeReply, finishTransportProbe, setDisplaySize, refreshFrameOrigin,
+  disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks,
+} = kitty;
+
 const config = loadConfig();
 let headlessShellPath = options.headlessShellPath ?? config.headlessShellPath;
 try {
   if (headlessShellPath !== '') headlessShellPath = findChrome(headlessShellPath).bin;
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
-
-import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
-import { sendFrame, endSync, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, finishTransportProbe, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks } from '../lib/kitty.js';
-import { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, setImageShift } from '../lib/input.js';
-import { createInternalPages } from '../lib/internal-pages.js';
-import { connectWindow, WindowPage } from '../lib/window-session.js';
-import { TabBar, nextTabMetadata, pageIcon, windowTitle } from '../lib/tabbar.js';
-import { loadKeyBindings } from '../lib/keys.js';
-import { loadConfig } from '../lib/config.js';
-import { mouseTraceFile, traceMouse } from '../lib/trace.js';
 
 // Disconnect this window and restore its terminal even on an early exit.
 let windowPeer, restoreDisplay;
@@ -191,8 +215,8 @@ function queryTermSize({ keepAlive = false } = {}) {
   const onData = (data) => {
     buf += data.toString();
     const cell = buf.match(/\x1b\[6;(\d+);(\d+)t/);
-    // Precedes the CSI 16t reply, so it is seen first
-    const scaled = buf.match(/\x1b\]1337;ReportCellSize=([\d.]+);([\d.]+);([\d.]+)/);
+    // Precedes the CSI 16t reply, so it is seen first; require OSC terminator so split fractional scales are not truncated
+    const scaled = buf.match(/\x1b\]1337;ReportCellSize=([\d.]+);([\d.]+);([\d.]+)(?:\x07|\x1b\\)/);
     if (scaled && +scaled[1] > 0 && +scaled[2] > 0 && +scaled[3] > 0) reportedCell ??= { height: +scaled[1], width: +scaled[2], scale: +scaled[3] };
     if (cell && +cell[1] > 0 && +cell[2] > 0) {
       // A CSI 16t reply equal to the reported points is in points (iTerm2), so it needs
@@ -312,7 +336,9 @@ async function main() {
   let shuttingDown = false, transition = Promise.resolve();
   let delayedTimers = [], openingTimer;
   const screenshotFormat = selectCaptureFormat(config.format);
-  const pages = createInternalPages({
+  // Lazy-load internal-pages.js (and node:http) only when a casty:// URL is actually opened.
+  let realPages = null, loadingPages = null;
+  const internalPageHandlers = {
     getSettings: cached => cached ? settings : peer.request('readSettings'),
     save: (kind, edit) => peer.request('save', { kind, edit }),
     clearCache: () => {
@@ -330,7 +356,26 @@ async function main() {
       await tab.client.send('Page.navigate', { url });
       return true;
     },
-  });
+  };
+  const pages = {
+    get settingsUrl() { return realPages?.settingsUrl; },
+    async resolve(url) {
+      if (!internalAddress(url)) return url;
+      if (shuttingDown) throw new Error('Window closed');
+      if (!realPages) {
+        loadingPages ??= import('../lib/internal-pages.js').then(({ createInternalPages }) => {
+          realPages = createInternalPages(internalPageHandlers);
+          if (shuttingDown) realPages.close();
+          return realPages;
+        });
+        await loadingPages;
+      }
+      if (shuttingDown) throw new Error('Window closed');
+      return realPages.resolve(url);
+    },
+    display(url) { return realPages ? realPages.display(url) : url; },
+    close() { realPages?.close(); },
+  };
 
   // Target events, tab commands and resizes share one active screencast.
   function changeView(fn) {
@@ -376,7 +421,7 @@ async function main() {
   async function watchMetadata(tab) {
     if (tab.metadataWatch) return;
     const watch = tab.metadataWatch = {};
-    let previous;
+    let previous, lastUpdate = 0;
     try {
       while (tabs.has(tab.id) && tab.metadataWatch === watch && !shuttingDown) {
         const { result } = await tab.client.send('Runtime.evaluate', {
@@ -384,15 +429,22 @@ async function main() {
         }, 0);
         const value = result?.value;
         if (tab.metadataWatch !== watch || typeof value?.title !== 'string' || typeof value.icon !== 'string') break;
-        const iconChanged = tab.iconUrl !== value.icon;
+        const icon = value.icon.length <= 65536 ? value.icon : '';
+        const title = value.title.slice(0, 256);
+        const iconChanged = tab.iconUrl !== icon;
         if (iconChanged) {
-          tab.iconUrl = value.icon;
+          tab.iconUrl = icon;
           tab.icon = null;
           tab.iconRequest = null;
           loadIcon(tab);
         }
-        previous = value;
-        if (iconChanged || tab.title !== value.title) { tab.title = value.title; drawTabs(); }
+        previous = { title, icon };
+        if (iconChanged || tab.title !== title) { tab.title = title; drawTabs(); }
+        // Throttle tight-loop title/icon mutations so a hostile page cannot flood stdout.
+        const now = Date.now();
+        const gap = now - lastUpdate;
+        lastUpdate = now;
+        if (gap < 100) await new Promise(r => setTimeout(r, 100 - gap).unref());
       }
     } catch { /* Navigation or tab closure destroys the execution context. */ }
     finally { if (tab.metadataWatch === watch) tab.metadataWatch = null; }
@@ -516,7 +568,7 @@ async function main() {
   }
   async function startStream(tab, motion) {
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
-      playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && transport !== 'inline'),
+      playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && kitty.transport !== 'inline'),
       onFrame(data) {
         if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;
         tab.repaintPaused = false;
@@ -571,7 +623,8 @@ async function main() {
       if (shuttingDown) return;
       tab.repaintPaused = !!resize && tab.paused;
       // A paused editor needs a screenshot of the committed viewport.
-      await startStream(tab, !!resize && !tab.paused);
+      // Opening a new URL starts in motion mode to skip a wasted about:blank screenshot.
+      await startStream(tab, (!!resize || !!tab.opening) && !tab.paused);
     } catch (err) {
       await stopped;
       if (previous !== tab && previous?.view && tabs.has(previous.id) && !shuttingDown) {
@@ -627,7 +680,11 @@ async function main() {
       tab.input.waitForDocument(false);
       if (!tab.opening) return;
       tab.opening = false;
-      if (tab === active) delayedCapture();
+      if (tab === active) {
+        // Exit motion mode immediately so a failed/download navigation repaints without waiting for MOTION_HOLD.
+        stream?.redraw();
+        delayedCapture();
+      }
     };
     // The view queue must be free while Chrome waits for response headers.
     tab.input.navigateTo(url).then(({ errorText, loaderId, isDownload }) => {
@@ -692,7 +749,10 @@ async function main() {
   });
   peer.on('changed', info => {
     const tab = tabs.get(info.targetId);
-    if (tab) { update(tab, info.url); drawTabs(); }
+    if (!tab) return;
+    const before = tab.url;
+    update(tab, info.url);
+    if (tab.url !== before) drawTabs();
   });
   peer.on('destroyed', id => { void changeView(() => remove(id)); });
   peer.on('close', () => { void shutdown('browser connection closed'); });
@@ -703,7 +763,7 @@ async function main() {
   } catch (err) { if (shuttingDown) return; throw err; }
   if (shuttingDown) return;
 
-  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${transport} format=${screenshotFormat} macOption=${macOption}`);
+  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${kitty.transport} format=${screenshotFormat} macOption=${macOption}`);
   if (mouseTraceFile) diagnostic(`casty: mouse trace ${mouseTraceFile}`);
   restoreDisplay = () => {
     restoreDisplay = null;
