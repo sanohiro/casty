@@ -118,6 +118,7 @@ lib/trace.js         Opt-in mouse diagnostics
 | Alt+C               | Copy                            |
 | Ctrl+V              | Paste                           |
 | Alt+F               | Hint mode                       |
+| Alt+S               | Page search                     |
 
 Customizable via `~/.casty/keys.json`.
 
@@ -260,6 +261,10 @@ plausible value (at most two cells).
 - OSC 52 clipboard reads allow time for terminal permission prompts without blocking input.
 - Printable ASCII is sent as key events (US-layout virtual key codes) so page
   shortcuts see keydown; other text uses `Input.insertText`
+- Page search (Alt+S) is append-only editing in the address bar with a drawn
+  caret, since frames keep arriving and move the terminal cursor. Each change
+  runs `window.find()` from the start of the current match (headless has no
+  find UI); an implicit end such as a page click keeps the match
 - Esc also calls `exitFullscreen` (headless has no browser UI to do it)
 - The emulated screen equals the viewport (headless default screen is tiny,
   which breaks fullscreen players and looks like headless)

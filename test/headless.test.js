@@ -14,7 +14,7 @@ import { CDPClient } from '../lib/cdp.js';
 import { trackDownloads } from '../lib/downloads.js';
 import { dispatchClick } from '../lib/click.js';
 import { HintMode } from '../lib/hints.js';
-import { printableKey, dispatchKey } from '../lib/input.js';
+import { printableKey, dispatchKey, startInputHandling } from '../lib/input.js';
 import { observeHorizontalWheel } from '../lib/swipe.js';
 import { pageIcon } from '../lib/tabbar.js';
 
@@ -355,5 +355,61 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       await Promise.all([capture.forceCapture(), dispatchClick(client, 200, 150)]);
       assert.equal((await evaluate('clicks'))[0].id, 'target');
     } finally { await stopScreencast(client, capture.cleanup); }
+  });
+
+  await t.test('Alt+S searches the page incrementally and Ctrl+G returns to the start', async () => {
+    const loaded = once(client, 'Page.loadEventFired');
+    await client.send('Page.navigate', { url: 'data:text/html,<p>alpha</p><div style="height:3000px"></div><p>Beta one</p><p>beta two</p>' });
+    await loaded;
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[1;1H') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 1.25, { 'alt+s': 'search' }, () => {}, () => {}, undefined, { initiallyActive: true });
+    const match = () => evaluate('[String(getSelection()), getSelection().anchorNode?.parentNode.textContent, scrollY > 0]');
+    const until = async (expected, failed = false) => {
+      let actual;
+      for (let i = 0; i < 100; i++) {
+        actual = await match();
+        if (actual.join() === expected.join() && !!bar.search?.failed === failed) return;
+        await delay(10);
+      }
+      assert.deepEqual(actual, expected);
+      assert.equal(!!bar.search?.failed, failed);
+    };
+    try {
+      bar.receive('\x1bs');
+      for (const ch of 'beta') bar.receive(ch);
+      await until(['Beta', 'Beta one', true]);
+      bar.receive('\x13');
+      await until(['beta', 'beta two', true]);
+      bar.receive('\x12');
+      await until(['Beta', 'Beta one', true]);
+      bar.receive(' ');
+      bar.receive('t');
+      await until(['beta t', 'beta two', true]);
+      bar.receive('x');
+      await until(['beta t', 'beta two', true], true);
+      bar.receive('\x07');
+      await until(['', undefined, false]);
+      assert.equal(bar.editing, false);
+
+      // A capital letter makes the search case-sensitive; Enter keeps the match
+      bar.receive('\x1bs');
+      bar.receive('B');
+      await until(['B', 'Beta one', true]);
+      bar.receive('\r');
+      await delay(50);
+      assert.deepEqual(await match(), ['B', 'Beta one', true]);
+      // Ctrl+S on an empty search recalls the last one
+      bar.receive('\x1bs');
+      bar.receive('\x1bs');
+      await delay(50);
+      assert.equal(bar.text, 'B');
+      bar.receive('\x1b');
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
   });
 });

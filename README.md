@@ -122,13 +122,14 @@ casty   # opens home page
 |-----|--------|
 | Alt+L | Address bar |
 | Alt+F | Hint mode (Vimium-style) |
+| Alt+S | Search the page |
 | Alt+Left / Right | Back / Forward |
 | Ctrl+T / Ctrl+W | Open a new tab / Close the current tab |
 | Alt+Up / Alt+Down | Previous tab / Next tab (also Ctrl+PageUp / Ctrl+PageDown) |
 | Alt+C | Copy selected text |
 | Ctrl+V | Paste |
 | Ctrl+Q | Close the window |
-| Ctrl+C | Close the window, or cancel the address bar, hints, menu or dialog |
+| Ctrl+C | Close the window, or cancel the address bar, search, hints, menu or dialog |
 
 Bindings are configurable in `~/.casty/keys.json`; set `"ctrl+c": "none"` to pass Ctrl+C to the page.
 
@@ -141,6 +142,10 @@ A Mac sends Option as characters (Option+L is `¬`), which casty on a remote hos
 ### Hint Mode
 
 **Alt+F** labels up to 300 visible links, fields and other interactive elements. Type a label using `a s d f j k l` to select it, or press **Esc** to cancel.
+
+### Page Search
+
+**Alt+S** searches the page as you type, in the style of Emacs. **Ctrl+S** and **Ctrl+R** move to the next and previous match, **Enter** stays on the match, and **Esc** or **Ctrl+G** returns to where the search began. A capital letter makes the search case-sensitive. **Ctrl+S** on an empty search repeats the last one. For Emacs's own key, add `"ctrl+s": "search"` to `keys.json`. Text inside frames is not searched.
 
 ### Address Bar
 
