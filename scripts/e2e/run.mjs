@@ -121,7 +121,9 @@ if (results[0].ok) {
     const restored = colorsOf((await s.screenshot('resize-restored')).img);
     const bad = [...small, ...restored].filter(c => c.startsWith('other'));
     if (bad.length) throw new Error(`page missing after resize: small=${small} restored=${restored}`);
-    return { small, restored };
+    // How long each resize held the display, and whether a frame released it
+    const sync = s.trace().filter(e => e.event === 'sync-end').map(e => `${e.held}ms${e.frame ? '' : ' (timeout)'}`);
+    return { small, restored, sync };
   });
 
   await step('address bar navigation', async () => {

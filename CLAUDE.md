@@ -150,7 +150,10 @@ Resize: a lone SIGWINCH (font size change) is handled at once, bursts are
 debounced; an unchanged geometry is skipped (kitty signals twice). Text is
 erased with ED 0, which keeps the old image (ED 2 deletes images), and the
 screencast restarts in motion mode, so the old frame stays until the first
-new one replaces it (kitty: ~270 -> ~80 ms from the font change, no black). Measured in Ghostty on a photo-like page
+new one replaces it (kitty: ~270 -> ~80 ms from the font change, no black). The erase,
+the redrawn bars and that first frame share one synchronized update (DEC 2026,
+ended after 300 ms without a frame; not under tmux, where the graphics bypass
+tmux's own redraw). Measured in Ghostty on a photo-like page
 (`npm run bench:transport`): 5.5 -> 20 fps while scrolling, click lag while
 scrolling 170 -> 32 ms, a single wheel notch after idle 149 -> 116-122 ms.
 Chrome's native scale is fixed at launch. Startup and resize use the same
