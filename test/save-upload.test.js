@@ -59,6 +59,7 @@ test('upload paths: checks, quotes, home, wildcards and completion', async t => 
   assert.equal(completePath(join(dir, '.h')), join(dir, '.hidden.txt'));
   assert.equal(completePath(join(dir, 'zzz')), join(dir, 'zzz'));
   assert.equal(completePath('~/').startsWith('~/'), true);
+  assert.equal(completePath('~'), '~');
 });
 
 test('Tab completes an upload path, lists the matches and steps through them', async t => {
