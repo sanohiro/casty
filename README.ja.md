@@ -191,6 +191,14 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 `~/Downloads` に保存します。既存のファイルは上書きせず、`report (1).pdf` のように番号を付けます。
 
+### ページの保存
+
+アドレスバーに `/pdf` または `/shot` を入力すると、ページ全体を PDF または PNG 画像として `~/Downloads` に保存します。ファイル名はページのタイトルから付けます。PDF は印刷用のレイアウトになります。スクロールして初めて読み込まれる部分は含まれないことがあります。
+
+### アップロード
+
+ページがファイル選択を開くと、アドレスバーでパスを入力できます。**Tab** で補完（続けて押すと候補を順に切り替え）、**Enter** でアップロード、**Esc** でキャンセルです。パスの貼り付けや、端末へのファイルのドロップも使えます。複数ファイルを受け付けるページでは、ファイル名の `*` で一致するファイルをまとめて選べます（`~/Pictures/*.png`）。件数を表示するので、もう一度 **Enter** で確定します。200 個を超える場合は受け付けません。パスは casty を実行しているマシン上のものです（SSH 経由の場合は接続先）。
+
 ### ブックマーク
 
 `casty://bookmarks`（または `/b`）でブックマークを管理します。保存先は `~/.casty/bookmarks.json` です。
@@ -210,7 +218,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 | 反映のタイミング | 設定 |
 |---|---|
-| 開いているウィンドウで次に使うとき | ホームページ、検索 URL |
+| 開いているウィンドウで次に使うとき | ホームページ、検索 URL、PDF の用紙サイズ |
 | 新しい casty ウィンドウを開いたとき | 言語、画像転送、キャプチャ形式、マウス追跡、スクロール量 |
 | すべての casty ウィンドウを閉じて起動し直したとき | カメラ・マイク、Chrome Headless Shell のパス |
 
@@ -232,6 +240,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `homeUrl` | スタートページ | `https://github.com/sanohiro/casty` |
 | `headlessShellPath` | 外部の standalone headless shell の実行ファイル | 空（自動取得版） |
 | `searchUrl` | 検索 URL の先頭部分。末尾にエンコードした検索語を追加 | `https://www.google.com/search?q=` |
+| `pdfPaper` | `/pdf` の用紙サイズ: `a4`、`letter` | `a4` |
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
 | `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file / shm 転送のみ。他は PNG） | `auto` (bcon の file / shm 転送では JPEG と PNG を自動切替、それ以外は PNG) |

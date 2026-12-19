@@ -191,6 +191,14 @@ Long messages scroll with **← / →**.
 
 Files are saved to `~/Downloads`. An existing file is never replaced: the new one gets a number (`report (1).pdf`).
 
+### Saving a page
+
+Type `/pdf` or `/shot` in the address bar to save the whole page to `~/Downloads` as a PDF or a PNG image, named after the page title. The PDF uses the page's print layout. Parts that a page loads only when scrolled into view may be missing.
+
+### Uploads
+
+When a page opens a file chooser, the address bar asks for the path. **Tab** completes it and, pressed again, steps through the matches, **Enter** uploads and **Esc** cancels. You can also paste a path, or drop a file on the terminal. Where the page accepts several files, a `*` in the file name selects every match (`~/Pictures/*.png`); casty shows the count and asks for **Enter** again, and refuses more than 200 files. The path is on the machine running casty, which matters over SSH.
+
 ### Bookmarks
 
 `casty://bookmarks` (or `/b`) manages bookmarks, stored in `~/.casty/bookmarks.json`:
@@ -210,7 +218,7 @@ Open `casty://settings` or edit `~/.casty/config.json` directly. Open settings p
 
 | When changes take effect | Settings |
 |---|---|
-| Next use in any open window | Home page, search URL |
+| Next use in any open window | Home page, search URL, PDF paper size |
 | Next launch of a casty window | Language, image transfer, capture format, mouse tracking, scroll step |
 | After closing all casty windows and reopening casty | Camera and microphone, Chrome Headless Shell path |
 
@@ -232,6 +240,7 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `homeUrl` | Start page | `https://github.com/sanohiro/casty` |
 | `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
 | `searchUrl` | URL prefix to which casty appends the encoded search terms | `https://www.google.com/search?q=` |
+| `pdfPaper` | Paper size for `/pdf`: `a4`, `letter` | `a4` |
 | `language` | Browser language, such as `ja-JP` | System locale |
 | `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |

@@ -82,7 +82,9 @@ lib/cdp.js           Lightweight CDP WebSocket client
 lib/chrome.js        Chrome binary detection and process launch
 lib/window-host.js   Shared Chrome lifetime, tab ownership, media and settings writes
 lib/window-session.js Private terminal-to-host socket and per-tab CDP routing
-lib/downloads.js     Host-side renaming of GUID-named downloads
+lib/downloads.js     Host-side renaming of GUID-named downloads, safe file names
+lib/save-page.js     /pdf and /shot: whole-page PDF and PNG
+lib/upload.js        Upload dialog paths: completion, wildcards and checks
 lib/media.js         Camera/mic capture via ffmpeg, WebSocket relay to pages
 lib/terminal-input.js  Window-level terminal input decoding, paste and clipboard replies
 lib/terminal-text.js Control-character stripping for displayed text
@@ -265,6 +267,15 @@ plausible value (at most two cells).
   caret, since frames keep arriving and move the terminal cursor. Each change
   runs `window.find()` from the start of the current match (headless has no
   find UI); an implicit end such as a page click keeps the match
+- Headless cancels every file chooser, so `Page.setInterceptFileChooserDialog`
+  is on: the address bar asks for a path (a casty-owned dialog, like media
+  permission) and `DOM.setFileInputFiles` supplies it. Chrome accepts a missing
+  path as an empty file, so casty checks it first. `showOpenFilePicker()` is
+  not intercepted
+- `/pdf` reads `Page.printToPDF` as a stream and counts page objects for the
+  status line (CDP reports no page count; headless has no PDF viewer for a
+  preview). `/shot` uses `captureBeyondViewport` through the viewport queue,
+  with rendering paused
 - Esc also calls `exitFullscreen` (headless has no browser UI to do it)
 - The emulated screen equals the viewport (headless default screen is tiny,
   which breaks fullscreen players and looks like headless)

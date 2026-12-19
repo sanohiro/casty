@@ -18,6 +18,8 @@
         <p id="home-help" class="hint">Opens when you start casty without a URL or choose New tab.</p>
         <label>Search URL prefix<input name="searchUrl" type="url" required spellcheck="false" aria-describedby="search-help"></label>
         <p id="search-help" class="hint">Address bar searches append your search terms to this URL.</p>
+        <label>PDF paper size<select name="pdfPaper" aria-describedby="paper-help"><option value="a4">A4</option><option value="letter">Letter</option></select></label>
+        <p id="paper-help" class="hint">Used by /pdf in the address bar unless the page sets its own size.</p>
         <label>Browser language<input name="language" required placeholder="en-US" spellcheck="false" aria-describedby="language-help"></label>
         <p id="language-help" class="hint">New casty windows ask sites for this language, such as ja-JP for Japanese.</p>
         <label class="check"><input type="checkbox" name="media" aria-describedby="media-help">Enable camera and microphone for WebRTC</label>
