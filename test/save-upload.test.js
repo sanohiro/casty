@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { claimName, pageFileName } from '../lib/downloads.js';
+import { claimName, pageFileName, sanitizeDownloadName } from '../lib/downloads.js';
 import { completePath, resolveUploads } from '../lib/upload.js';
 import { UrlBar } from '../lib/urlbar.js';
 
@@ -104,5 +104,44 @@ test('the address bar turns /pdf and /shot into commands', async () => {
       if (expected) assert.deepEqual(result, expected);
       else assert.equal(typeof result, 'string');
     }
+  } finally { process.stdout.write = write; }
+});
+
+test('claimName creates missing target directories and sanitizeDownloadName blocks spoofing', async t => {
+  const base = await mkdtemp(join(tmpdir(), 'casty-missing-dir-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const missing = join(base, 'nested', 'Downloads');
+  const claimed = await claimName(missing, 'report.pdf');
+  assert.equal(basename(claimed), 'report.pdf');
+  assert.equal(sanitizeDownloadName('report\u202efdp.exe'), 'report_fdp.exe');
+  assert.equal(sanitizeDownloadName('a\u009b31m<b>c.txt '), 'a_31m_b_c.txt');
+  assert.equal(sanitizeDownloadName('CON.txt'), '_CON.txt');
+  assert.equal(sanitizeDownloadName('CON.tar.gz'), '_CON.tar.gz');
+  assert.equal(sanitizeDownloadName('...'), 'download');
+});
+
+test('upload wildcard matching runs in linear time and Tab completion sanitizes control chars', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'casty-glob-sec-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, 'a'.repeat(40) + 'c'), 'x');
+  const start = Date.now();
+  const res = resolveUploads(join(dir, '*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b'), true);
+  assert.deepEqual(res, { error: 'No files match' });
+  assert.ok(Date.now() - start < 500, 'glob matching must not backtrack exponentially');
+
+  const evilName = 'evil\x1b]52;c;YQ==\x07\x1b\u0301.txt';
+  await writeFile(join(dir, evilName), 'x');
+  const write = process.stdout.write;
+  let out = '';
+  process.stdout.write = chunk => { out += chunk; return true; };
+  try {
+    const bar = new UrlBar();
+    bar.setDialog('prompt', 'Upload file', '');
+    bar.completePath = true;
+    bar.insertText(join(dir, 'ev'));
+    out = '';
+    bar.handleInput('\t');
+    assert.ok(!out.includes('\x1b]52;'), 'terminal escape sequence must not be written to stdout');
+    assert.ok(!out.includes('NaN'), 'cursor column must stay numeric with control+combining sequences');
   } finally { process.stdout.write = write; }
 });

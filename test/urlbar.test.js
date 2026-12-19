@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { UrlBar, charWidth, textWidth, padEndByWidth } from '../lib/urlbar.js';
+import { UrlBar, charWidth, textWidth, padEndByWidth, toURL } from '../lib/urlbar.js';
 
 const LONG_URL = 'https://example.com/abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -370,4 +370,9 @@ test('handleInput strips C1 and bidi control characters', () => {
     bar.handleInput('a\u009b31m\u202eb');
     assert.equal(bar.text, 'a 31m b');
   });
+});
+
+test('toURL does not treat javascript:// as a navigable URL', () => {
+  assert.ok(!toURL('javascript://%0aalert(1)').startsWith('javascript:'));
+  assert.equal(toURL('https://example.com'), 'https://example.com');
 });

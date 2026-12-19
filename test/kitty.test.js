@@ -755,3 +755,48 @@ print(screen.grman.image_count, out.getvalue().decode('ascii'))
     } finally { kitty.cleanup(); }
   });
 });
+
+test('large inline frames in tmux split DCS passthrough envelopes below 1 MiB', async () => {
+  await withKitty({ TMUX: '/tmp/tmux-1/default,1,0', CASTY_TRANSPORT: 'inline' }, kitty => {
+    try {
+      kitty.setDisplaySize(80, 24);
+      // 525_000 bytes => 129 chunks (split lands on the final chunk: TMUX_SPLIT_LAST_BUF),
+      // 600_000 bytes => 147 chunks (split on middle chunk: TMUX_SPLIT_MID_BUF) + removeOld
+      for (const [index, payload] of ['A'.repeat(525_000), 'B'.repeat(600_000)].entries()) {
+        const output = captureStdout(() => kitty.sendFrame(payload));
+        const ack = tmuxWrap(DA1);
+        assert.ok(output.startsWith(CURSOR_HOME));
+        assert.ok(output.endsWith(ack));
+        const body = output.slice(CURSOR_HOME.length, -ack.length);
+        const envelopes = [...body.matchAll(/\x1bPtmux;([\s\S]*?)(?<!\x1b)\x1b\\/g)];
+        assert.ok(envelopes.length >= 2, `expected split envelopes, got ${envelopes.length}`);
+        for (const [full] of envelopes) assert.ok(full.length < 1024 * 1024);
+        const unwrapped = envelopes.map(m => m[1].replaceAll('\x1b\x1b', '\x1b')).join('');
+        const chunks = [...unwrapped.matchAll(/\x1b_G(?:a=T[^;]*|m=[01]);([A-Za-z0-9+/=]*)\x1b\\/g)].map(m => m[1]);
+        assert.equal(chunks.join(''), payload);
+        if (index > 0) assert.ok(unwrapped.endsWith(`\x1b_Ga=d,d=i,i=${kitty.windowImageId(1)},q=2;\x1b\\`));
+        kitty.frameAcknowledged();
+      }
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('finishTransportProbe releases unused probe artifacts and cleanup clears syncTimer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withKitty({ TMUX: undefined, TERM_PROGRAM: 'ghostty', CASTY_TRANSPORT: 'auto' }, kitty => {
+    try {
+      const query = kitty.fileProbeQuery();
+      const m = query.match(/\x1b_Ga=q,t=f,f=100,i=\d+;([A-Za-z0-9+/=]+)\x1b\\$/);
+      assert.ok(m);
+      const probeFile = Buffer.from(m[1], 'base64').toString();
+      assert.ok(existsSync(probeFile));
+      // Stay in inline mode: unused file probe directory is cleaned up immediately
+      kitty.finishTransportProbe();
+      assert.equal(kitty.transport, 'inline');
+      assert.equal(existsSync(dirname(probeFile)), false);
+      captureStdout(() => kitty.clearForResize());
+      kitty.cleanup();
+      assert.equal(captureStdout(() => t.mock.timers.tick(500)), '');
+    } finally { kitty.cleanup(); }
+  });
+});

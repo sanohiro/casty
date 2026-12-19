@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { waitFor } from '../scripts/e2e/harness.mjs';
 import { CDPClient } from '../lib/cdp.js';
-import { WindowConnection, windowProtocol } from '../lib/window-session.js';
+import { WindowConnection, WindowPage, windowProtocol } from '../lib/window-session.js';
+import { HintMode } from '../lib/hints.js';
 
 const shell = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('a failed target close is retried when its window leaves the shared browser', { skip: !shell, timeout: 15000 }, async t => {
@@ -476,6 +477,53 @@ test('a window request that cannot be encoded releases its pending call', async 
   await assert.rejects(peer.request('save', { value: 1n }, 1000, 'starting'), TypeError);
   assert.equal(peer.pending.size, 0);
   assert.equal(peer.listenerCount('starting'), 0);
+});
+
+test('WindowConnection rejects empty error messages and WindowPage routes file chooser commands to host', async t => {
+  const requests = [];
+  const peer = { request: async (method, params) => { requests.push({ method, params }); return {}; } };
+  const page = new WindowPage(peer, 'tab-1');
+  await page.sendRaw('Page.setInterceptFileChooserDialog', { enabled: true });
+  await page.sendRaw('DOM.setFileInputFiles', { files: ['/tmp/a'], backendNodeId: 42 });
+  assert.deepEqual(requests.map(r => r.params.method), ['Page.setInterceptFileChooserDialog', 'DOM.setFileInputFiles']);
+
+  const server = createNetServer(sock => {
+    const conn = new WindowConnection(sock, method => {
+      if (method === 'rawEmpty') { conn.write({ reply: 2, error: '' }); return; }
+      throw new Error('');
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const sock = createConnection(server.address().port, '127.0.0.1');
+  await once(sock, 'connect');
+  const client = new WindowConnection(sock);
+  t.after(() => { sock.destroy(); server.close(); });
+  await assert.rejects(client.request('fail', {}, 1000), /Error/);
+  await assert.rejects(client.request('rawEmpty', {}, 1000), /Error/);
+});
+
+test('HintMode ignores non-BMP Unicode input without recursing and rejects injected hint ids', async () => {
+  const client = {
+    send: async (_method, params) => {
+      if (params.expression?.includes('const CLICKABLE')) {
+        return { result: { value: JSON.stringify([
+          { id: '0', label: 'a', type: 'click' },
+          { id: '");alert(1);//', label: 's', type: 'click' },
+        ]) } };
+      }
+      return { result: { value: { x: 10, y: 10 } } };
+    },
+  };
+  const hints = new HintMode();
+  await hints.start(client);
+  assert.equal(hints.active, true);
+  assert.equal(hints._hints.length, 1);
+  // Non-BMP emoji (UTF-16 length 2) must not cause infinite recursion
+  assert.equal(await hints.handleInput('😀'), '');
+  assert.equal(hints.active, true);
+  assert.equal(await hints.handleInput('s'), '');
+  assert.equal(hints.active, true);
+  await hints.cancel();
 });
 
 test('window messages keep line separators from page text inside one line', async () => {
