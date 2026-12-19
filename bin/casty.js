@@ -69,7 +69,7 @@ try {
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 import { setupPage, startScreencast, stopScreencast } from '../lib/browser.js';
-import { sendFrame, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, finishTransportProbe, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks } from '../lib/kitty.js';
+import { sendFrame, endSync, clearPageFrame, resetFrameCache, clearScreen, clearForResize, hideCursor, showCursor, cleanup as cleanupTmp, transport, selectCaptureFormat, fileProbeQuery, checkFileProbeReply, finishTransportProbe, setDisplaySize, refreshFrameOrigin, disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks } from '../lib/kitty.js';
 import { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, setImageShift } from '../lib/input.js';
 import { createInternalPages } from '../lib/internal-pages.js';
 import { connectWindow, WindowPage } from '../lib/window-session.js';
@@ -86,7 +86,7 @@ process.on('exit', () => {
   try { restoreDisplay?.(); } catch {}
   // Reset to the terminal default, then pop the original title if the terminal saved it.
   try { if (terminalTitle !== null) process.stdout.write('\x1b]2;\x1b\\\x1b[23;2t'); } catch {}
-  try { disableMouse(); showCursor(); } catch {}
+  try { endSync(); disableMouse(); showCursor(); } catch {}
   try { process.stdin.setRawMode(false); } catch {}
   cleanupTmp();
 });

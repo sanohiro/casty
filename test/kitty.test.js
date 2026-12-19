@@ -80,6 +80,27 @@ test('sendFrame emits raw inline kitty graphics outside tmux', async () => {
   });
 });
 
+test('a resize holds the display until the first frame, or a timeout without one', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withKitty({}, kitty => {
+    assert.equal(captureStdout(() => kitty.clearForResize()), '\x1b[?2026h\x1b[1;1H\x1b[J');
+    assert.equal(captureStdout(() => kitty.clearForResize()), '\x1b[1;1H\x1b[J');
+    const frame = captureStdout(() => kitty.sendFrame('abc'));
+    assert.ok(frame.endsWith(`abc\x1b\\\x1b[?2026l${DA1}`));
+    kitty.frameAcknowledged();
+    assert.ok(!captureStdout(() => kitty.sendFrame('abd')).includes('2026'));
+    kitty.frameAcknowledged();
+    captureStdout(() => kitty.clearForResize());
+    assert.equal(captureStdout(() => t.mock.timers.tick(300)), '\x1b[?2026l');
+    assert.equal(captureStdout(() => kitty.endSync()), '');
+    kitty.cleanup();
+  });
+  await withKitty({ TMUX: '/tmp/tmux-1000/default,1,0' }, kitty => {
+    assert.equal(captureStdout(() => kitty.clearForResize()), '\x1b[1;1H\x1b[J');
+    kitty.cleanup();
+  });
+});
+
 test('frame output preserves a visible prompt cursor and cleanup releases the cached frame', async () => {
   await withKitty({}, kitty => {
     captureStdout(() => kitty.showCursor());
