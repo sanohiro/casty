@@ -32,6 +32,23 @@ function withBar(cols, url, run) {
   }
 }
 
+test('page search appends to the query, reports each change and recalls the last search', async () => {
+  await new Promise(resolve => withBar(40, LONG_URL, ({ bar, draw }) => {
+    const runs = [];
+    const done = bar.startSearch((text, step) => runs.push([text, step]));
+    for (const key of ['a', 'b', '\x1b[D', '\x7f', '\x13', '\x12']) bar.handleInput(key);
+    assert.deepEqual(runs, [['a', 0], ['ab', 0], ['a', 0], ['a', 1], ['a', -1]]);
+    assert.equal(draw(() => bar.setSearchFailed(true)).text.trimEnd(), ' Failing I-search: a');
+    bar.handleInput('\r');
+    assert.equal(bar.editing, false);
+    const canceled = bar.startSearch((text, step) => runs.push([text, step]));
+    bar.handleInput('\x13');
+    assert.deepEqual(runs.at(-1), ['a', 1]);
+    bar.handleInput('\x07');
+    Promise.all([done, canceled]).then(results => { assert.deepEqual(results, [false, true]); resolve(); });
+  }));
+});
+
 test('address menu hit targets follow its one-row layout and Escape restores the draft', () => {
   withBar(40, LONG_URL, ({ bar, draw }) => {
     bar.insertText('draft');

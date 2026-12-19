@@ -14,9 +14,10 @@ import { CDPClient } from '../lib/cdp.js';
 import { trackDownloads } from '../lib/downloads.js';
 import { dispatchClick } from '../lib/click.js';
 import { HintMode } from '../lib/hints.js';
-import { printableKey, dispatchKey } from '../lib/input.js';
+import { printableKey, dispatchKey, startInputHandling } from '../lib/input.js';
 import { observeHorizontalWheel } from '../lib/swipe.js';
 import { pageIcon } from '../lib/tabbar.js';
+import { savePdf, saveShot } from '../lib/save-page.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
@@ -355,5 +356,135 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       await Promise.all([capture.forceCapture(), dispatchClick(client, 200, 150)]);
       assert.equal((await evaluate('clicks'))[0].id, 'target');
     } finally { await stopScreencast(client, capture.cleanup); }
+  });
+
+  await t.test('Alt+S searches the page incrementally and Ctrl+G returns to the start', async () => {
+    const loaded = once(client, 'Page.loadEventFired');
+    await client.send('Page.navigate', { url: 'data:text/html,<p>alpha</p><div style="height:3000px"></div><p>Beta one</p><p>beta two</p>' });
+    await loaded;
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[1;1H') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 1.25, { 'alt+s': 'search' }, () => {}, () => {}, undefined, { initiallyActive: true });
+    const match = () => evaluate('[String(getSelection()), getSelection().anchorNode?.parentNode.textContent, scrollY > 0]');
+    const until = async (expected, failed = false) => {
+      let actual;
+      for (let i = 0; i < 100; i++) {
+        actual = await match();
+        if (actual.join() === expected.join() && !!bar.search?.failed === failed) return;
+        await delay(10);
+      }
+      assert.deepEqual(actual, expected);
+      assert.equal(!!bar.search?.failed, failed);
+    };
+    try {
+      bar.receive('\x1bs');
+      for (const ch of 'beta') bar.receive(ch);
+      await until(['Beta', 'Beta one', true]);
+      bar.receive('\x13');
+      await until(['beta', 'beta two', true]);
+      bar.receive('\x12');
+      await until(['Beta', 'Beta one', true]);
+      bar.receive(' ');
+      bar.receive('t');
+      await until(['beta t', 'beta two', true]);
+      bar.receive('x');
+      await until(['beta t', 'beta two', true], true);
+      bar.receive('\x07');
+      await until(['', undefined, false]);
+      assert.equal(bar.editing, false);
+
+      // A capital letter makes the search case-sensitive; Enter keeps the match
+      bar.receive('\x1bs');
+      bar.receive('B');
+      await until(['B', 'Beta one', true]);
+      bar.receive('\r');
+      await delay(50);
+      assert.deepEqual(await match(), ['B', 'Beta one', true]);
+      // Ctrl+S on an empty search recalls the last one
+      bar.receive('\x1bs');
+      bar.receive('\x1bs');
+      await delay(50);
+      assert.equal(bar.text, 'B');
+      bar.receive('\x1b');
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
+
+  await t.test('/pdf and /shot save the whole page under a safe name', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'casty-save-test-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const loaded = once(client, 'Page.loadEventFired');
+    await client.send('Page.navigate', { url: 'data:text/html,<title>a/b: c?</title><body style="margin:0"><div style="height:3000px">' + '<p>line</p>'.repeat(200) });
+    await loaded;
+    const pdf = await savePdf(client, { dir });
+    assert.equal(pdf.name, 'a_b_ c_.pdf');
+    assert.ok(pdf.pages > 1);
+    const bytes = await readFile(join(dir, pdf.name));
+    assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+    assert.equal((await savePdf(client, { dir })).name, 'a_b_ c_ (1).pdf');
+    const shot = await saveShot(client, { dir, zoom: 2.5 });
+    assert.equal(shot.name, 'a_b_ c_.png');
+    assert.ok(shot.height > 3000 && shot.width >= 800, `${shot.width}x${shot.height}`);
+    await assert.rejects(saveShot(client, { dir, zoom: 1e4 }), /too large/);
+    // Frames and clicks still use the committed viewport afterwards
+    assert.deepEqual(await evaluate('[innerWidth, innerHeight]'), [800, 600]);
+  });
+
+  await t.test('a file chooser asks for a path in the address bar and uploads it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'casty-upload-test-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    await writeFile(join(dir, 'one file.txt'), 'hello');
+    await writeFile(join(dir, 'two.txt'), 'hi');
+    const loaded = once(client, 'Page.loadEventFired');
+    await client.send('Page.navigate', { url: 'data:text/html,<body style="margin:0"><input id=f type=file multiple style="position:absolute;left:0;top:0;width:300px;height:60px" onchange="got=[...files].map(f=>f.name+f.size)">' });
+    await loaded;
+    await evaluate('got = null');
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 2.5, {}, () => {}, () => {}, undefined, { initiallyActive: true });
+    const until = async (condition, what) => {
+      for (let i = 0; i < 100 && !await condition(); i++) await delay(10);
+      assert.ok(await condition(), what);
+    };
+    const choose = async () => {
+      await dispatchClick(client, 40, 20);
+      await until(() => bar.hasDialog, 'upload dialog');
+    };
+    try {
+      await choose();
+      for (const ch of join(dir, 'missing')) bar.receive(ch);
+      bar.receive('\r');
+      await delay(50);
+      assert.ok(bar.hasDialog, 'a missing file keeps the dialog open');
+      bar.receive('\x15');
+      for (const ch of join(dir, 'on')) bar.receive(ch);
+      bar.receive('\t');
+      await until(() => bar.text === join(dir, 'one file.txt'), 'Tab completes the name');
+      bar.receive('\r');
+      await until(async () => (await evaluate('got'))?.join() === 'one file.txt5', 'the page receives the file');
+      assert.equal(bar.hasDialog, false);
+
+      await choose();
+      for (const ch of join(dir, '*.txt')) bar.receive(ch);
+      bar.receive('\r');
+      await delay(50);
+      assert.ok(bar.hasDialog, 'several files need a second Enter');
+      assert.equal(await evaluate('got.length'), 1);
+      bar.receive('\r');
+      await until(async () => (await evaluate('got'))?.join() === 'one file.txt5,two.txt2', 'a wildcard selects several files');
+
+      await choose();
+      bar.receive('\x1b');
+      await until(() => !bar.hasDialog, 'Esc cancels');
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
   });
 });
