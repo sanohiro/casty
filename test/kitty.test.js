@@ -1186,3 +1186,14 @@ test('only a complete tmux XTVERSION reply enables remote passthrough over SSH',
     kitty.cleanup();
   });
 });
+
+test('tmux hides only detached windows or panes obscured by zoom', async () => {
+  const { parseOrigin } = await import(moduleUrl);
+  const pane = flags => parseOrigin('3 12 on top ' + flags);
+  assert.deepEqual(pane('2 0 0'), { top: 4, left: 12, hidden: false });
+  assert.equal(pane('0 0 1').hidden, true);
+  assert.equal(pane('1 1 0').hidden, true);
+  assert.equal(pane('1 1 1').hidden, false);
+  assert.equal(pane('').hidden, false);
+  assert.equal(parseOrigin(''), '');
+});

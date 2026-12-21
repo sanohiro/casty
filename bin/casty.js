@@ -398,7 +398,7 @@ async function main() {
   peer.handle = (method, { id, origin, kinds }) =>
     method === 'permission' && active?.id === id && active.input?.requestMedia(origin, kinds);
   let geometry = term, active = null, stream = null, queryingSize = false;
-  let stopWatchingPane;
+  let stopWatchingPane, paneHidden = false;
   let shuttingDown = false, transition = Promise.resolve();
   let delayedTimers = [], openingTimer;
   const screenshotFormat = selectCaptureFormat(config.format);
@@ -643,6 +643,7 @@ async function main() {
     await stopScreencast(previous.client, previous.cleanup);
   }
   async function startStream(tab, motion) {
+    if (paneHidden) return;
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
       adaptiveResolution: config.adaptiveResolution,
       playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && kitty.transport !== 'inline'),
@@ -868,7 +869,16 @@ async function main() {
     active.repaintPaused = active.paused;
     void stream?.redraw();
   }
-  stopWatchingPane = watchFrameOrigin(returned => void changeView(() => refreshPane(returned)));
+  stopWatchingPane = watchFrameOrigin((hidden, returned) => void changeView(async () => {
+    paneHidden = hidden;
+    if (hidden) {
+      resetFrameCache();
+      await stopStream();
+      return;
+    }
+    refreshPane(returned);
+    if (returned && active && !stream) await startStream(active, false);
+  }));
 
   async function shutdown(reason) {
     if (shuttingDown) return;
