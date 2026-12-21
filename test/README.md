@@ -860,3 +860,67 @@ The largest observed gap between casty and TWeb occurred on direct patch
 updates. Repeating with `--patch --reps 40 tweb casty` in reverse order
 gave TWeb 17.2 / 17.5 ms and casty 25.7 / 26.5 ms. Use the casty action
 benchmark to investigate input, capture and write times separately.
+
+### Runtime and frame delivery
+
+Repeat the Linux comparison above with the same 800×600 kitty and Chrome
+159. The optional fine mode polls every 1 ms and varies the pause between
+trials from 240 to 260 ms in a reproducible order to sample different
+parts of the refresh cycle. Keep the same mode for every browser.
+
+```sh
+xvfb-run -a python3 scripts/e2e/compare.py --fine --patch --reps 40 casty tweb
+```
+
+The table separates three measurements. Startup is a fresh process loading
+the CLI and its imports up to validation of a deliberately missing external
+shell. Alternate `NODE_DISABLE_COMPILE_CACHE=1` and automatic caching in an
+isolated temp directory. Drop two warmups and take the median of 25 runs per setting.
+The first cache fill can cost more. This excludes launching Chrome.
+Packing measures a 4 MiB Base64 string split into 4096-byte inline chunks
+without tmux. Compare the old and new packing functions with identical
+input and output, alternating order over nine batches of 12 iterations.
+The click column uses the fine-mode command above, one run per runtime.
+All times are milliseconds. The baseline is 5d8dc92.
+
+| Runtime | Startup disabled → warm | Inline packing before → after | Direct small change median / P95 |
+|---|---:|---:|---:|
+| Node 22.24.0 | 72.25 → 66.88 | 1.20 → 0.63 | 22.1 / 23.2 |
+| Node 24.18.0 | 66.23 → 61.34 | 1.39 → 0.70 | 22.1 / 23.2 |
+| Node 26.15.1 | 66.50 → 61.13 | 1.54 → 0.85 | 23.35 / 27.1 |
+| TWeb 0.1.57 | — | — | 17.45 / 18.2 |
+
+Node 22.0.0 lacked the cache API and ran without it. Bun 1.5.0 exposed it
+and the same CLI load check took about 23 ms with either setting. This
+limited compatibility check does not establish full Bun support.
+
+With tmux the 4 MiB packing time on Node 24 fell from 1.43 to 0.77 ms.
+The sender avoids a second 4 MiB buffer in this case. These are CPU-side
+measurements before writing to a PTY. Smaller payloads varied more, including
+a 1 MiB run on Node 22 where packing rose from 0.17 to 0.18 ms.
+For CDP, parse a JSON screencast event holding 15,336 Base64 characters
+from a Buffer. On Node 24 parsing the entire message took about 5 µs
+versus 2 µs for parsing only the envelope and reading the payload directly.
+
+The original Node 24 direct click result in fine mode was 21.9 / 23.0 ms.
+This local shared-memory workload showed no measurable gain. In a separate
+36-click diagnostic run with `CASTY_TRACE_MOUSE=1`, mouse report to release
+response averaged 3.5 ms, then 6.1 ms to the screencast frame and 0.2 ms
+to the output write. The observed pixel followed about 12 ms later.
+Disabling the frame limit or GPU vsync gave no consistent improvement.
+Running all compositor stages before drawing raised median latency to
+37.2 ms. None of those Chrome switches are enabled by casty.
+
+Reversing the order gave TWeb 17.6 / 18.1 ms and casty 22.9 / 23.7 ms.
+For a terminal-side control, running kitty with temporary options
+`-o input_delay=1 -o repaint_delay=3` gave TWeb 15.85 / 16.9 ms and casty
+20.05 / 22.4 ms. Lower delays can increase CPU usage. These overrides
+apply only to that diagnostic run.
+
+For an inline-only check on the same machine, use
+`CASTY_TRANSPORT=inline`, `TWEB_FRAME_TRANSPORT=direct` and
+`TWEB_SHM_FRAMES=0`. Verify the transfer in each engine's log. With
+casty mouse diagnostics enabled, the baseline gave 21.5 / 26.7 ms,
+the new sender 21.4 / 28.2 ms and TWeb 18.4 / 19.2 ms. This tiny patch
+test did not establish an end-to-end speedup. It excludes SSH and
+network delay.

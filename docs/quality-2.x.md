@@ -93,3 +93,21 @@ kitty 0.41.1 の黒背景・白背景で [CSI ? 996 n](https://contour-terminal.
 | [#71](https://github.com/sanohiro/casty/pull/71) | 自動・ライト・ダークの設定を追加。自動ではウィンドウごとの端末応答と変更通知を各タブに反映。 |
 
 今後の比較ではまず TWeb を確認し、terminal-browser と kittybrowser も同じページで測る。[測定方法と結果](../test/README.md#click-to-display-comparison-on-linux) は全画面と小領域の色変更を対象に、kitty 直結と tmux 経由を分けた。SSH の転送量、連続スクロール、ゲームでのキー解放、動画、CPU とメモリ、Mac 実機での再確認は別に測る。
+
+## TWeb と入力応答を比較した結果
+
+[測定条件と実測値](../test/README.md#runtime-and-frame-delivery) は起動時の読み込み、画像の解析と送信、クリックから画面変化までを分けて記録した。手元の小領域変更では TWeb のほうが速い。Node のメジャーバージョンだけを変えても逆転しなかった。Node.js 22 以上という動作要件を維持し、ランタイム別の設定をユーザーに求めない。
+
+### 描画と転送
+
+- [TWeb の入力・描画](https://github.com/keyolk/tweb/blob/126853abf4c1fed470416960ba7cd2872cd71565/electron/main.cjs#L3694) では [Electron のオフスクリーン描画](https://www.electronjs.org/docs/latest/tutorial/offscreen-rendering) から変更範囲を得られる。casty は Chrome と直接 CDP で通信する。[Chromium のスクリーンキャスト](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/content/browser/devtools/protocol/page_handler.cc) は既に高速な PNG エンコーダーを使う。全画面の PNG が届くまでの時間は、受信後の処理を高速化しても残る。
+- [TWeb の出力順序](https://github.com/keyolk/tweb/blob/126853abf4c1fed470416960ba7cd2872cd71565/electron/frame-writer.cjs) を参考に、同一更新の画像をまとめる。casty では既存のフロー制御と最新フレーム優先を維持し、分割した Base64 を [Buffer.write](https://nodejs.org/api/buffer.html#bufwritestring-offset-length-encoding) で最終バッファに直接書く。複数の画像があるときも中間バッファの連結が不要になる。
+- [TWeb の転送量制御](https://github.com/keyolk/tweb/blob/126853abf4c1fed470416960ba7cd2872cd71565/electron/patch-budget.cjs) は連続する重い書き込みを避ける。casty では既存の端末応答時間と差分処理コストに応じた制御を継続する。ローカルの file/shm と SSH の inline に同じバイト上限を設定すると、回線速度の違いを反映できない。
+
+### Node.js と互換性
+
+- [コンパイルキャッシュ](https://nodejs.org/api/module.html#module-compile-cache) と [V8 の解説](https://v8.dev/blog/code-caching-for-devs) を参考に、通常起動時だけ動的 import の前に有効化した。初回は保存コストがあり、キャッシュはランタイムの更新で使えなくなる場合がある。利用者指定のキャッシュと無効化設定を優先し、カバレッジ収集時は自動有効化しない。
+- [Bun の互換表](https://bun.com/docs/runtime/nodejs-compat#node-module) だけではスタブの挙動まで判断できないため、起動時は関数の有無を確認し、例外が発生しても処理を続ける。Node 22.0 と 22.1 には [zlib.crc32](https://nodejs.org/api/zlib.html#zlibcrc32data-value) もなく、PNG 差分ワーカーの起動に失敗していた。未搭載時だけワーカー内で PNG 用の CRC を計算する。
+- [Node のイベントループ](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop)、[プロファイリング](https://nodejs.org/learn/getting-started/profiling)、[ワーカーへの転送](https://nodejs.org/api/worker_threads.html) と [ws の圧縮コスト](https://github.com/websockets/ws#websocket-compression) も確認した。差分処理はワーカーに残し、CDP の WebSocket 再圧縮は無効のままにする。入力側では中規模画像も JSON 全体の文字列化を避け、同じフレームを重ねて比較する処理を減らす。
+
+次に調べるのは入力の往復と Chrome 内部の描画待ち時間。押下前にネイティブの選択画面を確認する処理や、ダイアログを開くクリックの解放順を保ちながら改善する。端末側の描画間隔や CPU 消費も別に測る。

@@ -12,6 +12,7 @@ process.stderr.on('error', () => {});
 
 import { applyScheme, backgroundScheme, reportedScheme, themeQuery } from '../lib/appearance.js';
 import { diagnostic } from '../lib/terminal-text.js';
+import nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -63,6 +64,13 @@ Keys:   ~/.casty/keys.json
 
 https://github.com/sanohiro/casty`);
   process.exit(0);
+}
+
+// Only the full browser loads the large module graph. Node <22.8 lacks
+// this API and other runtimes may expose an unimplemented stub.
+if (!process.env.NODE_DISABLE_COMPILE_CACHE && !process.env.NODE_V8_COVERAGE &&
+    !process.env.NODE_COMPILE_CACHE && typeof nodeModule.enableCompileCache === 'function') {
+  try { nodeModule.enableCompileCache(); } catch {}
 }
 
 const [

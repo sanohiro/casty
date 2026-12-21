@@ -191,18 +191,22 @@ for (const TERM_PROGRAM of ['ghostty', 'kitty', 'bcon']) {
   }
 }
 
+function checksum(body) {
+  let crc = 0xffffffff;
+  for (const byte of body) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (~crc) >>> 0;
+}
+
 function noisePng(seed, width = 64, height = 32, edit) {
   function chunk(type, data) {
     const body = Buffer.concat([Buffer.from(type), data]);
-    let crc = 0xffffffff;
-    for (const byte of body) {
-      crc ^= byte;
-      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-    }
     const result = Buffer.alloc(body.length + 8);
     result.writeUInt32BE(data.length);
     body.copy(result, 4);
-    result.writeUInt32BE((crc ^ 0xffffffff) >>> 0, result.length - 4);
+    result.writeUInt32BE(checksum(body), result.length - 4);
     return result;
   }
   const header = Buffer.alloc(13);
@@ -259,7 +263,13 @@ test('PNG Up comparisons preserve changes through unchanged filtered rows', asyn
       assert.equal(patch.row, Math.floor(first / 10));
       assert.equal(patch.rows, Math.ceil(end / 10) - patch.row);
       const expected = decodePng(Buffer.from(data, 'base64'));
-      const actual = decodePng(Buffer.from(patch.data, 'base64'));
+      const bytes = Buffer.from(patch.data, 'base64');
+      for (let at = 8; at < bytes.length;) {
+        const end = at + 8 + bytes.readUInt32BE(at);
+        assert.equal(bytes.readUInt32BE(end), checksum(bytes.subarray(at + 4, end)));
+        at = end + 4;
+      }
+      const actual = decodePng(bytes);
       for (let y = 0; y < actual.height; y++) {
         for (let x = 0; x < actual.width; x++) assert.deepEqual(actual.px(x, y), expected.px(x + 10, y + patch.row * 10));
       }
@@ -515,6 +525,37 @@ test('a multi-image tmux update uses the outer pane position for each part', asy
       for (const id of [1, 3, 5, 7]) assert.ok(cleared.includes(`a=d,d=i,i=${kitty.windowImageId(id)},`));
     } finally { kitty.cleanup(); }
   });
+});
+
+test('inline updates mix chunked and short crops without losing bytes', async () => {
+  for (const tmux of [false, true]) {
+    await withKitty({ SSH_CONNECTION: 'remote' }, async kitty => {
+      try {
+        if (tmux) {
+          kitty.detectRemoteTmux('\x1bP>|tmux 3.5a\x1b\\');
+          kitty.setRemoteOrigin({ top: 2, left: 5 });
+        }
+        kitty.setDisplaySize(40, 10);
+        await frameOutput(kitty, noisePng(42, 400, 200));
+        const data = noisePng(42, 400, 200, pixels => {
+          pixels[2] ^= 255;
+          for (let y = 120; y < 160; y++) {
+            const start = y * 1201 + 1;
+            for (let i = start; i < start + 300; i++) pixels[i] ^= 255;
+          }
+        });
+        const output = await frameOutput(kitty, data);
+        const packet = tmux ? output.replaceAll('\x1b\x1b', '\x1b') : output;
+        assert.ok(packet.includes('\x1b_Gm=0;'));
+        const images = [...packet.replaceAll(/\x1b\\\x1b_Gm=[01];/g, '')
+          .matchAll(/a=T,[^;]*;([^\x1b]+)/g)].map(m => decodePng(Buffer.from(m[1], 'base64')));
+        assert.deepEqual(images.map(i => i.width), [10, 100]);
+        const expected = decodePng(Buffer.from(data, 'base64'));
+        assert.deepEqual(images[0].px(0, 0), expected.px(0, 0));
+        assert.deepEqual(images[1].px(99, 39), expected.px(99, 159));
+      } finally { kitty.cleanup(); }
+    });
+  }
 });
 
 test('inline patches replace each other over one base and retire on reset', async () => {

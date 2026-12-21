@@ -184,6 +184,11 @@ capture, pointer input, and viewport changes are serialized.
 
 ### Startup
 
+The window enables the optional Node module compile cache before importing
+the browser graph. Respect explicit cache settings and V8 coverage. Keep
+help and version paths free of cache writes. Check for the function at
+runtime because the minimum Node version predates it.
+
 Automatic appearance asks the immediate terminal for CSI ?996n and OSC 11
 within the existing startup deadline. Explicit reports take precedence over
 background brightness. Mode 2031 notifications update each connected target
@@ -256,6 +261,10 @@ The old frame loses only its placement (`d=i`); the next transmit of that id
 replaces its data. Rio lowers its image memory count only on such a
 replacement: freeing with `d=I` made it evict the new frame after ~320 MB.
 Slow output retains only the latest pending frame.
+Pack all inline chunks in a single final buffer, including mixed-size crops
+and tmux envelope splits. Keep a single acknowledgement per complete update.
+The PNG worker uses native CRC-32 when available and a local table on
+Node 22.0–22.1.
 
 For PNGs of at least 8 KiB in base64 inline or 32 KiB over file/shm, a
 worker compares each candidate to the last full frame. File/shm requires

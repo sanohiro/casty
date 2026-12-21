@@ -132,7 +132,7 @@ test('a failing page connection callback releases the newly opened socket', { ti
 
 test('large CDP base64 frame fast-path preserves payloads and UTF-8 IO.read text', async t => {
   const { client, socket, commands } = await connection(t);
-  const bigBase64 = 'QUJDRA'.repeat(20000); // 120 KB (> 64 KiB fast-path threshold)
+  const bigBase64 = 'QUJDRA'.repeat(20000);
   const frameReceived = once(client, 'Page.screencastFrame');
   socket.send(Buffer.from(JSON.stringify({ method: 'Page.screencastFrame', params: { data: bigBase64, sessionId: 7, metadata: { deviceWidth: 800 } } })));
   const [frame] = await frameReceived;
@@ -151,4 +151,15 @@ test('large CDP base64 frame fast-path preserves payloads and UTF-8 IO.read text
   const utf8Text = '日本語テスト'.repeat(15000);
   socket.send(Buffer.from(JSON.stringify({ id: commands[1].id, result: { data: utf8Text, eof: true, base64Encoded: false } })));
   assert.equal((await io).data, utf8Text);
+});
+
+test('medium screencast frames preserve plain and JSON-escaped data', async t => {
+  const { client, socket } = await connection(t);
+  const data = 'QUJD'.repeat(3000) + '/w==';
+  for (const escaped of [false, true]) {
+    const received = once(client, 'Page.screencastFrame');
+    const message = JSON.stringify({ method: 'Page.screencastFrame', params: { data, sessionId: 3 } });
+    socket.send(escaped ? message.replace('/', '\\/') : message);
+    assert.deepEqual((await received)[0], { data, sessionId: 3 });
+  }
 });

@@ -18,6 +18,8 @@ commands = {'casty': ['casty'], 'tweb': ['tweb', 'open'],
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--tmux', action='store_true')
 parser.add_argument('--patch', action='store_true')
+parser.add_argument('--fine', action='store_true',
+                    help='Poll every 1 ms and vary click intervals to avoid locking to a repaint period')
 parser.add_argument('--reps', type=int, default=20)
 parser.add_argument('browsers', nargs='*', help=', '.join(commands))
 args = parser.parse_args()
@@ -74,14 +76,15 @@ def sample(window):
             r, b = (pixel >> 16) & 255, pixel & 255
             if (red and r > 180 and b < 70) or (not red and b > 180 and r < 70):
                 return
-            time.sleep(.004)
+            time.sleep(.001 if args.fine else .004)
         raise TimeoutError('Missing red page marker' if red else 'Missing blue page marker')
 
     try:
         wait(False, 28)
         times = []
         for i in range(args.reps + 2):
-            time.sleep(.25)
+            # Walk the same 21 offsets in every run, independently of the browser.
+            time.sleep((240 + (13 * i) % 21) / 1000 if args.fine else .25)
             start = time.monotonic()
             button(display, 1, 1, 0)
             button(display, 1, 0, 0)
@@ -147,7 +150,7 @@ def run(name, url, home):
 with http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     for name in args.browsers or commands:
-        result = dict(browser=name, tmux=mux, patch=args.patch)
+        result = dict(browser=name, tmux=mux, patch=args.patch, fine=args.fine)
         try:
             with tempfile.TemporaryDirectory() as home:
                 data = run(name, 'http://127.0.0.1:' + str(server.server_port), home)
