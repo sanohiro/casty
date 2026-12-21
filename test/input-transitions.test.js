@@ -716,3 +716,28 @@ test('Kitty keypad, function keys and split sequences keep their destinations', 
   assert.equal(text(), '\r');
   assert.equal(first.text(), '');
 }));
+
+test('extended shortcuts retain shifted punctuation and Unicode keys', () => terminal(async () => {
+  const { events, text } = tab();
+  input('\x1b[61;6u\x1b[49;6u\x1b[47;4u\x1b[233;5u\x1b[27;6;43~');
+  input('\x1b[97;2u\x1b[57399;2u\x1b[57358u\x1b[55296u');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.code, e.modifiers]), [
+    ['+', 'Equal', 10], ['!', 'Digit1', 10], ['?', 'Slash', 9], ['é', '', 2],
+    ['+', 'Equal', 10], ['A', 'KeyA', 8], ['0', 'Digit0', 8],
+  ]);
+  assert.equal(text(), 'A0');
+}));
+
+test('remote tmux cursor replies stay out of a paste started during resize', () => terminal(async () => {
+  let querying = true;
+  const { text } = tab({ queryingSize: () => querying });
+  input('\x1b[200~abc\x1b[3;');
+  input('37R\x1b[4;38Rdef\x1b[201~');
+  await turn();
+  assert.equal(text(), 'abcdef');
+  querying = false;
+  input('\x1b[200~\x1b[3;37R\x1b[201~');
+  await turn();
+  assert.equal(text(), 'abcdef\x1b[3;37R');
+}));

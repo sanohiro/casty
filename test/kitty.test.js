@@ -811,7 +811,7 @@ test('only a complete tmux XTVERSION reply enables remote passthrough over SSH',
     kitty.detectRemoteTmux('\x1bP>|tmux 3.7c\x1b\\');
     assert.equal(kitty.tmux, true);
     assert.equal(kitty.transport, 'inline');
-    kitty.setRemoteOrigin(1, 36);
+    kitty.setRemoteOrigin({ top: 1, left: 36 });
     assert.ok(kitty.setDisplaySize(35, 20));
     const id = kitty.windowImageId(1);
     assert.notEqual(id, 1);
@@ -820,10 +820,13 @@ test('only a complete tmux XTVERSION reply enables remote passthrough over SSH',
     const frame = captureStdout(() => kitty.sendFrame(payload + 'bbbb'));
     assert.equal(frame, CURSOR_HOME + tmuxWrap('\x1b[3;37H' + image) + tmuxWrap(DA1));
     kitty.frameAcknowledged();
-    kitty.setRemoteOrigin(1, 43);
+    kitty.setRemoteOrigin({ top: 1, left: 43 });
     assert.ok(kitty.refreshFrameOrigin());
     assert.equal(kitty.kittyAt(2, 1, 'image'), tmuxWrap('\x1b[3;44Himage'));
     assert.equal(kitty.refreshFrameOrigin(), false);
+    kitty.setRemoteOrigin(undefined);
+    assert.ok(kitty.refreshFrameOrigin());
+    assert.equal(kitty.kittyAt(2, 1, 'image'), '\x1b[2;1H' + tmuxWrap('image'));
     kitty.cleanup();
   });
 });

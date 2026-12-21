@@ -163,7 +163,9 @@ function queryRemoteOrigin() {
   return new Promise(resolve => {
     let buf = '';
     const report = wrapKitty('\x1b[6n');
-    const finish = () => {
+    const finish = origin => {
+      // A failed measurement after a pane move invalidates the old coordinates.
+      kitty.setRemoteOrigin(origin);
       clearTimeout(first);
       clearTimeout(second);
       clearTimeout(timeout);
@@ -176,7 +178,7 @@ function queryRemoteOrigin() {
       const [a, b] = buf.matchAll(/\x1b\[(\d+);(\d+)R/g);
       if (!b) return;
       if (+a[1] >= 2 && +a[2] >= 1 && +b[1] === +a[1] + 1 && +b[2] === +a[2] + 1)
-        kitty.setRemoteOrigin(+a[1] - 2, +a[2] - 1);
+        return finish({ top: +a[1] - 2, left: +a[2] - 1 });
       finish();
     };
     process.stdin.on('data', read);
