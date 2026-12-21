@@ -798,3 +798,65 @@ the clicked button in window screenshots. Visible times include screenshot
 overhead and are upper bounds. Other frame times measure writes and may
 include unrelated animation. P95 requires 20 successful samples per row.
 Use the JSON output directory for sample and miss counts.
+
+## Click-to-display comparison on Linux
+
+Compare casty with [TWeb](https://github.com/keyolk/tweb) first. Include
+[terminal-browser](https://github.com/zenbu-labs/terminal-browser) and
+[kittybrowser](https://github.com/graiz/kittybrowser) for a wider comparison.
+Use a dedicated 24-bit Xvfb display. The script moves the pointer, changes
+focus and clicks. Install Python 3, X11 and Xtst libraries, xdotool, kitty
+and the browsers being measured. Use tmux with passthrough for the second path.
+
+```sh
+export BENCH_CASTY="node $PWD/bin/casty.js --headless-shell /absolute/path/to/chrome-headless-shell"
+# Quick check. Omit browser names to run all four.
+xvfb-run -a python3 scripts/e2e/compare.py --reps 3 casty tweb
+for args in '' '--patch' '--tmux' '--tmux --patch'; do
+  xvfb-run -a python3 scripts/e2e/compare.py $args
+done > timings.jsonl
+```
+
+Defaults are `casty`, `tweb open`, `terminal-browser open` and `kb`.
+Override the command prefixes using `BENCH_CASTY`, `BENCH_TWEB`,
+`BENCH_TERMINAL_BROWSER` and `BENCH_KITTYBROWSER`. The URL is appended.
+Put executables on PATH and configure external engines by absolute path.
+Each browser gets a temporary home and XDG directories, a fresh 800×600
+kitty window and, with `--tmux`, a private server with mouse and passthrough
+enabled and no status row. Browser commands run without DISPLAY or a session
+bus address. Preinstall engines to avoid a download during startup.
+
+The loopback page switches blue and red on every click, across the viewport
+or in a 32vw × 48vh rectangle (15.36% of the viewport). The latter describes
+the page change. Each browser chooses its transfer strategy. After two warmups
+the script waits 250 ms between trials and times 20 XTest clicks through the
+first expected pixel at (200, 200) in the kitty window. XGetImage polling
+every 4 ms adds sampling delay. No startup time or physical monitor scanout
+is included. A missing marker invalidates that row. JSON lines include
+samples in ms and nearest-rank P95 for at least 20 trials.
+
+### Example measurements
+
+Linux x86-64 on WSL 2, Xvfb 1200×900, kitty 0.41.1, tmux 3.7c.
+casty used Chrome Headless Shell 159.0.8154.59. TWeb used Electron
+43.2.0 with headless Ozone and GPU disabled. terminal-browser used
+`PIXEL_DISABLE_GPU=1`. kittybrowser used Chrome for Testing 156.0.8078.4
+with GPU disabled and the basic password store. Browser sandboxing was
+disabled for TWeb and kittybrowser in this test environment.
+Each cell shows median / P95 in ms. Small differences within one polling
+interval are inconclusive. This single run measures simple color changes.
+It cannot predict scrolling, games, SSH bandwidth or CPU usage.
+
+| Browser | Direct full | Direct patch | tmux full | tmux patch |
+|---|---:|---:|---:|---:|
+| casty 4831007 | 25.9 / 26.2 | 25.65 / 26.3 | 25.6 / 26.7 | 25.85 / 26.7 |
+| TWeb 0.1.57 | 21.8 / 26.4 | 17.1 / 21.3 | 25.9 / 26.6 | 23.7 / 26.2 |
+| terminal-browser 0.19.0 | 17.2 / 21.4 | 18.0 / 18.5 | Unmeasured | Unmeasured |
+| kittybrowser 0.4.0 | 25.5 / 27.1 | 26.65 / 27.1 | Unmeasured | Unmeasured |
+
+For both unmeasured browsers through tmux, the initial blue marker was
+missing after 28 seconds. This leaves their latency unknown in this setup.
+The largest observed gap between casty and TWeb occurred on direct patch
+updates. Repeating with `--patch --reps 40 tweb casty` in reverse order
+gave TWeb 17.2 / 17.5 ms and casty 25.7 / 26.5 ms. Use the casty action
+benchmark to investigate input, capture and write times separately.
