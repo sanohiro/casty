@@ -133,6 +133,8 @@ casty   # opens home page
 
 Bindings are configurable in `~/.casty/keys.json`; set `"ctrl+c": "none"` to pass Ctrl+C to the page.
 
+On terminals with the Kitty keyboard protocol, pages can distinguish **Shift+Enter** and **Ctrl+Enter** from **Enter**. In WezTerm, set `enable_kitty_keyboard = true`. If tmux sends all three as Enter, see [modified Enter in tmux](test/README.md#modified-enter-in-tmux).
+
 On macOS, Option works as Alt; use `--no-mac-option` to type characters such as **ç** with Option instead.
 
 ### From a Mac over SSH

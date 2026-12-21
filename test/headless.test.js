@@ -358,6 +358,29 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { await stopScreencast(client, capture.cleanup); }
   });
 
+  await t.test('Shift+Enter inserts a newline and Ctrl+Enter reaches the page as a shortcut', async () => {
+    await evaluate(`document.body.innerHTML = '<textarea></textarea>';
+      window.enters = [];
+      const area = document.querySelector('textarea');
+      area.onkeydown = e => { if (e.key === 'Enter') enters.push([e.shiftKey, e.ctrlKey]); };
+      area.focus()`);
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[1;1H') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 1, {}, () => {}, () => {}, undefined, { initiallyActive: true });
+    try {
+      bar.receive('\x1b[13;2u');
+      bar.receive('\x1b[13;5u');
+      for (let i = 0; i < 100 && await evaluate('enters.length') < 2; i++) await delay(10);
+      assert.deepEqual(await evaluate('[enters, document.querySelector("textarea").value]'),
+        [[[true, false], [false, true]], '\n']);
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
+
   await t.test('Alt+S searches the page incrementally and Ctrl+G returns to the start', async () => {
     const loaded = once(client, 'Page.loadEventFired');
     await client.send('Page.navigate', { url: 'data:text/html,<p>alpha</p><div style="height:3000px"></div><p>Beta one</p><p>beta two</p>' });

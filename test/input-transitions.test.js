@@ -668,3 +668,51 @@ test('a delayed frame reply split twice does not type its parameters', () => ter
   input('4;6cnext'); await turn();
   assert.equal(text(), 'next');
 }));
+
+test('Kitty and tmux extended keys preserve modifiers without typing shortcuts', () => terminal(async () => {
+  const { events, text } = tab();
+  input('\x1b[?1u\r\x1b[13;');
+  input('2u\x1b[13;5u\x1b[27;2;13~\x1b[27;5;13~');
+  input('\x1b[104;5u\x1b[105;5u\x1b[106;5u\x1b[109;5u\x1b[114;6u\x1b[27u');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.modifiers]), [
+    ['Enter', 0], ['Enter', 8], ['Enter', 2], ['Enter', 8], ['Enter', 2],
+    ['h', 2], ['i', 2], ['j', 2], ['m', 2], ['R', 10], ['Escape', 0],
+  ]);
+  assert.equal(text(), '\r\r\r');
+}));
+
+test('Kitty shortcuts share bindings and cancel editing without quitting', () => terminal(async () => {
+  bindings['ctrl+c'] = 'quit';
+  bindings['ctrl+shift+l'] = 'url_bar';
+  const { bar, text } = tab();
+  let quits = 0;
+  process.on('SIGINT', () => quits++);
+  input('\x1b[108;3uhello'); await turn();
+  assert.equal(bar.text, 'hello');
+  input('\x1b[117;5uabc'); await turn();
+  assert.equal(bar.text, 'abc');
+  input('\x1b[99;5u'); await turn();
+  assert.equal(bar.editing, false);
+  input('\x1b[108;6u'); await turn();
+  assert.equal(bar.editing, true);
+  input('\x1b[27u'); await turn();
+  assert.equal(bar.editing, false);
+  assert.equal(quits, 0);
+  assert.equal(text(), '');
+  input('\x1b[113;5u');
+  assert.equal(quits, 1);
+}));
+
+test('Kitty keypad, function keys and split sequences keep their destinations', () => terminal(async () => {
+  const first = tab();
+  input('\x1b[13;');
+  first.bar.setActive(false);
+  const { events, text } = tab();
+  input('2u\x1b[1;2R\x1b[57414u\x1b[57417u\x1b[P\x1b[Q\x1b[13~\x1b[S');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => e.key),
+    ['Enter', 'ArrowLeft', 'F1', 'F2', 'F3', 'F4']);
+  assert.equal(text(), '\r');
+  assert.equal(first.text(), '');
+}));

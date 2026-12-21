@@ -303,6 +303,7 @@ test('foreground popup handshakes preserve early hint input and restore the term
   // Hold the actual popup connection and the leave acknowledgement independently.
   const source = `
     import { WindowPage, WindowConnection } from './lib/window-session.js';
+    process.stdin.isTTY = true;
     process.stdin.setRawMode = raw => process.send({ raw });
     const connect = WindowPage.prototype.connect;
     let first = true;
@@ -353,7 +354,10 @@ test('foreground popup handshakes preserve early hint input and restore the term
   cli.on('message', m => messages.push(m));
   cli.stdout.setEncoding('utf8').on('data', bytes => { screen += bytes; });
   cli.stderr.resume();
+  await waitFor(() => screen.includes('\x1b[?u\x1b[c'), 2000, 'keyboard query before DA1');
+  cli.stdin.write('\x1b[6;20;10t\x1b[?0u\x1b[?1;2c');
   await waitFor(() => screen.includes('Ready | casty'), 6000, 'first tab');
+  assert.ok(screen.includes('\x1b[>1u'));
   cli.stdin.write('o');
   await waitFor(() => messages.includes('popup waiting'), 3000, 'foreground popup is connecting');
   cli.stdin.write('\x1bfa');
@@ -365,13 +369,15 @@ test('foreground popup handshakes preserve early hint input and restore the term
   await waitFor(() => screen.slice(selectedAt).includes('Ready | casty'), 3000, 'popup closed');
   cli.stdin.write('o');
   await waitFor(() => messages.filter(m => m === 'popup waiting').length === 2, 3000, 'second popup is connecting');
-  cli.stdin.write('\x11');
+  cli.stdin.write('\x1b[113;5u');
   await waitFor(() => messages.includes('leaving'), 1000, 'Ctrl+Q restores the terminal before the handshake');
   const restored = messages.length;
   cli.send('connect');
   await waitFor(() => messages.filter(m => m === 'connected').length === 3, 2000, 'late popup connection');
   cli.send('leave');
   assert.equal((await exit)[0], 0);
+  assert.equal(screen.split('\x1b[>1u').length, 2);
+  assert.equal(screen.split('\x1b[<u').length, 2);
   assert.ok(messages.some(m => m.raw === false));
   assert.ok(!messages.slice(restored).some(m => m.raw === true));
 });

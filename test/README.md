@@ -381,3 +381,29 @@ On the other four builds, use `--transport auto --expect shm` to test selection.
 The benchmark rejects unexpected transfer changes. With `--video` it skips
 the idle wheel trials. Inspect the saved `-video.png` and `-back.png` captures
 for the test pattern and the restored canvas.
+
+## Modified Enter in tmux
+
+Open a multiline text field. Shift+Enter should insert a newline. In a page
+that handles Ctrl+Enter, check that it triggers the shortcut. Check Esc and
+Ctrl+Q as well. If both combinations act like Enter, try outside tmux first.
+
+Tested with kitty 0.41.1 and tmux 3.5a and 3.7c on Linux. In addition to
+`allow-passthrough on` for graphics, use these settings in `tmux.conf`.
+
+```tmux
+set -s extended-keys on
+```
+
+For kitty, add these mappings to a dedicated test configuration. They change
+what other applications in that terminal receive too.
+
+```conf
+map shift+enter send_text all \x1b[13;2u
+map ctrl+enter send_text all \x1b[13;5u
+```
+
+With these settings, all three Enter variants reached the page distinctly
+with either tmux output format (xterm or csi-u).
+Ctrl+I still arrived as Tab. With only graphics passthrough, all three Enter
+variants arrived as Enter.

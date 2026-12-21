@@ -252,6 +252,11 @@ plausible value (at most two cells).
   use passes; WezTerm and Ghostty interleave stray sideways reports
 - On macOS, `:where(:root) { overscroll-behavior-y: none }` (adopted sheet,
   top frame) stops the rubber band, which bounced on every wheel past an edge
+- Query Kitty keyboard support (`CSI ? u`) before the startup DA1. A reply,
+  including `CSI ? 0 u`, enables a flag 1 push for the window, popped at teardown.
+  Keep the query and mode changes local to the pane. In tmux without a reply,
+  request modifyOtherKeys mode 1 and accept both CSI u and xterm extended keys.
+  Passing a keyboard mode through to the outer terminal affects other panes.
 - Quit bypasses the input queue; page clicks cancel address-bar editing
 - Mac Option key: Unicode chars and legacy ESC b/f arrows are mapped via rawBindings.
   Explicit key bindings take priority when the terminal sends identical bytes for

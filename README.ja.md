@@ -133,6 +133,8 @@ casty   # ホームページを開く
 
 キーバインドは `~/.casty/keys.json` で変更できます。`"ctrl+c": "none"` にすると Ctrl+C をページに渡します。
 
+Kitty keyboard protocol 対応端末では、ページ側で **Shift+Enter**、**Ctrl+Enter**、**Enter** を区別できます。WezTerm では `enable_kitty_keyboard = true` を設定してください。tmux でどれも Enter になる場合は[設定例](test/README.md#modified-enter-in-tmux)を参照してください。
+
 macOS では Option が Alt として働きます。Option で **ç** などの文字を入力したいときは `--no-mac-option` で起動します。
 
 ### Mac から SSH で使う場合
