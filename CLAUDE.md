@@ -184,6 +184,11 @@ capture, pointer input, and viewport changes are serialized.
 
 ### Startup
 
+Automatic appearance asks the immediate terminal for CSI ?996n and OSC 11
+within the existing startup deadline. Explicit reports take precedence over
+background brightness. Mode 2031 notifications update each connected target
+in this window. Fixed appearance skips both queries and notifications.
+
 - Terminal size query (CSI 16t/14t) is followed by DA1 (CSI c). Terminals reply
   in order and practically all answer DA1, so its reply ends the wait instead of
   the 1 s timeout. A 50 ms grace covers out-of-order replies and terminals that

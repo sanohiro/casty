@@ -10,6 +10,7 @@ process.stdin.on('error', (err) => {
 });
 process.stderr.on('error', () => {});
 
+import { applyScheme, backgroundScheme, reportedScheme, themeQuery } from '../lib/appearance.js';
 import { diagnostic } from '../lib/terminal-text.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +78,7 @@ const [
   { loadKeyBindings },
   { selectKeyboardFlags },
   { mouseTraceFile, traceMouse },
+  { onThemeChange },
 ] = await Promise.all([
   import('../lib/config.js'),
   import('../lib/chrome.js'),
@@ -90,6 +92,7 @@ const [
   import('../lib/keys.js'),
   import('../lib/kitty-keyboard.js'),
   import('../lib/trace.js'),
+  import('../lib/terminal-input.js'),
 ]);
 // Keep kitty as a module namespace so kitty.transport stays a live binding after probing.
 const {
@@ -108,6 +111,7 @@ try {
 // Disconnect this window and restore its terminal even on an early exit.
 let windowPeer, restoreDisplay;
 let keyboardFlags = 0;
+let scheme = config.appearance === 'auto' ? null : config.appearance;
 let terminalTitle = null;
 process.on('exit', () => {
   windowPeer?.socket.destroy();
@@ -290,6 +294,7 @@ function queryTermSize({ keepAlive = false } = {}) {
     }
     const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
+    if (appearanceQuery) scheme = reportedScheme(buf) || scheme || backgroundScheme(buf);
     if (version) kitty.detectRemoteTmux(buf);
     if (probe) checkFileProbeReply(buf);
     if (!keepAlive && /\x1b\[\?\d+u/.test(buf)) keyboardFlags = 1;
@@ -313,13 +318,14 @@ function queryTermSize({ keepAlive = false } = {}) {
       fallbackTimer = setTimeout(() => finish(windowSize), TERM_PIXEL_FALLBACK_DELAY);
     }
   };
+  const appearanceQuery = !keepAlive && config.appearance === 'auto' ? themeQuery : '';
   process.stdin.on('data', onData);
 
   // Ask the immediate terminal, never the outer terminal through tmux.
   const keyboard = keepAlive ? '' : '\x1b[?u';
   const sentinel = !useSentinel ? '' : tmux ? wrapKitty('\x1b[c') : '\x1b[c';
   // Answered by iTerm2 and WezTerm, ignored elsewhere
-  process.stdout.write(`\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${version}${keyboard}${sentinel}`);
+  process.stdout.write(`${appearanceQuery}\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${version}${keyboard}${sentinel}`);
   return promise;
 }
 
@@ -651,6 +657,7 @@ async function main() {
     client.on('Page.navigatedWithinDocument', () => { if (tab === active) delayedCapture(); });
     await client.connect(`ws://127.0.0.1:${browser.port}/devtools/page/${id}`);
     if (shuttingDown) throw new Error('Window closed');
+    if (scheme) await applyScheme(client, scheme).catch(() => {});
     const prepared = await setupPage(browser, {
       width: geometry.width, height: pixels, zoom: geometry.zoom,
       nativeScale: browser.nativeScale, targetId: id, mediaPort: browser.mediaPort, mediaTab,
@@ -875,6 +882,10 @@ async function main() {
   const tmuxKeys = !keyboardFlags && kitty.tmux;
   restoreDisplay = () => {
     restoreDisplay = null;
+    if (config.appearance === 'auto') {
+      onThemeChange(null);
+      process.stdout.write('\x1b[?2031l');
+    }
     if (keyboardFlags & 2) process.stdout.write('\x1b[?1004l');
     if (keyboardFlags) process.stdout.write('\x1b[<u');
     else if (tmuxKeys) process.stdout.write('\x1b[>4m');
@@ -884,6 +895,22 @@ async function main() {
   if (keyboardFlags) process.stdout.write(`\x1b[>${keyboardFlags}u`);
   else if (tmuxKeys) process.stdout.write('\x1b[>4;1m');
   if (keyboardFlags & 2) process.stdout.write('\x1b[?1004h');
+  if (config.appearance === 'auto') {
+    onThemeChange(value => {
+      if (value === scheme || shuttingDown) return;
+      scheme = value;
+      for (const tab of tabs.values()) {
+        if (!tab.client) continue;
+        applyScheme(tab.client, value).then(() => {
+          if (tab === active && !shuttingDown) {
+            resetFrameCache();
+            stream?.redraw();
+          }
+        }).catch(() => {});
+      }
+    });
+    process.stdout.write('\x1b[?2031h');
+  }
   hideCursor();
   enableMouse();
   await changeView(() => openPage(firstTab, url));
