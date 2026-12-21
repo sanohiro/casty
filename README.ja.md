@@ -93,11 +93,14 @@ Node.js と casty は WSL 2 内にインストールします。Windows 版の R
 
 #### tmux
 
-画像を表示するには、tmux 3.3 以降で `~/.tmux.conf` に次の行を追加します。
+tmux 3.3 以降では、画像表示に 1 行目が必要です。casty 2.x で **Shift+Enter** と **Ctrl+Enter** を区別するには、2 行目も `~/.tmux.conf` に追加してください。
 
 ```tmux
 set -g allow-passthrough on
+set -s extended-keys on
 ```
+
+設定を読み直してから tmux に接続し直してください。まだ通常の Enter になる場合は、bcon と WezTerm では `tmux -T extkeys attach` を試してください。kitty と Rio では[端末側のキー設定](test/README.md#modified-enter-in-tmux)も必要です。
 
 **Alt+C** でコピーするには、端末が OSC 52 の書き込みに対応している必要があります。**Ctrl+V** の貼り付け設定は tmux のバージョンで異なります。`tmux -V` で確認してください。
 
@@ -133,7 +136,7 @@ casty   # ホームページを開く
 
 キーバインドは `~/.casty/keys.json` で変更できます。`"ctrl+c": "none"` にすると Ctrl+C をページに渡します。
 
-Kitty keyboard protocol 対応端末では、ページ側で **Shift+Enter**、**Ctrl+Enter**、**Enter** を区別できます。WezTerm では `enable_kitty_keyboard = true` を設定してください。tmux でどれも Enter になる場合は[設定例](test/README.md#modified-enter-in-tmux)を参照してください。
+casty 2.x では、対応端末で **Shift+Enter**、**Ctrl+Enter**、**Enter** をページに区別して送れます。SSH 経由でも使えます。端末が修飾キーを伝えない場合は従来どおり Enter として届きます。[tmux](#tmux)・[WezTerm](#wezterm)・[Ghostty](#ghostty) の設定も確認してください。
 
 macOS では Option が Alt として働きます。Option で **ç** などの文字を入力したいときは `--no-mac-option` で起動します。
 
@@ -295,6 +298,14 @@ CASTY_TRANSPORT=inline casty https://example.com
 ```
 
 これで表示できたら、`casty://settings` の **Advanced settings → Image transfer** で **Inline** を保存し、新しいウィンドウで開きます。Windows 版 WezTerm では [ConPTY の確認](#windows-版-wezterm-でページが表示されない)も参照してください。
+
+### WezTerm
+
+tmux の外で Shift+Enter が Enter になる場合は、`~/.wezterm.lua` の設定テーブルに `enable_kitty_keyboard = true` を追加し、casty を起動し直してください。tmux 内では [tmux の設定](#tmux)を確認してください。
+
+### Ghostty
+
+Ctrl+Enter で全画面表示に切り替わる場合、キー入力は casty に届きません。ページに渡すには Ghostty の設定に `keybind = ctrl+enter=unbind` を追加してください。他のアプリでもこの全画面ショートカットは無効になります。
 
 ### Ctrl+V で貼り付けられない
 

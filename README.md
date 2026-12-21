@@ -93,11 +93,14 @@ For potentially faster transfers via shared memory or files, install a Linux ter
 
 #### tmux
 
-To display images in tmux 3.3 or later, add this line to `~/.tmux.conf`.
+In tmux 3.3 or later, add the first line to `~/.tmux.conf` for images. Add the second line for **Shift+Enter** and **Ctrl+Enter** in casty 2.x.
 
 ```tmux
 set -g allow-passthrough on
+set -s extended-keys on
 ```
+
+Reload the configuration and reconnect to tmux. If both shortcuts still send Enter, try `tmux -T extkeys attach` in bcon or WezTerm. For kitty and Rio, add [terminal key mappings](test/README.md#modified-enter-in-tmux).
 
 **Alt+C** needs a terminal that accepts OSC 52 writes. For **Ctrl+V**, check `tmux -V` and add the settings for your version.
 
@@ -133,7 +136,7 @@ casty   # opens home page
 
 Bindings are configurable in `~/.casty/keys.json`; set `"ctrl+c": "none"` to pass Ctrl+C to the page.
 
-On terminals with the Kitty keyboard protocol, pages can distinguish **Shift+Enter** and **Ctrl+Enter** from **Enter**. In WezTerm, set `enable_kitty_keyboard = true`. If tmux sends all three as Enter, see [modified Enter in tmux](test/README.md#modified-enter-in-tmux).
+In casty 2.x, pages can distinguish **Shift+Enter**, **Ctrl+Enter** and **Enter** on supported terminals, including over SSH. If the terminal drops the modifiers, the page still receives Enter. See the settings for [tmux](#tmux), [WezTerm](#wezterm) and [Ghostty](#ghostty).
 
 On macOS, Option works as Alt; use `--no-mac-option` to type characters such as **ç** with Option instead.
 
@@ -295,6 +298,14 @@ CASTY_TRANSPORT=inline casty https://example.com
 ```
 
 If this works, open `casty://settings`, select **Advanced settings → Image transfer → Inline**, save and open a new window. For Windows WezTerm, also [check ConPTY](#blank-pages-in-wezterm-on-windows).
+
+### WezTerm
+
+If Shift+Enter sends Enter outside tmux, set `enable_kitty_keyboard = true` in the configuration table in `~/.wezterm.lua` and restart casty. Inside tmux, check the [tmux settings](#tmux).
+
+### Ghostty
+
+If Ctrl+Enter toggles fullscreen, Ghostty consumes the keystroke. To send it to the page, add `keybind = ctrl+enter=unbind` to your Ghostty configuration. This disables the fullscreen shortcut for other applications too.
 
 ### Ctrl+V does not paste
 

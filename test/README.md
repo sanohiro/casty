@@ -388,25 +388,46 @@ Open a multiline text field. Shift+Enter should insert a newline. In a page
 that handles Ctrl+Enter, check that it triggers the shortcut. Check Esc and
 Ctrl+Q as well. If both combinations act like Enter, try outside tmux first.
 
-Tested with kitty 0.41.1 and tmux 3.5a and 3.7c on Linux. In addition to
-`allow-passthrough on` for graphics, use these settings in `tmux.conf`.
+On Linux in QEMU, send Shift+Enter, Ctrl+Enter and Enter using QMP and
+record the page's `keydown` events with `shiftKey` and `ctrlKey`. Repeat
+directly, over loopback OpenSSH with a PTY, and with tmux on each side
+of SSH. Use `set -g allow-passthrough on` and `set -s extended-keys on`
+in `~/.tmux.conf`. The two SSH orders gave the same results on tmux 3.5a.
 
-```tmux
-set -s extended-keys on
-```
+| Terminal | Direct or SSH | With tmux | Changes that delivered all three Enter variants through tmux |
+|---|---|---|---|
+| bcon 1.11.0 | All distinct | All Enter | Start the client with `tmux -T extkeys` |
+| kitty 0.41.1 | All distinct | All Enter | Use the kitty mappings below |
+| Ghostty 1.4.0 | Shift distinct, Ctrl intercepted | Shift distinct, Ctrl intercepted | Set `keybind = ctrl+enter=unbind` and use `tmux -T extkeys` |
+| Rio 0.5.32 | All distinct | All Enter | Use the Rio mappings below |
+| WezTerm 20240203 | All Enter | All Enter | Use `tmux -T extkeys` |
 
-For kitty, add these mappings to a dedicated test configuration. They change
+In WezTerm, `enable_kitty_keyboard = true` distinguished all three keys
+outside tmux. Inside tmux the setting alone made no difference. Ctrl+I
+still arrived as Tab in all tested tmux configurations. Check Esc and
+Ctrl+Q after changing the settings.
+
+Use a dedicated terminal configuration for these mappings. They change
 what other applications in that terminal receive too.
+
+**kitty** (`kitty.conf`, also tested with tmux 3.7c in both xterm and csi-u formats)
 
 ```conf
 map shift+enter send_text all \x1b[13;2u
 map ctrl+enter send_text all \x1b[13;5u
 ```
 
-With these settings, all three Enter variants reached the page distinctly
-with either tmux output format (xterm or csi-u).
-Ctrl+I still arrived as Tab. With only graphics passthrough, all three Enter
-variants arrived as Enter.
+**Rio** (`config.toml`, merge these entries into any existing bindings)
+
+```toml
+[bindings]
+keys = [
+    { key = "Enter", with = "shift", esc = "\u001b[13;2u" },
+    { key = "Enter", with = "control", esc = "\u001b[13;5u" },
+]
+```
+
+Use `control` in Rio 0.5.32. With `ctrl`, plain Enter sent Ctrl+Enter.
 
 ## SSH and multiplexers
 
