@@ -147,7 +147,7 @@ A Mac sends Option as characters (Option+L is `¬`), which casty on a remote hos
 
 ### Hint Mode
 
-**Alt+F** labels up to 300 visible links, fields and other interactive elements. Type a label using `a s d f j k l` to select it, or press **Esc** to cancel.
+**Alt+F** labels up to 300 visible links, fields and other interactive elements. Type a label using `a s d f j k l` to select it, or press **Esc** to cancel. Hints include open shadow roots and same-origin frames. Selecting a cross-origin frame focuses it.
 
 ### Page Search
 

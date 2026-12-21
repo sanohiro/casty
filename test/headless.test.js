@@ -302,6 +302,26 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
+  await t.test('hints follow open shadow roots and moved same-origin frames', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML='<div id="host"></div><iframe id="nested" style="margin:20px;border:5px solid"></iframe>';
+      const root = host.attachShadow({mode:"open"});
+      root.innerHTML='<button>Shadow</button>';
+      root.firstChild.onclick=e=>window.shadowClick=e.isTrusted;
+      nested.contentDocument.body.innerHTML='<button>Inner</button>';
+      nested.contentDocument.querySelector('button').onclick=e=>window.frameClick=e.isTrusted;
+      true`);
+    const hints = new HintMode();
+    await hints.start(client);
+    await hints.handleInput('a');
+    assert.equal(await evaluate('window.shadowClick'), true);
+    await hints.start(client);
+    await evaluate('nested.style.marginLeft="80px"');
+    await hints.handleInput('s');
+    assert.equal(await evaluate('window.frameClick'), true);
+    assert.equal(await evaluate('!!document.getElementById("__casty_hints")'), false);
+  });
+
   await t.test('hints resolve a target that moved after labels were displayed', async () => {
     await navigate();
     const hints = new HintMode();
