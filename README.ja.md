@@ -156,6 +156,8 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 ### アドレスバー
 
+`/zoom 125` で現在のタブを125%で表示します（50〜200%）。`/zoom +` と `/zoom -` で段階的に変更し、`/zoom reset` で100%に戻します。`/zoom` で倍率を確認できます。キーには `zoom_in`、`zoom_out`、`zoom_reset` を割り当てられます。
+
 **Alt+L** で URL を編集します。URL 以外の入力は検索になります。`/b` でブックマーク一覧、`/b 検索語` で名前または URL に部分一致する最初のブックマークを開きます。右クリックで Back、Forward、Reload、Home を表示します。
 
 <p><img src="docs/screenshot-address-menu.png" alt="アドレスバーの右クリックメニュー" width="780"></p>
