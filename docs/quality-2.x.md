@@ -80,3 +80,16 @@ kitty 0.41.1 の黒背景・白背景で [CSI ? 996 n](https://contour-terminal.
 - tmux で表示中の非アクティブペインに DA1 が届かない場合がある。マルチプレクサの応答経路と複数クライアントの調査が必要。
 - 日付・時刻・色のネイティブ選択画面は押下前に閉じて誤操作を防止する。端末からのマウスでの値選択は、別ウィジェットを描画して入力を同期する仕組みが必要。異なるオリジンや閉じた Shadow DOM 内の判定も継続調査とする。
 - フレームの位置・枠・余白・軸方向の倍率はヒントの座標に反映する。回転、反転、遠近変換のあるフレームと closed Shadow DOM 内の操作は未対応。
+
+## 2.x への反映結果
+
+| PR | 実装と確認範囲 |
+|---|---|
+| [#66](https://github.com/sanohiro/casty/pull/66) | 操作ログの時刻とファイルの追跡を修正。P95、未検出件数、ボタンの色を実画面で確認するオプションを追加。macOS のウィンドウ撮影は未実施。 |
+| [#67](https://github.com/sanohiro/casty/pull/67) | 単一選択欄を操作するときに寸法を維持し、ポップアップから背後への誤クリックを抑止。日付・色などの制約は継続調査に記載。 |
+| [#68](https://github.com/sanohiro/casty/pull/68) | tmux で非表示と確認できる間だけキャプチャを止め、再表示時に全画面を再送。 |
+| [#69](https://github.com/sanohiro/casty/pull/69) | タブ単位の `/zoom` と任意のキー割り当て。範囲は 50〜200% で動的解像度とは独立。 |
+| [#70](https://github.com/sanohiro/casty/pull/70) | open Shadow DOM と同一オリジン iframe を探索し、選択時に再確認。異なるオリジンの枠はフォーカスまで。 |
+| [#71](https://github.com/sanohiro/casty/pull/71) | 自動・ライト・ダークの設定を追加。自動ではウィンドウごとの端末応答と変更通知を各タブに反映。 |
+
+今後の比較ではまず TWeb を確認し、terminal-browser と kittybrowser も同じページで測る。[測定方法と結果](../test/README.md#click-to-display-comparison-on-linux) は全画面と小領域の色変更を対象に、kitty 直結と tmux 経由を分けた。SSH の転送量、連続スクロール、ゲームでのキー解放、動画、CPU とメモリ、Mac 実機での再確認は別に測る。
