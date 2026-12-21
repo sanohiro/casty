@@ -223,6 +223,19 @@ function noisePng(seed, width = 64, height = 32, edit) {
   ]).toString('base64');
 }
 
+test('a failed PNG seed cannot reply on behalf of the next comparison', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const seed = noisePng(42, 400, 200);
+    const broken = Buffer.from(seed, 'base64');
+    broken[41] = 0; // Invalid zlib header in the first IDAT.
+    worker.postMessage({ seed: broken.toString('base64') });
+    worker.postMessage({ seed, data: seed, cols: 40, rows: 10 });
+    const [patches] = await once(worker, 'message');
+    assert.deepEqual(patches, []);
+  } finally { await worker.terminate(); }
+});
+
 test('PNG Up comparisons preserve changes through unchanged filtered rows', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   const width = 200, height = 100, stride = width * 3 + 1;
