@@ -86,6 +86,20 @@ test('navigation abandons old screenshots and restores metrics before queued inp
   await pointer;
 });
 
+test('only a top-level document.open interrupts a pending capture', async t => {
+  const { client, socket } = await connection(t);
+  const sent = once(socket, 'message');
+  const capture = assert.rejects(client.send('Page.captureScreenshot'), /Navigation interrupted/);
+  await sent;
+  const opened = once(client, 'Page.documentOpened');
+  socket.send(JSON.stringify({ method: 'Page.documentOpened', params: { frame: { parentId: 'main' } } }));
+  await opened;
+  const epoch = client._captureEpoch;
+  socket.send(JSON.stringify({ method: 'Page.documentOpened', params: { frame: { id: 'main' } } }));
+  await capture;
+  assert.equal(client._captureEpoch, epoch + 1);
+});
+
 test('closing a parent CDP client rejects pending child session commands immediately', async t => {
   const { client, socket } = await connection(t);
   const child = client.session('session-1');

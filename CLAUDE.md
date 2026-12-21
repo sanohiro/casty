@@ -148,6 +148,11 @@ capture restores the exact frame (its first frame is not skipped: it may
 show a change painted after that capture). A screencast started at the same moment as a
 navigation never delivers frames, so casty-initiated navigation awaits
 noteMotion() (the stream switch) before navigating.
+Canceling address editing or finishing /shot requests a redraw even in
+motion mode. An unchanged idle preview may hide a one-pixel edit. Coalesce
+such notifications into a full-resolution check after 110 ms, canceled by
+a regular capture or motion. Ignore the first matching echo within 100 ms
+of verification or refinement to avoid screenshot feedback.
 Resize: a lone SIGWINCH (font size change) is handled at once, bursts are
 debounced; an unchanged geometry is skipped (kitty signals twice). Text is
 erased with ED 0, which keeps the old image (ED 2 deletes images), and the
@@ -218,7 +223,10 @@ through DCS passthrough, and tmux delivers the outer terminal's replies, so
 local tmux gets file transfer (inline through tmux stalls for seconds on busy
 pages). Each frame carries its own cursor move inside the passthrough, in outer
 coordinates from local `tmux display` or the SSH probe (pane offset, top status line), refreshed on
-resize: tmux syncs the outer cursor only when it redraws. OSC 52 writes also go
+resize. Equal-sized pane swaps can skip SIGWINCH. With a local tmux socket
+and pane ID, poll the pane coordinates and window activity asynchronously
+every 500 ms. Repaint on movement or return from a hidden window. This
+requires no tmux hooks. OSC 52 writes also go
 through passthrough (tmux drops them by default); reads stay plain, since tmux
 consumes the outer reply. With `set-clipboard on`, tmux 3.3–3.6 returns its paste
 buffer. On tmux 3.7+, add `get-clipboard request` to query the outer terminal.
@@ -256,10 +264,12 @@ cached spans of up to three preceding base rows. Reuse the decode buffer
 for packing crops. Transfer the resulting PNG buffers directly to the
 file/shm writer and encode only inline patches as base64.
 
-Reset on top-level navigation, tab switch and resize. Wheel input, plain
-PageUp/PageDown and CDP viewport changes bypass comparison for 200 ms.
-A queued scroll frame retains this hint. Keep ordinary keys, pointer moves
-and autonomous changes eligible, including video confined to a small area.
+Reset on top-level navigation or document.open(), tab switch and resize.
+Bypass comparison for a frame whose CDP root scroll offsets, top offset,
+page scale or device dimensions changed. Carry this flag forward when a
+queued frame is replaced. The first stationary frame is eligible again.
+Input still starts motion capture. Nested scrolling, canceled input and
+autonomous changes remain eligible, including video in a small area.
 During continuous motion, retry after 500, 1000 and then 2000 ms when
 a patch fails or three successive crops cost more time than the estimated
 transfer savings. The estimate scales the last full-frame acknowledgement

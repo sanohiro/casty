@@ -394,6 +394,20 @@ base can use just placement deletions. Check scroll, resize, tab changes,
 a slow reader and exit for stale or missing pixels. Repeat through tmux
 with passthrough enabled.
 
+Check viewport movement and recovery on a detailed page.
+
+- Scroll the root by one pixel, then change a small square 100 ms later.
+  Expect a full frame followed by a patch. Repeat with arrow keys and
+  PageDown. A nested scroller or a canceled wheel that changes only the
+  square should remain eligible for patches.
+- Change a single pixel while idle. Compare the displayed frame to a PNG
+  screenshot after 335 ms. Check that captures stop when the page rests.
+- Open the address bar during motion and change the page underneath it.
+  Cancel with Ctrl+C and Esc separately. Check the new frame appears
+  before the two-second motion timeout. Repeat with /shot.
+- Swap equal-sized tmux panes without sending SIGWINCH. Check the old
+  image disappears and the next patch lands inside the moved pane.
+
 In Linux QEMU, change a 100 × 100 CSS px square on a 750 × 500 canvas of
 colored rectangles from green to red, blue, green and red. Check its color
 after each update and compare the page interior to full-frame captures.

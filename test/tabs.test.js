@@ -103,7 +103,12 @@ function playback(output) {
     } else if (fields.a === 'd') {
       if (images.delete(fields.i) && images.size === 0) events.push('clear');
     } else {
-      if (fields.a === 'T') { image = fields.f === '100' ? fields.i : null; data = ''; }
+      // Track base placements. The center of a focus-ring patch is not
+      // the center of the page, and a patch cannot keep the base alive.
+      if (fields.a === 'T') {
+        image = fields.f === '100' && fields.z !== '1' ? fields.i : null;
+        data = '';
+      }
       if (!image) continue;
       data += match[2];
       if (fields.m === '1') continue;

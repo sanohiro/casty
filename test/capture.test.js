@@ -41,10 +41,10 @@ test('screencast marks viewport changes for the inline sender', async () => {
   const stream = await startScreencast(client, { width: 800, height: 600, motion: true,
     onFrame: (_, moved) => changes.push(moved) });
   try {
-    for (const scrollOffsetY of [0, 0, 80, 80, 0]) {
-      client.emit('Page.screencastFrame', { data: 'png', metadata: { scrollOffsetY }, sessionId: 1 });
+    for (const [scrollOffsetY, deviceWidth, deviceHeight] of [[0], [0], [0.25], [0.25], [0], [0, 800], [0, 800, 600]]) {
+      client.emit('Page.screencastFrame', { data: 'png', metadata: { scrollOffsetY, deviceWidth, deviceHeight }, sessionId: 1 });
     }
-    assert.deepEqual(changes, [false, false, true, false, true]);
+    assert.deepEqual(changes, [false, false, true, false, true, true, true]);
   } finally { stream.cleanup(); }
 });
 
@@ -135,6 +135,28 @@ test('unchanged screencast frames do not start redundant screenshots', async () 
     await delay(100);
     assert.equal(screenshots, initial + 2);
   } finally { capture.cleanup(); }
+});
+
+test('identical idle previews trigger one full resolution check without feedback', async () => {
+  const client = new EventEmitter();
+  const preview = () => client.emit('Page.screencastFrame', { data: 'same', sessionId: 1 });
+  let count = 0;
+  client.send = async method => {
+    if (method !== 'Page.captureScreenshot') return {};
+    if (++count >= 3) preview();
+    return { data: String(count) };
+  };
+  const frames = [];
+  const stream = await startScreencast(client, { width: 800, height: 600, onFrame: data => frames.push(data) });
+  try {
+    await nextTurn();
+    preview();
+    await delay(100);
+    preview();
+    preview();
+    await delay(300);
+    assert.deepEqual(frames, ['1', '2', '3']);
+  } finally { stream.cleanup(); }
 });
 
 test('a failed screenshot does not suppress the next identical change notification', async () => {

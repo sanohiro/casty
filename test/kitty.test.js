@@ -278,17 +278,17 @@ test('scrolling supersedes a pending comparison and survives a held output queue
     kitty.setDisplaySize(40, 10);
     const frames = [0, 1, 2].map(i => noisePng(10, 400, 200, pixels => { pixels[1] = i; }));
     try {
-      for (const wheel of [true, false]) {
+      for (const replace of [true, false]) {
         kitty.resetFrameCache();
         captureStdout(() => kitty.sendFrame(frames[0]));
         kitty.frameAcknowledged();
         assert.equal(captureStdout(() => kitty.sendFrame(frames[1])), '');
-        if (wheel) kitty.noteScroll();
         kitty.holdFrames();
-        assert.equal(captureStdout(() => kitty.sendFrame(frames[2], !wheel)), '');
+        assert.equal(captureStdout(() => kitty.sendFrame(frames[2], true)), '');
+        if (replace) kitty.sendFrame(frames[1]);
         const output = captureStdout(() => kitty.holdFrames(false));
         assert.ok(output.includes('c=40,r=10'));
-        assert.ok(output.includes(frames[2].slice(0, 128)));
+        assert.ok(output.includes(frames[replace ? 1 : 2].slice(0, 128)));
         kitty.frameAcknowledged();
       }
     } finally { captureStdout(() => kitty.cleanup()); }
@@ -337,7 +337,7 @@ test('separated changes yield exact crops as the cached PNG prefix grows in both
   } finally { await worker.terminate(); }
 });
 
-async function frameOutput(kitty, data) {
+async function frameOutput(kitty, data, moved = false) {
   const original = process.stdout.write;
   const output = [];
   process.stdout.write = value => {
@@ -346,7 +346,7 @@ async function frameOutput(kitty, data) {
     return true;
   };
   try {
-    kitty.sendFrame(data);
+    kitty.sendFrame(data, moved);
     for (let i = 0; !output.length && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 5));
     assert.equal(output.length, 1);
     kitty.frameAcknowledged();
@@ -402,6 +402,17 @@ test('fast file replies skip sustained PNG comparisons until motion settles', as
       }
       now += 250;
       assert.match(await frameOutput(kitty, edit), /z=1/);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('a small change immediately after viewport movement can use a patch', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setDisplaySize(40, 10);
+    try {
+      await frameOutput(kitty, separatedPng());
+      assert.doesNotMatch(await frameOutput(kitty, separatedPng(2), true), /z=1/);
+      assert.match(await frameOutput(kitty, separatedPng(3)), /z=1/);
     } finally { kitty.cleanup(); }
   });
 });
