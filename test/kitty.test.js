@@ -419,6 +419,22 @@ test('fast file replies skip sustained PNG comparisons until motion settles', as
   });
 });
 
+test('resolution feedback counts only distinct frames displaced by slow output', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, kitty => {
+    try {
+      captureStdout(() => {
+        kitty.sendFrame('first');
+        kitty.sendFrame('second');
+        assert.equal(kitty.sendFrame('pending'), false);
+        assert.equal(kitty.sendFrame('pending'), false);
+        assert.equal(kitty.sendFrame('replacement'), true);
+        kitty.holdFrames();
+        assert.equal(kitty.sendFrame('during query'), false);
+      });
+    } finally { kitty.cleanup(); }
+  });
+});
+
 test('slow inline replies keep comparison backoff until the source goes idle', async t => {
   let now = 1000;
   t.mock.method(Date, 'now', () => now);

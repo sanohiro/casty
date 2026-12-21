@@ -644,12 +644,14 @@ async function main() {
   }
   async function startStream(tab, motion) {
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
+      adaptiveResolution: config.adaptiveResolution,
       playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && kitty.transport !== 'inline'),
       onFrame(data, moved) {
         if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;
         tab.repaintPaused = false;
-        sendFrame(data, moved);
+        const dropped = sendFrame(data, moved);
         tab.input.renderIfDirty();
+        return dropped;
       },
     });
     if (shuttingDown) return stopScreencast(tab.client, next.cleanup);

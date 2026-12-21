@@ -39,6 +39,8 @@
               <p id="format-help" class="hint">With local bcon file or shared memory transfer, Automatic and JPEG use JPEG during motion and PNG when idle. Choose PNG for lossless motion. Other terminals and all inline transfers use PNG.</p>
             </div>
           </div>
+          <label class="check"><input type="checkbox" name="adaptiveResolution" aria-describedby="resolution-help">Adaptive resolution (experimental)</label>
+          <p id="resolution-help" class="hint">On high-DPI displays, lower resolution during motion if image transfer falls behind. Full resolution returns when motion stops.</p>
           <label>Mouse tracking<select name="mouseMode" aria-describedby="mouse-help"><option value="1003">Hover and drag (recommended)</option><option value="1002">Drag only</option></select></label>
           <p id="mouse-help" class="hint">Drag only reduces pointer updates and disables hover menus. Clicks, scrolling, and dragging work in both modes.</p>
           <label>Scroll step<select name="scrollStep" aria-describedby="scroll-help"><option value="auto">Automatic (recommended)</option><option value="line">One line (trackpad)</option><option value="notch">100 px (mouse wheel)</option></select></label>
