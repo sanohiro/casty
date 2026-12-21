@@ -409,11 +409,7 @@ tmux 3.5a on the server. Full payloads were 168,656–170,292 bytes.
 | [Rex](https://www.superlogical.com/rex/docs/what-is-rex) | Pending | Pending | — | Check local and remote servers, detach/reattach, resizing, keyboard flags and mouse coordinates |
 | [bunterm](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/images.js) | Pending | Pending | — | Check the Buninu client and Android input on hardware |
 
-For bunterm, a Linux harness replayed six casty updates through the upstream
-`ImageStore` with an alternate-screen buffer stub and a PNG decoder in place
-of Skia. The source pixels composed from its placements matched the six
-Chrome images, including replacement and removal. This does not exercise
-the PTY parser, Skia scaling, Android hardware or the fork's own runtime.
+For bunterm parser and Skia checks, see [game and UI replay](#game-and-ui-replay).
 
 ### Inline replay and CDP checks
 
@@ -465,6 +461,87 @@ at 1080p and from 21.99 to 8.08 ms at 4K. Each comparison still inflates
 the entire input PNG. Small crops at 4K took 13.10 ms versus 10.64 ms
 in this run and 10.52 ms versus 10.22 ms in a repeat. Repeat on target
 hardware before tuning the thresholds.
+
+### Game and UI replay
+
+The shipping path on this branch uses one opaque rectangle for inline PNGs.
+These experiments also tried local PNG patches, multiple rectangles and
+transparency in separate prototypes. The fork's raw BGRA/RGBA path and the
+[jsmdcui maze TUI](https://github.com/jjtseng93/jsmdcui/blob/main/cdp-maze.js)
+run separately from casty's Chrome PNG path.
+
+Use Chrome Headless Shell 159.0.8154.59 at DPR 1 with a deterministic
+canvas. Capture a base and 32 steps with `captureScreenshot` and
+`optimizeForSpeed`. Move a 32 px square 5 px per step on a detailed
+background, optionally changing a score in the upper right and health in
+the lower left. Also try a flat maze with a status line, typing, blinking,
+ten moving objects in a central area, scattered particles, a moving panel
+covering 26%, camera panning, scroll and a transition to a static camera.
+
+- **Split** at gaps of at least two cell rows with no outstanding PNG Up
+  deltas. Send up to three opaque cell-aligned rectangles above one base.
+  Fall back to full above 50% combined area.
+- **Transparent** uses one cell-aligned RGBA crop, with pixels equal to
+  the base set to transparent black. Replace the previous overlay on each
+  update. Both prototypes lowered the minimum base64 size from 32 to 8 KiB.
+
+On Linux x64 (Ryzen 9 5950X, Node 24.18.0), replay through jsgotty 1.4.3's
+Kitty parser and bunterm's [parser extension](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/raw-protocol.js),
+xterm headless, ImageStore and [CanvasKit renderer](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/renderer.js).
+Use an alternate screen and an offscreen surface with 10 × 20 px cells.
+The probe accepted files under /dev/shm and rejected POSIX shm. Pixel
+readback matched Chrome at every step of 124 replay sequences across
+file and inline at 720 × 1280 and 1920 × 1080. Excludes Bun, Android,
+the physical framebuffer and the terminal's presentation timer.
+
+Time a separate file run from sender entry through Skia flush, one update
+at a time, with a warm worker, no readback and the fast-link and crop-time
+cutoffs disabled. For a moving square plus score at 1920 × 1080, report
+mean bytes per update, median elapsed time and mean combined process CPU
+time. Terminal bytes include the commands and encoded file paths.
+
+| Strategy | PNG bytes | Terminal bytes | Elapsed | CPU |
+|---|---:|---:|---:|---:|
+| Full | 308,519 | 116 | 13.59 ms | 12.57 ms |
+| One rectangle | 117,162 | 120 | 13.87 ms | 13.80 ms |
+| Split | 1,667 | 234 | 8.18 ms | 8.02 ms |
+| Transparent | 14,042 | 120 | 58.11 ms | 58.63 ms |
+
+At 720 × 1280 the same split reduced time from 7.53 to 6.43 ms.
+For the maze, bytes fell from 22,034 to 1,105 but time rose from 5.99
+to 6.42 ms. The moving panel took 8.75 ms split versus 6.98 ms full.
+For a 1280 × 721 image scaled to 1280 × 720 even a small horizontal
+change forced a full-height strip and took 59.52 ms versus 55.12 ms full.
+
+Separately, replay the 1080p frames in kitty 0.41.1 under Xvfb with
+software rendering, a 192 × 56 grid and adaptive cutoffs enabled.
+Cycle 90 updates at 60 Hz. Count DA1 replies in 1.5 s after the base.
+These are median parser acknowledgements across three runs, not display FPS.
+
+| Scene | File full | File split | Shm full | Shm split |
+|---|---:|---:|---:|---:|
+| Moving square | 52 | 90 | 53 | 90 |
+| Square and score | 53 | 90 | 52 | 90 |
+| Camera pan | 52 | 52 | 53 | 52 |
+
+For square and score over shm, sender CPU rose from 47 to 535 ms over
+the run, excluding kitty. For camera pan it rose from 45 to 92 ms.
+Keep the original PNG available for broad changes.
+
+For a simulated 30 Mbit/s inline link with 20 ms added reply delay, cycle
+45 updates at 30 Hz. At 1080p, square plus score delivered 13 full, 35
+single-rectangle, 45 split or 45 transparent replies within 1.5 s.
+The simulation excludes receiver work. With particles scattered across
+the screen, transparency improved simulated replies from 13 to 44 but
+took 146 ms per update in a separate bunterm file run. At 10 Hz, the
+portrait maze delivered all 32 updates with either strategy. Splitting
+reduced inline traffic including the base from 974 to 82 kB and increased
+sender CPU from 13 to 111 ms. The single-rectangle sender skipped this
+small PNG because of the 32 KiB base64 cutoff.
+
+Related work includes [dynamic region detection](https://backoffice.biblio.ugent.be/download/3004076/3004095),
+[TurboVNC's comparison tradeoffs](https://github.com/TurboVNC/turbovnc/blob/main/doc/performance.txt)
+and [desktui's cell-aligned tiles over shared memory](https://github.com/mishushakov/desktui/blob/505a831a8a4c66b94b202b76f1dfcfd61bc50bd5/RENDERING.md).
 
 ### LayerTree coverage
 
