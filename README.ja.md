@@ -85,9 +85,9 @@ Node.js と casty は WSL 2 内にインストールします。Windows 版の R
 
 | マルチプレクサ | ページ表示 | kitty での確認結果 |
 |---|:---:|---|
-| [tmux](#tmux) 3.5a | ○ | パススルーの有効化が必要です。 |
-| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | Zellij が画像を読み込むため、SSH でもローカル扱いです。共有メモリ転送は使えず、ファイル転送になりました。Linux ではメモリ上の一時領域（tmpfs）を優先します。**macOS では SSD への書き込みが増える場合があります。** |
-| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | ○ | Herdr が画像を読み込むため、SSH でもローカル扱いです。 |
+| [tmux](#tmux) 3.5a、3.7c | ○ | パススルーを有効にしてください。tmux 内から SSH する場合は、起動時とリサイズ時にそのペインを選択しておいてください。 |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | SSH 先で Zellij を動かす場合はローカル扱いです。検証時はファイル転送になりました。Linux ではメモリ上の一時領域（tmpfs）を優先します。**macOS では SSD への書き込みが増える場合があります。** |
+| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | ○ | SSH 先で Herdr を動かす場合はローカル扱いです。 |
 | [zmx](https://zmx.sh/) 1.0.2 | ○ | 追加設定は不要です。 |
 | GNU Screen 4.9.1 | × | casty は GNU Screen 専用のパススルーに対応していません。 |
 
@@ -260,7 +260,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `file` | 一時ファイルを使います。Linux ではメモリ上の一時ファイル（tmpfs）を優先します。 |
 | `inline` | 画像を端末に直接送ります。 |
 
-- SSH 接続を検出すると、Zellij と Herdr を除き、設定にかかわらず `inline` を使います。
+- SSH 接続では、SSH 先の Zellij または Herdr 内で casty を実行する場合を除き、設定にかかわらず `inline` を使います。[SSH の検証結果](test/README.md#ssh-and-multiplexers)
 - `CASTY_TRANSPORT` は保存した設定より優先されます。方式を直接指定すると、失敗しても別の方式に切り替わりません。
 - 起動できない場合は `CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
 

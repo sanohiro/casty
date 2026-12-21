@@ -85,9 +85,9 @@ For potentially faster transfers via shared memory or files, install a Linux ter
 
 | Multiplexer | Page displayed | Notes (tested in kitty) |
 |---|:---:|---|
-| [tmux](#tmux) 3.5a | Yes | Enable passthrough. |
-| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | Zellij reads images itself, so casty treats it as local even over SSH. Shared memory was unavailable, so casty used file transfer. Linux prefers memory-backed temporary storage (tmpfs). **On macOS, file transfer may increase SSD writes.** |
-| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | Herdr reads images itself, so casty treats it as local even over SSH. |
+| [tmux](#tmux) 3.5a, 3.7c | Yes | Enable passthrough. When starting SSH inside tmux, keep the pane active at startup and during resize. |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | When Zellij runs on the SSH server, casty uses local transfers. We observed file transfer. Linux prefers memory-backed temporary storage (tmpfs). **On macOS, file transfer may increase SSD writes.** |
+| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | When Herdr runs on the SSH server, casty uses local transfers. |
 | [zmx](https://zmx.sh/) 1.0.2 | Yes | No extra setup needed. |
 | GNU Screen 4.9.1 | No | casty does not support GNU Screen’s passthrough mechanism. |
 
@@ -260,7 +260,7 @@ At startup, `auto` selects the first available mode in the order shown below.
 | `file` | Uses temporary files. On Linux, casty prefers memory-backed files (tmpfs). |
 | `inline` | Sends images directly to the terminal. |
 
-- When casty detects SSH, it uses `inline` regardless of your settings, except in Zellij and Herdr.
+- SSH forces `inline` unless casty runs inside Zellij or Herdr on the server. [SSH test results](test/README.md#ssh-and-multiplexers)
 - `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
 - If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
 

@@ -407,3 +407,29 @@ With these settings, all three Enter variants reached the page distinctly
 with either tmux output format (xterm or csi-u).
 Ctrl+I still arrived as Tab. With only graphics passthrough, all three Enter
 variants arrived as Enter.
+
+## SSH and multiplexers
+
+Linux, kitty 0.41.1 under Xvfb, OpenSSH with a PTY over loopback, Node.js
+24.18.0 and Chrome Headless Shell 159.0.8154.59. Each cell records the
+observed page display, Shift+Enter delivery and casty image transfer mode.
+
+| Multiplexer | SSH → multiplexer → casty | Multiplexer → SSH → casty | Setup |
+|---|---|---|---|
+| tmux 3.5a, 3.7c | Both passed, inline | Both passed, inline | [Modified Enter settings](#modified-enter-in-tmux) and graphics passthrough |
+| Zellij 0.46.1 | Both passed, file | Both passed, inline | Default kitty settings |
+| Herdr 0.9.5 | Both passed, shm | Both passed, inline | Default kitty settings |
+| zmx 1.0.2 | Both passed, inline | Both passed, inline | Default kitty settings |
+
+Run each order in a fresh session. Check the startup diagnostic for
+`transport`. Open a page that changes its background on keydown according to
+`event.shiftKey`. Send Shift+Enter through the outer terminal and check the
+rendered color. For tmux, use a right split with the status line on top,
+then resize it. The page should stay below the address bar in that split.
+Without the extra keyboard settings, kitty through tmux displayed the page
+but delivered plain Enter.
+
+In the second column of results, XTVERSION reported tmux with its version,
+Zellij(4601), libghostty and kitty(0.41.1), respectively. Only the tmux
+response triggers passthrough. Neither the Herdr nor the zmx reply uniquely
+identifies the multiplexer.

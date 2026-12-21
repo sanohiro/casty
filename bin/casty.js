@@ -156,6 +156,37 @@ const macOption = options.macOption ?? (process.platform === 'darwin');
 let sideMargin = 0; // iTerm2 side margin in device px, see queryTermSize
 const DA1 = /\x1b\[\?[\d;]*c/;
 
+// Without access to tmux display, compare two known pane positions with the
+// outer cursor. Let tmux redraw before requesting each position. An inactive
+// pane cannot move the outer cursor, so reject replies that do not track both.
+function queryRemoteOrigin() {
+  return new Promise(resolve => {
+    let buf = '';
+    const report = wrapKitty('\x1b[6n');
+    const finish = () => {
+      clearTimeout(first);
+      clearTimeout(second);
+      clearTimeout(timeout);
+      process.stdin.off('data', read);
+      process.stdout.write('\x1b8');
+      resolve();
+    };
+    const read = data => {
+      buf = (buf + data).slice(-512);
+      const [a, b] = buf.matchAll(/\x1b\[(\d+);(\d+)R/g);
+      if (!b) return;
+      if (+a[1] >= 2 && +a[2] >= 1 && +b[1] === +a[1] + 1 && +b[2] === +a[2] + 1)
+        kitty.setRemoteOrigin(+a[1] - 2, +a[2] - 1);
+      finish();
+    };
+    process.stdin.on('data', read);
+    process.stdout.write('\x1b7\x1b[2;1H');
+    const first = setTimeout(() => process.stdout.write(report + '\x1b[3;2H'), 40);
+    const second = setTimeout(() => process.stdout.write(report), 80);
+    const timeout = setTimeout(finish, TERM_QUERY_TIMEOUT);
+  });
+}
+
 // Query exact cell size via CSI 16t, with CSI 14t as a fallback.
 // keepAlive: true when called during operation (SIGWINCH) — don't touch stdin state
 function queryTermSize({ keepAlive = false } = {}) {
@@ -168,7 +199,7 @@ function queryTermSize({ keepAlive = false } = {}) {
   let windowSize = null;
   let cellSize = null;
   let reportedCell = null; // OSC 1337 ReportCellSize: points and backing scale
-  function finish(size) {
+  async function finish(size) {
     // CSI 14t (points) covers the side margins too: half the rest is one margin
     const points = size?.points;
     if (points) {
@@ -179,12 +210,13 @@ function queryTermSize({ keepAlive = false } = {}) {
       if (shift >= 0 && shift <= 2 * points.width) sideMargin = Math.round(shift * points.scale);
       size.imageShiftX = sideMargin;
     }
-    holdFrames(false);
     // Frames wait for DA1 replies only if this terminal delivers them
     if (!keepAlive && useSentinel) setFrameAcks(sawDa1);
     clearTimeout(timeout);
     clearTimeout(fallbackTimer);
     process.stdin.removeListener('data', onData);
+    if (kitty.tmux && !process.env.TMUX) await queryRemoteOrigin();
+    holdFrames(false);
     if (!keepAlive) {
       process.stdin.setRawMode(wasRaw);
       process.stdin.pause();
@@ -204,9 +236,10 @@ function queryTermSize({ keepAlive = false } = {}) {
   // A short grace covers terminals that answer out of order or skip DA1.
   // tmux answers DA1 itself, so in tmux the sentinel goes through passthrough
   // to the outer terminal, after the transfer probes it orders (startup only).
-  const tmux = !!process.env.TMUX;
+  const tmux = kitty.tmux;
   const useSentinel = !tmux || !keepAlive;
   // The Kitty transfer probes ride on the same sentinel (startup only)
+  const version = !keepAlive && !tmux && kitty.terminalContext === 'ssh' ? '\x1b[>0q' : '';
   const probe = useSentinel && !keepAlive ? fileProbeQuery() : '';
   let buf = '', sawDa1 = false;
   let frameReplies = holdFrames(true, keepAlive && useSentinel);
@@ -229,6 +262,7 @@ function queryTermSize({ keepAlive = false } = {}) {
     }
     const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
+    if (version) kitty.detectRemoteTmux(buf);
     if (probe) checkFileProbeReply(buf);
     if (!keepAlive && /\x1b\[\?\d+u/.test(buf)) kittyKeyboard = true;
     // Replies to frames sent before the query come first; they are not the sentinel
@@ -257,7 +291,7 @@ function queryTermSize({ keepAlive = false } = {}) {
   const keyboard = keepAlive ? '' : '\x1b[?u';
   const sentinel = !useSentinel ? '' : tmux ? wrapKitty('\x1b[c') : '\x1b[c';
   // Answered by iTerm2 and WezTerm, ignored elsewhere
-  process.stdout.write(`\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${keyboard}${sentinel}`);
+  process.stdout.write(`\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${version}${keyboard}${sentinel}`);
   return promise;
 }
 
@@ -767,10 +801,10 @@ async function main() {
   } catch (err) { if (shuttingDown) return; throw err; }
   if (shuttingDown) return;
 
-  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${kitty.transport} format=${screenshotFormat} macOption=${macOption}`);
+  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat()} tracking=${mouseMode} transport=${kitty.transport} format=${screenshotFormat} macOption=${macOption}`);
   if (mouseTraceFile) diagnostic(`casty: mouse trace ${mouseTraceFile}`);
   // tmux can report extended keys per pane when enabled by the user.
-  const tmuxKeys = !kittyKeyboard && process.env.TMUX;
+  const tmuxKeys = !kittyKeyboard && kitty.tmux;
   restoreDisplay = () => {
     restoreDisplay = null;
     if (kittyKeyboard) process.stdout.write('\x1b[<u');

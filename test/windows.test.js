@@ -556,3 +556,38 @@ test('window messages keep line separators from page text inside one line', asyn
     net.close();
   }
 });
+
+test('SSH inside tmux measures the outer pane offset and keeps keyboard modes local', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-ssh-tmux-'));
+  const source = `
+    process.stdin.isTTY = true;
+    process.stdin.setRawMode = () => {};
+    process.argv.splice(1, 0, 'bin/casty.js');
+    await import('./bin/casty.js');
+  `;
+  const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', '--headless-shell', shell, 'about:blank'], {
+    env: { ...process.env, HOME: home, TMUX: '', ZELLIJ: '', HERDR_PANE_ID: '', TERM_PROGRAM: 'ghostty', SSH_TTY: '/dev/pts/1' },
+  });
+  const exit = once(cli, 'exit');
+  t.after(async () => {
+    if (cli.exitCode === null && cli.signalCode === null) cli.kill();
+    await exit;
+    rmSync(home, { recursive: true, force: true });
+  });
+  let screen = '';
+  cli.stdout.setEncoding('utf8').on('data', bytes => { screen += bytes; });
+  cli.stderr.resume();
+  await waitFor(() => screen.includes('\x1b[>0q'), 3000, 'version query');
+  cli.stdin.write('\x1b[6;18;9t\x1bP>|tmu');
+  cli.stdin.write('x 3.7c\x1b\\\x1b[?1;2;4c');
+  const probe = '\x1bPtmux;\x1b\x1b[6n\x1b\\';
+  await waitFor(() => screen.split(probe).length === 3, 2000, 'two outer cursor reports');
+  cli.stdin.write('\x1b[3;37R\x1b[4;38R');
+  await waitFor(() => screen.includes('\x1bPtmux;\x1b\x1b[3;37H\x1b\x1b_Ga=T'), 6000, 'positioned image');
+  assert.ok(screen.includes('\x1b[>4;1m'));
+  assert.ok(!screen.includes('\x1b[?1016h'));
+  assert.ok(!screen.includes('\x1b[>1u'));
+  cli.stdin.write('\x1b[?62;c\x11');
+  assert.equal((await exit)[0], 0);
+  assert.ok(screen.includes('\x1b[>4m'));
+});
