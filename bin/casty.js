@@ -583,6 +583,7 @@ async function main() {
     tab.input.setFrame({ id, url: tab.url || 'about:blank' });
     client.on('Page.frameNavigated', ({ frame }) => {
       if (frame.parentId) return;
+      if (tab === active) resetFrameCache();
       closeDocumentReady(tab);
       tab.input.cancelMedia();
       tab.metadataWatch = null;

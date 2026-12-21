@@ -253,6 +253,44 @@ test('PNG Up comparisons preserve changes through unchanged filtered rows', asyn
   } finally { await worker.terminate(); }
 });
 
+test('PNG comparisons stop above half the cell-aligned area', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  const seed = noisePng(42, 400, 200);
+  try {
+    for (const end of [140, 141]) {
+      const data = noisePng(42, 400, 200, pixels => {
+        for (let y = 40; y < end; y++) pixels.fill(128, y * 1201 + 1, (y + 1) * 1201);
+      });
+      worker.postMessage({ seed, data, cols: 40, rows: 10 });
+      const [patch] = await once(worker, 'message');
+      if (end === 140) assert.deepEqual([patch.col, patch.row, patch.cols, patch.rows], [0, 2, 40, 5]);
+      else assert.ok(!patch);
+    }
+  } finally { await worker.terminate(); }
+});
+
+test('scrolling supersedes a pending comparison and survives a held output queue', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, kitty => {
+    kitty.setDisplaySize(40, 10);
+    const frames = [0, 1, 2].map(i => noisePng(10, 400, 200, pixels => { pixels[1] = i; }));
+    try {
+      for (const wheel of [true, false]) {
+        kitty.resetFrameCache();
+        captureStdout(() => kitty.sendFrame(frames[0]));
+        kitty.frameAcknowledged();
+        assert.equal(captureStdout(() => kitty.sendFrame(frames[1])), '');
+        if (wheel) kitty.noteScroll();
+        kitty.holdFrames();
+        assert.equal(captureStdout(() => kitty.sendFrame(frames[2], !wheel)), '');
+        const output = captureStdout(() => kitty.holdFrames(false));
+        assert.ok(output.includes('c=40,r=10'));
+        assert.ok(output.includes(frames[2].slice(0, 128)));
+        kitty.frameAcknowledged();
+      }
+    } finally { captureStdout(() => kitty.cleanup()); }
+  });
+});
+
 test('inline patches replace each other over one base and retire on reset', async () => {
   for (const tmux of [false, true]) {
     await withKitty({ SSH_CONNECTION: 'remote' }, async kitty => {

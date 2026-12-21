@@ -440,10 +440,54 @@ With immediate replies and unlimited bandwidth, both modes delivered all
 flag set also delivered all 120 without patches. Recheck on slower CPUs
 and with real links before extrapolating these results.
 
-On the same Chrome build, enable `LayerTree` and start a PNG screencast.
-Change a background, translate a composited layer, scroll, and draw into
-a canvas. Each produced a screencast frame but no `layerPainted` event.
-The screencast metadata tracked the main viewport scroll position.
+### Video and broad changes
+
+Replay actual Chrome 159 PNG screencast frames over the same simulated
+link at 30 Hz for two seconds. Use a 1920 × 1080 viewport in physical
+pixels, a static detailed canvas and a looping VP9 video (640 × 360
+FFmpeg testsrc2 with temporal noise, scaled to each size). Cycle 13
+variants after the base. Bytes include the base and queued writes.
+These are sender measurements, excluding playback and terminal rendering.
+
+| Video pixels | Mode | Replies / 60 | Patches | Output | CPU time | Peak RSS growth |
+|---|---|---:|---:|---:|---:|---:|
+| 640 × 360 | Full | 30 | 0 | 27.31 MB | 48 ms | 56 MiB |
+| 640 × 360 | Automatic | 59 | 60 | 9.63 MB | 617 ms | 71 MiB |
+| 1280 × 720 | Full | 26 | 0 | 27.06 MB | 44 ms | 55 MiB |
+| 1280 × 720 | Automatic | 49 | 51 | 24.42 MB | 1045 ms | 96 MiB |
+| 1920 × 1080 | Full | 35 | 0 | 26.92 MB | 44 ms | 57 MiB |
+| 1920 × 1080 | Automatic | 35 | 0 | 26.53 MB | 132 ms | 95 MiB |
+
+For a separate worker benchmark, alternate two broad canvas changes,
+discard six warm-up requests and time 40 worker round trips. Scanning
+from both edges reduced median rejection time from 6.50 to 2.94 ms
+at 1080p and from 21.99 to 8.08 ms at 4K. Each comparison still inflates
+the entire input PNG. Small crops at 4K took 13.10 ms versus 10.64 ms
+in this run and 10.52 ms versus 10.22 ms in a repeat. Repeat on target
+hardware before tuning the thresholds.
+
+### LayerTree coverage
+
+After page load send `LayerTree.enable` and start a PNG screencast.
+Repeat with `DOM.enable` and `DOM.getDocument`. Each action produced a
+screencast frame. The table shows `layerPainted` events or clip sizes.
+
+| Action | Headless Shell 140.0.7339.207 | Headless Shell 159.0.8154.59 |
+|---|---|---|
+| Change background | 4 events including 981 × 6270 | 0 |
+| Translate a composited layer or draw on canvas | 0 | 0 |
+| Scroll an inner pane 80 px | 19 × 150 scrollbar only | 0 |
+| Scroll the page 80 px | 19 × 750 scrollbar only | 0 |
+| Animate the background for 30 frames | 0 | 0 |
+
+Both builds reported the page scroll in `scrollOffsetY`. Nested scrolling
+left it unchanged. Chrome 159 emitted 30 layer tree changes (about 61 KB
+of JSON) during the animation. In this build the
+[compositor clears update rectangles before notifying the client](https://github.com/chromium/chromium/blob/159.0.8154.59/cc/trees/layer_tree_host.cc#L441-L472)
+and the [inspector checks for nonempty rectangles](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/core/inspector/inspector_layer_tree_agent.cc#L261-L294).
+This is consistent with the missing events. See also Chrome's
+[RenderingNG architecture](https://developer.chrome.com/docs/chromium/renderingng-architecture)
+for the separation of painting and compositing.
 
 ## Held keys
 

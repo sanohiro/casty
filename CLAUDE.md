@@ -243,10 +243,21 @@ scanlines before undoing the filter. Accumulate changed bytes modulo 256
 to detect differences that persist through identical filtered rows.
 Reconstruct only the first row of a crop. Use whole cells and keep an
 entire axis if its pixel size does not divide evenly across the grid.
-Send the full image if the patch covers over half the frame or saves
-less than 10%. Back off on CDP viewport movement, widespread changes,
-fast full-frame acknowledgements during sustained motion and comparisons
-that fall behind an idle link. No terminal-name checks are involved.
+Scan from both ends and stop when the smallest possible cell-aligned
+rectangle exceeds half the frame. Send the original PNG if the resulting
+patch would save less than 10%.
+
+Reset on top-level navigation, tab switch and resize. Wheel input, plain
+PageUp/PageDown and CDP viewport changes bypass comparison for 200 ms.
+A queued scroll frame retains this hint. Keep ordinary keys, pointer moves
+and autonomous changes eligible, including video confined to a small area.
+During continuous motion, retry after 500, 1000 and then 2000 ms when
+a patch fails or three successive crops cost more time than the estimated
+transfer savings. The estimate scales the last full-frame acknowledgement
+time by the fraction of bytes saved and includes round-trip latency.
+A 250 ms gap resets the backoff. Skip sustained work on fast links and
+cancel a late comparison when the link is idle and a newer frame arrives.
+LayerTree paint events can miss visible changes (see test/README.md).
 
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
 waits for its reply (file/shm: 1 in flight, inline: 2, so SSH is not capped at one

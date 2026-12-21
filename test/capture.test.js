@@ -48,6 +48,26 @@ test('screencast marks viewport changes for the inline sender', async () => {
   } finally { stream.cleanup(); }
 });
 
+test('idle scroll survives an identical preview and an older capture in flight', async () => {
+  const { client, captures } = delayedClient();
+  const changes = [];
+  const stream = await startScreencast(client, { width: 800, height: 600,
+    onFrame: (_, moved) => changes.push(moved) });
+  const preview = scrollOffsetY => client.emit('Page.screencastFrame',
+    { data: 'preview', metadata: { scrollOffsetY }, sessionId: 1 });
+  try {
+    preview(0);
+    captures[0]({ data: 'initial' });
+    await delay(100);
+    preview(80);
+    captures[1]({ data: 'before scroll' });
+    await delay(100);
+    captures[2]({ data: 'after scroll' });
+    await nextTurn();
+    assert.deepEqual(changes, [false, false, true]);
+  } finally { stream.cleanup(); }
+});
+
 test('moving a pane during motion requests a frame even on a static page', async () => {
   const { client, captures } = delayedClient(), frames = [];
   const stream = await startScreencast(client, { width: 800, height: 600, motion: true, onFrame: data => frames.push(data) });
