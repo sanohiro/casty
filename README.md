@@ -85,19 +85,22 @@ For potentially faster transfers via shared memory or files, install a Linux ter
 
 | Multiplexer | Page displayed | Notes (tested in kitty) |
 |---|:---:|---|
-| [tmux](#tmux) 3.5a | Yes | Enable passthrough. |
-| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | Zellij reads images itself, so casty treats it as local even over SSH. Shared memory was unavailable, so casty used file transfer. Linux prefers memory-backed temporary storage (tmpfs). **On macOS, file transfer may increase SSD writes.** |
-| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | Herdr reads images itself, so casty treats it as local even over SSH. |
+| [tmux](#tmux) 3.5a, 3.7c | Yes | Enable passthrough. When starting SSH inside tmux, keep the pane active at startup and during resize. |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | When Zellij runs on the SSH server, casty uses local transfers. We observed file transfer. Linux prefers memory-backed temporary storage (tmpfs). **On macOS, file transfer may increase SSD writes.** |
+| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | When Herdr runs on the SSH server, casty uses local transfers. |
 | [zmx](https://zmx.sh/) 1.0.2 | Yes | No extra setup needed. |
 | GNU Screen 4.9.1 | No | casty does not support GNU Screen’s passthrough mechanism. |
 
 #### tmux
 
-To display images in tmux 3.3 or later, add this line to `~/.tmux.conf`.
+In tmux 3.3 or later, add the first line to `~/.tmux.conf` for images. Add the second line for **Shift+Enter** and **Ctrl+Enter** in casty 2.x.
 
 ```tmux
 set -g allow-passthrough on
+set -s extended-keys on
 ```
+
+Reload the configuration and reconnect to tmux. If both shortcuts still send Enter, try `tmux -T extkeys attach` in bcon or WezTerm. For kitty and Rio, add [terminal key mappings](test/README.md#modified-enter-in-tmux).
 
 **Alt+C** needs a terminal that accepts OSC 52 writes. For **Ctrl+V**, check `tmux -V` and add the settings for your version.
 
@@ -132,6 +135,8 @@ casty   # opens home page
 | Ctrl+C | Close the window, or cancel the address bar, search, hints, menu or dialog |
 
 Bindings are configurable in `~/.casty/keys.json`; set `"ctrl+c": "none"` to pass Ctrl+C to the page.
+
+In casty 2.x, pages can distinguish **Shift+Enter**, **Ctrl+Enter** and **Enter** on supported terminals, including over SSH. If the terminal drops the modifiers, the page still receives Enter. See the settings for [tmux](#tmux), [WezTerm](#wezterm) and [Ghostty](#ghostty).
 
 On macOS, Option works as Alt; use `--no-mac-option` to type characters such as **ç** with Option instead.
 
@@ -258,7 +263,7 @@ At startup, `auto` selects the first available mode in the order shown below.
 | `file` | Uses temporary files. On Linux, casty prefers memory-backed files (tmpfs). |
 | `inline` | Sends images directly to the terminal. |
 
-- When casty detects SSH, it uses `inline` regardless of your settings, except in Zellij and Herdr.
+- SSH forces `inline` unless casty runs inside Zellij or Herdr on the server. [SSH test results](test/README.md#ssh-and-multiplexers)
 - `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
 - If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
 
@@ -293,6 +298,14 @@ CASTY_TRANSPORT=inline casty https://example.com
 ```
 
 If this works, open `casty://settings`, select **Advanced settings → Image transfer → Inline**, save and open a new window. For Windows WezTerm, also [check ConPTY](#blank-pages-in-wezterm-on-windows).
+
+### WezTerm
+
+If Shift+Enter sends Enter outside tmux, set `enable_kitty_keyboard = true` in the configuration table in `~/.wezterm.lua` and restart casty. Inside tmux, check the [tmux settings](#tmux).
+
+### Ghostty
+
+If Ctrl+Enter toggles fullscreen, Ghostty consumes the keystroke. To send it to the page, add `keybind = ctrl+enter=unbind` to your Ghostty configuration. This disables the fullscreen shortcut for other applications too.
 
 ### Ctrl+V does not paste
 

@@ -800,3 +800,33 @@ test('finishTransportProbe releases unused probe artifacts and cleanup clears sy
     } finally { kitty.cleanup(); }
   });
 });
+
+test('only a complete tmux XTVERSION reply enables remote passthrough over SSH', async () => {
+  await withKitty({ SSH_TTY: '/dev/pts/1', CASTY_TRANSPORT: 'file' }, kitty => {
+    for (const name of ['Zellij(4601)', 'libghostty', 'kitty(0.41.1)', 'not tmux 3.7']) {
+      kitty.detectRemoteTmux(`\x1bP>|${name}\x1b\\`);
+    }
+    kitty.detectRemoteTmux('\x1bP>|tmux 3.7');
+    assert.equal(kitty.tmux, false);
+    kitty.detectRemoteTmux('\x1bP>|tmux 3.7c\x1b\\');
+    assert.equal(kitty.tmux, true);
+    assert.equal(kitty.transport, 'inline');
+    kitty.setRemoteOrigin({ top: 1, left: 36 });
+    assert.ok(kitty.setDisplaySize(35, 20));
+    const id = kitty.windowImageId(1);
+    assert.notEqual(id, 1);
+    const payload = 'a'.repeat(4096);
+    const image = `\x1b_Ga=T,f=100,q=2,C=1,i=${id},c=35,r=20,m=1;${payload}\x1b\\\x1b_Gm=0;bbbb\x1b\\`;
+    const frame = captureStdout(() => kitty.sendFrame(payload + 'bbbb'));
+    assert.equal(frame, CURSOR_HOME + tmuxWrap('\x1b[3;37H' + image) + tmuxWrap(DA1));
+    kitty.frameAcknowledged();
+    kitty.setRemoteOrigin({ top: 1, left: 43 });
+    assert.ok(kitty.refreshFrameOrigin());
+    assert.equal(kitty.kittyAt(2, 1, 'image'), tmuxWrap('\x1b[3;44Himage'));
+    assert.equal(kitty.refreshFrameOrigin(), false);
+    kitty.setRemoteOrigin(undefined);
+    assert.ok(kitty.refreshFrameOrigin());
+    assert.equal(kitty.kittyAt(2, 1, 'image'), '\x1b[2;1H' + tmuxWrap('image'));
+    kitty.cleanup();
+  });
+});

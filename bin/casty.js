@@ -104,6 +104,7 @@ try {
 
 // Disconnect this window and restore its terminal even on an early exit.
 let windowPeer, restoreDisplay;
+let kittyKeyboard = false;
 let terminalTitle = null;
 process.on('exit', () => {
   windowPeer?.socket.destroy();
@@ -155,6 +156,39 @@ const macOption = options.macOption ?? (process.platform === 'darwin');
 let sideMargin = 0; // iTerm2 side margin in device px, see queryTermSize
 const DA1 = /\x1b\[\?[\d;]*c/;
 
+// Without access to tmux display, compare two known pane positions with the
+// outer cursor. Let tmux redraw before requesting each position. An inactive
+// pane cannot move the outer cursor, so reject replies that do not track both.
+function queryRemoteOrigin() {
+  return new Promise(resolve => {
+    let buf = '';
+    const report = wrapKitty('\x1b[6n');
+    const finish = origin => {
+      // A failed measurement after a pane move invalidates the old coordinates.
+      kitty.setRemoteOrigin(origin);
+      clearTimeout(first);
+      clearTimeout(second);
+      clearTimeout(timeout);
+      process.stdin.off('data', read);
+      process.stdout.write('\x1b8');
+      resolve();
+    };
+    const read = data => {
+      buf = (buf + data).slice(-512);
+      const [a, b] = buf.matchAll(/\x1b\[(\d+);(\d+)R/g);
+      if (!b) return;
+      if (+a[1] >= 2 && +a[2] >= 1 && +b[1] === +a[1] + 1 && +b[2] === +a[2] + 1)
+        return finish({ top: +a[1] - 2, left: +a[2] - 1 });
+      finish();
+    };
+    process.stdin.on('data', read);
+    process.stdout.write('\x1b7\x1b[2;1H');
+    const first = setTimeout(() => process.stdout.write(report + '\x1b[3;2H'), 40);
+    const second = setTimeout(() => process.stdout.write(report), 80);
+    const timeout = setTimeout(finish, TERM_QUERY_TIMEOUT);
+  });
+}
+
 // Query exact cell size via CSI 16t, with CSI 14t as a fallback.
 // keepAlive: true when called during operation (SIGWINCH) — don't touch stdin state
 function queryTermSize({ keepAlive = false } = {}) {
@@ -167,7 +201,7 @@ function queryTermSize({ keepAlive = false } = {}) {
   let windowSize = null;
   let cellSize = null;
   let reportedCell = null; // OSC 1337 ReportCellSize: points and backing scale
-  function finish(size) {
+  async function finish(size) {
     // CSI 14t (points) covers the side margins too: half the rest is one margin
     const points = size?.points;
     if (points) {
@@ -178,12 +212,13 @@ function queryTermSize({ keepAlive = false } = {}) {
       if (shift >= 0 && shift <= 2 * points.width) sideMargin = Math.round(shift * points.scale);
       size.imageShiftX = sideMargin;
     }
-    holdFrames(false);
     // Frames wait for DA1 replies only if this terminal delivers them
     if (!keepAlive && useSentinel) setFrameAcks(sawDa1);
     clearTimeout(timeout);
     clearTimeout(fallbackTimer);
     process.stdin.removeListener('data', onData);
+    if (kitty.tmux && !process.env.TMUX) await queryRemoteOrigin();
+    holdFrames(false);
     if (!keepAlive) {
       process.stdin.setRawMode(wasRaw);
       process.stdin.pause();
@@ -203,9 +238,10 @@ function queryTermSize({ keepAlive = false } = {}) {
   // A short grace covers terminals that answer out of order or skip DA1.
   // tmux answers DA1 itself, so in tmux the sentinel goes through passthrough
   // to the outer terminal, after the transfer probes it orders (startup only).
-  const tmux = !!process.env.TMUX;
+  const tmux = kitty.tmux;
   const useSentinel = !tmux || !keepAlive;
   // The Kitty transfer probes ride on the same sentinel (startup only)
+  const version = !keepAlive && !tmux && kitty.terminalContext === 'ssh' ? '\x1b[>0q' : '';
   const probe = useSentinel && !keepAlive ? fileProbeQuery() : '';
   let buf = '', sawDa1 = false;
   let frameReplies = holdFrames(true, keepAlive && useSentinel);
@@ -228,7 +264,9 @@ function queryTermSize({ keepAlive = false } = {}) {
     }
     const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
+    if (version) kitty.detectRemoteTmux(buf);
     if (probe) checkFileProbeReply(buf);
+    if (!keepAlive && /\x1b\[\?\d+u/.test(buf)) kittyKeyboard = true;
     // Replies to frames sent before the query come first; they are not the sentinel
     for (let m; frameReplies && (m = DA1.exec(buf)); frameReplies--) buf = buf.slice(0, m.index) + buf.slice(m.index + m[0].length);
     const da1 = DA1.test(buf);
@@ -251,9 +289,11 @@ function queryTermSize({ keepAlive = false } = {}) {
   };
   process.stdin.on('data', onData);
 
+  // Ask the immediate terminal, never the outer terminal through tmux.
+  const keyboard = keepAlive ? '' : '\x1b[?u';
   const sentinel = !useSentinel ? '' : tmux ? wrapKitty('\x1b[c') : '\x1b[c';
   // Answered by iTerm2 and WezTerm, ignored elsewhere
-  process.stdout.write(`\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${sentinel}`);
+  process.stdout.write(`\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${version}${keyboard}${sentinel}`);
   return promise;
 }
 
@@ -763,13 +803,19 @@ async function main() {
   } catch (err) { if (shuttingDown) return; throw err; }
   if (shuttingDown) return;
 
-  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${kitty.transport} format=${screenshotFormat} macOption=${macOption}`);
+  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat()} tracking=${mouseMode} transport=${kitty.transport} format=${screenshotFormat} macOption=${macOption}`);
   if (mouseTraceFile) diagnostic(`casty: mouse trace ${mouseTraceFile}`);
+  // tmux can report extended keys per pane when enabled by the user.
+  const tmuxKeys = !kittyKeyboard && kitty.tmux;
   restoreDisplay = () => {
     restoreDisplay = null;
+    if (kittyKeyboard) process.stdout.write('\x1b[<u');
+    else if (tmuxKeys) process.stdout.write('\x1b[>4m');
     strip.draw(tabs, active, geometry.cols, 0);
     clearScreen();
   };
+  if (kittyKeyboard) process.stdout.write('\x1b[>1u');
+  else if (tmuxKeys) process.stdout.write('\x1b[>4;1m');
   hideCursor();
   enableMouse();
   await changeView(() => openPage(firstTab, url));

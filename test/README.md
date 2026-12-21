@@ -381,3 +381,76 @@ On the other four builds, use `--transport auto --expect shm` to test selection.
 The benchmark rejects unexpected transfer changes. With `--video` it skips
 the idle wheel trials. Inspect the saved `-video.png` and `-back.png` captures
 for the test pattern and the restored canvas.
+
+## Modified Enter in tmux
+
+Open a multiline text field. Shift+Enter should insert a newline. In a page
+that handles Ctrl+Enter, check that it triggers the shortcut. Check Esc and
+Ctrl+Q as well. If both combinations act like Enter, try outside tmux first.
+
+On Linux in QEMU, send Shift+Enter, Ctrl+Enter and Enter using QMP and
+record the page's `keydown` events with `shiftKey` and `ctrlKey`. Repeat
+directly, over loopback OpenSSH with a PTY, and with tmux on each side
+of SSH. Use `set -g allow-passthrough on` and `set -s extended-keys on`
+in `~/.tmux.conf`. The two SSH orders gave the same results on tmux 3.5a.
+
+| Terminal | Direct or SSH | With tmux | Changes that delivered all three Enter variants through tmux |
+|---|---|---|---|
+| bcon 1.11.0 | All distinct | All Enter | Start the client with `tmux -T extkeys` |
+| kitty 0.41.1 | All distinct | All Enter | Use the kitty mappings below |
+| Ghostty 1.4.0 | Shift distinct, Ctrl intercepted | Shift distinct, Ctrl intercepted | Set `keybind = ctrl+enter=unbind` and use `tmux -T extkeys` |
+| Rio 0.5.32 | All distinct | All Enter | Use the Rio mappings below |
+| WezTerm 20240203 | All Enter | All Enter | Use `tmux -T extkeys` |
+
+In WezTerm, `enable_kitty_keyboard = true` distinguished all three keys
+outside tmux. Inside tmux the setting alone made no difference. Ctrl+I
+still arrived as Tab in all tested tmux configurations. Check Esc and
+Ctrl+Q after changing the settings.
+
+Use a dedicated terminal configuration for these mappings. They change
+what other applications in that terminal receive too.
+
+**kitty** (`kitty.conf`, also tested with tmux 3.7c in both xterm and csi-u formats)
+
+```conf
+map shift+enter send_text all \x1b[13;2u
+map ctrl+enter send_text all \x1b[13;5u
+```
+
+**Rio** (`config.toml`, merge these entries into any existing bindings)
+
+```toml
+[bindings]
+keys = [
+    { key = "Enter", with = "shift", esc = "\u001b[13;2u" },
+    { key = "Enter", with = "control", esc = "\u001b[13;5u" },
+]
+```
+
+Use `control` in Rio 0.5.32. With `ctrl`, plain Enter sent Ctrl+Enter.
+
+## SSH and multiplexers
+
+Linux, kitty 0.41.1 under Xvfb, OpenSSH with a PTY over loopback, Node.js
+24.18.0 and Chrome Headless Shell 159.0.8154.59. Each cell records the
+observed page display, Shift+Enter delivery and casty image transfer mode.
+
+| Multiplexer | SSH → multiplexer → casty | Multiplexer → SSH → casty | Setup |
+|---|---|---|---|
+| tmux 3.5a, 3.7c | Both passed, inline | Both passed, inline | [Modified Enter settings](#modified-enter-in-tmux) and graphics passthrough |
+| Zellij 0.46.1 | Both passed, file | Both passed, inline | Default kitty settings |
+| Herdr 0.9.5 | Both passed, shm | Both passed, inline | Default kitty settings |
+| zmx 1.0.2 | Both passed, inline | Both passed, inline | Default kitty settings |
+
+Run each order in a fresh session. Check the startup diagnostic for
+`transport`. Open a page that changes its background on keydown according to
+`event.shiftKey`. Send Shift+Enter through the outer terminal and check the
+rendered color. For tmux, use a right split with the status line on top,
+then resize it. The page should stay below the address bar in that split.
+Without the extra keyboard settings, kitty through tmux displayed the page
+but delivered plain Enter.
+
+In the second column of results, XTVERSION reported tmux with its version,
+Zellij(4601), libghostty and kitty(0.41.1), respectively. Only the tmux
+response triggers passthrough. Neither the Herdr nor the zmx reply uniquely
+identifies the multiplexer.

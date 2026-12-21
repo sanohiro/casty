@@ -204,11 +204,18 @@ never fall back. Forced shm requires a successful probe before Chrome starts.
 On macOS load only the architecture-specific optional Koffi prebuild when
 probing shm. Never invoke a compiler during install.
 
+SSH inside tmux: the startup size query includes XTVERSION when SSH is
+detected without a local tmux socket. A tmux reply enables passthrough for
+graphics and clipboard writes. Keep inline transfer and pane-local keyboard
+negotiation. At startup and resize, sample the outer cursor through passthrough
+after moving the pane cursor to two known positions. Accept the offset only
+if the outer cursor follows both moves. This requires the active pane.
+
 tmux (needs `allow-passthrough on`): graphics, the probe and its sentinel go
 through DCS passthrough, and tmux delivers the outer terminal's replies, so
 local tmux gets file transfer (inline through tmux stalls for seconds on busy
 pages). Each frame carries its own cursor move inside the passthrough, in outer
-coordinates from `tmux display` (pane offset, top status line), refreshed on
+coordinates from local `tmux display` or the SSH probe (pane offset, top status line), refreshed on
 resize: tmux syncs the outer cursor only when it redraws. OSC 52 writes also go
 through passthrough (tmux drops them by default); reads stay plain, since tmux
 consumes the outer reply. With `set-clipboard on`, tmux 3.3–3.6 returns its paste
@@ -252,6 +259,11 @@ plausible value (at most two cells).
   use passes; WezTerm and Ghostty interleave stray sideways reports
 - On macOS, `:where(:root) { overscroll-behavior-y: none }` (adopted sheet,
   top frame) stops the rubber band, which bounced on every wheel past an edge
+- Query Kitty keyboard support (`CSI ? u`) before the startup DA1. A reply,
+  including `CSI ? 0 u`, enables a flag 1 push for the window, popped at teardown.
+  Keep the query and mode changes local to the pane. In tmux without a reply,
+  request modifyOtherKeys mode 1 and accept both CSI u and xterm extended keys.
+  Passing a keyboard mode through to the outer terminal affects other panes.
 - Quit bypasses the input queue; page clicks cancel address-bar editing
 - Mac Option key: Unicode chars and legacy ESC b/f arrows are mapped via rawBindings.
   Explicit key bindings take priority when the terminal sends identical bytes for
