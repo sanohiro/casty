@@ -35,6 +35,19 @@ test('a forced refresh during capture is coalesced and delivered afterward', asy
   } finally { capture.cleanup(); }
 });
 
+test('screencast marks viewport changes for the inline sender', async () => {
+  const { client } = delayedClient();
+  const changes = [];
+  const stream = await startScreencast(client, { width: 800, height: 600, motion: true,
+    onFrame: (_, moved) => changes.push(moved) });
+  try {
+    for (const scrollOffsetY of [0, 0, 80, 80, 0]) {
+      client.emit('Page.screencastFrame', { data: 'png', metadata: { scrollOffsetY }, sessionId: 1 });
+    }
+    assert.deepEqual(changes, [false, false, true, false, true]);
+  } finally { stream.cleanup(); }
+});
+
 test('moving a pane during motion requests a frame even on a static page', async () => {
   const { client, captures } = delayedClient(), frames = [];
   const stream = await startScreencast(client, { width: 800, height: 600, motion: true, onFrame: data => frames.push(data) });

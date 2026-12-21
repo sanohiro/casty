@@ -382,6 +382,69 @@ The benchmark rejects unexpected transfer changes. With `--video` it skips
 the idle wheel trials. Inspect the saved `-video.png` and `-back.png` captures
 for the test pattern and the restored canvas.
 
+## Partial inline updates
+
+Use `CASTY_TRANSPORT=inline CASTY_TRACE_MOUSE=1 ./bin/casty URL` with a
+detailed background and a small changing region. Compare with
+`CASTY_PARTIAL=0`. For each `frame-sent`, compare `bytes` with `fullBytes`
+(base64 payload sizes before command framing and SSH). A return to the base
+can use just a placement deletion. Check scroll, resize, tab changes, a
+slow reader and exit for stale or missing pixels. Repeat through tmux with
+passthrough enabled.
+
+In Linux QEMU, change a 100 × 100 CSS px square on a 750 × 500 canvas of
+colored rectangles from green to red, blue, green and red. Check its color
+after each update and compare the page interior to full-frame captures.
+The ranges cover nonempty patches over loopback SSH, both directly and with
+tmux 3.5a on the server. Full payloads were 168,656–170,292 bytes.
+
+| Terminal | SSH | SSH + tmux | Patch payload (bytes) | Notes |
+|---|---|---|---:|---|
+| bcon 1.11.0 | Passed | Passed | 2,116–2,120 | Restored base |
+| Ghostty 1.4.0 | Passed | Passed | 23,516–23,692 | Up to one level of RGB rounding |
+| kitty 0.41.1 | Passed | Passed | 23,516–23,692 | Up to one level of RGB rounding |
+| Rio 0.5.32 | Passed | Passed | 2,116–2,120 | Restored base |
+| WezTerm 20240203 | Passed | Passed | 2,888–23,528 | Restored base |
+| iTerm2 | Pending | Pending | — | Check margins and Retina scaling |
+| [Rex](https://www.superlogical.com/rex/docs/what-is-rex) | Pending | Pending | — | Check local and remote servers, detach/reattach, resizing, keyboard flags and mouse coordinates |
+| [bunterm](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/images.js) | Pending | Pending | — | Check the Buninu client and Android input on hardware |
+
+For bunterm, a Linux harness replayed six casty updates through the upstream
+`ImageStore` with an alternate-screen buffer stub and a PNG decoder in place
+of Skia. The source pixels composed from its placements matched the six
+Chrome images, including replacement and removal. This does not exercise
+the PTY parser, Skia scaling, Android hardware or the fork's own runtime.
+
+### Inline replay and CDP checks
+
+The following isolated sender benchmark excludes capture, SSH encryption
+and terminal rendering. On Linux x64 with Node 24.18.0, capture RGB PNGs
+from Chrome Headless Shell 159.0.8154.59 with `optimizeForSpeed`. Draw a
+detailed canvas and vary a 20 × 15 CSS px rectangle at DPR 1.25. Preload
+a base and 13 variants, use 10 × 20 px cells, send the base and wait
+200 ms. Cycle the variants at 60 Hz for two seconds. Model stdout as a
+serial queue at 100 Mbit/s and call `frameAcknowledged` 20 ms after each
+write finishes. Count replies within the two seconds, excluding the base.
+Measure process CPU time and peak RSS growth from before the base until
+300 ms after replay. The peak includes the worker and allocator overhead.
+
+| Image | Mode | Updates acknowledged / 120 | CPU time | Peak RSS growth |
+|---|---|---:|---:|---:|
+| 1920 × 1080 | Full | 34 | 56 ms | 56 MiB |
+| 1920 × 1080 | Automatic | 119 | 584 ms | 45 MiB |
+| 3840 × 2160 | Full | 16 | 64 ms | 38 MiB |
+| 3840 × 2160 | Automatic | 118 | 1,379 ms | 70 MiB |
+
+With immediate replies and unlimited bandwidth, both modes delivered all
+120 updates at both sizes. Replaying 1080p with the viewport movement
+flag set also delivered all 120 without patches. Recheck on slower CPUs
+and with real links before extrapolating these results.
+
+On the same Chrome build, enable `LayerTree` and start a PNG screencast.
+Change a background, translate a composited layer, scroll, and draw into
+a canvas. Each produced a screencast frame but no `layerPainted` event.
+The screencast metadata tracked the main viewport scroll position.
+
 ## Held keys
 
 Linux QEMU, Chrome Headless Shell 156.0.8078.149. Record `keydown` and

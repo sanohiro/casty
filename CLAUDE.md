@@ -93,6 +93,7 @@ lib/input.js         Tab-level keyboard/mouse handling and key bindings
 lib/click.js         Trusted clicks for hint mode
 lib/swipe.js         Horizontal wheel history navigation at scroll edges
 lib/kitty.js         Kitty graphics protocol output (file/shm/inline transfer)
+lib/png-patch.js     Worker for cell-aligned partial inline PNG updates
 lib/mac-shm.js       Experimental POSIX shm via prebuilt Darwin Koffi bindings
 lib/urlbar.js        Address bar (always visible on line 1), page dialogs
 lib/tabbar.js        Bottom tab row layout and hit testing
@@ -229,6 +230,24 @@ The old frame loses only its placement (`d=i`); the next transmit of that id
 replaces its data. Rio lowers its image memory count only on such a
 replacement: freeing with `d=I` made it evict the new frame after ~320 MB.
 Slow output retains only the latest pending frame.
+
+For inline PNGs of at least 32 KiB in base64, a worker compares the current
+image to the last full frame. One replacement overlay covers all changes.
+The base uses IDs 1–2 and overlays use 3–4. Returning to the base only
+removes the overlay. A cache reset cancels outstanding comparisons.
+The first paint, other transports and unsupported PNGs use full frames.
+Set `CASTY_PARTIAL=0` to disable comparisons.
+
+Chrome's 8-bit RGB PNGs typically use the Up filter. Compare inflated
+scanlines before undoing the filter. Accumulate changed bytes modulo 256
+to detect differences that persist through identical filtered rows.
+Reconstruct only the first row of a crop. Use whole cells and keep an
+entire axis if its pixel size does not divide evenly across the grid.
+Send the full image if the patch covers over half the frame or saves
+less than 10%. Back off on CDP viewport movement, widespread changes,
+fast full-frame acknowledgements during sustained motion and comparisons
+that fall behind an idle link. No terminal-name checks are involved.
+
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
 waits for its reply (file/shm: 1 in flight, inline: 2, so SSH is not capped at one
 frame per round trip; 1 s timeout). After 3 unanswered, or when startup saw

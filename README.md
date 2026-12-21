@@ -264,6 +264,7 @@ At startup, `auto` selects the first available mode in the order shown below.
 | `inline` | Sends images directly to the terminal. |
 
 - SSH forces `inline` unless casty runs inside Zellij or Herdr on the server. [SSH test results](test/README.md#ssh-and-multiplexers)
+- In 2.x, `inline` can send just the changed area on detailed pages. If you see stale images, try `CASTY_PARTIAL=0 casty`. [Test results](test/README.md#partial-inline-updates)
 - `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
 - If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
 

@@ -114,7 +114,8 @@ async function runHoverTrial() {
 
   let capture;
   const frames = [];
-  let imageData = '';
+  let imageData = '', control;
+  const images = new Map();
   let geometry;
   let tracking = 0;
   process.stdout.write = value => {
@@ -125,8 +126,15 @@ async function runHoverTrial() {
         else if (tracking === parameter) tracking = 0;
       }
     }
+    let changed = false;
     for (const match of String(value).matchAll(/\x1b_G([^;]*);([^\x1b]*)\x1b\\/g)) {
+      if (match[1].includes('a=d')) {
+        if (match[1].includes('d=A')) images.clear();
+        else changed = images.delete(+match[1].match(/,i=(\d+)/)[1]) || changed;
+        continue;
+      }
       if (match[1].includes('a=T')) {
+        control = Object.fromEntries(match[1].split(',').map(pair => pair.split('=')));
         imageData = match[1].includes('t=f')
           ? readFileSync(Buffer.from(match[2], 'base64').toString()).toString('base64')
           : match[2];
@@ -135,12 +143,33 @@ async function runHoverTrial() {
       else continue;
       if (/\bm=1\b/.test(match[1])) continue;
       const png = pngPixels(imageData);
-      assert.equal(png.width, Math.round(geometry.width * geometry.zoom));
-      assert.equal(png.height, Math.round(geometry.height * geometry.zoom));
+      const [, row, col] = String(value).match(/\x1b\[(\d+);(\d+)H\x1b_Ga=T/);
+      const x = (+col - 1) * geometry.cellWidth, y = (+row - 2) * geometry.cellHeight;
+      const width = Math.round(geometry.width * geometry.zoom), height = Math.round(geometry.height * geometry.zoom);
+      if (!control.z) {
+        assert.equal(png.width, width);
+        assert.equal(png.height, height);
+      } else {
+        assert.equal(png.width, +control.c * geometry.cellWidth);
+        assert.equal(png.height, +control.r === geometry.rows ? height : +control.r * geometry.cellHeight);
+      }
+      images.set(+control.i, { png, x, y });
+      changed = true;
+    }
+    if (changed && images.size) {
+      // Sample the final composition after all placements and removals.
+      const layers = [...images.values()].reverse();
+      const color = (x, y) => {
+        for (const layer of layers) {
+          const dx = x - layer.x, dy = y - layer.y;
+          if (dx >= 0 && dy >= 0 && dx < layer.png.width && dy < layer.png.height) return layer.png.color(dx, dy);
+        }
+        assert.fail('Missing page pixels');
+      };
       frames.push({
-        a: png.color(200 * geometry.zoom, 150 * geometry.zoom).join(','),
-        b: png.color(200 * geometry.zoom, 250 * geometry.zoom).join(','),
-        rows: Array.from({ length: 7 }, (_, i) => png.color(390 * geometry.zoom, (116 + i * 32) * geometry.zoom).join(',')),
+        a: color(200 * geometry.zoom, 150 * geometry.zoom).join(','),
+        b: color(200 * geometry.zoom, 250 * geometry.zoom).join(','),
+        rows: Array.from({ length: 7 }, (_, i) => color(390 * geometry.zoom, (116 + i * 32) * geometry.zoom).join(',')),
       });
     }
     return true;
@@ -193,7 +222,7 @@ async function runHoverTrial() {
       inspectSizes = false;
       castSizes = [];
       if (capture) await stopScreencast(client, capture.cleanup);
-      geometry = { width: cols * 8, height: Math.round((rows - 1) * cellHeight / zoom), cellWidth, cellHeight, zoom };
+      geometry = { rows: rows - 1, width: cols * 8, height: Math.round((rows - 1) * cellHeight / zoom), cellWidth, cellHeight, zoom };
       setDisplaySize(cols, rows - 1);
       clearScreen();
       resetFrameCache();

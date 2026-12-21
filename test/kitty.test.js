@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Worker } from 'node:worker_threads';
+import { once } from 'node:events';
+import { decodePng } from '../scripts/e2e/harness.mjs';
 import crypto from 'node:crypto';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -68,7 +71,7 @@ test('clearScreen only deletes this window’s image inside tmux', async () => {
     captureStdout(() => kitty.sendFrame('abc'));
     const cleared = captureStdout(() => kitty.clearScreen());
     const remove = (n) => `\x1b_Ga=d,d=I,i=${kitty.windowImageId(n)},q=2;\x1b\\`;
-    assert.equal(cleared, tmuxWrap(remove(1) + remove(2)) + '\x1b[2J\x1b[H');
+    assert.equal(cleared, tmuxWrap(remove(1) + remove(2) + remove(3) + remove(4)) + '\x1b[2J\x1b[H');
   });
 });
 
@@ -188,7 +191,7 @@ for (const TERM_PROGRAM of ['ghostty', 'kitty', 'bcon']) {
   }
 }
 
-function noisePng(seed) {
+function noisePng(seed, width = 64, height = 32, edit) {
   function chunk(type, data) {
     const body = Buffer.concat([Buffer.from(type), data]);
     let crc = 0xffffffff;
@@ -203,21 +206,106 @@ function noisePng(seed) {
     return result;
   }
   const header = Buffer.alloc(13);
-  header.writeUInt32BE(64, 0);
-  header.writeUInt32BE(32, 4);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
   header[8] = 8;
   header[9] = 2;
-  const pixels = Buffer.alloc((64 * 3 + 1) * 32);
+  const pixels = Buffer.alloc((width * 3 + 1) * height);
   for (let i = 0; i < pixels.length; i++) {
-    if (i % 193 === 0) continue;
+    if (i % (width * 3 + 1) === 0) continue;
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     pixels[i] = seed >>> 24;
   }
+  edit?.(pixels);
   return Buffer.concat([
     Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header),
     chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0)),
   ]).toString('base64');
 }
+
+test('PNG Up comparisons preserve changes through unchanged filtered rows', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  const width = 200, height = 100, stride = width * 3 + 1;
+  const frame = (first, end) => noisePng(42, width, height, pixels => {
+    // Add the same offset down a column. Only its ends differ after filtering.
+    for (let row = first; row < end; row++) pixels[row * stride + 32] += 128;
+    for (let row = height - 1; row >= 0; row--) {
+      pixels[row * stride] = 2;
+      if (row) for (let i = 1; i < stride; i++) pixels[row * stride + i] -= pixels[(row - 1) * stride + i];
+    }
+  });
+  try {
+    const seed = frame(0, 0);
+    for (const [first, end] of [[20, 40], [20, 100], [0, 1], [99, 100]]) {
+      const data = frame(first, end);
+      worker.postMessage({ seed, data, cols: 20, rows: 10 });
+      const [patch] = await once(worker, 'message');
+      assert.equal(patch.col, 1);
+      assert.equal(patch.cols, 1);
+      assert.equal(patch.row, Math.floor(first / 10));
+      assert.equal(patch.rows, Math.ceil(end / 10) - patch.row);
+      const expected = decodePng(Buffer.from(data, 'base64'));
+      const actual = decodePng(Buffer.from(patch.data, 'base64'));
+      for (let y = 0; y < actual.height; y++) {
+        for (let x = 0; x < actual.width; x++) assert.deepEqual(actual.px(x, y), expected.px(x + 10, y + patch.row * 10));
+      }
+    }
+  } finally { await worker.terminate(); }
+});
+
+test('inline patches replace each other over one base and retire on reset', async () => {
+  for (const tmux of [false, true]) {
+    await withKitty({ SSH_CONNECTION: 'remote' }, async kitty => {
+      if (tmux) {
+        kitty.detectRemoteTmux('\x1bP>|tmux 3.5a\x1b\\');
+        kitty.setRemoteOrigin({ top: 2, left: 5 });
+      }
+      kitty.setDisplaySize(40, 10);
+      const base = noisePng(10, 400, 200);
+      const change = x => noisePng(10, 400, 200, pixels => {
+        for (let row = 40; row < 60; row++) pixels.fill(128, row * 1201 + 1 + x * 3, row * 1201 + 1 + (x + 10) * 3);
+      });
+      const original = process.stdout.write;
+      const output = [];
+      process.stdout.write = value => {
+        if (!String(value).startsWith('\x1b')) return original.call(process.stdout, value);
+        output.push(String(value)); return true;
+      };
+      async function send(data) {
+        kitty.sendFrame(data);
+        for (let i = 0; !output.length && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 5));
+        assert.equal(output.length, 1);
+        kitty.frameAcknowledged();
+        return output.shift();
+      }
+      try {
+        const id = kitty.windowImageId;
+        assert.ok((await send(base)).includes(`i=${id(1)},c=40,r=10`));
+        const first = await send(change(60));
+        assert.ok(first.includes(tmux ? '\x1b\x1b[6;12H' : '\x1b[4;7H'));
+        assert.ok(first.includes(`i=${id(3)},c=1,r=1,z=1;`));
+        assert.ok(first.length < 500);
+        const second = await send(change(390));
+        assert.ok(second.includes(`i=${id(4)},c=1,r=1,z=1;`));
+        assert.ok(second.includes(`a=d,d=i,i=${id(3)},`));
+        const restored = await send(base);
+        assert.ok(restored.includes(`a=d,d=i,i=${id(4)},`));
+        assert.ok(!restored.includes('a=T'));
+        await send(change(0));
+        kitty.sendFrame(change(20));
+        kitty.resetFrameCache();
+        const full = await send(base);
+        assert.ok(full.includes(`i=${id(2)},c=40,r=10`));
+        assert.ok(full.includes(`a=d,d=i,i=${id(3)},`));
+        assert.ok(full.includes(`a=d,d=i,i=${id(1)},`));
+        assert.ok((await send(noisePng(11, 400, 200))).includes(`i=${id(1)},c=40,r=10`));
+      } finally {
+        process.stdout.write = original;
+        kitty.cleanup();
+      }
+    });
+  }
+});
 
 // Runs Kitty's actual parser and graphics state without opening a GUI window.
 test('native Kitty retains a displayed image throughout chunked frame replacement', { skip: !process.env.CASTY_TEST_KITTY }, async () => {
