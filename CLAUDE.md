@@ -267,8 +267,10 @@ plausible value (at most two cells).
   Drop 16 when 8 is missing. Prefer associated text, then shifted and base
   layout information (4). Reconstruct missing text from key codes, Shift and
   Caps Lock using US punctuation when the layout is unknown.
-- With flag 2, keep page presses until release. Treat a second press of a held
-  key as auto-repeat. Release held keys on terminal blur, deactivation and
+- With flag 2, track physical presses across tabs. Normalize duplicate presses
+  before resolving shortcuts and keep repeats with the original input owner.
+  Send multi-character associated text via Input.insertText between key events.
+  Release held keys on terminal blur, deactivation and
   switches to casty UI. Navigation drops the previous document's keys.
   Unencoded text and legacy keys keep their immediate key-up.
 - Ask only the immediate terminal. In tmux without a keyboard reply, request
@@ -279,8 +281,9 @@ plausible value (at most two cells).
   Explicit key bindings take priority when the terminal sends identical bytes for
   Option+F and Option+Right. These fallbacks are enabled on macOS by default.
   Use `--mac-option` over SSH from a Mac.
-- Each casty window decodes its stdin stream once, across tab switches. An ambiguous
-  Esc prefix has a single 50 ms deadline for distinguishing a key from a split sequence.
+- Each casty window decodes its stdin stream once, across tab switches. Legacy Esc
+  prefixes have a single 50 ms deadline. With encoded Escape (flag 1 or 8),
+  wait up to 1 s for split Esc and CSI prefixes.
   Pending keystrokes belong to the document, editor, menu or dialog that received them.
   A focus change invalidates the old keystroke while the decoder still consumes the
   complete sequence. A mouse release finishes the original press. Paste stays attached

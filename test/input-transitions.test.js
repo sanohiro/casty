@@ -748,6 +748,76 @@ test('remote tmux cursor replies stay out of a paste started during resize', () 
   assert.equal(text(), 'abcdef\x1b[3;37R');
 }));
 
+test('Kitty releases survive a delayed prefix and a change of tab', () => terminal(async () => {
+  const first = tab({ keyboardFlags: 31 });
+  for (const prefix of ['\x1b', '\x1b[']) {
+    input('\x1b[119;;119u' + prefix);
+    await wait(80);
+    input('\x1b[119;1:3u'.slice(prefix.length));
+    await turn();
+  }
+  assert.equal(first.text(), 'ww');
+  assert.deepEqual(first.events.filter(e => e.type === 'keyUp').map(e => e.key), ['w', 'w']);
+  input('\x1b[119;;119u\x1b[');
+  await turn();
+  first.bar.setActive(false);
+  const next = tab({ keyboardFlags: 31 });
+  input('119;1:3u\x1b[119;;119u\x1b[119;1:3u');
+  await turn();
+  assert.equal(next.text(), 'w');
+}));
+
+test('Kitty repeats stay with the original editor or page', () => terminal(async () => {
+  const { bar, text } = tab({ keyboardFlags: 31 });
+  input('\x1b[119;;119u\x1b[108;3u\x1b[108;3:3u\x1b[119;;119u');
+  await turn();
+  input('\x1b[119;1:2;119u\x1b[119;1:3u');
+  await turn();
+  assert.equal(text(), 'w');
+  assert.equal(bar.text, 'https://home.test/');
+  input('\x1b[119;;119u\x1b[119;;119u\x1b[119;1:2;119u\x1b[119;1:3u');
+  await turn();
+  assert.equal(bar.text, 'www');
+}));
+
+test('holding Kitty Ctrl+C cancels editing once until physical release', () => terminal(async () => {
+  bindings['ctrl+c'] = 'quit';
+  let quits = 0;
+  process.on('SIGINT', () => quits++);
+  const { bar } = tab({ keyboardFlags: 31 });
+  input('\x1b[108;3u\x1b[108;3:3u\x1b[99;5;99u');
+  await turn();
+  assert.equal(bar.editing, false);
+  input('\x1b[99;5;99u\x1b[99;5:2;99u');
+  await turn();
+  assert.equal(quits, 0);
+  input('\x1b[99;5:3u\x1b[99;5;99u');
+  assert.equal(quits, 1);
+}));
+
+test('holding Kitty Ctrl+W closes only one tab and forwards new keys once', () => terminal(async () => {
+  bindings['ctrl+w'] = 'tab_close';
+  let closes = 0;
+  const tabs = {
+    row: () => 0, hasDialog: () => false, forward: event => next.bar.receive(event),
+    act: (action, _id, selected) => {
+      assert.equal(action, 'tab_close');
+      if (++closes > 1) return false;
+      first.bar.setActive(false);
+      next.bar.setActive(true);
+      selected(next.bar);
+    },
+  };
+  const first = tab({ tabs, keyboardFlags: 31 }), next = tab({ tabs, keyboardFlags: 31 });
+  input('\x1b[119;5u\x1b[100;;100u\x1b[100;1:3u');
+  await turn();
+  input('\x1b[119;5u\x1b[119;5:2u\x1b[119;5:3u');
+  await turn();
+  assert.equal(closes, 1);
+  assert.equal(next.text(), 'd');
+  assert.equal(next.events.filter(e => e.type === 'keyUp').length, 1);
+}));
+
 test('Kitty events preserve simultaneous presses, auto-repeat and independent releases', () => terminal(async () => {
   const { events, text } = tab({ keyboardFlags: 31 });
   input('\x1b[119;;119u\x1b[A\x1b[119;1:');

@@ -401,7 +401,11 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
         ['keydown', 'w', false], ['keydown', 'd', false], ['keydown', 'd', true],
         ['keydown', 'd', true], ['keyup', 'w', false], ['keyup', 'd', false],
       ]);
-      assert.equal(await evaluate('document.querySelector("textarea").value'), 'wddd');
+      bar.receive('\x1b[97;1;97:98:99:100:101u');
+      bar.receive('\x1b[97;1:3u');
+      for (let i = 0; i < 100 && await evaluate('keys.length') < 8; i++) await delay(10);
+      assert.deepEqual(await evaluate('keys.slice(6)'), [['keydown', 'a', false], ['keyup', 'a', false]]);
+      assert.equal(await evaluate('document.querySelector("textarea").value'), 'wdddabcde');
     } finally {
       bar.setActive(false);
       process.stdin.pause();
