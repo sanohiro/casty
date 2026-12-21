@@ -406,6 +406,61 @@ test('fast file replies skip sustained PNG comparisons until motion settles', as
   });
 });
 
+test('slow inline replies keep comparison backoff until the source goes idle', async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setDisplaySize(40, 10);
+    const edit = n => noisePng(11, 400, 200, pixels => { pixels[1] = n; });
+    const send = n => captureStdout(() => kitty.sendFrame(edit(n)));
+    try {
+      await frameOutput(kitty, noisePng(10, 400, 200));
+      now += 50;
+      await frameOutput(kitty, edit(0)); // Broad change starts a 500 ms backoff.
+
+      // Fill both inline slots. Only the newest edit survives the wait.
+      now += 10;
+      assert.ok(send(1).endsWith(DA1));
+      now += 10;
+      assert.ok(send(2).endsWith(DA1));
+      now += 100;
+      assert.equal(send(3), '');
+      now += 100;
+      assert.equal(send(4), '');
+      now += 100;
+      const output = captureStdout(() => kitty.frameAcknowledged());
+      assert.ok(output.includes(edit(4).slice(0, 128)), '300 ms between writes must not restart comparisons');
+      kitty.frameAcknowledged();
+      kitty.frameAcknowledged();
+
+      now += 150; // 250 ms since the last arrival, only 150 ms since the write.
+      assert.ok((await frameOutput(kitty, edit(5))).includes('z=1'));
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('an identical frame does not extend comparison backoff', async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setDisplaySize(40, 10);
+    const base = separatedPng();
+    try {
+      await frameOutput(kitty, noisePng(10, 400, 200));
+      now += 50;
+      await frameOutput(kitty, base);
+      now += 100;
+      assert.equal(captureStdout(() => kitty.sendFrame(base)), '');
+      kitty.holdFrames();
+      now += 100;
+      assert.equal(captureStdout(() => kitty.sendFrame(base)), '');
+      assert.equal(captureStdout(() => kitty.holdFrames(false)), '');
+      now += 50;
+      assert.ok((await frameOutput(kitty, separatedPng(2))).includes('z=1'));
+    } finally { kitty.cleanup(); }
+  });
+});
+
 test('a small change immediately after viewport movement can use a patch', async () => {
   await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
     kitty.setDisplaySize(40, 10);

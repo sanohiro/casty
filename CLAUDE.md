@@ -274,10 +274,13 @@ During continuous motion, retry after 500, 1000 and then 2000 ms when
 a patch fails or three successive crops cost more time than the estimated
 transfer savings. The estimate scales the last full-frame acknowledgement
 time by the fraction of bytes saved and includes round-trip latency.
-A 250 ms gap resets the backoff. After six gaps below 100 ms, skip
-comparisons if the last full frame was acknowledged in under 8 ms inline
-or 5 ms over file/shm and no reply is pending. Cancel a late comparison
-when the link is idle and a newer frame arrives.
+A gap of at least 250 ms between distinct frames from Chrome resets the
+backoff. Count changes even when a newer frame replaces them in the queue.
+Draining the queue and receiving duplicates do not count as new changes.
+Measure fast output separately. After six gaps below 100 ms between frames
+ready for output, skip comparisons if the last full frame was acknowledged
+in under 8 ms inline or 5 ms over file/shm and no reply is pending.
+Cancel a late comparison when the link is idle and a newer frame arrives.
 LayerTree paint events can miss visible changes (see test/README.md).
 
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame

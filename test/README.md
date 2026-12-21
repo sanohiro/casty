@@ -480,6 +480,26 @@ modes delivered 32 updates. Total output including the base fell from
 974 to 81 kB and sender CPU rose from 13 to 74 ms. This excludes SSH
 encryption and receiver work.
 
+To check comparison backoff on a slow link, replay 120 updates at 30 Hz
+over the simulated inline link above. Count worker messages carrying a
+candidate PNG, including the final queued frame. Exclude the initial base.
+Compare against `0849872`. Replies count only the first four seconds.
+
+| 1080p scene | Link | Comparisons before | Comparisons after | Replies in both runs |
+|---|---:|---:|---:|---:|
+| Camera pan | 10 Mbit/s | 14 | 4 | 12 |
+| Camera pan | 30 Mbit/s | 4 | 4 | 36 |
+| Square and score | 10 Mbit/s | 120 | 120 | 120 |
+| Square and score | 30 Mbit/s | 120 | 120 | 120 |
+
+The pan used full frames throughout. Every square and score update used
+patches. The slow pan left about 330 ms between writes while Chrome frames
+arrived every 33 ms. The queue must preserve the comparison backoff across
+these delays and allow a new comparison after 250 ms of source inactivity.
+In three paired runs of the 10 Mbit/s pan on Linux x64 with Node 24.18.0,
+median sender CPU time fell from 120 to 90 ms. Measure `process.cpuUsage()`
+from the first update through the final reply, excluding the initial base.
+
 ### Inline replay and CDP checks
 
 This earlier single-rectangle sender benchmark excludes capture, SSH encryption
