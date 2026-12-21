@@ -155,6 +155,8 @@ A Mac sends Option as characters (Option+L is `¬`), which casty on a remote hos
 
 ### Address Bar
 
+Type `/zoom 125` for 125% tab zoom (50–200%). Use `/zoom +`, `/zoom -`, or `/zoom reset` to step or reset. `/zoom` shows the current level. Optional key actions are `zoom_in`, `zoom_out`, and `zoom_reset`.
+
 **Alt+L** edits the URL. Other text becomes a search. `/b` lists bookmarks and `/b query` opens the first bookmark whose name or URL contains the query. Right-click the bar for Back, Forward, Reload and Home.
 
 <p><img src="docs/screenshot-address-menu.png" alt="Address bar menu with Back, Forward, Reload, and Home" width="780"></p>

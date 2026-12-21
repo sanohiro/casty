@@ -109,6 +109,11 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
 
   await until(() => js("document.querySelector('.bookmark strong')?.textContent === 'Example'"), 'legacy bookmark');
   await until(() => output.includes('casty://bookmarks'), 'friendly address');
+  const originalWidth = await js('innerWidth');
+  address('/zoom 125');
+  await until(() => js('innerWidth === ' + Math.round(originalWidth / 1.25)), 'page zoom');
+  address('/zoom reset');
+  await until(() => js('innerWidth === ' + originalWidth), 'page zoom reset');
   await click('.bookmark .address');
   await until(() => js(`location.href === ${JSON.stringify(base + '/')}`), 'bookmark destination');
   address('/b');

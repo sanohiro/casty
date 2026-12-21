@@ -54,6 +54,7 @@ Address bar:
   Type a URL or search query, then Enter
   /b               Open casty://bookmarks
   /b query         Open the first matching bookmark
+  /zoom 125        Set tab zoom (50–200%, +, -, reset)
   casty://settings  Open settings and clear the browser cache
 
 Config: ~/.casty/config.json
@@ -453,11 +454,36 @@ async function main() {
     return transition;
   }
   const tabRow = () => tabs.size > 1 && geometry.rows >= 3 ? geometry.rows : 0;
-  function viewport() {
+  function zoomTab(tab, value) {
+    return changeView(async () => {
+      if (tab !== active) return;
+      const levels = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
+      const current = tab.percent ?? 100;
+      const percent = value === '+' ? levels.find(n => n > current) ?? current
+        : value === '-' ? levels.findLast(n => n < current) ?? current
+        : value === 'reset' ? 100 : value ? Number(value.replace('%', '')) : current;
+      if (percent !== current && percent >= 50 && percent <= 200) {
+        const previous = tab.view;
+        tab.percent = percent;
+        try { await display(tab, 'zoom'); }
+        catch (error) {
+          tab.percent = current;
+          tab.view = previous;
+          tab.input.updateCellSize(geometry.cellWidth, geometry.cellHeight, previous.zoom);
+          await tab.client.setViewport({ ...previous, nativeScale: browser.nativeScale });
+          await startStream(tab, false);
+          throw error;
+        } finally { tab.input.ready(); }
+      } else stream?.redraw();
+      tab.input.flash(percent < 50 || percent > 200 ? 'Zoom range: 50–200%' : 'Zoom: ' + percent + '%', 1600);
+    });
+  }
+  function viewport(tab = active) {
+    const zoom = geometry.zoom * ((tab?.percent ?? 100) / 100);
     const rows = Math.max(1, geometry.rows - 1 - Number(!!tabRow()));
     const pixels = rows * geometry.cellHeight;
-    return { rows, pixels, width: Math.max(1, Math.round(geometry.width / geometry.zoom)),
-      height: Math.max(1, Math.round(pixels / geometry.zoom)) };
+    return { rows, pixels, zoom, width: Math.max(1, Math.round(geometry.width / zoom)),
+      height: Math.max(1, Math.round(pixels / zoom)) };
   }
   function drawTabs(force = false) {
     if (shuttingDown || !active) return;
@@ -578,6 +604,7 @@ async function main() {
       },
       () => tab === active && stream?.noteMotion(),
       { keyboardFlags, macOption, lineScroll: config.scrollStep === 'line' || (config.scrollStep === 'auto' && macOption), pages, initiallyActive: tab === active, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
+        zoom: value => zoomTab(tab, value),
         dialogChanged: () => drawTabs(),
         hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
         beginLink: background => peer.request('beginLink', { id, background }),
@@ -645,7 +672,7 @@ async function main() {
   async function startStream(tab, motion) {
     if (paneHidden) return;
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
-      adaptiveResolution: config.adaptiveResolution,
+      adaptiveResolution: config.adaptiveResolution, displayScale: geometry.zoom,
       playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && kitty.transport !== 'inline'),
       onFrame(data, moved) {
         if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;
@@ -662,7 +689,7 @@ async function main() {
   async function display(tab, resize = false, selected) {
     if (shuttingDown || !tab) return false;
     if (!resize && tab === active && stream) return;
-    const { rows, width, height } = viewport();
+    const { rows, width, height, zoom } = viewport(tab);
     const previous = active;
     const stopped = stopStream();
     tab.input?.ready(false);
@@ -685,7 +712,7 @@ async function main() {
       if (!previous) clearScreen();
       else if (resize === 'terminal') clearForResize();
       else resetFrameCache();
-      tab.input.updateCellSize(geometry.cellWidth, geometry.cellHeight, geometry.zoom);
+      tab.input.updateCellSize(geometry.cellWidth, geometry.cellHeight, zoom);
       tab.input.render();
       drawTabs(resize === 'terminal');
       if (tab.opening) {
@@ -693,12 +720,12 @@ async function main() {
           if (tab === active && tab.opening) clearPageFrame();
         }, Math.max(0, tab.opening + 400 - Date.now()));
       }
-      if (tab.view.width !== width || tab.view.height !== height || tab.view.zoom !== geometry.zoom) {
-        const view = { width, height, zoom: geometry.zoom };
+      if (tab.view.width !== width || tab.view.height !== height || tab.view.zoom !== zoom) {
+        const view = { width, height, zoom };
         await tab.client.setViewport({ ...view, nativeScale: browser.nativeScale });
         tab.view = view;
       }
-      traceMouse('viewport', { width, height, zoom: geometry.zoom, cols: geometry.cols, rows: geometry.rows, sizeSource: geometry.sizeSource });
+      traceMouse('viewport', { width, height, zoom, cols: geometry.cols, rows: geometry.rows, sizeSource: geometry.sizeSource });
       if (shuttingDown) return;
       tab.repaintPaused = !!resize && tab.paused;
       // A paused editor needs a screenshot of the committed viewport.
@@ -716,13 +743,13 @@ async function main() {
         previous.input.render();
         drawTabs(true);
         await startStream(previous, false);
-      } else if (resize !== 'terminal' && tab.view && !shuttingDown) {
+      } else if (resize !== 'terminal' && resize !== 'zoom' && tab.view && !shuttingDown) {
         await startStream(tab, false);
       }
       throw err;
     } finally {
       // Terminal resizes release their input after any geometry rollback.
-      if (!shuttingDown && resize !== 'terminal') active?.input?.ready();
+      if (!shuttingDown && resize !== 'terminal' && resize !== 'zoom') active?.input?.ready();
     }
     for (const item of tabs.values()) loadIcon(item);
   }
@@ -925,7 +952,7 @@ async function main() {
         if (shuttingDown) return;
         geometry = previous;
         setDisplaySize(previous.cols, viewport().rows);
-        active?.input?.updateCellSize(previous.cellWidth, previous.cellHeight, previous.zoom);
+        active?.input?.updateCellSize(previous.cellWidth, previous.cellHeight, previousView?.zoom ?? previous.zoom);
         active?.input?.render();
         drawTabs(true);
         if (previousView && active && !stream && !shuttingDown) {
