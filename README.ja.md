@@ -107,6 +107,8 @@ set -s extended-keys on
 - tmux 3.7 以降では `set -s set-clipboard on` と `set -s get-clipboard request` を追加します。端末側でも OSC 52 の読み取りを許可してください。
 - tmux 3.3〜3.6 では `set -s set-clipboard on` で tmux の最新バッファを貼り付けます。システムのクリップボードから貼り付けるには端末の貼り付け操作を使います。
 
+tmux の状態を取得できる場合、どのクライアントにも表示されないウィンドウや他ペインの拡大で隠れたペインでは画像取得を休止します。音声は継続します。
+
 tmux 内で casty を起動すると、同じ大きさのペインを入れ替えたときも画像が自動で移動します。tmux 内から SSH を起動し、画像が元の位置に残った場合はペインをリサイズしてください。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
 
 ローカル接続と SSH 接続を切り替えた場合は、casty を再起動してください。

@@ -106,6 +106,7 @@ Reload the configuration and reconnect to tmux. If both shortcuts still send Ent
 
 - On tmux 3.7 or later, add `set -s set-clipboard on` and `set -s get-clipboard request` on separate lines. Enable OSC 52 reads in the terminal as well.
 - On tmux 3.3–3.6, `set -s set-clipboard on` pastes the newest tmux buffer. Use the terminal’s paste shortcut for the system clipboard.
+- When casty can query tmux, it pauses capture while no client shows the window or another pane is zoomed. Audio continues.
 - casty follows equal-sized pane swaps automatically when run inside tmux. If you start SSH inside tmux and the image stays at the old position, resize the pane.
 - Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty (`TERM=xterm-ghostty`), copy it once with `infocmp -x xterm-ghostty | ssh SERVER tic -x -`.
 
