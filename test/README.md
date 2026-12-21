@@ -792,3 +792,9 @@ In the second column of results, XTVERSION reported tmux with its version,
 Zellij(4601), libghostty and kitty(0.41.1), respectively. Only the tmux
 response triggers passthrough. Neither the Herdr nor the zmx reply uniquely
 identifies the multiplexer.
+
+Run `npm run bench:actions -- --reps 25 --verify` on macOS to sample
+the clicked button in window screenshots. Visible times include screenshot
+overhead and are upper bounds. Other frame times measure writes and may
+include unrelated animation. P95 requires 20 successful samples per row.
+Use the JSON output directory for sample and miss counts.
