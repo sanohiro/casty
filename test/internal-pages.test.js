@@ -114,6 +114,12 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await until(() => js('innerWidth === ' + Math.round(originalWidth / 1.25)), 'page zoom');
   address('/zoom reset');
   await until(() => js('innerWidth === ' + originalWidth), 'page zoom reset');
+  cli.stdin.write('\x1b[?997;');
+  await sleep(10);
+  cli.stdin.write('1n');
+  await until(() => js('matchMedia("(prefers-color-scheme: dark)").matches'), 'live dark scheme');
+  cli.stdin.write('\x1b[?997;2n');
+  await until(() => js('matchMedia("(prefers-color-scheme: light)").matches'), 'live light scheme');
   await click('.bookmark .address');
   await until(() => js(`location.href === ${JSON.stringify(base + '/')}`), 'bookmark destination');
   address('/b');
@@ -183,6 +189,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await click('summary');
   const adaptive = 'document.forms.settings.adaptiveResolution.checked';
   assert.equal(await js(adaptive), false);
+  await fill('[name=appearance]', 'dark');
   await click('[name=adaptiveResolution]');
   await fill('[name=headlessShellPath]', join(dir, 'missing-executable'));
   await click('#save');
@@ -196,6 +203,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(read('config').custom, 'preserved');
   assert.equal(read('config').language, 'ja-JP');
   assert.equal(read('config').media, true);
+  assert.equal(read('config').appearance, 'dark');
   assert.equal(read('config').adaptiveResolution, true);
 
   const tabs = async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).filter(tab => tab.type === 'page');
