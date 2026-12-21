@@ -356,6 +356,8 @@ test('foreground popup handshakes preserve early hint input and restore the term
   cli.stderr.resume();
   await waitFor(() => screen.includes('\x1b[?u\x1b[c'), 2000, 'keyboard query before DA1');
   cli.stdin.write('\x1b[6;20;10t\x1b[?0u\x1b[?1;2c');
+  await waitFor(() => screen.includes('\x1b[>31u\x1b[?u\x1b[<u\x1b[c'), 2000, 'probe and restore flags');
+  cli.stdin.write('\x1b[?9u\x1b[?1;2c'); // All keys without associated text must fall back.
   await waitFor(() => screen.includes('Ready | casty'), 6000, 'first tab');
   assert.ok(screen.includes('\x1b[>1u'));
   cli.stdin.write('o');
@@ -377,7 +379,7 @@ test('foreground popup handshakes preserve early hint input and restore the term
   cli.send('leave');
   assert.equal((await exit)[0], 0);
   assert.equal(screen.split('\x1b[>1u').length, 2);
-  assert.equal(screen.split('\x1b[<u').length, 2);
+  assert.equal(screen.split('\x1b[<u').length, 3);
   assert.ok(messages.some(m => m.raw === false));
   assert.ok(!messages.slice(restored).some(m => m.raw === true));
 });
@@ -586,7 +588,7 @@ test('SSH inside tmux measures the outer pane offset and keeps keyboard modes lo
   await waitFor(() => screen.includes('\x1bPtmux;\x1b\x1b[3;37H\x1b\x1b_Ga=T'), 6000, 'positioned image');
   assert.ok(screen.includes('\x1b[>4;1m'));
   assert.ok(!screen.includes('\x1b[?1016h'));
-  assert.ok(!screen.includes('\x1b[>1u'));
+  assert.ok(!screen.includes('\x1b[>1u') && !screen.includes('\x1b[>31u'));
   cli.stdin.write('\x1b[?62;c\x11');
   assert.equal((await exit)[0], 0);
   assert.ok(screen.includes('\x1b[>4m'));

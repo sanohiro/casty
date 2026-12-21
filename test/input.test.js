@@ -945,3 +945,14 @@ test('key names normalize; an unknown modifier never binds the plain key', async
   assert.equal(normalizeKeyName('cmd+left'), null);
   assert.equal(normalizeKeyName('super+left'), null);
 });
+
+test('Kitty flags require disambiguation and preserve text on partial implementations', async () => {
+  const { selectKeyboardFlags, keyboardReport } = await import('../lib/kitty-keyboard.js');
+  for (const [reported, expected] of [[0, 0], [2, 0], [1, 1], [3, 3], [7, 7], [15, 7], [19, 3], [27, 27], [31, 31]]) {
+    assert.equal(selectKeyboardFlags(reported), expected);
+  }
+  assert.equal(keyboardReport('\x1b[97;1;13u').text, undefined);
+  assert.equal(keyboardReport('\x1b[0;;1114112u').text, undefined);
+  assert.equal(keyboardReport('\x1b[1;1:4A'), undefined);
+  assert.equal(keyboardReport('\x1b[1;2R'), undefined);
+});

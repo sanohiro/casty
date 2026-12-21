@@ -88,6 +88,7 @@ lib/upload.js        Upload dialog paths: completion, wildcards and checks
 lib/media.js         Camera/mic capture via ffmpeg, WebSocket relay to pages
 lib/terminal-input.js  Window-level terminal input decoding, paste and clipboard replies
 lib/terminal-text.js Control-character stripping for displayed text
+lib/kitty-keyboard.js Kitty keyboard flags, event reports and modifier keys
 lib/input.js         Tab-level keyboard/mouse handling and key bindings
 lib/click.js         Trusted clicks for hint mode
 lib/swipe.js         Horizontal wheel history navigation at scroll edges
@@ -259,10 +260,17 @@ plausible value (at most two cells).
   use passes; WezTerm and Ghostty interleave stray sideways reports
 - On macOS, `:where(:root) { overscroll-behavior-y: none }` (adopted sheet,
   top frame) stops the rubber band, which bounced on every wheel past an edge
-- Query Kitty keyboard support (`CSI ? u`) before the startup DA1. A reply,
-  including `CSI ? 0 u`, enables a flag 1 push for the window, popped at teardown.
-  Keep the query and mode changes local to the pane. In tmux without a reply,
-  request modifyOtherKeys mode 1 and accept both CSI u and xterm extended keys.
+- Query Kitty keyboard support (`CSI ? u`) before the startup DA1. Only after a
+  reply, push 31, query the active flags and pop in one write before a second
+  DA1. Use the reported subset for the window and pop on exit. Require flag 1
+  for disambiguation and pair flag 8 (all keys) with 16 (associated text) so
+  text input survives. Flag 4 supplies shifted and base-layout keys.
+- With flag 2, keep page presses until release. Treat a second press of a held
+  key as auto-repeat. Release held keys on terminal blur, deactivation and
+  switches to casty UI. Navigation drops the previous document's keys.
+  Unencoded text and legacy keys keep their immediate key-up.
+- Ask only the immediate terminal. In tmux without a keyboard reply, request
+  modifyOtherKeys mode 1 and accept both CSI u and xterm extended keys.
   Passing a keyboard mode through to the outer terminal affects other panes.
 - Quit bypasses the input queue; page clicks cancel address-bar editing
 - Mac Option key: Unicode chars and legacy ESC b/f arrows are mapped via rawBindings.

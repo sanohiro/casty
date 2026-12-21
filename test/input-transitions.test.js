@@ -495,13 +495,19 @@ test('Escape preserves IME text and unfinished protocol headers recover their li
 
 test('Backspace edits an early hint label while waiting for the document', () => terminal(async () => {
   let labels;
-  const {bar,events,text} = tab({}, (_method,p) => ({
+  const {bar,events,text} = tab({ keyboardFlags: 31 }, (_method,p) => ({
     result:{value:p.expression?.includes('const CLICKABLE') ? JSON.stringify(labels) : {x:20,y:20}},
   }));
-  for (const label of ['s', 'ss']) {
+  for (const label of ['s', 'ss', 'sa']) {
     labels = [{id:'0',label:'a'}, {id:'1',label}];
     bar.waitForDocument(true);
-    input('ƒ'); input('a\x7f' + label); await turn();
+    if (label === 'sa') {
+      input('\x1b[102;3u\x1b[102;3:3u\x1b[97;;97u\x1b[97;1:3u\x1b[127u\x1b[127;1:3u');
+      input('\x1b[115;;115u\x1b[115;1:3u\x1b[97;;97u\x1b[97;1:3u');
+    } else {
+      input('ƒ'); input('a\x7f' + label);
+    }
+    await turn();
     bar.waitForDocument(false); await turn();
     assert.ok(events.some(e => e.expression?.includes('data-casty-hint-id="1"')));
     assert.equal(events.filter(e => e.type === 'mouseReleased').length, 1);
@@ -740,4 +746,64 @@ test('remote tmux cursor replies stay out of a paste started during resize', () 
   input('\x1b[200~\x1b[3;37R\x1b[201~');
   await turn();
   assert.equal(text(), 'abcdef\x1b[3;37R');
+}));
+
+test('Kitty events preserve simultaneous presses, auto-repeat and independent releases', () => terminal(async () => {
+  const { events, text } = tab({ keyboardFlags: 31 });
+  input('\x1b[119;;119u\x1b[A\x1b[119;1:');
+  input('2;119u\x1b[1;1:3A\x1b[119;1:3u');
+  await turn();
+  assert.equal(text(), 'ww');
+  assert.deepEqual(events.filter(e => e.type && e.type !== 'char').map(e => [e.type, e.key, !!e.autoRepeat]), [
+    ['rawKeyDown', 'w', false], ['rawKeyDown', 'ArrowUp', false],
+    ['rawKeyDown', 'w', true], ['keyUp', 'ArrowUp', false], ['keyUp', 'w', false],
+  ]);
+}));
+
+test('Kitty associated text, alternate layouts and releases respect editor boundaries', () => terminal(async () => {
+  const { bar, events, text } = tab({ keyboardFlags: 31 });
+  input('\x1b[57441;2u\x1b[49:43;2;43u\x1b[49;2:3u\x1b[57441;1:3u\x1b[0;;12354:12356u');
+  await turn();
+  assert.equal(text(), '+あい');
+  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.code]), [['Shift', 'ShiftLeft'], ['+', 'Digit1']]);
+  input('\x1b[1083::108;3u\x1b[1083::108;3:3u\x1b[97:65;2;65u\x1b[97;2:3u\x1b[0;;12354u');
+  await turn();
+  assert.equal(bar.text, 'Aあ');
+  input('\x1b[127::8;1;8u\x1b[127::8;1:3u');
+  await turn();
+  assert.equal(bar.text, 'A');
+  input('\x1b[27u\x1b[27;1:3u');
+  await turn();
+  assert.equal(bar.editing, false);
+  assert.equal(events.filter(e => e.type === 'keyUp').length, 2);
+  assert.equal(text(), '+あい');
+}));
+
+test('Kitty held keys end on blur and deactivation and never quit from a release', () => terminal(async () => {
+  const first = tab({ keyboardFlags: 31 });
+  let quits = 0;
+  process.on('SIGINT', () => quits++);
+  input('\x1b[119;1;119u\x1b[O\x1b[119;1:3u\x1b[57442;5u');
+  await turn();
+  first.bar.setActive(false);
+  const next = tab({ keyboardFlags: 31 });
+  input('\x1b[57442;1:3u\x1b[113;5:3u\x1b[119;1:2;119u');
+  await turn();
+  assert.deepEqual(first.events.filter(e => e.type === 'keyUp').map(e => e.key), ['w', 'Control']);
+  assert.equal(next.events.some(e => e.type), false);
+  assert.equal(quits, 0);
+  input('\x1b[113;5;113u');
+  assert.equal(quits, 1);
+}));
+
+test('partial Kitty event support keeps text and modified Enter usable without releases', () => terminal(async () => {
+  const { events, text } = tab({ keyboardFlags: 3 });
+  input('a\x1b[97;1:3u\x1b[13;2u\x1b[13;2u\x1b[A');
+  await turn();
+  assert.equal(text(), 'a\r\r');
+  assert.deepEqual(events.filter(e => e.type === 'keyUp').map(e => e.key), ['a', 'Enter', 'Enter']);
+  input('\x1b[1;1:3A');
+  await turn();
+  assert.equal(events.at(-1).type, 'keyUp');
+  assert.equal(events.at(-1).key, 'ArrowUp');
 }));

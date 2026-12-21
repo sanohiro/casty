@@ -136,7 +136,7 @@ casty   # opens home page
 
 Bindings are configurable in `~/.casty/keys.json`; set `"ctrl+c": "none"` to pass Ctrl+C to the page.
 
-In casty 2.x, pages can distinguish **Shift+Enter**, **Ctrl+Enter** and **Enter** on supported terminals, including over SSH. If the terminal drops the modifiers, the page still receives Enter. See the settings for [tmux](#tmux), [WezTerm](#wezterm) and [Ghostty](#ghostty).
+In casty 2.x, supported terminals let pages distinguish **Shift+Enter**, **Ctrl+Enter** and **Enter**. Pages can also track held keys, repeats and releases, including over SSH. For games that need simultaneous keys, run outside tmux. See [tested terminals](test/README.md#held-keys) and the settings for [tmux](#tmux), [WezTerm](#wezterm) and [Ghostty](#ghostty).
 
 On macOS, Option works as Alt; use `--no-mac-option` to type characters such as **ç** with Option instead.
 
