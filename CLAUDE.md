@@ -262,9 +262,11 @@ plausible value (at most two cells).
   top frame) stops the rubber band, which bounced on every wheel past an edge
 - Query Kitty keyboard support (`CSI ? u`) before the startup DA1. Only after a
   reply, push 31, query the active flags and pop in one write before a second
-  DA1. Use the reported subset for the window and pop on exit. Require flag 1
-  for disambiguation and pair flag 8 (all keys) with 16 (associated text) so
-  text input survives. Flag 4 supplies shifted and base-layout keys.
+  DA1. Use the reported subset for the window and pop on exit. Keep all-key
+  reporting (8) even without associated text (16), as in bunterm's mask 11.
+  Drop 16 when 8 is missing. Prefer associated text, then shifted and base
+  layout information (4). Reconstruct missing text from key codes, Shift and
+  Caps Lock using US punctuation when the layout is unknown.
 - With flag 2, keep page presses until release. Treat a second press of a held
   key as auto-repeat. Release held keys on terminal blur, deactivation and
   switches to casty UI. Navigation drops the previous document's keys.

@@ -807,3 +807,28 @@ test('partial Kitty event support keeps text and modified Enter usable without r
   assert.equal(events.at(-1).type, 'keyUp');
   assert.equal(events.at(-1).key, 'ArrowUp');
 }));
+
+test('bunterm mask 11 preserves game key lifetimes and reconstructs editor text', () => terminal(async () => {
+  const { events, text, bar } = tab({ keyboardFlags: 11 });
+  input('\x1b[119u\x1b[100u\x1b[100;1:2u');
+  await turn();
+  assert.equal(text(), 'wdd');
+  assert.ok(!events.some(e => e.type === 'keyUp'));
+  input('\x1b[119;1:3u\x1b[100;1:3u');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'keyUp').map(e => e.key), ['w', 'd']);
+  input('\x1b[108;3u\x1b[108;3:3u');
+  input('\x1b[97;65u\x1b[97;65:3u\x1b[98;66u\x1b[98;66:3u\x1b[49;2u\x1b[49;2:3u');
+  input('\x1b[233;2u\x1b[233;2:3u\x1b[12354u\x1b[12354;1:3u');
+  await turn();
+  assert.equal(bar.text, 'Ab!Éあ');
+  assert.equal(text(), 'wdd');
+}));
+
+test('all-key reporting without event types uses taps and respects layout and text priority', () => terminal(async () => {
+  const { events, text } = tab({ keyboardFlags: 13 });
+  input('\x1b[49:43;2u\x1b[97:65;66u\x1b[98;65u\x1b[99;5u');
+  await turn();
+  assert.equal(text(), '+aB');
+  assert.deepEqual(events.filter(e => e.type === 'keyUp').map(e => e.key), ['+', 'a', 'B', 'c']);
+}));

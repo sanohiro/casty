@@ -357,10 +357,10 @@ test('foreground popup handshakes preserve early hint input and restore the term
   await waitFor(() => screen.includes('\x1b[?u\x1b[c'), 2000, 'keyboard query before DA1');
   cli.stdin.write('\x1b[6;20;10t\x1b[?0u\x1b[?1;2c');
   await waitFor(() => screen.includes('\x1b[>31u\x1b[?u\x1b[<u\x1b[c'), 2000, 'probe and restore flags');
-  cli.stdin.write('\x1b[?9u\x1b[?1;2c'); // All keys without associated text must fall back.
+  cli.stdin.write('\x1b[?11u\x1b[?1;2c'); // bunterm supports all keys without associated text.
   await waitFor(() => screen.includes('Ready | casty'), 6000, 'first tab');
-  assert.ok(screen.includes('\x1b[>1u'));
-  cli.stdin.write('o');
+  assert.ok(screen.includes('\x1b[>11u\x1b[?1004h'));
+  cli.stdin.write('\x1b[111u\x1b[111;1:3u');
   await waitFor(() => messages.includes('popup waiting'), 3000, 'foreground popup is connecting');
   cli.stdin.write('\x1bfa');
   await waitFor(() => messages.includes('popup input'), 1000, 'hint keys received before the handshake');
@@ -369,7 +369,7 @@ test('foreground popup handshakes preserve early hint input and restore the term
   const selectedAt = screen.length;
   cli.stdin.write('\x17');
   await waitFor(() => screen.slice(selectedAt).includes('Ready | casty'), 3000, 'popup closed');
-  cli.stdin.write('o');
+  cli.stdin.write('\x1b[111u\x1b[111;1:3u');
   await waitFor(() => messages.filter(m => m === 'popup waiting').length === 2, 3000, 'second popup is connecting');
   cli.stdin.write('\x1b[113;5u');
   await waitFor(() => messages.includes('leaving'), 1000, 'Ctrl+Q restores the terminal before the handshake');
@@ -378,7 +378,8 @@ test('foreground popup handshakes preserve early hint input and restore the term
   await waitFor(() => messages.filter(m => m === 'connected').length === 3, 2000, 'late popup connection');
   cli.send('leave');
   assert.equal((await exit)[0], 0);
-  assert.equal(screen.split('\x1b[>1u').length, 2);
+  assert.equal(screen.split('\x1b[>11u').length, 2);
+  assert.ok(screen.includes('\x1b[?1004l\x1b[<u'));
   assert.equal(screen.split('\x1b[<u').length, 3);
   assert.ok(messages.some(m => m.raw === false));
   assert.ok(!messages.slice(restored).some(m => m.raw === true));
