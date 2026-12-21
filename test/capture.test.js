@@ -68,6 +68,55 @@ test('idle scroll survives an identical preview and an older capture in flight',
   } finally { stream.cleanup(); }
 });
 
+test('adaptive motion caps only congested high-DPI streams and restores an exact idle frame', async () => {
+  const client = new EventEmitter(), starts = [], frames = [];
+  client.send = async (method, opts) => {
+    if (method === 'Page.startScreencast') starts.push([opts.maxWidth, opts.maxHeight]);
+    return method === 'Page.captureScreenshot' ? { data: 'exact' } : {};
+  };
+  let id = 0, congested = false;
+  const emit = size => client.emit('Page.screencastFrame', { sessionId: ++id, data: String(id).padStart(size, '0') });
+  const stream = await startScreencast(client, {
+    width: 800, height: 600, zoom: 2, motion: true, adaptiveResolution: true,
+    onFrame(data, moved) { frames.push([data, moved]); return congested; },
+  });
+  try {
+    for (let i = 0; i < 10; i++) emit(100);
+    await nextTurn();
+    assert.deepEqual(starts, [[4096, 4096]]);
+    congested = true;
+    for (const size of [100, 50]) {
+      for (let i = 0; i < 3; i++) emit(size);
+      await nextTurn();
+    }
+    emit(25);
+    assert.deepEqual(starts.slice(1), [[1200, 900], [800, 600]]);
+    assert.equal(frames.at(-1)[1], true);
+    await delay(350);
+    assert.equal(stream.motion, false);
+    assert.deepEqual(frames.at(-1), ['exact', true]);
+  } finally { stream.cleanup(); }
+});
+
+test('adaptive motion rejects larger encodings and leaves 1x or disabled streams alone', async () => {
+  for (const [zoom, adaptiveResolution] of [[1, true], [2, false], [2, true]]) {
+    const client = new EventEmitter(), widths = [];
+    client.send = async (method, opts) => {
+      if (method === 'Page.startScreencast') widths.push(opts.maxWidth);
+      return {};
+    };
+    const stream = await startScreencast(client, { width: 800, height: 600,
+      zoom, adaptiveResolution, motion: true, onFrame: () => true });
+    try {
+      for (let i = 0; i < 15; i++) {
+        client.emit('Page.screencastFrame', { sessionId: i, data: String(i).padStart(10, '0') });
+        await nextTurn();
+      }
+      assert.deepEqual(widths, zoom === 2 && adaptiveResolution ? [4096, 1200, 800, 4096] : [4096]);
+    } finally { stream.cleanup(); }
+  }
+});
+
 test('moving a pane during motion requests a frame even on a static page', async () => {
   const { client, captures } = delayedClient(), frames = [];
   const stream = await startScreencast(client, { width: 800, height: 600, motion: true, onFrame: data => frames.push(data) });

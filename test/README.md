@@ -382,6 +382,32 @@ The benchmark rejects unexpected transfer changes. With `--video` it skips
 the idle wheel trials. Inspect the saved `-video.png` and `-back.png` captures
 for the test pattern and the restored canvas.
 
+## Adaptive motion resolution
+
+Compare the default with `CASTY_ADAPTIVE_RESOLUTION=1 CASTY_TRACE_MOUSE=1`
+on a high-DPI terminal. Look for `cast-resolution` events. Verify the
+first stationary capture against a native PNG. Keep the CSS viewport,
+devicePixelRatio and click coordinates fixed throughout.
+
+On Linux with Chrome Headless Shell 159, use an 800 × 600 CSS viewport at
+DPR 2. Pan a 1600 × 1200 canvas by five pixels every 33 ms for 3.05 s.
+Queue inline writes at the stated bandwidth and acknowledge each 10 ms
+after transmission. Count replies within 3.1 s, including the first frame.
+These measurements include capture and exclude terminal rendering and SSH.
+
+| Scene | Simulated link | Default replies | Adaptive replies | Image widths in px |
+|---|---:|---:|---:|---|
+| 900 × 200 region of random RGB pixels | 40 Mbit/s | 19 | 63 | 1600 → 1200 → 800 → 1600 |
+| Flat colored rectangles | 20 Mbit/s | 71 | 70 | 1600 → 1200 → 800 → 1600 |
+| Flat colored rectangles | 1 Gbit/s | — | 93 | 1600 |
+
+Resampling the rectangles increased their PNG size. The sender returned
+to native resolution within 50 ms of the first reduced frame. In all runs,
+clicking (790, 590) hit the bottom-right target and the final PNG matched
+the native screenshot. Separately display all three sizes on the same
+100 × 40 cell grid in kitty 0.41.1 under Xvfb and sample all four corners.
+All three filled the grid. Check macOS Retina appearance separately.
+
 ## Partial PNG updates
 
 Use `CASTY_TRANSPORT=inline CASTY_TRACE_MOUSE=1 ./bin/casty URL` with a

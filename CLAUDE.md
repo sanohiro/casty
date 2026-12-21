@@ -153,6 +153,17 @@ motion mode. An unchanged idle preview may hide a one-pixel edit. Coalesce
 such notifications into a full-resolution check after 110 ms, canceled by
 a regular capture or motion. Ignore the first matching echo within 100 ms
 of verification or refinement to avoid screenshot feedback.
+
+With CASTY_ADAPTIVE_RESOLUTION=1, enable playback detection on high-DPI
+views within the 4096 px motion limit. Three distinct pending full frames
+displaced within 250 ms lower the screencast cap to 75%, then 50%, with
+a floor of one pixel per CSS pixel. Keep viewport, DPR and Kitty placement
+fixed. Send reduced frames and the first restored frame whole. If a cap
+saves less than about 10% against the native frame that triggered it, try
+the lowest cap and then stay native for the burst. Step up after 1.5 s
+without drops. After 250 ms without a new image, request an exact capture.
+This affects transfer and encoding. Chrome still renders at the original DPR.
+
 Resize: a lone SIGWINCH (font size change) is handled at once, bursts are
 debounced; an unchanged geometry is skipped (kitty signals twice). Text is
 erased with ED 0, which keeps the old image (ED 2 deletes images), and the

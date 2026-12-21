@@ -265,6 +265,7 @@ At startup, `auto` selects the first available mode in the order shown below.
 
 - SSH forces `inline` unless casty runs inside Zellij or Herdr on the server. [SSH test results](test/README.md#ssh-and-multiplexers)
 - In 2.x, `inline`, `file` and `shm` can send only the changed areas of a PNG when that saves work. If you see stale images, try `CASTY_PARTIAL=0 casty`. [Test results](test/README.md#partial-png-updates)
+- On high-DPI displays, try `CASTY_ADAPTIVE_RESOLUTION=1 casty` to reduce motion resolution when output falls behind. Text may soften briefly. This experiment is off by default.
 - `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
 - If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
 
