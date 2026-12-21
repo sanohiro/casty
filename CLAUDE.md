@@ -380,3 +380,12 @@ plausible value (at most two cells).
 ```bash
 casty https://google.com
 ```
+
+## Browser quality references
+
+Start with [TWeb](https://github.com/keyolk/tweb) for tmux visibility,
+input, form controls and performance comparisons. Also check
+[terminal-browser](https://github.com/zenbu-labs/terminal-browser) for
+rendering and terminal integration and [kittybrowser](https://github.com/graiz/kittybrowser)
+for CDP, zoom and color schemes. Record equivalent test conditions and
+unmeasured cases. See [the 2.x plan](docs/quality-2.x.md).

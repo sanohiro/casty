@@ -76,6 +76,25 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { clearTimeout(timer); }
   };
   await navigate();
+  await t.test('single selects stay in the page and native pickers are recognized before clicking', async () => {
+    await evaluate(`document.body.innerHTML = '<select id="choice"><option>A</option><option>A longer choice</option></select><input id="day" type="date"><button onclick="day.showPicker()">Show</button>';
+      window.rect = el => {const r=el.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]};
+      choice.onchange = e => window.changed = e.isTrusted; true`);
+    const width = await evaluate('choice.offsetWidth');
+    await dispatchClick(client, ...await evaluate('rect(choice)'));
+    await delay(80);
+    assert.equal(await client.nativePickerOpen(), false);
+    assert.equal(await evaluate('choice.offsetWidth'), width);
+    await dispatchClick(client, ...await evaluate('rect(choice.options[1])'));
+    await delay(80);
+    assert.deepEqual(await evaluate('[choice.selectedIndex, window.changed, choice.hasAttribute("data-casty-picker")]'), [1, true, false]);
+    await dispatchClick(client, ...await evaluate('rect(document.querySelector("button"))'));
+    await delay(80);
+    assert.equal(await client.nativePickerOpen(), true);
+    await dispatchKey(client, { key: 'Escape', code: 'Escape', keyCode: 27 });
+    await navigate();
+  });
+
 
   await t.test('each page connection receives only its own download events', async () => {
     const other = await setupPage(browser, { width: 800, height: 600 });
