@@ -98,6 +98,32 @@ test('adaptive motion caps only congested high-DPI streams and restores an exact
   } finally { stream.cleanup(); }
 });
 
+test('adaptive recovery skips an ineffective intermediate cap for the rest of the burst', async t => {
+  let now = Date.now(), id = 0, congested = true;
+  t.mock.method(Date, 'now', () => now);
+  const client = new EventEmitter(), widths = [];
+  client.send = async (method, opts) => {
+    if (method === 'Page.startScreencast') widths.push(opts.maxWidth);
+    return {};
+  };
+  const stream = await startScreencast(client, { width: 800, height: 600,
+    zoom: 2, adaptiveResolution: true, motion: true, onFrame: () => congested });
+  async function emit(size) {
+    client.emit('Page.screencastFrame', { sessionId: ++id, data: String(id).padStart(size, '0') });
+    await nextTurn();
+  }
+  try {
+    for (const size of [100, 100, 100, 110, 50]) await emit(size);
+    congested = false;
+    now += 1500;
+    await emit(50);
+    assert.deepEqual(widths, [4096, 1200, 800, 4096]);
+    congested = true;
+    for (let i = 0; i < 3; i++) await emit(100);
+    assert.equal(widths.at(-1), 800);
+  } finally { stream.cleanup(); }
+});
+
 test('adaptive motion rejects larger encodings and leaves 1x or disabled streams alone', async () => {
   for (const [zoom, adaptiveResolution] of [[1, true], [2, false], [2, true]]) {
     const client = new EventEmitter(), widths = [];

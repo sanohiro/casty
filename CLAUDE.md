@@ -162,7 +162,7 @@ displaced within 250 ms lower the screencast cap to 75%, then 50%, with
 a floor of one pixel per CSS pixel. Keep viewport, DPR and Kitty placement
 fixed. Send reduced frames and the first restored frame whole. If a cap
 saves less than about 10% against the native frame that triggered it, try
-the lowest cap and then stay native for the burst. Step up after 1.5 s
+the lowest cap. Skip ineffective caps for the rest of the burst. Step up after 1.5 s
 without drops. After 250 ms without a new image, request an exact capture.
 This affects transfer and encoding. Chrome still renders at the original DPR.
 
