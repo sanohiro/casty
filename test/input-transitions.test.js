@@ -509,7 +509,7 @@ test('Backspace edits an early hint label while waiting for the document', () =>
     }
     await turn();
     bar.waitForDocument(false); await turn();
-    assert.ok(events.some(e => e.expression?.includes('data-casty-hint-id="1"')));
+    assert.ok(events.some(e => e.expression?.includes('targets?.[1]')));
     assert.equal(events.filter(e => e.type === 'mouseReleased').length, 1);
     assert.ok(!events.some(e => e.key === 'Backspace'));
     assert.equal(text(), '');
