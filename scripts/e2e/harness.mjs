@@ -1,3 +1,4 @@
+import { traceEvents } from './metrics.mjs';
 // Shared pieces of the real-terminal checks: launch casty behind the pty
 // relay in a new Ghostty, kitty, WezTerm or iTerm2 window, inject input, read casty's log and
 // mouse trace, and capture that window only.
@@ -216,13 +217,9 @@ export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, 
 
   const log = () => existsSync(logFile) ? readFileSync(logFile, 'utf8') : '';
   const traceName = () => readdirSync(work).find(f => f.startsWith('casty-mouse-'));
-  // Trace times are relative to the timestamp in the file name (Date.now() clock)
   const trace = () => {
     const name = traceName();
-    if (!name) return [];
-    const base = +name.match(/-(\d+)\.jsonl$/)[1];
-    return readFileSync(join(work, name), 'utf8').split('\n').filter(Boolean)
-      .map(l => { const e = JSON.parse(l); e.at = base + e.ms; return e; });
+    return name ? traceEvents(readFileSync(join(work, name), 'utf8')) : [];
   };
   const frames = () => trace().filter(e => e.event === 'frame-sent').length;
   // Non-blocking: throws ENXIO instead of hanging when the relay is not running
