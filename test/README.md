@@ -382,15 +382,17 @@ The benchmark rejects unexpected transfer changes. With `--video` it skips
 the idle wheel trials. Inspect the saved `-video.png` and `-back.png` captures
 for the test pattern and the restored canvas.
 
-## Partial inline updates
+## Partial PNG updates
 
 Use `CASTY_TRANSPORT=inline CASTY_TRACE_MOUSE=1 ./bin/casty URL` with a
-detailed background and a small changing region. Compare with
-`CASTY_PARTIAL=0`. For each `frame-sent`, compare `bytes` with `fullBytes`
-(base64 payload sizes before command framing and SSH). A return to the base
-can use just a placement deletion. Check scroll, resize, tab changes, a
-slow reader and exit for stale or missing pixels. Repeat through tmux with
-passthrough enabled.
+detailed background and a small changing region. Repeat with `file` and
+`shm` locally, forcing PNG on bcon. Compare with `CASTY_PARTIAL=0`.
+For each `frame-sent`, check `patch`, `images`, `bytes` and `fullBytes`.
+Both sizes are base64 equivalents before command framing. File and shm
+write binary images and send only names over the TTY. A return to the
+base can use just placement deletions. Check scroll, resize, tab changes,
+a slow reader and exit for stale or missing pixels. Repeat through tmux
+with passthrough enabled.
 
 In Linux QEMU, change a 100 × 100 CSS px square on a 750 × 500 canvas of
 colored rectangles from green to red, blue, green and red. Check its color
@@ -409,11 +411,64 @@ tmux 3.5a on the server. Full payloads were 168,656–170,292 bytes.
 | [Rex](https://www.superlogical.com/rex/docs/what-is-rex) | Pending | Pending | — | Check local and remote servers, detach/reattach, resizing, keyboard flags and mouse coordinates |
 | [bunterm](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/images.js) | Pending | Pending | — | Check the Buninu client and Android input on hardware |
 
-For bunterm parser and Skia checks, see [game and UI replay](#game-and-ui-replay).
+Repeat on the five Linux terminals with three 40 × 40 CSS px squares
+at (55, 75), (510, 75) and (220, 320). All 60 nonempty updates sent
+three images each across file, shm, local tmux with shm and SSH to tmux
+with inline. File and shm matched the full-frame page interior within one
+RGB level on Ghostty and kitty and exactly on the other three. The two
+tmux paths matched each other exactly at their common pane size.
+
+### Worker and local transport measurements
+
+Use the [game and UI replay](#game-and-ui-replay) inputs below. On Linux
+x64 with Node 24.18.0, seed the worker once, cycle the 32 variants, discard
+eight warm-ups and time 64 inline worker round trips at 1920 × 1080. Send
+every candidate directly to the worker to exclude automatic backoff.
+Compare with the single-rectangle worker at `6ffd00e`. Measure decode,
+comparison and cropping separately with `performance.now()`. All columns
+are medians in milliseconds. Crop includes deflate and PNG assembly.
+Totals also include messaging and base64 handling.
+
+| Scene | Previous total | New total | Decode | Compare | Crop |
+|---|---:|---:|---:|---:|---:|
+| Typing at the bottom | 2.37 | 1.67 | 0.95 | 0.27 | 0.14 |
+| Moving square | 3.09 | 2.80 | 1.98 | 0.30 | 0.12 |
+| Square and score | 5.84 | 2.76 | 1.96 | 0.29 | 0.14 |
+| Square, score and health | 2.33 | 2.92 | 1.97 | 0.31 | 0.19 |
+| Camera pan | 2.29 | 2.58 | 2.01 | 0.01 | 0.00 |
+| Scattered particles | 2.47 | 3.46 | 1.99 | 1.06 | 0.00 |
+
+For square, score and health, the previous worker returned the full
+frame. Three crops reduced the median base64 payload from 412,636 to
+3,740 bytes. Both workers returned full frames for the pan and particles.
+At 3840 × 2160, decoding alone took 8.22 ms for the moving square.
+
+With automatic cutoffs enabled, replay the 90 updates at 60 Hz in kitty
+under Xvfb as below. For square and score the DA1 count in 1.5 s rose
+from 52 to 90 over file and 53 to 90 over shm. Sender CPU rose from 50 to
+482 ms and 46 to 466 ms respectively, excluding kitty. Camera pans kept
+the original PNG and the same counts of 53 and 52. DA1 measures parser
+progress. Display refresh is outside this test.
+
+Repeat all 13 scenes in the bunterm harness below with pixel readback.
+All 52 sequences matched Chrome at both sizes over file and inline.
+In a separate file run without readback, square and score at 1080p took
+13.74 ms full and 8.84 ms automatic through Skia flush. Mean combined
+CPU time fell from 12.75 to 5.84 ms and mean PNG data from 308,519 to
+1,477 bytes. At 720 × 1280 the same scene took 7.43 and 6.95 ms.
+The smaller maze stayed on full frames over file.
+
+Simulate inline at 30 Mbit/s with a 20 ms reply delay. Count replies
+within 1.5 s at 30 Hz. At 1080p, square and score rose from 13 to 45,
+as did the variant with health. Camera pan and scattered particles
+stayed at 13 with no patches. For the 720 × 1280 maze at 10 Hz, both
+modes delivered 32 updates. Total output including the base fell from
+974 to 81 kB and sender CPU rose from 13 to 74 ms. This excludes SSH
+encryption and receiver work.
 
 ### Inline replay and CDP checks
 
-The following isolated sender benchmark excludes capture, SSH encryption
+This earlier single-rectangle sender benchmark excludes capture, SSH encryption
 and terminal rendering. On Linux x64 with Node 24.18.0, capture RGB PNGs
 from Chrome Headless Shell 159.0.8154.59 with `optimizeForSpeed`. Draw a
 detailed canvas and vary a 20 × 15 CSS px rectangle at DPR 1.25. Preload
@@ -464,9 +519,9 @@ hardware before tuning the thresholds.
 
 ### Game and UI replay
 
-The shipping path on this branch uses one opaque rectangle for inline PNGs.
-These experiments also tried local PNG patches, multiple rectangles and
-transparency in separate prototypes. The fork's raw BGRA/RGBA path and the
+The figures in this section compare the earlier single-rectangle worker
+with separate prototypes for local PNGs, split rectangles and transparency.
+The fork's raw BGRA/RGBA path and the
 [jsmdcui maze TUI](https://github.com/jjtseng93/jsmdcui/blob/main/cdp-maze.js)
 run separately from casty's Chrome PNG path.
 

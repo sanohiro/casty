@@ -127,24 +127,25 @@ async function runHoverTrial() {
       }
     }
     let changed = false;
-    for (const match of String(value).matchAll(/\x1b_G([^;]*);([^\x1b]*)\x1b\\/g)) {
-      if (match[1].includes('a=d')) {
-        if (match[1].includes('d=A')) images.clear();
-        else changed = images.delete(+match[1].match(/,i=(\d+)/)[1]) || changed;
+    for (const [, row, col, header, payload] of String(value).matchAll(/(?:\x1b\[(\d+);(\d+)H)?\x1b_G([^;]*);([^\x1b]*)\x1b\\/g)) {
+      if (header.includes('a=d')) {
+        if (header.includes('d=A')) images.clear();
+        else changed = images.delete(+header.match(/,i=(\d+)/)[1]) || changed;
         continue;
       }
-      if (match[1].includes('a=T')) {
-        control = Object.fromEntries(match[1].split(',').map(pair => pair.split('=')));
-        imageData = match[1].includes('t=f')
-          ? readFileSync(Buffer.from(match[2], 'base64').toString()).toString('base64')
-          : match[2];
-      }
-      else if (/\bm=/.test(match[1])) imageData += match[2];
+      if (header.includes('a=T')) {
+        control = Object.fromEntries(header.split(',').map(pair => pair.split('=')));
+        // Each image starts at its own cursor position, even in one write.
+        control.x = (+col - 1) * geometry.cellWidth;
+        control.y = (+row - 2) * geometry.cellHeight;
+        imageData = header.includes('t=f')
+          ? readFileSync(Buffer.from(payload, 'base64').toString()).toString('base64')
+          : payload;
+      } else if (/\bm=/.test(header)) imageData += payload;
       else continue;
-      if (/\bm=1\b/.test(match[1])) continue;
+      if (/\bm=1\b/.test(header)) continue;
       const png = pngPixels(imageData);
-      const [, row, col] = String(value).match(/\x1b\[(\d+);(\d+)H\x1b_Ga=T/);
-      const x = (+col - 1) * geometry.cellWidth, y = (+row - 2) * geometry.cellHeight;
+      const { x, y } = control;
       const width = Math.round(geometry.width * geometry.zoom), height = Math.round(geometry.height * geometry.zoom);
       if (!control.z) {
         assert.equal(png.width, width);

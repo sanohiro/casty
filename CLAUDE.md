@@ -93,7 +93,7 @@ lib/input.js         Tab-level keyboard/mouse handling and key bindings
 lib/click.js         Trusted clicks for hint mode
 lib/swipe.js         Horizontal wheel history navigation at scroll edges
 lib/kitty.js         Kitty graphics protocol output (file/shm/inline transfer)
-lib/png-patch.js     Worker for cell-aligned partial inline PNG updates
+lib/png-patch.js     Worker for cell-aligned partial PNG updates
 lib/mac-shm.js       Experimental POSIX shm via prebuilt Darwin Koffi bindings
 lib/urlbar.js        Address bar (always visible on line 1), page dialogs
 lib/tabbar.js        Bottom tab row layout and hit testing
@@ -231,21 +231,30 @@ replaces its data. Rio lowers its image memory count only on such a
 replacement: freeing with `d=I` made it evict the new frame after ~320 MB.
 Slow output retains only the latest pending frame.
 
-For inline PNGs of at least 32 KiB in base64, a worker compares the current
-image to the last full frame. One replacement overlay covers all changes.
-The base uses IDs 1–2 and overlays use 3–4. Returning to the base only
-removes the overlay. A cache reset cancels outstanding comparisons.
-The first paint, other transports and unsupported PNGs use full frames.
-Set `CASTY_PARTIAL=0` to disable comparisons.
+For PNGs of at least 8 KiB in base64 inline or 32 KiB over file/shm, a
+worker compares each candidate to the last full frame. File/shm requires
+frame acknowledgements for partial updates. The first paint, JPEGs and
+unsupported PNGs go through whole. `CASTY_PARTIAL=0` disables comparisons.
+The base alternates IDs 1–2. Up to three opaque overlays alternate between
+IDs 3/5/7 and 4/6/8. Send all new placements before retiring the old ones
+in a single write with one DA1. Returning to the base only removes overlays.
+A cache reset cancels outstanding comparisons.
 
-Chrome's 8-bit RGB PNGs typically use the Up filter. Compare inflated
-scanlines before undoing the filter. Accumulate changed bytes modulo 256
-to detect differences that persist through identical filtered rows.
-Reconstruct only the first row of a crop. Use whole cells and keep an
-entire axis if its pixel size does not divide evenly across the grid.
-Scan from both ends and stop when the smallest possible cell-aligned
-rectangle exceeds half the frame. Send the original PNG if the resulting
-patch would save less than 10%.
+Accept opaque RGB8 with uniform None or Up filters and at most 32 MiB
+inflated. Sample both edges of four rows only to reject broad changes.
+Compare the remaining candidates exactly with native Buffer comparisons
+in 16-row strips, then individual rows. For Up, accumulate differences
+modulo 256 so a persistent change survives matching filtered rows. Split
+at gaps of two cell rows once all differences cancel, then look for a
+clear central strip between distant changes on the same rows. Keep an
+entire axis if the pixels do not divide evenly across the grid.
+
+Send the original PNG above 50% combined cell-aligned area inline or
+25% over file/shm, or if estimated savings fall below 10% including
+96 bytes per image. Reconstruct only the first row of each crop using
+cached spans of up to three preceding base rows. Reuse the decode buffer
+for packing crops. Transfer the resulting PNG buffers directly to the
+file/shm writer and encode only inline patches as base64.
 
 Reset on top-level navigation, tab switch and resize. Wheel input, plain
 PageUp/PageDown and CDP viewport changes bypass comparison for 200 ms.
@@ -255,8 +264,10 @@ During continuous motion, retry after 500, 1000 and then 2000 ms when
 a patch fails or three successive crops cost more time than the estimated
 transfer savings. The estimate scales the last full-frame acknowledgement
 time by the fraction of bytes saved and includes round-trip latency.
-A 250 ms gap resets the backoff. Skip sustained work on fast links and
-cancel a late comparison when the link is idle and a newer frame arrives.
+A 250 ms gap resets the backoff. After six gaps below 100 ms, skip
+comparisons if the last full frame was acknowledged in under 8 ms inline
+or 5 ms over file/shm and no reply is pending. Cancel a late comparison
+when the link is idle and a newer frame arrives.
 LayerTree paint events can miss visible changes (see test/README.md).
 
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
