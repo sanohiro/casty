@@ -226,6 +226,27 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
+  await t.test('idle capture picks up a one-pixel edit and settles', async () => {
+    await navigate();
+    await client.setViewport({ width: 800, height: 600, zoom: 1, nativeScale: 1.25 });
+    await evaluate(`document.body.innerHTML = '<div id="dot" style="position:absolute;left:473px;top:129px;width:1px;height:1px"></div>'`);
+    const frames = [];
+    const stream = await startScreencast(client, { width: 800, height: 600, onFrame: data => frames.push(data) });
+    try {
+      await delay(400);
+      const initial = frames.at(-1);
+      assert.ok(initial);
+      await evaluate('dot.style.background = "black"');
+      await delay(400);
+      assert.notEqual(frames.at(-1), initial);
+      const count = frames.length;
+      await delay(300);
+      assert.equal(frames.length, count);
+      const actual = await client.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, captureBeyondViewport: false });
+      assert.ok(frames.at(-1) === actual.data);
+    } finally { await stopScreencast(client, stream.cleanup); }
+  });
+
   await t.test('scrolling past the top settles without capture feedback or stuck input', async () => {
     await navigate();
     await evaluate('document.body.style.height="3000px"');

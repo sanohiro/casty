@@ -382,6 +382,279 @@ The benchmark rejects unexpected transfer changes. With `--video` it skips
 the idle wheel trials. Inspect the saved `-video.png` and `-back.png` captures
 for the test pattern and the restored canvas.
 
+## Partial PNG updates
+
+Use `CASTY_TRANSPORT=inline CASTY_TRACE_MOUSE=1 ./bin/casty URL` with a
+detailed background and a small changing region. Repeat with `file` and
+`shm` locally, forcing PNG on bcon. Compare with `CASTY_PARTIAL=0`.
+For each `frame-sent`, check `patch`, `images`, `bytes` and `fullBytes`.
+Both sizes are base64 equivalents before command framing. File and shm
+write binary images and send only names over the TTY. A return to the
+base can use just placement deletions. Check scroll, resize, tab changes,
+a slow reader and exit for stale or missing pixels. Repeat through tmux
+with passthrough enabled.
+
+Check viewport movement and recovery on a detailed page.
+
+- Scroll the root by one pixel, then change a small square 100 ms later.
+  Expect a full frame followed by a patch. Repeat with arrow keys and
+  PageDown. A nested scroller or a canceled wheel that changes only the
+  square should remain eligible for patches.
+- Change a single pixel while idle. Compare the displayed frame to a PNG
+  screenshot after 335 ms. Check that captures stop when the page rests.
+- Open the address bar during motion and change the page underneath it.
+  Cancel with Ctrl+C and Esc separately. Check the new frame appears
+  before the two-second motion timeout. Repeat with /shot.
+- Swap equal-sized tmux panes without sending SIGWINCH. Check the old
+  image disappears and the next patch lands inside the moved pane.
+
+In Linux QEMU, change a 100 × 100 CSS px square on a 750 × 500 canvas of
+colored rectangles from green to red, blue, green and red. Check its color
+after each update and compare the page interior to full-frame captures.
+The ranges cover nonempty patches over loopback SSH, both directly and with
+tmux 3.5a on the server. Full payloads were 168,656–170,292 bytes.
+
+| Terminal | SSH | SSH + tmux | Patch payload (bytes) | Notes |
+|---|---|---|---:|---|
+| bcon 1.11.0 | Passed | Passed | 2,116–2,120 | Restored base |
+| Ghostty 1.4.0 | Passed | Passed | 23,516–23,692 | Up to one level of RGB rounding |
+| kitty 0.41.1 | Passed | Passed | 23,516–23,692 | Up to one level of RGB rounding |
+| Rio 0.5.32 | Passed | Passed | 2,116–2,120 | Restored base |
+| WezTerm 20240203 | Passed | Passed | 2,888–23,528 | Restored base |
+| iTerm2 | Pending | Pending | — | Check margins and Retina scaling |
+| [Rex](https://www.superlogical.com/rex/docs/what-is-rex) | Pending | Pending | — | Check local and remote servers, detach/reattach, resizing, keyboard flags and mouse coordinates |
+| [bunterm](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/images.js) | Pending | Pending | — | Check the Buninu client and Android input on hardware |
+
+Repeat on the five Linux terminals with three 40 × 40 CSS px squares
+at (55, 75), (510, 75) and (220, 320). All 60 nonempty updates sent
+three images each across file, shm, local tmux with shm and SSH to tmux
+with inline. File and shm matched the full-frame page interior within one
+RGB level on Ghostty and kitty and exactly on the other three. The two
+tmux paths matched each other exactly at their common pane size.
+
+### Worker and local transport measurements
+
+Use the [game and UI replay](#game-and-ui-replay) inputs below. On Linux
+x64 with Node 24.18.0, seed the worker once, cycle the 32 variants, discard
+eight warm-ups and time 64 inline worker round trips at 1920 × 1080. Send
+every candidate directly to the worker to exclude automatic backoff.
+Compare with the single-rectangle worker at `6ffd00e`. Measure decode,
+comparison and cropping separately with `performance.now()`. All columns
+are medians in milliseconds. Crop includes deflate and PNG assembly.
+Totals also include messaging and base64 handling.
+
+| Scene | Previous total | New total | Decode | Compare | Crop |
+|---|---:|---:|---:|---:|---:|
+| Typing at the bottom | 2.37 | 1.67 | 0.95 | 0.27 | 0.14 |
+| Moving square | 3.09 | 2.80 | 1.98 | 0.30 | 0.12 |
+| Square and score | 5.84 | 2.76 | 1.96 | 0.29 | 0.14 |
+| Square, score and health | 2.33 | 2.92 | 1.97 | 0.31 | 0.19 |
+| Camera pan | 2.29 | 2.58 | 2.01 | 0.01 | 0.00 |
+| Scattered particles | 2.47 | 3.46 | 1.99 | 1.06 | 0.00 |
+
+For square, score and health, the previous worker returned the full
+frame. Three crops reduced the median base64 payload from 412,636 to
+3,740 bytes. Both workers returned full frames for the pan and particles.
+At 3840 × 2160, decoding alone took 8.22 ms for the moving square.
+
+With automatic cutoffs enabled, replay the 90 updates at 60 Hz in kitty
+under Xvfb as below. For square and score the DA1 count in 1.5 s rose
+from 52 to 90 over file and 53 to 90 over shm. Sender CPU rose from 50 to
+482 ms and 46 to 466 ms respectively, excluding kitty. Camera pans kept
+the original PNG and the same counts of 53 and 52. DA1 measures parser
+progress. Display refresh is outside this test.
+
+Repeat all 13 scenes in the bunterm harness below with pixel readback.
+All 52 sequences matched Chrome at both sizes over file and inline.
+In a separate file run without readback, square and score at 1080p took
+13.74 ms full and 8.84 ms automatic through Skia flush. Mean combined
+CPU time fell from 12.75 to 5.84 ms and mean PNG data from 308,519 to
+1,477 bytes. At 720 × 1280 the same scene took 7.43 and 6.95 ms.
+The smaller maze stayed on full frames over file.
+
+Simulate inline at 30 Mbit/s with a 20 ms reply delay. Count replies
+within 1.5 s at 30 Hz. At 1080p, square and score rose from 13 to 45,
+as did the variant with health. Camera pan and scattered particles
+stayed at 13 with no patches. For the 720 × 1280 maze at 10 Hz, both
+modes delivered 32 updates. Total output including the base fell from
+974 to 81 kB and sender CPU rose from 13 to 74 ms. This excludes SSH
+encryption and receiver work.
+
+To check comparison backoff on a slow link, replay 120 updates at 30 Hz
+over the simulated inline link above. Count worker messages carrying a
+candidate PNG, including the final queued frame. Exclude the initial base.
+Compare against `0849872`. Replies count only the first four seconds.
+
+| 1080p scene | Link | Comparisons before | Comparisons after | Replies in both runs |
+|---|---:|---:|---:|---:|
+| Camera pan | 10 Mbit/s | 14 | 4 | 12 |
+| Camera pan | 30 Mbit/s | 4 | 4 | 36 |
+| Square and score | 10 Mbit/s | 120 | 120 | 120 |
+| Square and score | 30 Mbit/s | 120 | 120 | 120 |
+
+The pan used full frames throughout. Every square and score update used
+patches. The slow pan left about 330 ms between writes while Chrome frames
+arrived every 33 ms. The queue must preserve the comparison backoff across
+these delays and allow a new comparison after 250 ms of source inactivity.
+In three paired runs of the 10 Mbit/s pan on Linux x64 with Node 24.18.0,
+median sender CPU time fell from 120 to 90 ms. Measure `process.cpuUsage()`
+from the first update through the final reply, excluding the initial base.
+
+### Inline replay and CDP checks
+
+This earlier single-rectangle sender benchmark excludes capture, SSH encryption
+and terminal rendering. On Linux x64 with Node 24.18.0, capture RGB PNGs
+from Chrome Headless Shell 159.0.8154.59 with `optimizeForSpeed`. Draw a
+detailed canvas and vary a 20 × 15 CSS px rectangle at DPR 1.25. Preload
+a base and 13 variants, use 10 × 20 px cells, send the base and wait
+200 ms. Cycle the variants at 60 Hz for two seconds. Model stdout as a
+serial queue at 100 Mbit/s and call `frameAcknowledged` 20 ms after each
+write finishes. Count replies within the two seconds, excluding the base.
+Measure process CPU time and peak RSS growth from before the base until
+300 ms after replay. The peak includes the worker and allocator overhead.
+
+| Image | Mode | Updates acknowledged / 120 | CPU time | Peak RSS growth |
+|---|---|---:|---:|---:|
+| 1920 × 1080 | Full | 34 | 56 ms | 56 MiB |
+| 1920 × 1080 | Automatic | 119 | 584 ms | 45 MiB |
+| 3840 × 2160 | Full | 16 | 64 ms | 38 MiB |
+| 3840 × 2160 | Automatic | 118 | 1,379 ms | 70 MiB |
+
+With immediate replies and unlimited bandwidth, both modes delivered all
+120 updates at both sizes. Replaying 1080p with the viewport movement
+flag set also delivered all 120 without patches. Recheck on slower CPUs
+and with real links before extrapolating these results.
+
+### Video and broad changes
+
+Replay actual Chrome 159 PNG screencast frames over the same simulated
+link at 30 Hz for two seconds. Use a 1920 × 1080 viewport in physical
+pixels, a static detailed canvas and a looping VP9 video (640 × 360
+FFmpeg testsrc2 with temporal noise, scaled to each size). Cycle 13
+variants after the base. Bytes include the base and queued writes.
+These are sender measurements, excluding playback and terminal rendering.
+
+| Video pixels | Mode | Replies / 60 | Patches | Output | CPU time | Peak RSS growth |
+|---|---|---:|---:|---:|---:|---:|
+| 640 × 360 | Full | 30 | 0 | 27.31 MB | 48 ms | 56 MiB |
+| 640 × 360 | Automatic | 59 | 60 | 9.63 MB | 617 ms | 71 MiB |
+| 1280 × 720 | Full | 26 | 0 | 27.06 MB | 44 ms | 55 MiB |
+| 1280 × 720 | Automatic | 49 | 51 | 24.42 MB | 1045 ms | 96 MiB |
+| 1920 × 1080 | Full | 35 | 0 | 26.92 MB | 44 ms | 57 MiB |
+| 1920 × 1080 | Automatic | 35 | 0 | 26.53 MB | 132 ms | 95 MiB |
+
+For a separate worker benchmark, alternate two broad canvas changes,
+discard six warm-up requests and time 40 worker round trips. Scanning
+from both edges reduced median rejection time from 6.50 to 2.94 ms
+at 1080p and from 21.99 to 8.08 ms at 4K. Each comparison still inflates
+the entire input PNG. Small crops at 4K took 13.10 ms versus 10.64 ms
+in this run and 10.52 ms versus 10.22 ms in a repeat. Repeat on target
+hardware before tuning the thresholds.
+
+### Game and UI replay
+
+The figures in this section compare the earlier single-rectangle worker
+with separate prototypes for local PNGs, split rectangles and transparency.
+The fork's raw BGRA/RGBA path and the
+[jsmdcui maze TUI](https://github.com/jjtseng93/jsmdcui/blob/main/cdp-maze.js)
+run separately from casty's Chrome PNG path.
+
+Use Chrome Headless Shell 159.0.8154.59 at DPR 1 with a deterministic
+canvas. Capture a base and 32 steps with `captureScreenshot` and
+`optimizeForSpeed`. Move a 32 px square 5 px per step on a detailed
+background, optionally changing a score in the upper right and health in
+the lower left. Also try a flat maze with a status line, typing, blinking,
+ten moving objects in a central area, scattered particles, a moving panel
+covering 26%, camera panning, scroll and a transition to a static camera.
+
+- **Split** at gaps of at least two cell rows with no outstanding PNG Up
+  deltas. Send up to three opaque cell-aligned rectangles above one base.
+  Fall back to full above 50% combined area.
+- **Transparent** uses one cell-aligned RGBA crop, with pixels equal to
+  the base set to transparent black. Replace the previous overlay on each
+  update. Both prototypes lowered the minimum base64 size from 32 to 8 KiB.
+
+On Linux x64 (Ryzen 9 5950X, Node 24.18.0), replay through jsgotty 1.4.3's
+Kitty parser and bunterm's [parser extension](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/raw-protocol.js),
+xterm headless, ImageStore and [CanvasKit renderer](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/renderer.js).
+Use an alternate screen and an offscreen surface with 10 × 20 px cells.
+The probe accepted files under /dev/shm and rejected POSIX shm. Pixel
+readback matched Chrome at every step of 124 replay sequences across
+file and inline at 720 × 1280 and 1920 × 1080. Excludes Bun, Android,
+the physical framebuffer and the terminal's presentation timer.
+
+Time a separate file run from sender entry through Skia flush, one update
+at a time, with a warm worker, no readback and the fast-link and crop-time
+cutoffs disabled. For a moving square plus score at 1920 × 1080, report
+mean bytes per update, median elapsed time and mean combined process CPU
+time. Terminal bytes include the commands and encoded file paths.
+
+| Strategy | PNG bytes | Terminal bytes | Elapsed | CPU |
+|---|---:|---:|---:|---:|
+| Full | 308,519 | 116 | 13.59 ms | 12.57 ms |
+| One rectangle | 117,162 | 120 | 13.87 ms | 13.80 ms |
+| Split | 1,667 | 234 | 8.18 ms | 8.02 ms |
+| Transparent | 14,042 | 120 | 58.11 ms | 58.63 ms |
+
+At 720 × 1280 the same split reduced time from 7.53 to 6.43 ms.
+For the maze, bytes fell from 22,034 to 1,105 but time rose from 5.99
+to 6.42 ms. The moving panel took 8.75 ms split versus 6.98 ms full.
+For a 1280 × 721 image scaled to 1280 × 720 even a small horizontal
+change forced a full-height strip and took 59.52 ms versus 55.12 ms full.
+
+Separately, replay the 1080p frames in kitty 0.41.1 under Xvfb with
+software rendering, a 192 × 56 grid and adaptive cutoffs enabled.
+Cycle 90 updates at 60 Hz. Count DA1 replies in 1.5 s after the base.
+These are median parser acknowledgements across three runs, not display FPS.
+
+| Scene | File full | File split | Shm full | Shm split |
+|---|---:|---:|---:|---:|
+| Moving square | 52 | 90 | 53 | 90 |
+| Square and score | 53 | 90 | 52 | 90 |
+| Camera pan | 52 | 52 | 53 | 52 |
+
+For square and score over shm, sender CPU rose from 47 to 535 ms over
+the run, excluding kitty. For camera pan it rose from 45 to 92 ms.
+Keep the original PNG available for broad changes.
+
+For a simulated 30 Mbit/s inline link with 20 ms added reply delay, cycle
+45 updates at 30 Hz. At 1080p, square plus score delivered 13 full, 35
+single-rectangle, 45 split or 45 transparent replies within 1.5 s.
+The simulation excludes receiver work. With particles scattered across
+the screen, transparency improved simulated replies from 13 to 44 but
+took 146 ms per update in a separate bunterm file run. At 10 Hz, the
+portrait maze delivered all 32 updates with either strategy. Splitting
+reduced inline traffic including the base from 974 to 82 kB and increased
+sender CPU from 13 to 111 ms. The single-rectangle sender skipped this
+small PNG because of the 32 KiB base64 cutoff.
+
+Related work includes [dynamic region detection](https://backoffice.biblio.ugent.be/download/3004076/3004095),
+[TurboVNC's comparison tradeoffs](https://github.com/TurboVNC/turbovnc/blob/main/doc/performance.txt)
+and [desktui's cell-aligned tiles over shared memory](https://github.com/mishushakov/desktui/blob/505a831a8a4c66b94b202b76f1dfcfd61bc50bd5/RENDERING.md).
+
+### LayerTree coverage
+
+After page load send `LayerTree.enable` and start a PNG screencast.
+Repeat with `DOM.enable` and `DOM.getDocument`. Each action produced a
+screencast frame. The table shows `layerPainted` events or clip sizes.
+
+| Action | Headless Shell 140.0.7339.207 | Headless Shell 159.0.8154.59 |
+|---|---|---|
+| Change background | 4 events including 981 × 6270 | 0 |
+| Translate a composited layer or draw on canvas | 0 | 0 |
+| Scroll an inner pane 80 px | 19 × 150 scrollbar only | 0 |
+| Scroll the page 80 px | 19 × 750 scrollbar only | 0 |
+| Animate the background for 30 frames | 0 | 0 |
+
+Both builds reported the page scroll in `scrollOffsetY`. Nested scrolling
+left it unchanged. Chrome 159 emitted 30 layer tree changes (about 61 KB
+of JSON) during the animation. In this build the
+[compositor clears update rectangles before notifying the client](https://github.com/chromium/chromium/blob/159.0.8154.59/cc/trees/layer_tree_host.cc#L441-L472)
+and the [inspector checks for nonempty rectangles](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/core/inspector/inspector_layer_tree_agent.cc#L261-L294).
+This is consistent with the missing events. See also Chrome's
+[RenderingNG architecture](https://developer.chrome.com/docs/chromium/renderingng-architecture)
+for the separation of painting and compositing.
+
 ## Held keys
 
 Linux QEMU, Chrome Headless Shell 156.0.8078.149. Record `keydown` and

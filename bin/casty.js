@@ -94,7 +94,7 @@ const [
 const {
   sendFrame, endSync, clearPageFrame, resetFrameCache, clearScreen, clearForResize,
   hideCursor, showCursor, cleanup: cleanupTmp, selectCaptureFormat, fileProbeQuery,
-  checkFileProbeReply, finishTransportProbe, setDisplaySize, refreshFrameOrigin,
+  checkFileProbeReply, finishTransportProbe, setDisplaySize, refreshFrameOrigin, watchFrameOrigin,
   disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks,
 } = kitty;
 
@@ -398,6 +398,7 @@ async function main() {
   peer.handle = (method, { id, origin, kinds }) =>
     method === 'permission' && active?.id === id && active.input?.requestMedia(origin, kinds);
   let geometry = term, active = null, stream = null, queryingSize = false;
+  let stopWatchingPane;
   let shuttingDown = false, transition = Promise.resolve();
   let delayedTimers = [], openingTimer;
   const screenshotFormat = selectCaptureFormat(config.format);
@@ -571,7 +572,10 @@ async function main() {
     client.on('error', err => diagnostic('casty: page CDP error:', err.message));
     tab.input = startInputHandling(client, geometry.cellWidth, geometry.cellHeight, geometry.zoom, bindings,
       (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
-      () => { if (tab === active) stream?.forceCapture(); },
+      ({ redraw = false } = {}) => {
+        if (tab !== active || tab.paused) return;
+        return redraw ? stream?.redraw() : stream?.forceCapture();
+      },
       () => tab === active && stream?.noteMotion(),
       { keyboardFlags, macOption, lineScroll: config.scrollStep === 'line' || (config.scrollStep === 'auto' && macOption), pages, initiallyActive: tab === active, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
         dialogChanged: () => drawTabs(),
@@ -583,6 +587,7 @@ async function main() {
     tab.input.setFrame({ id, url: tab.url || 'about:blank' });
     client.on('Page.frameNavigated', ({ frame }) => {
       if (frame.parentId) return;
+      if (tab === active) resetFrameCache();
       closeDocumentReady(tab);
       tab.input.cancelMedia();
       tab.metadataWatch = null;
@@ -595,6 +600,12 @@ async function main() {
       void watchMetadata(tab);
       if (tab === active) delayedCapture();
       drawTabs();
+    });
+    client.on('Page.documentOpened', ({ frame }) => {
+      if (!frame.parentId && tab === active) {
+        resetFrameCache();
+        delayedCapture();
+      }
     });
     client.on('Page.javascriptDialogOpening', () => {
       if (!tab.closing) return;
@@ -634,10 +645,10 @@ async function main() {
   async function startStream(tab, motion) {
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
       playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && kitty.transport !== 'inline'),
-      onFrame(data) {
+      onFrame(data, moved) {
         if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;
         tab.repaintPaused = false;
-        sendFrame(data);
+        sendFrame(data, moved);
         tab.input.renderIfDirty();
       },
     });
@@ -848,9 +859,19 @@ async function main() {
   await changeView(() => openPage(firstTab, url));
   if (shuttingDown) return;
 
+  function refreshPane(returned = false) {
+    if (shuttingDown || !active || (!refreshFrameOrigin() && !returned)) return;
+    resetFrameCache();
+    drawTabs(true);
+    active.repaintPaused = active.paused;
+    void stream?.redraw();
+  }
+  stopWatchingPane = watchFrameOrigin(returned => void changeView(() => refreshPane(returned)));
+
   async function shutdown(reason) {
     if (shuttingDown) return;
     shuttingDown = true;
+    stopWatchingPane?.();
     onSignal = () => process.exit(0);
     pages.close();
     void stopStream().catch(() => {});
@@ -879,12 +900,7 @@ async function main() {
       finally { queryingSize = false; }
       if (shuttingDown) return;
       if (['cols', 'rows', 'cellHeight', 'cellWidth'].every(k => t[k] === geometry[k])) {
-        if (refreshFrameOrigin() && active) {
-          resetFrameCache();
-          drawTabs(true);
-          active.repaintPaused = active.paused;
-          void stream?.redraw();
-        }
+        refreshPane();
         return;
       }
       const previous = geometry, previousView = active?.view;

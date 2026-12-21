@@ -93,6 +93,7 @@ lib/input.js         Tab-level keyboard/mouse handling and key bindings
 lib/click.js         Trusted clicks for hint mode
 lib/swipe.js         Horizontal wheel history navigation at scroll edges
 lib/kitty.js         Kitty graphics protocol output (file/shm/inline transfer)
+lib/png-patch.js     Worker for cell-aligned partial PNG updates
 lib/mac-shm.js       Experimental POSIX shm via prebuilt Darwin Koffi bindings
 lib/urlbar.js        Address bar (always visible on line 1), page dialogs
 lib/tabbar.js        Bottom tab row layout and hit testing
@@ -147,6 +148,11 @@ capture restores the exact frame (its first frame is not skipped: it may
 show a change painted after that capture). A screencast started at the same moment as a
 navigation never delivers frames, so casty-initiated navigation awaits
 noteMotion() (the stream switch) before navigating.
+Canceling address editing or finishing /shot requests a redraw even in
+motion mode. An unchanged idle preview may hide a one-pixel edit. Coalesce
+such notifications into a full-resolution check after 110 ms, canceled by
+a regular capture or motion. Ignore the first matching echo within 100 ms
+of verification or refinement to avoid screenshot feedback.
 Resize: a lone SIGWINCH (font size change) is handled at once, bursts are
 debounced; an unchanged geometry is skipped (kitty signals twice). Text is
 erased with ED 0, which keeps the old image (ED 2 deletes images), and the
@@ -217,7 +223,10 @@ through DCS passthrough, and tmux delivers the outer terminal's replies, so
 local tmux gets file transfer (inline through tmux stalls for seconds on busy
 pages). Each frame carries its own cursor move inside the passthrough, in outer
 coordinates from local `tmux display` or the SSH probe (pane offset, top status line), refreshed on
-resize: tmux syncs the outer cursor only when it redraws. OSC 52 writes also go
+resize. Equal-sized pane swaps can skip SIGWINCH. With a local tmux socket
+and pane ID, poll the pane coordinates and window activity asynchronously
+every 500 ms. Repaint on movement or return from a hidden window. This
+requires no tmux hooks. OSC 52 writes also go
 through passthrough (tmux drops them by default); reads stay plain, since tmux
 consumes the outer reply. With `set-clipboard on`, tmux 3.3–3.6 returns its paste
 buffer. On tmux 3.7+, add `get-clipboard request` to query the outer terminal.
@@ -229,6 +238,51 @@ The old frame loses only its placement (`d=i`); the next transmit of that id
 replaces its data. Rio lowers its image memory count only on such a
 replacement: freeing with `d=I` made it evict the new frame after ~320 MB.
 Slow output retains only the latest pending frame.
+
+For PNGs of at least 8 KiB in base64 inline or 32 KiB over file/shm, a
+worker compares each candidate to the last full frame. File/shm requires
+frame acknowledgements for partial updates. The first paint, JPEGs and
+unsupported PNGs go through whole. `CASTY_PARTIAL=0` disables comparisons.
+The base alternates IDs 1–2. Up to three opaque overlays alternate between
+IDs 3/5/7 and 4/6/8. Send all new placements before retiring the old ones
+in a single write with one DA1. Returning to the base only removes overlays.
+A cache reset cancels outstanding comparisons.
+
+Accept opaque RGB8 with uniform None or Up filters and at most 32 MiB
+inflated. Sample both edges of four rows only to reject broad changes.
+Compare the remaining candidates exactly with native Buffer comparisons
+in 16-row strips, then individual rows. For Up, accumulate differences
+modulo 256 so a persistent change survives matching filtered rows. Split
+at gaps of two cell rows once all differences cancel, then look for a
+clear central strip between distant changes on the same rows. Keep an
+entire axis if the pixels do not divide evenly across the grid.
+
+Send the original PNG above 50% combined cell-aligned area inline or
+25% over file/shm, or if estimated savings fall below 10% including
+96 bytes per image. Reconstruct only the first row of each crop using
+cached spans of up to three preceding base rows. Reuse the decode buffer
+for packing crops. Transfer the resulting PNG buffers directly to the
+file/shm writer and encode only inline patches as base64.
+
+Reset on top-level navigation or document.open(), tab switch and resize.
+Bypass comparison for a frame whose CDP root scroll offsets, top offset,
+page scale or device dimensions changed. Carry this flag forward when a
+queued frame is replaced. The first stationary frame is eligible again.
+Input still starts motion capture. Nested scrolling, canceled input and
+autonomous changes remain eligible, including video in a small area.
+During continuous motion, retry after 500, 1000 and then 2000 ms when
+a patch fails or three successive crops cost more time than the estimated
+transfer savings. The estimate scales the last full-frame acknowledgement
+time by the fraction of bytes saved and includes round-trip latency.
+A gap of at least 250 ms between distinct frames from Chrome resets the
+backoff. Count changes even when a newer frame replaces them in the queue.
+Draining the queue and receiving duplicates do not count as new changes.
+Measure fast output separately. After six gaps below 100 ms between frames
+ready for output, skip comparisons if the last full frame was acknowledged
+in under 8 ms inline or 5 ms over file/shm and no reply is pending.
+Cancel a late comparison when the link is idle and a newer frame arrives.
+LayerTree paint events can miss visible changes (see test/README.md).
+
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
 waits for its reply (file/shm: 1 in flight, inline: 2, so SSH is not capped at one
 frame per round trip; 1 s timeout). After 3 unanswered, or when startup saw

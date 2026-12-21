@@ -106,7 +106,7 @@ Reload the configuration and reconnect to tmux. If both shortcuts still send Ent
 
 - On tmux 3.7 or later, add `set -s set-clipboard on` and `set -s get-clipboard request` on separate lines. Enable OSC 52 reads in the terminal as well.
 - On tmux 3.3–3.6, `set -s set-clipboard on` pastes the newest tmux buffer. Use the terminal’s paste shortcut for the system clipboard.
-- If swapping two equally sized tmux panes leaves the image in its old position, resize the pane to refresh it.
+- casty follows equal-sized pane swaps automatically when run inside tmux. If you start SSH inside tmux and the image stays at the old position, resize the pane.
 - Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty (`TERM=xterm-ghostty`), copy it once with `infocmp -x xterm-ghostty | ssh SERVER tic -x -`.
 
 Restart casty if you switch between local and SSH connections.
@@ -264,6 +264,7 @@ At startup, `auto` selects the first available mode in the order shown below.
 | `inline` | Sends images directly to the terminal. |
 
 - SSH forces `inline` unless casty runs inside Zellij or Herdr on the server. [SSH test results](test/README.md#ssh-and-multiplexers)
+- In 2.x, `inline`, `file` and `shm` can send only the changed areas of a PNG when that saves work. If you see stale images, try `CASTY_PARTIAL=0 casty`. [Test results](test/README.md#partial-png-updates)
 - `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
 - If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
 

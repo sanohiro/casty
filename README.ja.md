@@ -107,7 +107,7 @@ set -s extended-keys on
 - tmux 3.7 以降では `set -s set-clipboard on` と `set -s get-clipboard request` を追加します。端末側でも OSC 52 の読み取りを許可してください。
 - tmux 3.3〜3.6 では `set -s set-clipboard on` で tmux の最新バッファを貼り付けます。システムのクリップボードから貼り付けるには端末の貼り付け操作を使います。
 
-同じ大きさのペインを入れ替えて画像が元の位置に残った場合は、ペインをリサイズすると新しい位置に描画されます。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
+tmux 内で casty を起動すると、同じ大きさのペインを入れ替えたときも画像が自動で移動します。tmux 内から SSH を起動し、画像が元の位置に残った場合はペインをリサイズしてください。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
 
 ローカル接続と SSH 接続を切り替えた場合は、casty を再起動してください。
 
@@ -264,6 +264,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `inline` | 画像を端末に直接送ります。 |
 
 - SSH 接続では、SSH 先の Zellij または Herdr 内で casty を実行する場合を除き、設定にかかわらず `inline` を使います。[SSH の検証結果](test/README.md#ssh-and-multiplexers)
+- 2.x の `inline`・`file`・`shm` では、負荷を減らせると判断したときに PNG の変更部分だけを送ります。古い表示が残る場合は `CASTY_PARTIAL=0 casty` を試してください。[検証結果](test/README.md#partial-png-updates)
 - `CASTY_TRANSPORT` は保存した設定より優先されます。方式を直接指定すると、失敗しても別の方式に切り替わりません。
 - 起動できない場合は `CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
 
