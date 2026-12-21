@@ -224,7 +224,7 @@ Open `casty://settings` or edit `~/.casty/config.json` directly. Open settings p
 | When changes take effect | Settings |
 |---|---|
 | Next use in any open window | Home page, search URL, PDF paper size |
-| Next launch of a casty window | Language, image transfer, capture format, mouse tracking, scroll step |
+| Next launch of a casty window | Language, image transfer, capture format, adaptive resolution, mouse tracking, scroll step |
 | After closing all casty windows and reopening casty | Camera and microphone, Chrome Headless Shell path |
 
 ![Settings page with home page, search URL, browser language, and camera and microphone controls](docs/screenshot-settings.png)
@@ -236,7 +236,8 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
   "homeUrl": "https://github.com/sanohiro/casty",
   "searchUrl": "https://www.google.com/search?q=",
   "transport": "auto",
-  "format": "auto"
+  "format": "auto",
+  "adaptiveResolution": false
 }
 ```
 
@@ -249,6 +250,7 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `language` | Browser language, such as `ja-JP` | System locale |
 | `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
+| `adaptiveResolution` | Temporarily lower resolution on high-DPI displays when transfer falls behind. Full resolution returns when motion stops (experimental). | `false` |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
@@ -265,7 +267,7 @@ At startup, `auto` selects the first available mode in the order shown below.
 
 - SSH forces `inline` unless casty runs inside Zellij or Herdr on the server. [SSH test results](test/README.md#ssh-and-multiplexers)
 - In 2.x, `inline`, `file` and `shm` can send only the changed areas of a PNG when that saves work. If you see stale images, try `CASTY_PARTIAL=0 casty`. [Test results](test/README.md#partial-png-updates)
-- On high-DPI displays, try `CASTY_ADAPTIVE_RESOLUTION=1 casty` to reduce motion resolution when output falls behind. Text may soften briefly. This experiment is off by default.
+- Enable **Advanced settings → Adaptive resolution (experimental)** in `casty://settings`. Text may soften during motion. Launch with `CASTY_ADAPTIVE_RESOLUTION=1` (on) or `0` (off) to override the saved setting for one window.
 - `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
 - If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
 

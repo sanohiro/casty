@@ -644,7 +644,7 @@ async function main() {
   }
   async function startStream(tab, motion) {
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
-      adaptiveResolution: process.env.CASTY_ADAPTIVE_RESOLUTION === '1',
+      adaptiveResolution: config.adaptiveResolution,
       playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && kitty.transport !== 'inline'),
       onFrame(data, moved) {
         if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;

@@ -384,7 +384,15 @@ for the test pattern and the restored canvas.
 
 ## Adaptive motion resolution
 
-Compare the default with `CASTY_ADAPTIVE_RESOLUTION=1 CASTY_TRACE_MOUSE=1`
+Open `casty://settings` with a fresh profile. Expand **Advanced settings**,
+check **Adaptive resolution (experimental)** and save. Verify that
+`adaptiveResolution` is a JSON boolean and stays checked on reload.
+Open another window with `CASTY_ADAPTIVE_RESOLUTION=0`. The original
+window keeps its launch setting and the checkbox still shows the saved
+value. Restore defaults and save to remove the key.
+
+Compare `CASTY_ADAPTIVE_RESOLUTION=0` and `CASTY_ADAPTIVE_RESOLUTION=1`
+with `CASTY_TRACE_MOUSE=1`
 on a high-DPI terminal. Look for `cast-resolution` events. Verify the
 first stationary capture against a native PNG. Keep the CSS viewport,
 devicePixelRatio and click coordinates fixed throughout.

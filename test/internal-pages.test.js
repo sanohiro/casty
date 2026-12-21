@@ -43,6 +43,8 @@ test('management URLs and validation', async t => {
   assert.equal(settingError('language', 'ja-JP'), '');
   assert.equal(settingError('scrollStep', 'line'), '');
   assert.ok(settingError('scrollStep', 17));
+  assert.equal(settingError('adaptiveResolution', false), '');
+  assert.ok(settingError('adaptiveResolution', 'false'));
   assert.equal(settingError('homeUrl', 'casty://settings'), '');
   const url = await pages.resolve('casty://BOOKMARKS/');
   assert.equal(pages.display(url), 'casty://bookmarks');
@@ -174,6 +176,9 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   cli.stdin.write(' ');
   await until(() => js('document.forms.settings.media.checked'), 'toggle media with the keyboard');
   await click('summary');
+  const adaptive = 'document.forms.settings.adaptiveResolution.checked';
+  assert.equal(await js(adaptive), false);
+  await click('[name=adaptiveResolution]');
   await fill('[name=headlessShellPath]', join(dir, 'missing-executable'));
   await click('#save');
   await until(() => js("document.querySelector('#headlessShellPath-error').textContent.includes('executable')"), 'executable error');
@@ -186,6 +191,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(read('config').custom, 'preserved');
   assert.equal(read('config').language, 'ja-JP');
   assert.equal(read('config').media, true);
+  assert.equal(read('config').adaptiveResolution, true);
 
   const tabs = async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).filter(tab => tab.type === 'page');
   cli.stdin.write('\x14');
@@ -254,7 +260,9 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   address('casty://settings');
   await page('Settings');
   await until(async () => !(await disabled('#defaults')), 'settings ready');
+  assert.equal(await js(adaptive), true);
   await click('#defaults');
+  assert.equal(await js(adaptive), false);
   assert.equal(await js("document.querySelector('[name=homeUrl]').value"), 'https://github.com/sanohiro/casty');
   assert.equal(read('config').homeUrl, 'casty://bookmarks');
   await click('#save');

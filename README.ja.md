@@ -224,7 +224,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | 反映のタイミング | 設定 |
 |---|---|
 | 開いているウィンドウで次に使うとき | ホームページ、検索 URL、PDF の用紙サイズ |
-| 新しい casty ウィンドウを開いたとき | 言語、画像転送、キャプチャ形式、マウス追跡、スクロール量 |
+| 新しい casty ウィンドウを開いたとき | 言語、画像転送、キャプチャ形式、動的解像度、マウス追跡、スクロール量 |
 | すべての casty ウィンドウを閉じて起動し直したとき | カメラ・マイク、Chrome Headless Shell のパス |
 
 ![ホームページ、検索URL、ブラウザの言語、カメラ・マイクを変更できる設定画面](docs/screenshot-settings.png)
@@ -236,7 +236,8 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
   "homeUrl": "https://github.com/sanohiro/casty",
   "searchUrl": "https://www.google.com/search?q=",
   "transport": "auto",
-  "format": "auto"
+  "format": "auto",
+  "adaptiveResolution": false
 }
 ```
 
@@ -249,6 +250,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
 | `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file / shm 転送のみ。他は PNG） | `auto` (bcon の file / shm 転送では JPEG と PNG を自動切替、それ以外は PNG) |
+| `adaptiveResolution` | 高 DPI 環境で転送が追いつかないときに一時的に解像度を下げ、動きが止まると元に戻す（実験的） | `false` |
 | `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
 | `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（Option 変換が有効なら `line`、無効なら `notch`。macOS では既定で有効） |
 | `media` | WebRTC 用カメラ/マイク有効化（実験的、`ffmpeg` 必要） | `false` |
@@ -265,7 +267,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 - SSH 接続では、SSH 先の Zellij または Herdr 内で casty を実行する場合を除き、設定にかかわらず `inline` を使います。[SSH の検証結果](test/README.md#ssh-and-multiplexers)
 - 2.x の `inline`・`file`・`shm` では、負荷を減らせると判断したときに PNG の変更部分だけを送ります。古い表示が残る場合は `CASTY_PARTIAL=0 casty` を試してください。[検証結果](test/README.md#partial-png-updates)
-- 高 DPI 環境では、`CASTY_ADAPTIVE_RESOLUTION=1 casty` で、転送が追いつかないときに動きのある画面の解像度を下げる機能を試せます。文字が一時的にぼやけることがあります。既定では無効です。
+- `casty://settings` の **Advanced settings → Adaptive resolution (experimental)** で有効にできます。動いている間は文字がぼやけることがあります。起動時に `CASTY_ADAPTIVE_RESOLUTION=1`（有効）または `0`（無効）を指定すると、そのウィンドウだけ保存した設定より優先されます。
 - `CASTY_TRANSPORT` は保存した設定より優先されます。方式を直接指定すると、失敗しても別の方式に切り替わりません。
 - 起動できない場合は `CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
 

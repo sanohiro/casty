@@ -154,8 +154,10 @@ such notifications into a full-resolution check after 110 ms, canceled by
 a regular capture or motion. Ignore the first matching echo within 100 ms
 of verification or refinement to avoid screenshot feedback.
 
-With CASTY_ADAPTIVE_RESOLUTION=1, enable playback detection on high-DPI
-views within the 4096 px motion limit. Three distinct pending full frames
+Each terminal reads `adaptiveResolution` (default false) at startup.
+`CASTY_ADAPTIVE_RESOLUTION=1` or `0` overrides it for that window only.
+The settings page always edits the saved boolean. When enabled, use
+playback detection on high-DPI views within the 4096 px motion limit. Three distinct pending full frames
 displaced within 250 ms lower the screencast cap to 75%, then 50%, with
 a floor of one pixel per CSS pixel. Keep viewport, DPR and Kitty placement
 fixed. Send reduced frames and the first restored frame whole. If a cap
