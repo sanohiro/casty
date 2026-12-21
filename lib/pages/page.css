@@ -60,3 +60,8 @@ footer { justify-content: flex-end; margin-top: 1rem; }
 .setting-conflict { display: flex; flex-wrap: wrap; gap: .35rem; margin: -.35rem 0 .65rem; }
 .setting-conflict small { flex-basis: 100%; color: var(--danger); overflow-wrap: anywhere; }
 .setting-conflict button { font-size: .82rem; padding: .15rem .45rem; }
+
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance: base-select; }
+  select::picker(select) { color: var(--ink); background: var(--surface); }
+}
