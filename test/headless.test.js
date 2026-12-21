@@ -381,6 +381,38 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
+  await t.test('Kitty holds two keys, repeats text and releases the remaining key on blur', async () => {
+    await evaluate(`document.body.innerHTML = '<textarea></textarea>';
+      window.keys = [];
+      const field = document.querySelector('textarea');
+      for (const type of ['keydown', 'keyup']) field.addEventListener(type, e => keys.push([type, e.key, e.repeat]));
+      field.focus()`);
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[1;1H') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 1, {}, () => {}, () => {}, undefined,
+      { initiallyActive: true, keyboardFlags: 31 });
+    try {
+      for (const seq of ['119;;119u', '100;1;100u', '100;1:2;100u', '100;1;100u', '119;1:3u', 'O']) {
+        bar.receive('\x1b[' + seq);
+      }
+      for (let i = 0; i < 100 && await evaluate('keys.length') < 6; i++) await delay(10);
+      assert.deepEqual(await evaluate('keys'), [
+        ['keydown', 'w', false], ['keydown', 'd', false], ['keydown', 'd', true],
+        ['keydown', 'd', true], ['keyup', 'w', false], ['keyup', 'd', false],
+      ]);
+      bar.receive('\x1b[97;1;97:98:99:100:101u');
+      bar.receive('\x1b[97;1:3u');
+      for (let i = 0; i < 100 && await evaluate('keys.length') < 8; i++) await delay(10);
+      assert.deepEqual(await evaluate('keys.slice(6)'), [['keydown', 'a', false], ['keyup', 'a', false]]);
+      assert.equal(await evaluate('document.querySelector("textarea").value'), 'wdddabcde');
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
+
   await t.test('Alt+S searches the page incrementally and Ctrl+G returns to the start', async () => {
     const loaded = once(client, 'Page.loadEventFired');
     await client.send('Page.navigate', { url: 'data:text/html,<p>alpha</p><div style="height:3000px"></div><p>Beta one</p><p>beta two</p>' });

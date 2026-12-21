@@ -945,3 +945,16 @@ test('key names normalize; an unknown modifier never binds the plain key', async
   assert.equal(normalizeKeyName('cmd+left'), null);
   assert.equal(normalizeKeyName('super+left'), null);
 });
+
+test('Kitty accepts every independent flag and only requests associated text with all keys', async () => {
+  const { selectKeyboardFlags, keyboardReport } = await import('../lib/kitty-keyboard.js');
+  for (let mask = 0; mask < 32; mask++) {
+    const expected = mask >= 16 && mask < 24 ? mask - 16 : mask;
+    assert.equal(selectKeyboardFlags(mask), expected);
+    assert.equal(selectKeyboardFlags(mask | 32), expected);
+  }
+  assert.equal(keyboardReport('\x1b[97;1;13u').text, undefined);
+  assert.equal(keyboardReport('\x1b[0;;1114112u').text, undefined);
+  assert.equal(keyboardReport('\x1b[1;1:4A'), undefined);
+  assert.equal(keyboardReport('\x1b[1;2R'), undefined);
+});

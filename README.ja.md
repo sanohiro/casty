@@ -136,7 +136,7 @@ casty   # ホームページを開く
 
 キーバインドは `~/.casty/keys.json` で変更できます。`"ctrl+c": "none"` にすると Ctrl+C をページに渡します。
 
-casty 2.x では、対応端末で **Shift+Enter**、**Ctrl+Enter**、**Enter** をページに区別して送れます。SSH 経由でも使えます。端末が修飾キーを伝えない場合は従来どおり Enter として届きます。[tmux](#tmux)・[WezTerm](#wezterm)・[Ghostty](#ghostty) の設定も確認してください。
+casty 2.x では、対応端末で **Shift+Enter**、**Ctrl+Enter**、**Enter** を区別できます。キーの長押し・リピート・解放もページに伝わり、SSH 経由でも使えます。同時押しが必要なゲームは tmux の外で起動してください。[動作確認済みの端末](test/README.md#held-keys)と [tmux](#tmux)・[WezTerm](#wezterm)・[Ghostty](#ghostty) の設定も参照してください。
 
 macOS では Option が Alt として働きます。Option で **ç** などの文字を入力したいときは `--no-mac-option` で起動します。
 

@@ -88,6 +88,7 @@ lib/upload.js        Upload dialog paths: completion, wildcards and checks
 lib/media.js         Camera/mic capture via ffmpeg, WebSocket relay to pages
 lib/terminal-input.js  Window-level terminal input decoding, paste and clipboard replies
 lib/terminal-text.js Control-character stripping for displayed text
+lib/kitty-keyboard.js Kitty keyboard flags, event reports and modifier keys
 lib/input.js         Tab-level keyboard/mouse handling and key bindings
 lib/click.js         Trusted clicks for hint mode
 lib/swipe.js         Horizontal wheel history navigation at scroll edges
@@ -259,18 +260,30 @@ plausible value (at most two cells).
   use passes; WezTerm and Ghostty interleave stray sideways reports
 - On macOS, `:where(:root) { overscroll-behavior-y: none }` (adopted sheet,
   top frame) stops the rubber band, which bounced on every wheel past an edge
-- Query Kitty keyboard support (`CSI ? u`) before the startup DA1. A reply,
-  including `CSI ? 0 u`, enables a flag 1 push for the window, popped at teardown.
-  Keep the query and mode changes local to the pane. In tmux without a reply,
-  request modifyOtherKeys mode 1 and accept both CSI u and xterm extended keys.
+- Query Kitty keyboard support (`CSI ? u`) before the startup DA1. Only after a
+  reply, push 31, query the active flags and pop in one write before a second
+  DA1. Use the reported subset for the window and pop on exit. Keep all-key
+  reporting (8) even without associated text (16), as in bunterm's mask 11.
+  Drop 16 when 8 is missing. Prefer associated text, then shifted and base
+  layout information (4). Reconstruct missing text from key codes, Shift and
+  Caps Lock using US punctuation when the layout is unknown.
+- With flag 2, track physical presses across tabs. Normalize duplicate presses
+  before resolving shortcuts and keep repeats with the original input owner.
+  Send multi-character associated text via Input.insertText between key events.
+  Release held keys on terminal blur, deactivation and
+  switches to casty UI. Navigation drops the previous document's keys.
+  Unencoded text and legacy keys keep their immediate key-up.
+- Ask only the immediate terminal. In tmux without a keyboard reply, request
+  modifyOtherKeys mode 1 and accept both CSI u and xterm extended keys.
   Passing a keyboard mode through to the outer terminal affects other panes.
 - Quit bypasses the input queue; page clicks cancel address-bar editing
 - Mac Option key: Unicode chars and legacy ESC b/f arrows are mapped via rawBindings.
   Explicit key bindings take priority when the terminal sends identical bytes for
   Option+F and Option+Right. These fallbacks are enabled on macOS by default.
   Use `--mac-option` over SSH from a Mac.
-- Each casty window decodes its stdin stream once, across tab switches. An ambiguous
-  Esc prefix has a single 50 ms deadline for distinguishing a key from a split sequence.
+- Each casty window decodes its stdin stream once, across tab switches. Legacy Esc
+  prefixes have a single 50 ms deadline. With encoded Escape (flag 1 or 8),
+  wait up to 1 s for split Esc and CSI prefixes.
   Pending keystrokes belong to the document, editor, menu or dialog that received them.
   A focus change invalidates the old keystroke while the decoder still consumes the
   complete sequence. A mouse release finishes the original press. Paste stays attached

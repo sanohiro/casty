@@ -382,6 +382,37 @@ The benchmark rejects unexpected transfer changes. With `--video` it skips
 the idle wheel trials. Inspect the saved `-video.png` and `-back.png` captures
 for the test pattern and the restored canvas.
 
+## Held keys
+
+Linux QEMU, Chrome Headless Shell 156.0.8078.149. Record `keydown` and
+`keyup` in a page, including `event.key` and `event.repeat`. Hold W, press
+D after 200 ms, release W after another 850 ms, then release D 180 ms later.
+Expect one initial press per key, repeating D events, then one release for
+each key in order. Repeat over loopback OpenSSH with a PTY. The startup
+diagnostic reports the negotiated `keyboardFlags` mask.
+
+| Terminal | Direct | SSH | Notes |
+|---|---|---|---|
+| bcon 1.11.0 | Passed | Passed | 31 |
+| kitty 0.41.1 | Passed | Passed | 31 |
+| Ghostty 1.4.0 | Passed | Passed | 31, repeated presses normalized by casty |
+| Rio 0.5.32 | Passed | Passed | 31 |
+| WezTerm 20240203 | Passed | Passed | 31 with `enable_kitty_keyboard = true`, repeated presses normalized by casty |
+
+With tmux 3.5a or WezTerm 20240203 at its default settings the mask was
+zero. Check ordinary typing and shortcuts there. Extended Enter mappings
+in tmux do not provide physical release events.
+
+### Partial keyboard support
+
+The [bunterm encoder](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/kitty-keyboard.cjs)
+returned 11 when asked for 31. In a local harness with the encoder's Android
+option enabled, feed its output to casty with a focused Chrome textarea.
+Press W, press D, repeat D, release W, release D, then type Shift+A. The
+observed text was `wddA`, with independent key releases and one repeat.
+This exercised the encoder on Linux. Android hardware, IMEs and the full
+Buninu environment were not tested.
+
 ## Modified Enter in tmux
 
 Open a multiline text field. Shift+Enter should insert a newline. In a page

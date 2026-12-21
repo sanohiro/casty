@@ -74,6 +74,7 @@ const [
   { connectWindow, WindowPage },
   { TabBar, nextTabMetadata, pageIcon, windowTitle },
   { loadKeyBindings },
+  { selectKeyboardFlags },
   { mouseTraceFile, traceMouse },
 ] = await Promise.all([
   import('../lib/config.js'),
@@ -86,6 +87,7 @@ const [
   import('../lib/window-session.js'),
   import('../lib/tabbar.js'),
   import('../lib/keys.js'),
+  import('../lib/kitty-keyboard.js'),
   import('../lib/trace.js'),
 ]);
 // Keep kitty as a module namespace so kitty.transport stays a live binding after probing.
@@ -104,7 +106,7 @@ try {
 
 // Disconnect this window and restore its terminal even on an early exit.
 let windowPeer, restoreDisplay;
-let kittyKeyboard = false;
+let keyboardFlags = 0;
 let terminalTitle = null;
 process.on('exit', () => {
   windowPeer?.socket.destroy();
@@ -155,6 +157,28 @@ const macOption = options.macOption ?? (process.platform === 'darwin');
 
 let sideMargin = 0; // iTerm2 side margin in device px, see queryTermSize
 const DA1 = /\x1b\[\?[\d;]*c/;
+
+// CSI ? u reports the current flags. Probe on a temporary stack entry and
+// restore it in the same write, even if the terminal never answers.
+function probeKeyboardFlags() {
+  return new Promise(resolve => {
+    let buf = '', reported;
+    const finish = flags => {
+      clearTimeout(timeout);
+      process.stdin.off('data', read);
+      resolve(selectKeyboardFlags(flags));
+    };
+    const read = data => {
+      buf = (buf + data).slice(-256);
+      const reply = buf.match(/\x1b\[\?(\d+)u/);
+      if (reply) reported = +reply[1];
+      if (DA1.test(buf)) finish(reported ?? 1);
+    };
+    const timeout = setTimeout(() => finish(reported ?? 1), TERM_QUERY_TIMEOUT);
+    process.stdin.on('data', read);
+    process.stdout.write('\x1b[>31u\x1b[?u\x1b[<u\x1b[c');
+  });
+}
 
 // Without access to tmux display, compare two known pane positions with the
 // outer cursor. Let tmux redraw before requesting each position. An inactive
@@ -217,6 +241,7 @@ function queryTermSize({ keepAlive = false } = {}) {
     clearTimeout(timeout);
     clearTimeout(fallbackTimer);
     process.stdin.removeListener('data', onData);
+    if (!keepAlive && keyboardFlags) keyboardFlags = await probeKeyboardFlags();
     if (kitty.tmux && !process.env.TMUX) await queryRemoteOrigin();
     holdFrames(false);
     if (!keepAlive) {
@@ -266,7 +291,7 @@ function queryTermSize({ keepAlive = false } = {}) {
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
     if (version) kitty.detectRemoteTmux(buf);
     if (probe) checkFileProbeReply(buf);
-    if (!keepAlive && /\x1b\[\?\d+u/.test(buf)) kittyKeyboard = true;
+    if (!keepAlive && /\x1b\[\?\d+u/.test(buf)) keyboardFlags = 1;
     // Replies to frames sent before the query come first; they are not the sentinel
     for (let m; frameReplies && (m = DA1.exec(buf)); frameReplies--) buf = buf.slice(0, m.index) + buf.slice(m.index + m[0].length);
     const da1 = DA1.test(buf);
@@ -548,7 +573,7 @@ async function main() {
       (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
       () => { if (tab === active) stream?.forceCapture(); },
       () => tab === active && stream?.noteMotion(),
-      { macOption, lineScroll: config.scrollStep === 'line' || (config.scrollStep === 'auto' && macOption), pages, initiallyActive: tab === active, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
+      { keyboardFlags, macOption, lineScroll: config.scrollStep === 'line' || (config.scrollStep === 'auto' && macOption), pages, initiallyActive: tab === active, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
         dialogChanged: () => drawTabs(),
         hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
         beginLink: background => peer.request('beginLink', { id, background }),
@@ -803,19 +828,21 @@ async function main() {
   } catch (err) { if (shuttingDown) return; throw err; }
   if (shuttingDown) return;
 
-  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat()} tracking=${mouseMode} transport=${kitty.transport} format=${screenshotFormat} macOption=${macOption}`);
+  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat()} tracking=${mouseMode} transport=${kitty.transport} format=${screenshotFormat} macOption=${macOption} keyboardFlags=${keyboardFlags}`);
   if (mouseTraceFile) diagnostic(`casty: mouse trace ${mouseTraceFile}`);
   // tmux can report extended keys per pane when enabled by the user.
-  const tmuxKeys = !kittyKeyboard && kitty.tmux;
+  const tmuxKeys = !keyboardFlags && kitty.tmux;
   restoreDisplay = () => {
     restoreDisplay = null;
-    if (kittyKeyboard) process.stdout.write('\x1b[<u');
+    if (keyboardFlags & 2) process.stdout.write('\x1b[?1004l');
+    if (keyboardFlags) process.stdout.write('\x1b[<u');
     else if (tmuxKeys) process.stdout.write('\x1b[>4m');
     strip.draw(tabs, active, geometry.cols, 0);
     clearScreen();
   };
-  if (kittyKeyboard) process.stdout.write('\x1b[>1u');
+  if (keyboardFlags) process.stdout.write(`\x1b[>${keyboardFlags}u`);
   else if (tmuxKeys) process.stdout.write('\x1b[>4;1m');
+  if (keyboardFlags & 2) process.stdout.write('\x1b[?1004h');
   hideCursor();
   enableMouse();
   await changeView(() => openPage(firstTab, url));
