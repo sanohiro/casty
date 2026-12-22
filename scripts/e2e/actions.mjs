@@ -151,7 +151,9 @@ async function runVariant(variant) {
   await s.quit();
   const summary = Object.fromEntries(Object.entries(results).map(([name, rows]) => {
     const frame = stats(rows.map(r => r.frame));
-    return [name, { pageMs: stats(rows.map(r => r.page)).median, frameMs: frame.median,
+    const page = stats(rows.map(r => r.page));
+    return [name, { pageMs: page.median, pageP95Ms: page.p95, pageP99Ms: page.p99,
+      frameMs: frame.median, p99Ms: frame.p99,
       worstFrameMs: frame.max, p95Ms: frame.p95, samples: frame.samples, missed: frame.missed }];
   }));
   summary.stream = { frames: frames.length, patches: frames.filter(f => f.patch).length,

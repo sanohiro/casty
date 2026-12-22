@@ -15,6 +15,22 @@ excluding Chrome and terminal painting. On Linux x64 with Node 22, 24 and
 26 the original single write took 268–274 ms to admit input. Five sliced
 runs per configuration had a median of 4.4 ms.
 
+Run `node scripts/e2e/input.mjs` with a managed shell or
+`CASTY_TEST_HEADLESS_SHELL` to time 120 overlapping W/D key events in
+each of four scenarios. A disposable local Chrome page timestamps the
+events. The script checks key order and counts, records total wheel delta,
+and reports the time from decoded input to the page handler. It excludes
+terminal I/O and display latency. P95 and P99 require 20 and 100 valid
+samples respectively. The same thresholds apply in the actions and
+transport benchmark JSON.
+
+Linux x64, Chrome 159, 1280×720 animated canvas, one 100 px wheel tick
+after each key event, approximately 60 ticks/s. A Node 24 baseline
+delivered 6400 of 12000 px with 166 ms P95. Coalescing matching ticks
+across plain letter releases preserved all 12000 px, with P95 of 64,
+55 and 59 ms for Node 22, 24 and 26 respectively. Each runtime delivered
+all keys in order. These figures depend on renderer load and scheduling.
+
 For release testing, run the suite on Node.js 22, 24 and 26 with the browser and Kitty checks enabled as described below.
 
 The hover integration tests automatically use an installed casty-managed headless

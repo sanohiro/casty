@@ -395,6 +395,9 @@ plausible value (at most two cells).
   complete sequence. A mouse release finishes the original press. Paste stays attached
   to the field or document where it began.
 - Merge wheel deltas only within the same terminal cell, modifier state and age limit.
+  While input is blocked, identical unmodified vertical wheel ticks can
+  merge across up to four plain letter releases. Deliver the releases
+  first, retaining key order. Presses and shortcuts remain barriers.
   Queue the final throttled hover before a page mouse press.
   Count clicks at arrival so CDP stalls cannot manufacture double clicks.
   Request focus events independently of keyboard flags. Terminal blur resets
