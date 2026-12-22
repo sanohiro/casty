@@ -90,8 +90,11 @@ test('adaptive motion caps only congested high-DPI streams and restores an exact
       await nextTurn();
     }
     emit(25);
+    emit(24);
+    // The first frame at each new scale is full. Subsequent frames
+    // are eligible for comparison with that scale's base.
+    assert.deepEqual(frames.slice(-5).map(([, moved]) => moved), [true, false, false, true, false]);
     assert.deepEqual(starts.slice(1), [[1200, 900], [800, 600]]);
-    assert.equal(frames.at(-1)[1], true);
     await delay(350);
     assert.equal(stream.motion, false);
     assert.deepEqual(frames.at(-1), ['exact', true]);

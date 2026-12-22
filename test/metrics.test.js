@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { stats, traceEvents } from '../scripts/e2e/metrics.mjs';
+import { frameTimings, stats, traceEvents } from '../scripts/e2e/metrics.mjs';
 
 test('live trace uses event time and ignores incomplete lines', () => {
   assert.deepEqual(traceEvents('{"at":123}\n{"at":'), [{ at: 123 }]);
@@ -12,4 +12,20 @@ test('action statistics keep misses separate from slow samples', () => {
   assert.equal(stats([1, null]).p95, null);
   assert.equal(stats([]).median, null);
   assert.equal(stats(Array.from({ length: 100 }, (_, i) => i + 1)).p99, 99);
+});
+
+test('frame timings separate source age, queueing, output gaps and replies', () => {
+  const timings = frameTimings([
+    { event: 'cast-frame', ageMs: -1 },
+    { event: 'cast-frame', ageMs: 6 },
+    { event: 'frame-sent', at: 10, queueMs: 3, prepareMs: 1 },
+    { event: 'frame-deferred', at: 12 },
+    { event: 'frame-sent', at: 31, queueMs: 9, prepareMs: 5 },
+    { event: 'frame-ack', wait: 42 },
+  ]);
+  assert.equal(timings.intervalMs.median, 21);
+  assert.equal(timings.castAgeMs.median, 6);
+  assert.equal(timings.queueMs.median, 6);
+  assert.equal(timings.prepareMs.median, 3);
+  assert.equal(timings.ackMs.median, 42);
 });
