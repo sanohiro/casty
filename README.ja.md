@@ -23,7 +23,7 @@ kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html) を起�
 - **[動的解像度](#画像転送方式の選択)（既定でオン）** — 画像転送が追いつかないときに一時的に解像度を下げ、動きを滑らかに保ちます。
 - **[アドレスバー](#アドレスバー)** — 最近開いた URL を補完できます。`/` でコマンドを探し、`/zoom` でタブごとに倍率を変えられます。
 
-本文中の <kbd>2.0</kbd> は、casty 2.0 で追加された機能を示します。
+casty 2.0 の新機能には ![NEW][new] を付けています。
 
 ## 仕組み
 
@@ -98,7 +98,7 @@ Node.js と casty は WSL 2 内にインストールします。Windows 版の R
 
 | マルチプレクサ | ページ表示 | kitty での確認結果 |
 |---|:---:|---|
-| [tmux](#tmux) 3.5a、3.7c | ○ | パススルーを有効にしてください。<kbd>2.0</kbd> tmux 内から SSH する場合は、起動時とリサイズ時にそのペインを選択しておいてください。 |
+| [tmux](#tmux) 3.5a、3.7c | ○ | パススルーを有効にしてください。![NEW][new] tmux 内から SSH する場合は、起動時とリサイズ時にそのペインを選択しておいてください。 |
 | [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | SSH 先で Zellij を動かす場合はローカル扱いです。検証時はファイル転送になりました。Linux ではメモリ上の一時領域（tmpfs）を優先します。**macOS では SSD への書き込みが増える場合があります。** |
 | [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | ○ | SSH 先で Herdr を動かす場合はローカル扱いです。 |
 | [zmx](https://zmx.sh/) 1.0.2 | ○ | 追加設定は不要です。 |
@@ -106,14 +106,14 @@ Node.js と casty は WSL 2 内にインストールします。Windows 版の R
 
 #### tmux
 
-tmux 3.3 以降では、画像表示に 1 行目が必要です。casty <kbd>2.0</kbd> で **Shift+Enter** と **Ctrl+Enter** を区別するには、2 行目も `~/.tmux.conf` に追加してください。
+tmux 3.3 以降では、画像表示に 1 行目が必要です。casty 2.0 で **Shift+Enter** と **Ctrl+Enter** を区別するには、2 行目も `~/.tmux.conf` に追加してください。
 
 ```tmux
 set -g allow-passthrough on
 set -s extended-keys on
 ```
 
-<kbd>2.0</kbd> ペインを切り替えたときにドラッグを解除するには、`set -s focus-events on` も追加してください。
+![NEW][new] ペインを切り替えたときにドラッグを解除するには、`set -s focus-events on` も追加してください。
 
 設定を読み直してから tmux に接続し直してください。まだ通常の Enter になる場合は、bcon と WezTerm では `tmux -T extkeys attach` を試してください。kitty と Rio では[端末側のキー設定](test/README.md#modified-enter-in-tmux)も必要です。
 
@@ -122,9 +122,9 @@ set -s extended-keys on
 - tmux 3.7 以降では `set -s set-clipboard on` と `set -s get-clipboard request` を追加します。端末側でも OSC 52 の読み取りを許可してください。
 - tmux 3.3〜3.6 では `set -s set-clipboard on` で tmux の最新バッファを貼り付けます。システムのクリップボードから貼り付けるには端末の貼り付け操作を使います。
 
-<kbd>2.0</kbd> tmux の状態を取得できる場合、どのクライアントにも表示されないウィンドウや他ペインの拡大で隠れたペインでは画像取得を休止します。音声は継続します。
+![NEW][new] tmux の状態を取得できる場合、どのクライアントにも表示されないウィンドウや他ペインの拡大で隠れたペインでは画像取得を休止します。音声は継続します。
 
-<kbd>2.0</kbd> tmux 内で casty を起動すると、同じ大きさのペインを入れ替えたときも画像が自動で移動します。tmux 内から SSH を起動し、画像が元の位置に残った場合はペインをリサイズしてください。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
+![NEW][new] tmux 内で casty を起動すると、同じ大きさのペインを入れ替えたときも画像が自動で移動します。tmux 内から SSH を起動し、画像が元の位置に残った場合はペインをリサイズしてください。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
 
 ローカル接続と SSH 接続を切り替えた場合は、casty を再起動してください。
 
@@ -136,7 +136,7 @@ casty https://youtube.com
 casty   # ホームページを開く
 ```
 
-<kbd>2.0</kbd> 画像が出ないときやキーが効かないときは、同じ端末・ペインで `casty doctor` を実行してください。Chrome の実行ファイル、画像転送方式、キーボード、配色、tmux の設定を確認します。ブラウザの起動や設定の変更は行いません。`unconfirmed` は端末から成功応答を確認できなかったことを示します。
+![NEW][new] 画像が出ないときやキーが効かないときは、同じ端末・ペインで `casty doctor` を実行してください。Chrome の実行ファイル、画像転送方式、キーボード、配色、tmux の設定を確認します。ブラウザの起動や設定の変更は行いません。`unconfirmed` は端末から成功応答を確認できなかったことを示します。
 
 ### キーバインド
 
@@ -155,7 +155,7 @@ casty   # ホームページを開く
 
 キーバインドは `~/.casty/keys.json` で変更できます。`"ctrl+c": "none"` にすると Ctrl+C をページに渡します。
 
-<kbd>2.0</kbd> 対応端末で **Shift+Enter**、**Ctrl+Enter**、**Enter** を区別できます。キーの長押し・リピート・解放もページに伝わり、SSH 経由でも使えます。同時押しが必要なゲームは tmux の外で起動してください。[動作確認済みの端末](test/README.md#held-keys)と [tmux](#tmux)・[WezTerm](#wezterm)・[Ghostty](#ghostty) の設定も参照してください。
+![NEW][new] 対応端末で **Shift+Enter**、**Ctrl+Enter**、**Enter** を区別できます。キーの長押し・リピート・解放もページに伝わり、SSH 経由でも使えます。同時押しが必要なゲームは tmux の外で起動してください。[動作確認済みの端末](test/README.md#held-keys)と [tmux](#tmux)・[WezTerm](#wezterm)・[Ghostty](#ghostty) の設定も参照してください。
 
 macOS では Option が Alt として働きます。Option で **ç** などの文字を入力したいときは `--no-mac-option` で起動します。
 
@@ -167,7 +167,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 **Alt+F** で画面内のリンクや入力欄などに最大 300 個のラベルを表示します。`a s d f j k l` の組み合わせを入力して選択し、**Esc** でキャンセルします。
 
-<kbd>2.0</kbd> open Shadow DOM と同一オリジンのフレーム内も対象です。別オリジンのフレームを選ぶと、その枠にフォーカスします。
+![NEW][new] open Shadow DOM と同一オリジンのフレーム内も対象です。別オリジンのフレームを選ぶと、その枠にフォーカスします。
 
 ### ページ内検索
 
@@ -177,15 +177,17 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 **Alt+L** で URL を編集します。URL 以外の入力は検索になります。`/b` でブックマーク一覧、`/b 検索語` で名前または URL に部分一致する最初のブックマークを開きます。右クリックで Back、Forward、Reload、Home を表示します。
 
-<kbd>2.0</kbd> **Alt+L** で開き、`/` を入力するとコマンド一覧が出ます。続けて入力すると絞り込めます。**↑/↓** で選択、**Enter** で実行、**Esc** でキャンセルです。**Tab** またはクリックで補完できます。`/zoom` の後にスペースを入れると倍率の候補が出ます。
+![NEW][new] **コマンドと URL 補完**
 
-<kbd>2.0</kbd> 薄く表示されたアドレスは **→** または **Tab** で補完できます。**Enter** だけなら入力した文字列を使います。候補はこのウィンドウで最近開いた HTTP(S) ページから選び、ウィンドウを閉じると消えます。パスは先頭の文字を入力すると候補に出ます。認証情報付きの URL、クエリ、フラグメントは補完しません。
+**Alt+L** で開き、`/` を入力するとコマンド一覧が出ます。続けて入力すると絞り込めます。**↑/↓** で選択、**Enter** で実行、**Esc** でキャンセルです。**Tab** またはクリックで補完できます。`/zoom` の後にスペースを入れると倍率の候補が出ます。
 
-<kbd>2.0</kbd> `/stop` で読み込みを中止し、`/reload` でタブを再読み込みできます。ページがクラッシュした場合も手動で再読み込みできます。
+薄く表示されたアドレスは **→** または **Tab** で補完できます。**Enter** だけなら入力した文字列を使います。候補はこのウィンドウで最近開いた HTTP(S) ページから選び、ウィンドウを閉じると消えます。パスは先頭の文字を入力すると候補に出ます。認証情報付きの URL、クエリ、フラグメントは補完しません。
 
-<kbd>2.0</kbd> `/touch` で現在のタブのタッチ操作を切り替えます。左クリックとドラッグが1本指のタップとスワイプになります。修飾キー付きのクリックとホイールは通常どおりです。
+`/stop` で読み込みを中止し、`/reload` でタブを再読み込みできます。ページがクラッシュした場合も手動で再読み込みできます。
 
-<kbd>2.0</kbd> `/zoom 125` で現在のタブを125%で表示します（50〜200%）。`/zoom +` と `/zoom -` で段階的に変更し、`/zoom reset` で100%に戻します。`/zoom` で倍率を確認できます。キーには `zoom_in`、`zoom_out`、`zoom_reset` を割り当てられます。
+`/touch` で現在のタブのタッチ操作を切り替えます。左クリックとドラッグが1本指のタップとスワイプになります。修飾キー付きのクリックとホイールは通常どおりです。
+
+`/zoom 125` で現在のタブを125%で表示します（50〜200%）。`/zoom +` と `/zoom -` で段階的に変更し、`/zoom reset` で100%に戻します。`/zoom` で倍率を確認できます。キーには `zoom_in`、`zoom_out`、`zoom_reset` を割り当てられます。
 
 <p><img src="docs/screenshot-address-menu.png" alt="アドレスバーの右クリックメニュー" width="780"></p>
 
@@ -193,7 +195,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 マウスのサイドボタンで戻る・進むができます。アドレスバー上、またはページの端を越えての横スワイプ・横ホイールでも移動します。
 
-<kbd>2.0</kbd> 対応する Chrome では、単一選択のプルダウンをクリックするとページ内に選択肢が表示されます。
+![NEW][new] 対応する Chrome では、単一選択のプルダウンをクリックするとページ内に選択肢が表示されます。
 
 ### タブ
 
@@ -233,13 +235,13 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 アドレスバーに `/pdf` または `/shot` を入力すると、ページ全体を PDF または PNG 画像として `~/Downloads` に保存します。ファイル名はページのタイトルから付けます。PDF は印刷用のレイアウトになります。スクロールして初めて読み込まれる部分は含まれないことがあります。
 
-<kbd>2.0</kbd> `/mhtml` ではページと読み込み済みのリソースを1ファイルにまとめて保存します。ログイン後の非公開情報も含まれる場合があります。
+![NEW][new] `/mhtml` ではページと読み込み済みのリソースを1ファイルにまとめて保存します。ログイン後の非公開情報も含まれる場合があります。
 
 ### アップロード
 
 ページがファイル選択を開くと、アドレスバーでパスを入力できます。**Tab** で補完（続けて押すと候補を順に切り替え）、**Enter** でアップロード、**Esc** でキャンセルです。パスの貼り付けや、端末へのファイルのドロップも使えます。複数ファイルを受け付けるページでは、ファイル名の `*` で一致するファイルをまとめて選べます（`~/Pictures/*.png`）。件数を表示するので、もう一度 **Enter** で確定します。200 個を超える場合は受け付けません。パスは casty を実行しているマシン上のものです（SSH 経由の場合は接続先）。
 
-<kbd>2.0</kbd> ドロップ領域にファイルを渡すには `/drop` を入力し、対象をクリックしてからファイル1件のパスを入力して **Enter** を押します。**Esc** でキャンセルできます。ページによっては即座にアップロードされます。
+![NEW][new] ドロップ領域にファイルを渡すには `/drop` を入力し、対象をクリックしてからファイル1件のパスを入力して **Enter** を押します。**Esc** でキャンセルできます。ページによっては即座にアップロードされます。
 
 ### ブックマーク
 
@@ -285,11 +287,11 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `searchUrl` | 検索 URL の先頭部分。末尾にエンコードした検索語を追加 | `https://www.google.com/search?q=` |
 | `pdfPaper` | `/pdf` の用紙サイズ: `a4`、`letter` | `a4` |
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
-| `appearance` <kbd>2.0</kbd> | ページとタブの配色（`light`、`dark`）。`auto` は端末の配色に従います。判定できない場合はタブを明るい配色にし、ページにはブラウザの既定値を使います。 | `auto` |
+| `appearance` ![NEW][new] | ページとタブの配色（`light`、`dark`）。`auto` は端末の配色に従います。判定できない場合はタブを明るい配色にし、ページにはブラウザの既定値を使います。 | `auto` |
 | `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file / shm 転送のみ。他は PNG） | `auto` (bcon の file / shm 転送では JPEG と PNG を自動切替、それ以外は PNG) |
-| `adaptiveResolution` <kbd>2.0</kbd> | 端末の表示倍率が1.5倍以上で転送が追いつかないときに一時的に解像度を下げ、動きが止まると元に戻す | `true` |
-| `minimizeBackgroundTabs` <kbd>2.0</kbd> | 非表示タブのアニメーションを抑える。サイトによっては動画・通話・ゲームも止まる。新しいウィンドウから適用（実験的） | `false` |
+| `adaptiveResolution` ![NEW][new] | 端末の表示倍率が1.5倍以上で転送が追いつかないときに一時的に解像度を下げ、動きが止まると元に戻す | `true` |
+| `minimizeBackgroundTabs` ![NEW][new] | 非表示タブのアニメーションを抑える。サイトによっては動画・通話・ゲームも止まる。新しいウィンドウから適用（実験的） | `false` |
 | `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
 | `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（Option 変換が有効なら `line`、無効なら `notch`。macOS では既定で有効） |
 | `media` | WebRTC 用カメラ/マイク有効化（実験的、`ffmpeg` 必要） | `false` |
@@ -305,9 +307,9 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `inline` | 画像を端末に直接送ります。 |
 
 - SSH 接続では、SSH 先の Zellij または Herdr 内で casty を実行する場合を除き、設定にかかわらず `inline` を使います。[SSH の検証結果](test/README.md#ssh-and-multiplexers)
-- <kbd>2.0</kbd> 動画やゲームで画面が頻繁に変わる間は、操作を止めても連続描画が続きます。動的解像度がオフでも、SSH 接続でも有効です。
-- <kbd>2.0</kbd> `inline`・`file`・`shm` では、負荷を減らせると判断したときに PNG の変更部分だけを送ります。古い表示が残る場合は `CASTY_PARTIAL=0 casty` を試してください。[検証結果](test/README.md#partial-png-updates)
-- <kbd>2.0</kbd> 端末の表示倍率が1.5倍以上（文字セル幅が12px以上）では、画面が動く間に文字が一時的にぼやけることがあります。ページのレイアウトとズーム倍率は変わりません。鮮明さを優先するには、`casty://settings` の **Advanced settings → Adaptive resolution** のチェックを外してください。起動時に `CASTY_ADAPTIVE_RESOLUTION=0`（オフ）または `1`（オン）を指定すると、そのウィンドウだけ設定を変更できます。
+- ![NEW][new] 動画やゲームで画面が頻繁に変わる間は、操作を止めても連続描画が続きます。動的解像度がオフでも、SSH 接続でも有効です。
+- ![NEW][new] `inline`・`file`・`shm` では、負荷を減らせると判断したときに PNG の変更部分だけを送ります。古い表示が残る場合は `CASTY_PARTIAL=0 casty` を試してください。[検証結果](test/README.md#partial-png-updates)
+- ![NEW][new] 端末の表示倍率が1.5倍以上（文字セル幅が12px以上）では、画面が動く間に文字が一時的にぼやけることがあります。ページのレイアウトとズーム倍率は変わりません。鮮明さを優先するには、`casty://settings` の **Advanced settings → Adaptive resolution** のチェックを外してください。起動時に `CASTY_ADAPTIVE_RESOLUTION=0`（オフ）または `1`（オン）を指定すると、そのウィンドウだけ設定を変更できます。
 - `CASTY_TRANSPORT` は保存した設定より優先されます。方式を直接指定すると、失敗しても別の方式に切り替わりません。
 - 起動できない場合は `CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
 
@@ -345,11 +347,11 @@ CASTY_TRANSPORT=inline casty https://example.com
 
 ### WezTerm
 
-<kbd>2.0</kbd> tmux の外で Shift+Enter が Enter になる場合は、`~/.wezterm.lua` の設定テーブルに `enable_kitty_keyboard = true` を追加し、casty を起動し直してください。tmux 内では [tmux の設定](#tmux)を確認してください。
+![NEW][new] tmux の外で Shift+Enter が Enter になる場合は、`~/.wezterm.lua` の設定テーブルに `enable_kitty_keyboard = true` を追加し、casty を起動し直してください。tmux 内では [tmux の設定](#tmux)を確認してください。
 
 ### Ghostty
 
-<kbd>2.0</kbd> Ctrl+Enter で全画面表示に切り替わる場合、キー入力は casty に届きません。ページに渡すには Ghostty の設定に `keybind = ctrl+enter=unbind` を追加してください。他のアプリでもこの全画面ショートカットは無効になります。
+![NEW][new] Ctrl+Enter で全画面表示に切り替わる場合、キー入力は casty に届きません。ページに渡すには Ghostty の設定に `keybind = ctrl+enter=unbind` を追加してください。他のアプリでもこの全画面ショートカットは無効になります。
 
 ### Ctrl+V で貼り付けられない
 
@@ -397,3 +399,5 @@ Windows x64 版 WezTerm 20240203 では、同梱の ConPTY が WSL 2 からの�
 ## ライセンス
 
 MIT
+
+[new]: docs/new.svg

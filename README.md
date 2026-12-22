@@ -23,7 +23,7 @@ In [our tests with kitty](test/README.md#doom), we could turn and fire at the sa
 - **[Adaptive resolution](#image-transfer) (on by default)** — If image transfer falls behind, casty can temporarily lower resolution to keep motion smooth.
 - **[Address bar](#address-bar)** — Complete recent URLs, type `/` to find commands and use `/zoom` to change the zoom level per tab.
 
-Features introduced in casty 2.0 are marked <kbd>2.0</kbd> below.
+Features introduced in casty 2.0 are marked ![NEW][new] below.
 
 ## How It Works
 
@@ -98,7 +98,7 @@ For potentially faster transfers via shared memory or files, install a Linux ter
 
 | Multiplexer | Page displayed | Notes (tested in kitty) |
 |---|:---:|---|
-| [tmux](#tmux) 3.5a, 3.7c | Yes | Enable passthrough. <kbd>2.0</kbd> When starting SSH inside tmux, keep the pane active at startup and during resize. |
+| [tmux](#tmux) 3.5a, 3.7c | Yes | Enable passthrough. ![NEW][new] When starting SSH inside tmux, keep the pane active at startup and during resize. |
 | [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | When Zellij runs on the SSH server, casty uses local transfers. We observed file transfer. Linux prefers memory-backed temporary storage (tmpfs). **On macOS, file transfer may increase SSD writes.** |
 | [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | When Herdr runs on the SSH server, casty uses local transfers. |
 | [zmx](https://zmx.sh/) 1.0.2 | Yes | No extra setup needed. |
@@ -106,14 +106,14 @@ For potentially faster transfers via shared memory or files, install a Linux ter
 
 #### tmux
 
-In tmux 3.3 or later, add the first line to `~/.tmux.conf` for images. Add the second line for **Shift+Enter** and **Ctrl+Enter** in casty <kbd>2.0</kbd>.
+In tmux 3.3 or later, add the first line to `~/.tmux.conf` for images. Add the second line for **Shift+Enter** and **Ctrl+Enter** in casty 2.0.
 
 ```tmux
 set -g allow-passthrough on
 set -s extended-keys on
 ```
 
-<kbd>2.0</kbd> To cancel a drag when switching panes, also add `set -s focus-events on`.
+![NEW][new] To cancel a drag when switching panes, also add `set -s focus-events on`.
 
 Reload the configuration and reconnect to tmux. If both shortcuts still send Enter, try `tmux -T extkeys attach` in bcon or WezTerm. For kitty and Rio, add [terminal key mappings](test/README.md#modified-enter-in-tmux).
 
@@ -121,8 +121,8 @@ Reload the configuration and reconnect to tmux. If both shortcuts still send Ent
 
 - On tmux 3.7 or later, add `set -s set-clipboard on` and `set -s get-clipboard request` on separate lines. Enable OSC 52 reads in the terminal as well.
 - On tmux 3.3–3.6, `set -s set-clipboard on` pastes the newest tmux buffer. Use the terminal’s paste shortcut for the system clipboard.
-- <kbd>2.0</kbd> When casty can query tmux, it pauses capture while no client shows the window or another pane is zoomed. Audio continues.
-- <kbd>2.0</kbd> casty follows equal-sized pane swaps automatically when run inside tmux. If you start SSH inside tmux and the image stays at the old position, resize the pane.
+- ![NEW][new] When casty can query tmux, it pauses capture while no client shows the window or another pane is zoomed. Audio continues.
+- ![NEW][new] casty follows equal-sized pane swaps automatically when run inside tmux. If you start SSH inside tmux and the image stays at the old position, resize the pane.
 - Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty (`TERM=xterm-ghostty`), copy it once with `infocmp -x xterm-ghostty | ssh SERVER tic -x -`.
 
 Restart casty if you switch between local and SSH connections.
@@ -135,7 +135,7 @@ casty https://youtube.com
 casty   # opens home page
 ```
 
-<kbd>2.0</kbd> If images or keys do not work, run `casty doctor` in the same terminal and pane. It checks the Chrome executable, image transfer, keyboard, color scheme and tmux settings without starting the browser or changing settings. `unconfirmed` means the terminal did not acknowledge the probe.
+![NEW][new] If images or keys do not work, run `casty doctor` in the same terminal and pane. It checks the Chrome executable, image transfer, keyboard, color scheme and tmux settings without starting the browser or changing settings. `unconfirmed` means the terminal did not acknowledge the probe.
 
 ### Keybindings
 
@@ -154,7 +154,7 @@ casty   # opens home page
 
 Bindings are configurable in `~/.casty/keys.json`; set `"ctrl+c": "none"` to pass Ctrl+C to the page.
 
-<kbd>2.0</kbd> Supported terminals let pages distinguish **Shift+Enter**, **Ctrl+Enter** and **Enter**. Pages can also track held keys, repeats and releases, including over SSH. For games that need simultaneous keys, run outside tmux. See [tested terminals](test/README.md#held-keys) and the settings for [tmux](#tmux), [WezTerm](#wezterm) and [Ghostty](#ghostty).
+![NEW][new] Supported terminals let pages distinguish **Shift+Enter**, **Ctrl+Enter** and **Enter**. Pages can also track held keys, repeats and releases, including over SSH. For games that need simultaneous keys, run outside tmux. See [tested terminals](test/README.md#held-keys) and the settings for [tmux](#tmux), [WezTerm](#wezterm) and [Ghostty](#ghostty).
 
 On macOS, Option works as Alt; use `--no-mac-option` to type characters such as **ç** with Option instead.
 
@@ -166,7 +166,7 @@ A Mac sends Option as characters (Option+L is `¬`), which casty on a remote hos
 
 **Alt+F** labels up to 300 visible links, fields and other interactive elements. Type a label using `a s d f j k l` to select it, or press **Esc** to cancel.
 
-<kbd>2.0</kbd> Hints include open shadow roots and same-origin frames. Selecting a cross-origin frame focuses it.
+![NEW][new] Hints include open shadow roots and same-origin frames. Selecting a cross-origin frame focuses it.
 
 ### Page Search
 
@@ -176,15 +176,17 @@ A Mac sends Option as characters (Option+L is `¬`), which casty on a remote hos
 
 **Alt+L** edits the URL. Other text becomes a search. `/b` lists bookmarks and `/b query` opens the first bookmark whose name or URL contains the query. Right-click the bar for Back, Forward, Reload and Home.
 
-<kbd>2.0</kbd> Press **Alt+L** and type `/` to list commands. Keep typing to filter, use **↑/↓** to select, then **Enter** to run or **Esc** to cancel. **Tab** or a click fills in a command. Type `/zoom` followed by a space for zoom levels.
+![NEW][new] **Commands and URL completion**
 
-<kbd>2.0</kbd> **→** or **Tab** accepts a faint address suggestion. **Enter** alone uses only what you typed. Suggestions come from recent HTTP(S) pages in this window and disappear when you close it. Type the start of a path to suggest it. Credentials, queries and fragments are excluded.
+Press **Alt+L** and type `/` to list commands. Keep typing to filter, use **↑/↓** to select, then **Enter** to run or **Esc** to cancel. **Tab** or a click fills in a command. Type `/zoom` followed by a space for zoom levels.
 
-<kbd>2.0</kbd> Use `/stop` to stop loading or `/reload` to reload the tab. After a page crash, casty waits for you to reload.
+**→** or **Tab** accepts a faint address suggestion. **Enter** alone uses only what you typed. Suggestions come from recent HTTP(S) pages in this window and disappear when you close it. Type the start of a path to suggest it. Credentials, queries and fragments are excluded.
 
-<kbd>2.0</kbd> Use `/touch` to toggle single-finger taps and drags with the left mouse button in this tab. Modified clicks and the wheel keep their usual behavior.
+Use `/stop` to stop loading or `/reload` to reload the tab. After a page crash, casty waits for you to reload.
 
-<kbd>2.0</kbd> Type `/zoom 125` for 125% tab zoom (50–200%). Use `/zoom +`, `/zoom -`, or `/zoom reset` to step or reset. `/zoom` shows the current level. Optional key actions are `zoom_in`, `zoom_out`, and `zoom_reset`.
+Use `/touch` to toggle single-finger taps and drags with the left mouse button in this tab. Modified clicks and the wheel keep their usual behavior.
+
+Type `/zoom 125` for 125% tab zoom (50–200%). Use `/zoom +`, `/zoom -`, or `/zoom reset` to step or reset. `/zoom` shows the current level. Optional key actions are `zoom_in`, `zoom_out`, and `zoom_reset`.
 
 <p><img src="docs/screenshot-address-menu.png" alt="Address bar menu with Back, Forward, Reload, and Home" width="780"></p>
 
@@ -192,7 +194,7 @@ A Mac sends Option as characters (Option+L is `¬`), which casty on a remote hos
 
 Mouse side buttons go back and forward. A horizontal swipe or tilt-wheel over the address bar, or past the edge of the page, does too.
 
-<kbd>2.0</kbd> On supported Chrome versions, click a single-select dropdown to see its options inside the page.
+![NEW][new] On supported Chrome versions, click a single-select dropdown to see its options inside the page.
 
 ### Tabs
 
@@ -232,13 +234,13 @@ Files are saved to `~/Downloads`. An existing file is never replaced: the new on
 
 Type `/pdf` or `/shot` in the address bar to save the whole page to `~/Downloads` as a PDF or a PNG image, named after the page title. The PDF uses the page's print layout. Parts that a page loads only when scrolled into view may be missing.
 
-<kbd>2.0</kbd> Use `/mhtml` to save a single-file archive of the page and its loaded resources. The archive can contain private page content.
+![NEW][new] Use `/mhtml` to save a single-file archive of the page and its loaded resources. The archive can contain private page content.
 
 ### Uploads
 
 When a page opens a file chooser, the address bar asks for the path. **Tab** completes it and, pressed again, steps through the matches, **Enter** uploads and **Esc** cancels. You can also paste a path, or drop a file on the terminal. Where the page accepts several files, a `*` in the file name selects every match (`~/Pictures/*.png`); casty shows the count and asks for **Enter** again, and refuses more than 200 files. The path is on the machine running casty, which matters over SSH.
 
-<kbd>2.0</kbd> For a drag-and-drop area, enter `/drop`, click the target, then enter one file path and press **Enter**. **Esc** cancels. The page may upload the file immediately.
+![NEW][new] For a drag-and-drop area, enter `/drop`, click the target, then enter one file path and press **Enter**. **Esc** cancels. The page may upload the file immediately.
 
 ### Bookmarks
 
@@ -284,11 +286,11 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `searchUrl` | URL prefix to which casty appends the encoded search terms | `https://www.google.com/search?q=` |
 | `pdfPaper` | Paper size for `/pdf`: `a4`, `letter` | `a4` |
 | `language` | Browser language, such as `ja-JP` | System locale |
-| `appearance` <kbd>2.0</kbd> | Choose `light` or `dark` for pages and the tab bar. `auto` follows the terminal. Without a theme report, tabs use light colors and pages use the browser default. | `auto` |
+| `appearance` ![NEW][new] | Choose `light` or `dark` for pages and the tab bar. `auto` follows the terminal. Without a theme report, tabs use light colors and pages use the browser default. | `auto` |
 | `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
-| `adaptiveResolution` <kbd>2.0</kbd> | Temporarily lower resolution at terminal scales of 1.5× or higher when transfer falls behind. Full resolution returns when motion stops. | `true` |
-| `minimizeBackgroundTabs` <kbd>2.0</kbd> | Pause animations by hiding inactive tabs from sites. Some sites may pause media, calls or games. Applies to new windows (experimental). | `false` |
+| `adaptiveResolution` ![NEW][new] | Temporarily lower resolution at terminal scales of 1.5× or higher when transfer falls behind. Full resolution returns when motion stops. | `true` |
+| `minimizeBackgroundTabs` ![NEW][new] | Pause animations by hiding inactive tabs from sites. Some sites may pause media, calls or games. Applies to new windows (experimental). | `false` |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
@@ -304,9 +306,9 @@ At startup, `auto` selects the first available mode in the order shown below.
 | `inline` | Sends images directly to the terminal. |
 
 - SSH forces `inline` unless casty runs inside Zellij or Herdr on the server. [SSH test results](test/README.md#ssh-and-multiplexers)
-- <kbd>2.0</kbd> Videos and games keep streaming while the screen changes rapidly, even without input. This works with adaptive resolution off, including over SSH.
-- <kbd>2.0</kbd> `inline`, `file` and `shm` can send only the changed areas of a PNG when that saves work. If you see stale images, try `CASTY_PARTIAL=0 casty`. [Test results](test/README.md#partial-png-updates)
-- <kbd>2.0</kbd> At a terminal scale of 1.5× or higher (cells at least 12 px wide), text may briefly soften during motion. Page layout and zoom stay fixed. To prioritize sharpness, uncheck **Advanced settings → Adaptive resolution** in `casty://settings`. Use `CASTY_ADAPTIVE_RESOLUTION=0` (off) or `1` (on) for one window.
+- ![NEW][new] Videos and games keep streaming while the screen changes rapidly, even without input. This works with adaptive resolution off, including over SSH.
+- ![NEW][new] `inline`, `file` and `shm` can send only the changed areas of a PNG when that saves work. If you see stale images, try `CASTY_PARTIAL=0 casty`. [Test results](test/README.md#partial-png-updates)
+- ![NEW][new] At a terminal scale of 1.5× or higher (cells at least 12 px wide), text may briefly soften during motion. Page layout and zoom stay fixed. To prioritize sharpness, uncheck **Advanced settings → Adaptive resolution** in `casty://settings`. Use `CASTY_ADAPTIVE_RESOLUTION=0` (off) or `1` (on) for one window.
 - `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
 - If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
 
@@ -344,11 +346,11 @@ If this works, open `casty://settings`, select **Advanced settings → Image tra
 
 ### WezTerm
 
-<kbd>2.0</kbd> If Shift+Enter sends Enter outside tmux, set `enable_kitty_keyboard = true` in the configuration table in `~/.wezterm.lua` and restart casty. Inside tmux, check the [tmux settings](#tmux).
+![NEW][new] If Shift+Enter sends Enter outside tmux, set `enable_kitty_keyboard = true` in the configuration table in `~/.wezterm.lua` and restart casty. Inside tmux, check the [tmux settings](#tmux).
 
 ### Ghostty
 
-<kbd>2.0</kbd> If Ctrl+Enter toggles fullscreen, Ghostty consumes the keystroke. To send it to the page, add `keybind = ctrl+enter=unbind` to your Ghostty configuration. This disables the fullscreen shortcut for other applications too.
+![NEW][new] If Ctrl+Enter toggles fullscreen, Ghostty consumes the keystroke. To send it to the page, add `keybind = ctrl+enter=unbind` to your Ghostty configuration. This disables the fullscreen shortcut for other applications too.
 
 ### Ctrl+V does not paste
 
@@ -398,3 +400,5 @@ shared in [issue #5](https://github.com/sanohiro/casty/issues/5).
 ## License
 
 MIT
+
+[new]: docs/new.svg
