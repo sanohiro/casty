@@ -962,3 +962,76 @@ changing images.
 A 40-click rerun with both optimizations enabled gave 19.95 / 20.9 ms
 for alternating colors and 22.1 / 23.3 ms for varying colors at 800×600.
 At 1440×900 alternating colors gave 31.95 / 33.1 ms.
+
+### Continuous animation and input latency
+
+Use the same X11 setup with an isolated HOME. The page updates green on
+each requestAnimationFrame. Clicks switch red and blue independently.
+After the last click, poll a pixel every millisecond for three seconds
+and count visible green changes. This samples the displayed animation.
+It cannot count identical frames or detect changes outside that pixel.
+
+```sh
+for size in '' '--large'; do
+  xvfb-run -a -s '-screen 0 1600x1000x24' python3 scripts/e2e/compare.py \
+    --fine --patch --motion $size --reps 24 casty tweb
+  BENCH_TWEB='tweb open --frame-rate 60 --no-adaptive-frame-rate' \
+    xvfb-run -a -s '-screen 0 1600x1000x24' python3 scripts/e2e/compare.py \
+    --fine --patch --motion $size --reps 24 tweb
+done
+```
+
+Linux Xvfb and direct kitty 0.41.1 with Node 24.18.0 and Headless Shell
+159 for casty. TWeb 0.1.57 used headless Electron with GPU disabled.
+Each cell gives median / P95 click-to-pixel milliseconds and observed
+green changes per second. Two warm-up clicks precede each sample.
+
+| Configuration | 800×600 | 1440×900 |
+|---|---:|---:|
+| casty 4c86be1 | 36.05 / 41.5 · 60 | 83.7 / 95.9 · 56.7 |
+| casty with overlapping comparison and terminal input | 32.65 / 40.1 · 60 | 59.45 / 64.9 · 60 |
+| TWeb default | 41.75 / 49.3 · 30 | 54.15 / 82.8 · 18.3 |
+| TWeb fixed 60 limit | 42.75 / 54.6 · 60 | 81.65 / 93.3 · 42.7 |
+
+For isolated clicks use `--vary` in place of `--motion`. With 32 clicks,
+casty went from 22.4 / 23.5 to 20.5 / 21.0 at 800×600 and from
+34.75 / 37.3 to 32.3 / 33.7 at 1440×900. TWeb defaults gave 17.4 / 17.9
+and 31.85 / 32.8 over 24 clicks. Changing the entire 800×600 window
+instead gave casty 22.8 / 24.0 before and 22.7 / 27.6 after.
+Alternating two states with single-crop placement reuse gave 19.9 / 20.8
+and 31.8 / 34.2. This test uses flat colors. Do not extrapolate to
+photographic video, remote terminals or macOS.
+
+For a more expensive workload replace `--patch --motion` with `--pan`.
+The same patch covers a deterministic canvas of 8×8 colored squares
+translated by five CSS pixels on every animation tick. The marker still
+samples the patch, so this measures responsiveness under load rather
+than the correctness of every background pixel. At 1440×900 over 24 clicks
+casty gave 121.25 / 134.8 ms and 44 visible changes/s. TWeb with a fixed
+60 limit gave 127.85 / 147.7 ms and 33.7 changes/s.
+
+For a Chrome queue experiment, set `maxFramesInFlight` and
+`sendLastFrame: true` on the motion stream only. Compare against the
+unchanged Chrome settings on the same build. On the 1440×900 animated
+patch, the control, one and two in-flight frames gave 59.0 / 79.5,
+57.2 / 65.7 and 59.0 / 94.8 ms respectively. All showed 60 changes/s.
+On the panning scene one in-flight frame gave 116.25 / 131.4 ms and
+45 changes/s.
+
+In a separate 1920×1080 replay, time a single PNG worker round trip over
+32 distinct frames twice after eight warm-ups. Compare against 4c86be1
+with the same full base. Skipping identical 512-byte blocks for sparse
+Up deltas reduced the median for scattered particles from 3.44 to 2.89 ms.
+A dense moving panel went from 6.71 to 7.00 ms. Both cases produced the
+same payload sizes as before.
+
+The full-window P95 increase above did not repeat in an isolated 48-click
+run. At 800×600 with `--fine --vary` the baseline gave 22.6 / 23.5 ms
+and the final sender gave 22.25 / 23.4 ms. Treat full-window performance
+as unchanged.
+
+A stress run changed the large terminal to 2560×1600, the X screen to
+2720×1740 and the sample pixel to (440, 340) to keep it in the patch.
+Over 16 clicks with `--pan`, the original Chrome queue and a one-frame
+queue both delivered 14.3 visible changes/s. Median latency rose from
+296.95 to 316.8 ms with one frame. Keep the browser defaults.

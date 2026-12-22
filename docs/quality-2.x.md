@@ -117,3 +117,11 @@ kitty 0.41.1 の黒背景・白背景で [CSI ? 996 n](https://contour-terminal.
 [Chromium のマウス入力処理](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/input_handler.cc#L753-L779) を確認し、押下応答を待たずに解放する実験を行った。単独では中央値が 21.35 ms のままだった。選択画面の事前確認も省くと 20.0 ms になったが、ダイアログやドラッグ時の順序を維持するため両方とも現状を維持する。GPU 無効化、ゼロコピー、差分判定の対象を 8 KiB まで広げる変更にも安定した効果はなかった。
 
 [kitty の画像保持と破棄](https://sw.kovidgoyal.net/kitty/graphics-protocol/#image-persistence-and-storage-quotas) を踏まえ、直前とその一つ前の状態を行き来する場合に画像を再利用する。全画面の再配置には端末からの成功応答を要求する。差分は同じ背景が残っている間だけ再利用する。[計測手順と結果](../test/README.md#returning-to-an-earlier-frame) に毎回異なる画像の対照実験を追加した。次の課題はこの対照実験でも残った Chrome の描画待ちと、端末への書き込みから表示までの遅延。動画やゲームの評価では固有フレーム数と入力遅延を併記する。
+
+### 連続更新中の応答性
+
+[kitty の入力処理](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/vt-parser.c#L1457-L1465) を参考に、確認済みの shm で全画面の応答に 5 ms 以上かかった場合だけ、差分計算の直前に同期描画を開始する。比較の中止、リサイズへの引き継ぎ、16 ms のタイムアウトを扱う。小さい PNG でも端末のデコードに時間がかかる場合は差分を試す。単一の差分画像も再配置できるようにし、端末側の破棄を検知したら全画面を再送する。離れた変更の間は 512 バイトずつ完全一致を確認して差分の加算を省く。
+
+[比較手順と結果](../test/README.md#continuous-animation-and-input-latency) に単発、連続更新、背景移動を分けて記録した。TWeb の既定値は上限 30 なので、上限 60 で自動調整を切った場合も計測する。単発クリックの遅延は引き続き課題。GPU ラスタライズ無効化は改善せず、スレッド合成の無効化では最初の画像を取得できなかった。推測した時間に入力直後のカーソル移動を予約する方法も不安定だった。
+
+[Chrome 159 の実装](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L1667-L1668) と [CDP 定義](https://github.com/ChromeDevTools/devtools-protocol/blob/master/pdl/domains/Page.pdl) を確認し、動きのあるときだけ `maxFramesInFlight: 1` と `sendLastFrame: true` を組み合わせる実験を行った。1440×900 の移動背景では 121.25 → 116.25 ms、2560×1600 では 296.95 → 316.8 ms と逆転した。Chrome 側の既定値を維持する。高解像度で広範囲が連続して動く負荷は別途、画質を固定したまま Chrome 内のフレーム生成と端末の画像処理を個別に調べる。
