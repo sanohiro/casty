@@ -902,3 +902,62 @@ test('all-key reporting without event types uses taps and respects layout and te
   assert.equal(text(), '+aB');
   assert.deepEqual(events.filter(e => e.type === 'keyUp').map(e => e.key), ['+', 'a', 'B', 'c']);
 }));
+
+test('wheel merging respects modifiers and the age of queued reports', () => terminal(async () => {
+  const { events, bar } = tab();
+  let now = 10000;
+  Date.now = () => now;
+  input('\x1b[<65;5;6M\x1b[<65;5;6M\x1b[<81;5;6M');
+  await turn();
+  bar.ready(false);
+  input('\x1b[<65;5;6M');
+  now += 200;
+  input('\x1b[<65;5;6M');
+  bar.ready();
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => [e.deltaY, e.modifiers ?? 0]),
+    [[200, 0], [100, 2], [100, 0]]);
+}));
+
+test('click count uses arrival intervals even when dispatch stalls', () => terminal(async () => {
+  let now = 10000, unblock;
+  Date.now = () => now;
+  const { events } = tab({}, async (_, p) => {
+    if (p.type === 'mouseWheel') await new Promise(resolve => { unblock = resolve; });
+  });
+  input('\x1b[<65;5;6M');
+  await turn();
+  for (const gap of [0, 500, 100]) {
+    now += gap;
+    input('\x1b[<0;5;6M\x1b[<0;5;6m');
+  }
+  unblock();
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mousePressed').map(e => e.clickCount), [1, 1, 2]);
+}));
+
+test('focus loss releases a queued drag once and ignores stale drag motion', () => terminal(async () => {
+  const tabs = { releaseOwners: new Map(), row: () => 0 };
+  const { events } = tab({ keyboardFlags: 11, tabs });
+  input('\x1b[<0;5;6M\x1b[O');
+  await turn();
+  input('\x1b[I\x1b[<32;9;9M\x1b[<0;9;9m');
+  await turn();
+  assert.equal(tabs.releaseOwners.size, 0);
+  assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.buttons]),
+    [['mousePressed', 1], ['mouseReleased', 0], ['mouseMoved', 0]]);
+}));
+
+test('blur in a new tab cancels the original tab’s drag', () => terminal(async () => {
+  const tabs = { releaseOwners: new Map(), row: () => 0 };
+  const first = tab({ tabs, keyboardFlags: 11 });
+  input('\x1b[<0;5;6M');
+  await turn();
+  first.bar.setActive(false);
+  const next = tab({ tabs, keyboardFlags: 11 });
+  input('\x1b[O\x1b[I\x1b[<0;5;6m');
+  await turn();
+  assert.equal(first.events.filter(e => e.type === 'mouseReleased').length, 1);
+  assert.equal(next.events.filter(e => e.type === 'mouseReleased').length, 0);
+  assert.equal(tabs.releaseOwners.size, 0);
+}));
