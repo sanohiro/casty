@@ -418,6 +418,31 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { await stopScreencast(client, capture.cleanup); }
   });
 
+  await t.test('a click sees the final throttled hover at its target', async () => {
+    await navigate();
+    await evaluate('window.points=[]; onmousemove=e=>points.push(["move",e.clientX]); onmousedown=e=>points.push(["down",e.clientX]); onmouseup=()=>points.push(["up"])');
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[1;1H') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 1, {}, () => {}, () => {}, undefined, { initiallyActive: true });
+    try {
+      bar.receive('\x1b[<35;5;5M');
+      bar.receive('\x1b[<35;15;5M');
+      bar.receive('\x1b[<0;15;5M');
+      bar.receive('\x1b[<0;15;5m');
+      for (let i = 0; i < 100 && !await evaluate('points.some(p=>p[0]==="up")'); i++) await delay(10);
+      const points = await evaluate('points');
+      const down = points.findIndex(([type]) => type === 'down');
+      assert.ok(down > 0);
+      assert.deepEqual(points[down + 1], ['up']);
+      assert.deepEqual(points[down - 1], ['move', points[down][1]]);
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
+
   await t.test('Shift+Enter inserts a newline and Ctrl+Enter reaches the page as a shortcut', async () => {
     await evaluate(`document.body.innerHTML = '<textarea></textarea>';
       window.enters = [];
