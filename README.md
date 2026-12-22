@@ -157,6 +157,8 @@ A Mac sends Option as characters (Option+L is `¬`), which casty on a remote hos
 
 Use `/stop` to stop loading or `/reload` to reload the tab. After a page crash, casty waits for you to reload.
 
+Use `/touch` to toggle single-finger taps and drags with the left mouse button in this tab. Modified clicks and the wheel keep their usual behavior.
+
 Type `/zoom 125` for 125% tab zoom (50–200%). Use `/zoom +`, `/zoom -`, or `/zoom reset` to step or reset. `/zoom` shows the current level. Optional key actions are `zoom_in`, `zoom_out`, and `zoom_reset`.
 
 **Alt+L** edits the URL. Other text becomes a search. `/b` lists bookmarks and `/b query` opens the first bookmark whose name or URL contains the query. Right-click the bar for Back, Forward, Reload and Home.

@@ -606,4 +606,51 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       process.stdout.write = write;
     }
   });
+
+  await t.test('touch input uses page coordinates and cancels on tab switches', async () => {
+    await navigate();
+    await client.setViewport({ width: 800, height: 600, zoom: 2.5, nativeScale: 1.25 });
+    await evaluate(`window.events = [];
+      for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+        document.addEventListener(type, e => {
+          e.preventDefault();
+          const p = e.changedTouches[0];
+          events.push([type, Math.round(p.clientX), Math.round(p.clientY)]);
+        }, { passive: false });
+      }`);
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 2.5, { 'alt+l': 'url_bar' }, () => {}, () => {}, undefined, { initiallyActive: true });
+    const until = async condition => {
+      for (let i = 0; i < 150 && !await condition(); i++) await delay(10);
+      assert.ok(await condition());
+    };
+    const command = async text => {
+      bar.receive('\x1bl');
+      await until(() => bar.editing);
+      for (const ch of text + '\r') bar.receive(ch);
+    };
+    try {
+      await command('/touch');
+      await until(() => bar._status === 'Touch on');
+      bar.receive('\x1b[<0;26;12M');
+      bar.receive('\x1b[<32;46;12M');
+      bar.receive('\x1b[<0;46;12m');
+      await until(async () => await evaluate('events.length') >= 3);
+      assert.deepEqual(await evaluate('events.slice(0,2)'), [['touchstart', 102, 84], ['touchmove', 182, 84]]);
+      assert.equal(await evaluate('events[2][0]'), 'touchend');
+      bar.receive('\x1b[<0;26;12M');
+      await until(async () => await evaluate('events.length') === 4);
+      bar.setActive(false);
+      await until(async () => await evaluate('events.at(-1)[0]') === 'touchcancel');
+      bar.setActive(true);
+      await command('/touch');
+      await until(() => bar._status === 'Touch off');
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
 });
