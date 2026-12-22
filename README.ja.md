@@ -116,6 +116,8 @@ set -s extended-keys on      # Distinguish Shift+Enter and Ctrl+Enter
 set -s focus-events on       # Cancel drags when switching panes
 ```
 
+> ![NEW][new] **casty 2.0 に更新する方へ** — Shift+Enter と Ctrl+Enter を区別するには `extended-keys`、ペイン切り替え時にドラッグを解除するには `focus-events` を有効にしてください。
+
 **クリップボード（任意）**
 
 **Alt+C** でのコピーには端末の OSC 52 書き込み対応が必要です。**Ctrl+V** を使う場合は、`tmux -V` で確認したバージョンに合う設定を追加してください。
@@ -133,15 +135,55 @@ set -s get-clipboard request
 set -s set-clipboard on
 ```
 
-**設定の反映**
+**端末別の tmux の起動方法**
 
-`tmux source-file ~/.tmux.conf` を実行し、下記の端末別設定を確認してから tmux に接続し直してください。
+**bcon・WezTerm・Ghostty** で **Shift+Enter** と **Ctrl+Enter** を区別するには、tmux の起動時に `-T extkeys` が必要です。
 
-**Shift+Enter・Ctrl+Enter の追加設定**（[端末別の設定例](test/README.md#modified-enter-in-tmux)）
+| 端末 | 起動前の端末設定 | 新規セッション | 再接続 |
+|---|---|---|---|
+| bcon・WezTerm | 追加設定なし | `tmux -T extkeys` | `tmux -T extkeys attach` |
+| Ghostty | `keybind = ctrl+enter=unbind` | `tmux -T extkeys` | `tmux -T extkeys attach` |
+| kitty・Rio | 下の設定例を追加 | `tmux` | `tmux attach` |
 
-- **bcon・WezTerm** — `tmux -T extkeys attach` で再接続します。
-- **Ghostty** — [Ctrl+Enter の割り当てを解除](#ghostty)し、`tmux -T extkeys attach` で再接続します。
-- **kitty・Rio** — 端末側にキーの割り当てを追加します。
+すでに tmux を使っている場合は、`tmux source-file ~/.tmux.conf` を実行してデタッチし、表の「再接続」のコマンドを使ってください。
+
+<details>
+<summary>Ghostty — <code>config.ghostty</code></summary>
+
+Ctrl+Enter で全画面表示に切り替わる場合は、[Ghostty の設定ファイル](https://ghostty.org/docs/config)に次の行を追加します。他のアプリでもこのショートカットは無効になります。
+
+```conf
+keybind = ctrl+enter=unbind
+```
+
+</details>
+
+<details>
+<summary>kitty — <code>~/.config/kitty/kitty.conf</code></summary>
+
+次の2行を追加します。他のアプリにも影響するため、casty 専用の設定ファイルを推奨します。
+
+```conf
+map shift+enter send_text all \x1b[13;2u
+map ctrl+enter send_text all \x1b[13;5u
+```
+
+</details>
+
+<details>
+<summary>Rio — <code>~/.config/rio/config.toml</code></summary>
+
+すでに `[bindings]` がある場合は、既存の `keys` 配列に下の2件を追加します。Rio 0.5.32 では `control` と指定してください（`ctrl` だと通常の Enter も Ctrl+Enter になります）。
+
+```toml
+[bindings]
+keys = [
+    { key = "Enter", with = "shift", esc = "\u001b[13;2u" },
+    { key = "Enter", with = "control", esc = "\u001b[13;5u" },
+]
+```
+
+</details>
 
 <details>
 <summary>ペインの切り替えと SSH 接続</summary>

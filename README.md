@@ -116,6 +116,8 @@ set -s extended-keys on      # Distinguish Shift+Enter and Ctrl+Enter
 set -s focus-events on       # Cancel drags when switching panes
 ```
 
+> ![NEW][new] **Upgrading to casty 2.0?** Enable `extended-keys` to distinguish Shift+Enter from Ctrl+Enter and `focus-events` to cancel drags when switching panes.
+
 **Clipboard (optional)**
 
 Copying with **Alt+C** requires a terminal that accepts OSC 52 writes. For **Ctrl+V**, check `tmux -V` and add the block for your version.
@@ -133,15 +135,55 @@ set -s get-clipboard request
 set -s set-clipboard on
 ```
 
-**Apply the settings**
+**How to start tmux in your terminal**
 
-Run `tmux source-file ~/.tmux.conf`, then check the terminal-specific settings below before reconnecting to tmux.
+On **bcon, WezTerm and Ghostty**, you need to start tmux with `-T extkeys` to distinguish **Shift+Enter** from **Ctrl+Enter**.
 
-**Extra setup for Shift+Enter and Ctrl+Enter** ([terminal-specific examples](test/README.md#modified-enter-in-tmux))
+| Terminal | Terminal settings before launch | New session | Reattach |
+|---|---|---|---|
+| bcon and WezTerm | No extra setup | `tmux -T extkeys` | `tmux -T extkeys attach` |
+| Ghostty | `keybind = ctrl+enter=unbind` | `tmux -T extkeys` | `tmux -T extkeys attach` |
+| kitty and Rio | Add the mappings below | `tmux` | `tmux attach` |
 
-- **bcon and WezTerm** — Reconnect with `tmux -T extkeys attach`.
-- **Ghostty** — [Unbind Ctrl+Enter](#ghostty), then reconnect with `tmux -T extkeys attach`.
-- **kitty and Rio** — Add key mappings in the terminal settings.
+If you’re already in tmux, run `tmux source-file ~/.tmux.conf`, detach and use the command under **Reattach**.
+
+<details>
+<summary>Ghostty — <code>config.ghostty</code></summary>
+
+If Ctrl+Enter toggles fullscreen, add this line to your [Ghostty configuration file](https://ghostty.org/docs/config). This disables the shortcut for other applications too.
+
+```conf
+keybind = ctrl+enter=unbind
+```
+
+</details>
+
+<details>
+<summary>kitty — <code>~/.config/kitty/kitty.conf</code></summary>
+
+Add these two lines. Use a dedicated configuration for casty to avoid changing key input in other applications.
+
+```conf
+map shift+enter send_text all \x1b[13;2u
+map ctrl+enter send_text all \x1b[13;5u
+```
+
+</details>
+
+<details>
+<summary>Rio — <code>~/.config/rio/config.toml</code></summary>
+
+If `[bindings]` already exists, add the two entries to its `keys` array. In Rio 0.5.32, use `control` because `ctrl` also turns plain Enter into Ctrl+Enter.
+
+```toml
+[bindings]
+keys = [
+    { key = "Enter", with = "shift", esc = "\u001b[13;2u" },
+    { key = "Enter", with = "control", esc = "\u001b[13;5u" },
+]
+```
+
+</details>
 
 <details>
 <summary>Pane switching and SSH</summary>
