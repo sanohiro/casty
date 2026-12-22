@@ -189,3 +189,39 @@ test('render scale preserves CSS metrics and maps mouse and touch to the current
     ]);
   }
 });
+
+test('large messages share a receive buffer without mixing sizes, fragments or neighbors', async t => {
+  const { client, socket } = await connection(t);
+  const buffers = [], received = [];
+  client._ws.prependListener('message', data => buffers.push(data.buffer));
+  // Different sizes, a message in fragments and one above the shared limit.
+  const sizes = [300_000, 20, 5_000_000, 299_999, 2_000_000, 33 * 1024 * 1024, 400_000];
+  const frames = sizes.map((size, i) => String.fromCharCode(65 + i).repeat(size));
+  const done = new Promise(resolve => client.on('Page.screencastFrame', ({ data }) => {
+    received.push(data);
+    if (received.length === frames.length) resolve();
+  }));
+  for (const [i, data] of frames.entries()) {
+    const message = JSON.stringify({ method: 'Page.screencastFrame', params: { data, sessionId: i } });
+    if (i === 4) {
+      socket.send(message.slice(0, 1_000_000), { fin: false });
+      socket.send(message.slice(1_000_000));
+    } else socket.send(message);
+  }
+  await done;
+  assert.ok(received.every((data, i) => data === frames[i]));
+  // A ws update that changes its receiver must not silently disable reuse.
+  assert.equal(buffers[2], buffers[3]);
+  assert.equal(buffers[2], buffers[6]);
+});
+
+test('a screenshot over 100 MiB keeps the connection and is not retained by the input queue', async t => {
+  const { client, socket, commands } = await connection(t);
+  const next = once(socket, 'message');
+  const shot = client.send('Page.captureScreenshot');
+  await next;
+  const size = 101 * 1024 * 1024;
+  socket.send(Buffer.concat([Buffer.from(`{"id":${commands[0].id},"result":{"data":"`), Buffer.alloc(size, 65), Buffer.from('"}}')]), { binary: false });
+  assert.equal((await shot).data.length, size);
+  assert.equal(await client._viewportQueue, undefined);
+});
