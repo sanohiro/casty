@@ -1653,3 +1653,31 @@ test('tmux hides only detached windows or panes obscured by zoom', async () => {
   assert.equal(pane('').hidden, false);
   assert.equal(parseOrigin(''), '');
 });
+
+test('a slow local full reply permits wider strips only on fractional grids', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const width = 200, height = 99;
+    const seed = noisePng(42, width, height);
+    const change = w => noisePng(42, width, height, pixels => {
+      for (let y = 0; y < height; y++) {
+        const start = y * (width * 3 + 1) + 1;
+        pixels.fill(255, start, start + w * 3);
+      }
+    });
+    for (const [rows, slowFull, w, accept] of [
+      [10, false, 70, false], [9, true, 70, false], [10, true, 80, false], [10, true, 70, true],
+    ]) {
+      worker.postMessage({ seed, data: change(w), cols: 20, rows, local: true, slowFull });
+      const [patches] = await once(worker, 'message');
+      if (!accept) assert.equal(patches, undefined);
+      else {
+        assert.equal(patches.length, 1);
+        assert.equal(patches[0].cols, 7);
+        assert.equal(patches[0].rows, rows);
+        const img = decodePng(Buffer.from(patches[0].data));
+        assert.deepEqual(img.px(69, 98), [255, 255, 255]);
+      }
+    }
+  } finally { worker.postMessage({ close: true }); }
+});
