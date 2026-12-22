@@ -478,7 +478,9 @@ test('short pixel motion coalesces captures and refreshes the final position', (
   const source = `
     import assert from 'node:assert/strict';
     import { EventEmitter } from 'node:events';
-    import { setTimeout as delay } from 'node:timers/promises';
+    import { setImmediate as turn } from 'node:timers/promises';
+    import { mock } from 'node:test';
+    mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
     import { startInputHandling } from ${JSON.stringify(new URL('../lib/input.js', import.meta.url).href)};
     process.stdout.write = () => true;
     process.stdin.setRawMode = () => {};
@@ -493,9 +495,12 @@ test('short pixel motion coalesces captures and refreshes the final position', (
     startInputHandling(client, 16, 30, 2, {}, () => {}, () => { captures++; });
     for (let x = 400; x < 410; x++) {
       process.stdin.emit('data', Buffer.from('\\x1b[<35;' + x + ';354M'));
-      await delay(5);
+      await turn();
+      mock.timers.tick(5);
     }
-    await delay(200);
+    mock.timers.tick(20);
+    await turn();
+    mock.timers.tick(200);
     assert.ok(captures > 0 && captures <= 2);
     assert.equal(moves.at(-1).x, 204.5);
     process.exit(0);

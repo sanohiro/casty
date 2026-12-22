@@ -156,9 +156,10 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       await within((async () => { while (!finishSlowDownload) await delay(20); })(), 3000);
       finishSlowDownload();
       await within(done, 3000);
-      await within((async () => { while (!(await readdir(dir)).includes('slow (1).bin')) await delay(20); })(), 3000);
+      // The destination exists as an empty placeholder before the rename.
+      await within(tracking.settle(), 3000);
       assert.deepEqual((await readdir(dir)).sort(), ['slow (1).bin', 'slow.bin']);
-      await tracking.settle();
+      assert.equal((await readFile(join(dir, 'slow (1).bin'))).length, 200003);
       assert.deepEqual(saved.map(({ name }) => name), ['slow (1).bin']);
       assert.equal(await readFile(join(dir, 'slow.bin'), 'utf8'), 'existing');
 
