@@ -418,7 +418,7 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { await stopScreencast(client, capture.cleanup); }
   });
 
-  await t.test('a click sees the final throttled hover at its target', async () => {
+  await t.test('clicks see the final hover and canceled pointer capture releases without clicking', async () => {
     await navigate();
     await evaluate('window.points=[]; onmousemove=e=>points.push(["move",e.clientX]); onmousedown=e=>points.push(["down",e.clientX]); onmouseup=()=>points.push(["up"])');
     process.stdin.setRawMode ??= () => {};
@@ -436,6 +436,20 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       assert.ok(down > 0);
       assert.deepEqual(points[down + 1], ['up']);
       assert.deepEqual(points[down - 1], ['move', points[down][1]]);
+
+      // A game can hold pointer capture outside the visible page.
+      await evaluate(`points=[];
+        onpointerdown=e=>e.target.setPointerCapture(e.pointerId);
+        onclick=()=>points.push(["click"]);
+        ondblclick=()=>points.push(["double"])`);
+      bar.receive('\x1b[<0;15;5M');
+      bar.receive('\x1b[O');
+      for (let i = 0; i < 100 && !await evaluate('points.some(p=>p[0]==="up")'); i++) await delay(10);
+      assert.deepEqual(await evaluate('points.map(p=>p[0])'), ['down', 'up']);
+      bar.receive('\x1b[<0;15;5M');
+      bar.receive('\x1b[<0;15;5m');
+      for (let i = 0; i < 100 && !await evaluate('points.length >= 5'); i++) await delay(10);
+      assert.deepEqual(await evaluate('points.map(p=>p[0])'), ['down', 'up', 'down', 'up', 'click']);
     } finally {
       bar.setActive(false);
       process.stdin.pause();

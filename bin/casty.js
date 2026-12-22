@@ -903,7 +903,7 @@ async function main() {
       onThemeChange(null);
       process.stdout.write('\x1b[?2031l');
     }
-    if (keyboardFlags & 2) process.stdout.write('\x1b[?1004l');
+    process.stdout.write('\x1b[?1004l');
     if (keyboardFlags) process.stdout.write('\x1b[<u');
     else if (tmuxKeys) process.stdout.write('\x1b[>4m');
     strip.draw(tabs, active, geometry.cols, 0);
@@ -911,7 +911,7 @@ async function main() {
   };
   if (keyboardFlags) process.stdout.write(`\x1b[>${keyboardFlags}u`);
   else if (tmuxKeys) process.stdout.write('\x1b[>4;1m');
-  if (keyboardFlags & 2) process.stdout.write('\x1b[?1004h');
+  process.stdout.write('\x1b[?1004h');
   if (config.appearance === 'auto') {
     onThemeChange(value => {
       if (value === scheme || shuttingDown) return;

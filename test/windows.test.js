@@ -646,10 +646,10 @@ test('SSH inside tmux measures the outer pane offset and keeps keyboard modes lo
   await waitFor(() => screen.split(probe).length === 3, 2000, 'two outer cursor reports');
   cli.stdin.write('\x1b[3;37R\x1b[4;38R');
   await waitFor(() => screen.includes('\x1bPtmux;\x1b\x1b[3;37H\x1b\x1b_Ga=T'), 6000, 'positioned image');
-  assert.ok(screen.includes('\x1b[>4;1m'));
+  assert.ok(screen.includes('\x1b[>4;1m\x1b[?1004h'));
   assert.ok(!screen.includes('\x1b[?1016h'));
   assert.ok(!screen.includes('\x1b[>1u') && !screen.includes('\x1b[>31u'));
   cli.stdin.write('\x1b[?62;c\x11');
   assert.equal((await exit)[0], 0);
-  assert.ok(screen.includes('\x1b[>4m'));
+  assert.ok(screen.includes('\x1b[?1004l\x1b[>4m'));
 });

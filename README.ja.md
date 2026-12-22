@@ -100,6 +100,8 @@ set -g allow-passthrough on
 set -s extended-keys on
 ```
 
+ペインを切り替えたときにドラッグを解除するには、`set -s focus-events on` も追加してください。
+
 設定を読み直してから tmux に接続し直してください。まだ通常の Enter になる場合は、bcon と WezTerm では `tmux -T extkeys attach` を試してください。kitty と Rio では[端末側のキー設定](test/README.md#modified-enter-in-tmux)も必要です。
 
 **Alt+C** でコピーするには、端末が OSC 52 の書き込みに対応している必要があります。**Ctrl+V** の貼り付け設定は tmux のバージョンで異なります。`tmux -V` で確認してください。
