@@ -545,5 +545,11 @@ test('fullscreen repairs use the widget size once per change and acknowledge sta
   }
   assert.deepEqual(sizes, [client.visibleSize, client.visibleSize]);
   assert.deepEqual(acks, [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(frames, ['0', '2', '3', '5']);
+  assert.deepEqual(frames, ['0', '3', '5']);
+  const stale = { sessionId: 6, metadata: { deviceWidth: 640, deviceHeight: 720 }, data: 'fallback' };
+  client.emit('Page.screencastFrame', stale);
+  await nextTurn();
+  client.emit('Page.screencastFrame', { ...stale, sessionId: 7 });
+  assert.equal(sizes.length, 3);
+  assert.deepEqual(frames, ['0', '3', '5', 'fallback']);
 });
