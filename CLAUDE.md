@@ -160,7 +160,9 @@ The settings page always edits the saved boolean. When enabled, use
 playback detection on high-DPI views within the 4096 px motion limit. Three distinct pending full frames
 displaced within 250 ms lower the screencast cap to 75%, then 50%, with
 a floor of one pixel per CSS pixel. Keep viewport, DPR and Kitty placement
-fixed. Send reduced frames and the first restored frame whole. If a cap
+fixed. Each scale transition forces a full frame, including restoration.
+At a stable cap, allow patches against the new base. Carry the transition
+through the pending queue just like viewport movement. If a cap
 saves less than about 10% against the native frame that triggered it, try
 the lowest cap. Skip ineffective caps for the rest of the burst. Step up after 1.5 s
 without drops. After 250 ms without a new image, request an exact capture.
@@ -345,7 +347,10 @@ deadline. Expensive successful crops retain their normal cooldown.
 Measure fast output separately. After six gaps below 100 ms between frames
 ready for output, skip comparisons if the last full frame was acknowledged
 in under 8 ms inline or 5 ms over file/shm and no reply is pending.
-Cancel a late comparison when the link is idle and a newer frame arrives.
+When a newer complete frame arrives on an idle link during a late
+comparison, skip the older PNG and send only the latest frame. Ignore
+replies from retired workers immediately. Ask them to close between
+operations to avoid interrupting zlib initialization on Node 24.
 LayerTree paint events can miss visible changes (see test/README.md).
 
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame

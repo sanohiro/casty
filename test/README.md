@@ -102,6 +102,15 @@ timings, and frame transmission. Keyboard input and page contents are not
 recorded. Reproduce the problem, including font-size changes, then quit with
 Ctrl+Q before inspecting the log. Tracing is disabled by default.
 
+In motion mode, `cast-frame.ageMs` measures wall time from Chrome's
+screencast metadata timestamp to event handling when available.
+`frame-sent.queueMs` measures the latest frame's wait before preparation.
+`prepareMs` includes comparison and output submission. Inline writes may
+continue asynchronously. `frame-ack.wait` times each outstanding frame
+from submission to its DA1 reply in order. None measures display time.
+`npm run bench:transport` reports these distributions and intervals between
+submissions under `timings`. P95 needs 20 samples and P99 needs 100.
+
 Add `CASTY_TRACE_PERFORMANCE=1` to the command above to sample Chrome's
 Performance domain about once per second on the active stream. Compare
 `page-performance` events with `frame-sent` and `frame-ack`. Duration
@@ -456,6 +465,45 @@ clicking (790, 590) hit the bottom-right target and the final PNG matched
 the native screenshot. Separately display all three sizes on the same
 100 × 40 cell grid in kitty 0.41.1 under Xvfb and sample all four corners.
 All three filled the grid. Check macOS Retina appearance separately.
+
+### Motion, queue pressure and scale recovery
+
+Compare with `c7d9e0d` on Linux x64 with Chrome Headless Shell 159 and
+Node 24.18.0. Use the 40 Mbit/s simulation above, 100 × 40 cells, the
+900 × 200 noise region and a moving 24 × 24 square. Freeze the pan at
+1.5 s but keep the square moving through 4.5 s. Count DA1 replies and
+bytes submitted within the run. CPU is sender process time, excluding
+Chrome. Two runs per case gave these ranges.
+
+| Case | Replies | MB sent | CPU ms |
+|---|---:|---:|---:|
+| Mixed, previous | 106 | 22.59 | 345–358 |
+| Mixed, stable-scale patches | 120–121 | 10.40–10.56 | 510–582 |
+| Pan for 3 s, previous | 67 | 15.05–15.06 | 191–210 |
+| Pan for 3 s, stable-scale patches | 67 | 15.06 | 252–283 |
+
+In a separate 5.3 s run, reconstruct each overlay set over its most recent
+full PNG at the original grid coordinates. Check every pixel against the
+source before terminal scaling. All 107 updates matched at widths 800,
+1200 and 1600. Check the final idle frame against a native screenshot.
+
+Other scheduling experiments used simulated output and real Chrome.
+
+- Pan a 1280 × 720 canvas of colored tiles at animation speed for 2.4 s.
+  Consume the latest frame every 55 ms. Delaying CDP acknowledgements
+  by 100 ms after a drop reduced submissions from 43 to 40. Delaying for
+  110 ms after three drops gave 34. With 110 ms output intervals, all
+  delivered 21 but P95 age at submission rose from 8–9 to 49–84 ms.
+  Keep immediate acknowledgements.
+- Waiting another 200 ms after a scale switch to let queued frames drain
+  reduced replies from 77 to 67 over 2.9 s at 90 Mbit/s. Requiring four
+  drops in the last eight changed frames also gave 67. Keep the existing
+  drop history without an extra settling delay.
+- In the high-DPI pan, try suppressing downscaling after two replies
+  within 15% of a startup latency estimate. With 90 ms fixed delay and
+  250 Mbit/s over 2.6 s, changing the estimate from 90 to 120 ms raised
+  output from 15.73 to 34.35 MB and reduced replies from 50 to 42.
+  Avoid treating a single startup measurement as a fixed link cost.
 
 ## Partial PNG updates
 

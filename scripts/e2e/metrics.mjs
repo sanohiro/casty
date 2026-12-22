@@ -14,3 +14,16 @@ export function stats(values) {
     max: sorted.at(-1) ?? null,
   };
 }
+
+// Sender timings only. The terminal may still be decoding or drawing.
+export function frameTimings(events) {
+  const sent = events.filter(e => e.event === 'frame-sent');
+  const ages = events.filter(e => e.event === 'cast-frame' && e.ageMs >= 0);
+  return {
+    intervalMs: stats(sent.slice(1).map((e, i) => e.at - sent[i].at)),
+    castAgeMs: stats(ages.map(e => e.ageMs)),
+    queueMs: stats(sent.map(e => e.queueMs)),
+    prepareMs: stats(sent.map(e => e.prepareMs)),
+    ackMs: stats(events.filter(e => e.event === 'frame-ack').map(e => e.wait)),
+  };
+}

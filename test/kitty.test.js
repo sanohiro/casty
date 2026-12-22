@@ -8,7 +8,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 import { transferContext } from '../lib/config.js';
@@ -240,6 +240,17 @@ test('a failed PNG seed cannot reply on behalf of the next comparison', async ()
   } finally { await worker.terminate(); }
 });
 
+test('PNG workers close cleanly with a seed in flight', async () => {
+  const seed = noisePng(42, 400, 200);
+  for (let i = 0; i < 3; i++) {
+    const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+    const exit = once(worker, 'exit');
+    worker.postMessage({ seed });
+    worker.postMessage({ close: true });
+    assert.deepEqual(await exit, [0]);
+  }
+});
+
 test('the PNG worker returns a reusable buffer after failed and successful comparisons', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   try {
@@ -371,6 +382,57 @@ test('opposite sidebars with an unchanged center still use narrow patches', asyn
     const [parts] = await once(worker, 'message');
     assert.deepEqual(parts.map(p => [p.col, p.row, p.cols, p.rows]), [[0, 0, 1, 10], [19, 0, 1, 10]]);
   } finally { await worker.terminate(); }
+});
+
+test('an idle link sends only the newest frame when a comparison is late', async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, kitty => {
+    kitty.setDisplaySize(40, 10);
+    try {
+      captureStdout(() => kitty.sendFrame(noisePng(10, 400, 200)));
+      now += 40;
+      kitty.frameAcknowledged();
+      const late = noisePng(11, 400, 200), latest = noisePng(12, 400, 200);
+      assert.equal(captureStdout(() => kitty.sendFrame(late)), '');
+      now += 21;
+      const out = captureStdout(() => kitty.sendFrame(latest));
+      assert.ok(out.includes(latest.slice(0, 128)));
+      assert.ok(!out.includes(late.slice(0, 128)));
+      assert.equal(out.split(DA1).length, 2);
+      kitty.frameAcknowledged();
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('inline diagnostics time the two outstanding frames in order and keep the newest queue time', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'casty-frame-trace-'));
+  try {
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import * as k from '${moduleUrl.href}';
+      let now = 1000;
+      Date.now = () => now;
+      k.sendFrame('first');
+      now += 10;
+      k.sendFrame('second');
+      now += 10;
+      k.sendFrame('queued');
+      now += 10;
+      k.sendFrame('replacement');
+      now += 15;
+      k.frameAcknowledged();
+      now += 5;
+      k.frameAcknowledged();
+      now += 5;
+      k.frameAcknowledged();
+      k.cleanup();
+    `], { env: { ...process.env, CASTY_TRANSPORT: 'inline', CASTY_TRACE_MOUSE: '1', CASTY_TRACE_DIR: dir } });
+    assert.equal(child.status, 0, child.stderr.toString());
+    const events = readFileSync(join(dir, readdirSync(dir).find(f => f.endsWith('.jsonl'))), 'utf8')
+      .trim().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(events.filter(e => e.event === 'frame-ack').map(e => e.wait), [45, 40, 10]);
+    assert.deepEqual(events.filter(e => e.event === 'frame-sent').map(e => e.queueMs), [0, 0, 15]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('scrolling supersedes a pending comparison and survives a held output queue', async () => {
