@@ -272,6 +272,11 @@ latest complete frame and disable placement reuse for that window.
 Slow output retains only the latest pending frame.
 Pack all inline chunks in a single final buffer, including mixed-size crops
 and tmux envelope splits. Keep a single acknowledgement per complete update.
+On a POSIX TTY, write large inline buffers (64 KiB or more) in 16 KiB
+slices. After 2 ms yield to input between writes. A single blocking write
+can take longer. Cork terminal output during yields so UI and diagnostic
+text cannot bisect a Kitty command. Finish the buffer before resize, clear
+or exit and restart the reply timeout after writing the final query.
 The PNG worker uses native CRC-32 when available and a local table on
 Node 22.0–22.1.
 
