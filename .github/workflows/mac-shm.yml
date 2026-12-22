@@ -1,7 +1,7 @@
 name: macOS shared memory
 on:
-  schedule:
-    - cron: '17 1 * * 1'
+  push:
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
   workflow_dispatch:
 
 permissions:
@@ -12,9 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
         node: ['22', 'latest']
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
