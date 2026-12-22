@@ -27,6 +27,25 @@ In kitty, you can turn and fire at the same time while playing [DOOM in the brow
 
 <br clear="right">
 
+## How It Works
+
+```
+Terminal (you)          casty               Chrome (headless)
+┌──────────────┐      ┌──────────────┐      ┌──────────────┐
+│  Kitty       │ ←──  │  Screencast  │ ←──  │  Full web    │
+│  graphics    │      │  + hi-res    │      │  rendering   │
+│  display     │      │  capture     │      │  JS, CSS,    │
+│              │ ──→  │  Input       │ ──→  │  Canvas,     │
+│  Mouse/KB    │      │  bridge      │      │  WebGL       │
+└──────────────┘      └──────────────┘      └──────────────┘
+```
+
+Chrome renders each page. casty streams the frames to your terminal and sends keyboard and mouse input back to Chrome over CDP.
+
+Chrome handles JavaScript, CSS, Canvas and WebGL. You can click, scroll, drag and type. Sign-in behavior varies by site and environment.
+
+<br>
+
 ## How casty compares to other terminal browsers
 
 Here’s how casty and other TUI browsers display web pages and whether they support JavaScript.
