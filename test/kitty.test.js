@@ -296,6 +296,66 @@ test('PNG crops respect the local and inline area limits after cell alignment', 
   } finally { await worker.terminate(); }
 });
 
+test('PNG patches group vertical bands and split around a central sprite', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  const width = 400, height = 240, stride = 3 * width + 1;
+  const scenes = [
+    // The first three bands are much cheaper to combine than the last three.
+    { cells: [[35, 1], [35, 5], [35, 9], [2, 14], [29, 22]], area: 11 },
+    { cells: [[1, 10], [19, 10], [37, 10]], area: 3 },
+    { cells: [[1, 10], [4, 10], [19, 10], [37, 10]], area: 6 },
+  ];
+  try {
+    for (const up of [false, true]) {
+      const frame = cells => noisePng(49, width, height, pixels => {
+        for (const [x, y] of cells) pixels[(y * 10 + 3) * stride + x * 30 + 5] ^= 255;
+        if (!up) return;
+        for (let y = height - 1; y >= 0; y--) {
+          pixels[y * stride] = 2;
+          if (y) for (let i = 1; i < stride; i++) pixels[y * stride + i] -= pixels[(y - 1) * stride + i];
+        }
+      });
+      const seed = frame([]);
+      for (const { cells, area } of scenes) {
+        const data = frame(cells);
+        const expected = decodePng(Buffer.from(data, 'base64'));
+        for (const local of [false, true]) {
+          worker.postMessage({ seed, data, cols: 40, rows: 24, local });
+          const [parts] = await once(worker, 'message');
+          assert.equal(parts?.length, 3);
+          assert.equal(parts.reduce((sum, p) => sum + p.rows * p.cols, 0), area);
+          for (const [x, y] of cells) {
+            assert.ok(parts.some(p => x >= p.col && x < p.col + p.cols && y >= p.row && y < p.row + p.rows));
+          }
+          for (const p of parts) {
+            const img = decodePng(Buffer.from(p.data, 'base64'));
+            assert.deepEqual([img.width, img.height], [p.cols * 10, p.rows * 10]);
+            for (let y = 0; y < img.height; y++) {
+              for (let x = 0; x < img.width; x++) assert.deepEqual(img.px(x, y), expected.px(x + 10 * p.col, y + 10 * p.row));
+            }
+          }
+        }
+      }
+    }
+  } finally { await worker.terminate(); }
+});
+
+test('opposite sidebars with an unchanged center still use narrow patches', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const seed = noisePng(31, 200, 100);
+    const data = noisePng(31, 200, 100, pixels => {
+      for (let y = 0; y < 100; y++) {
+        pixels[y * 601 + 1]++;
+        pixels[y * 601 + 600]++;
+      }
+    });
+    worker.postMessage({ seed, data, cols: 20, rows: 10, local: true });
+    const [parts] = await once(worker, 'message');
+    assert.deepEqual(parts.map(p => [p.col, p.row, p.cols, p.rows]), [[0, 0, 1, 10], [19, 0, 1, 10]]);
+  } finally { await worker.terminate(); }
+});
+
 test('scrolling supersedes a pending comparison and survives a held output queue', async () => {
   await withKitty({ CASTY_TRANSPORT: 'inline' }, kitty => {
     kitty.setDisplaySize(40, 10);

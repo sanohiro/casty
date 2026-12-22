@@ -474,6 +474,47 @@ with inline. File and shm matched the full-frame page interior within one
 RGB level on Ghostty and kitty and exactly on the other three. The two
 tmux paths matched each other exactly at their common pane size.
 
+### Choosing three patches for scattered changes
+
+Compare the PNG worker at `7bc2929` with the bounded band search. The idea
+of charging for extra rectangle area comes from [Guacamole's surface
+updates](https://github.com/apache/guacamole-server/blob/main/src/common/surface.c).
+Here the number of placements stays capped at three. Avoid combining
+nearby bands when three already fit. In one replay a 4096-pixel allowance
+raised the estimated size of three small changes from 1610 to 1924 bytes.
+
+On Linux x64, Node 24.18.0 and Chrome Headless Shell 159, capture a 1920 ×
+1080 canvas at DPR 1 using fast PNG. Fill it with 6 px squares in row order
+using the high 24 bits of a 32-bit LCG (seed 3, multiplier 1664525, increment
+1013904223). Restore this base before each of eight variants. Draw orange
+32 px squares shifted right by 3 px times the zero-based variant index.
+
+- HUD starts at (1520,20), (1520,120), (1520,220), (400,600), (40,980).
+- Row starts at (10,400), (940,400), (1840,400).
+- Twelve changes start at y = 10 + 90i. Use x = 60 for the first five,
+  1030 for the next three and 1550 for the last four.
+- For a camera pan shift the original canvas up by 7 to 14 px instead,
+  leaving the bottom strip unchanged. No CDP root scroll is involved.
+
+Use 10 × 20 cells, alternate worker order, discard eight warmups, then
+reseed on the first of 40 timed inline requests. Cycle the variants.
+Estimate mean bytes as base64 length plus 96 per patch or the original
+base64 length for a full frame. Times are median worker round trips in ms.
+
+| Scene | Previous bytes | New bytes | Previous ms | New ms |
+|---|---:|---:|---:|---:|
+| HUD | 343289 | 3336 | 2.31 | 2.53 |
+| Row | 14147 | 1678 | 2.70 | 2.63 |
+| Twelve changes | 343083 | 8995 | 2.42 | 2.75 |
+| Camera pan | 344651 | 344651 | 4.82 | 2.04 |
+
+For a sender replay, let the base settle for 250 ms. Feed 60 updates at
+30 Hz over a simulated 30 Mbit/s serial queue with a 20 ms reply delay.
+Count DA1 replies within two seconds. HUD rose from 21 to 60, with sender
+CPU rising from 51 to 240 ms as more comparisons ran. Row stayed at 60
+and output fell from 849311 to 96257 bytes. Camera pan stayed at 21 and
+CPU fell from 84 to 44 ms. These runs exclude SSH and the display.
+
 ### Worker and local transport measurements
 
 Use the [game and UI replay](#game-and-ui-replay) inputs below. On Linux
