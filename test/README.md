@@ -1035,3 +1035,45 @@ A stress run changed the large terminal to 2560×1600, the X screen to
 Over 16 clicks with `--pan`, the original Chrome queue and a one-frame
 queue both delivered 14.3 visible changes/s. Median latency rose from
 296.95 to 316.8 ms with one frame. Keep the browser defaults.
+
+### CDP transport and background targets
+
+Linux, Node 24.18.0, Chrome Headless Shell 140.0.7339.207 and
+159.0.8154.59. Inspect each running browser's /json/protocol.
+Use a temporary profile and isolated local test pages for each run.
+
+* With the same 159 target attached over a flattened WebSocket session
+  and JSON pipe, alternate order for 160 calls after eight warm-ups.
+  Median Browser.getVersion was 1.12 / 0.20 ms and evaluating the native
+  picker check was 1.38 / 0.45 ms (WebSocket / pipe). For 24 fast PNG
+  screenshots the medians were 33.39 / 33.21 ms.
+* Model the actual process boundary with a separate Node child using
+  the direct page WebSocket for screencast delivery in both cases.
+  On an 800×600 page change the body color on each click. Alternate
+  direct input with a WindowConnection Unix socket hop to the host's
+  JSON pipe. Time the picker check, press and release in sequence until
+  receipt of a changed PNG. Over three 40-click runs per path on 159
+  after eight warm-ups, direct medians were 9.09, 9.08 and 9.10 ms.
+  Relayed medians were 8.90, 8.99 and 9.15 ms. This excludes terminal output.
+* For a binary check launch with the CBOR pipe mode. At 800×600 the
+  WebSocket screenshot had 14,176 Base64 characters. Both the CBOR
+  screenshot and the screencast contained the same 10,630 PNG bytes
+  after decoding the reference, on both versions. This measures payload
+  size only. It does not remove Chrome's PNG encoding.
+* In casty on 159 start a requestAnimationFrame counter and open a new
+  tab. Read the original counter over its direct session for one second
+  per state. Foreground, background, minimized and restored gave
+  60, 60, 0 and 60 callbacks. Separately create two page targets with
+  different window IDs. Run a 2 ms busy loop per animation callback
+  and a 10 ms timer on the first. Sample Performance.getMetrics over
+  one second after each window state change. TaskDuration deltas for
+  normal, minimized and normal were 133, 1 and 133 ms on 159 and
+  129, 2 and 134 ms on 140. The timer still ran 100 times per second
+  and the second page stayed visible. These are synthetic page task
+  times, not total browser CPU usage.
+* Check freezing separately. On both versions active, Target.activateTarget
+  and a screencast restart left the page hidden after freezing. Focus
+  emulation restored animation while enabled. Minimizing then restoring
+  the window also restored it. On a visible test page, touchStart and
+  touchEnd reached the DOM and a synthetic dragEnter, dragOver, drop
+  sequence delivered the selected local file name. No upload was made.
