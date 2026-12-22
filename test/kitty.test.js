@@ -301,9 +301,9 @@ test('PNG patches group vertical bands and split around a central sprite', async
   const width = 400, height = 240, stride = 3 * width + 1;
   const scenes = [
     // The first three bands are much cheaper to combine than the last three.
-    [[35, 1], [35, 5], [35, 9], [2, 14], [29, 22]],
-    [[1, 10], [19, 10], [37, 10]],
-    [[1, 10], [4, 10], [19, 10], [37, 10]],
+    { cells: [[35, 1], [35, 5], [35, 9], [2, 14], [29, 22]], area: 11 },
+    { cells: [[1, 10], [19, 10], [37, 10]], area: 3 },
+    { cells: [[1, 10], [4, 10], [19, 10], [37, 10]], area: 6 },
   ];
   try {
     for (const up of [false, true]) {
@@ -316,15 +316,14 @@ test('PNG patches group vertical bands and split around a central sprite', async
         }
       });
       const seed = frame([]);
-      for (const cells of scenes) {
+      for (const { cells, area } of scenes) {
         const data = frame(cells);
         const expected = decodePng(Buffer.from(data, 'base64'));
         for (const local of [false, true]) {
           worker.postMessage({ seed, data, cols: 40, rows: 24, local });
           const [parts] = await once(worker, 'message');
           assert.equal(parts?.length, 3);
-          assert.equal(parts.reduce((area, p) => area + p.rows * p.cols, 0),
-            cells.length === 5 ? 11 : cells.length === 4 ? 6 : 3);
+          assert.equal(parts.reduce((sum, p) => sum + p.rows * p.cols, 0), area);
           for (const [x, y] of cells) {
             assert.ok(parts.some(p => x >= p.col && x < p.col + p.cols && y >= p.row && y < p.row + p.rows));
           }
@@ -338,6 +337,22 @@ test('PNG patches group vertical bands and split around a central sprite', async
         }
       }
     }
+  } finally { await worker.terminate(); }
+});
+
+test('opposite sidebars with an unchanged center still use narrow patches', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const seed = noisePng(31, 200, 100);
+    const data = noisePng(31, 200, 100, pixels => {
+      for (let y = 0; y < 100; y++) {
+        pixels[y * 601 + 1]++;
+        pixels[y * 601 + 600]++;
+      }
+    });
+    worker.postMessage({ seed, data, cols: 20, rows: 10, local: true });
+    const [parts] = await once(worker, 'message');
+    assert.deepEqual(parts.map(p => [p.col, p.row, p.cols, p.rows]), [[0, 0, 1, 10], [19, 0, 1, 10]]);
   } finally { await worker.terminate(); }
 });
 

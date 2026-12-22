@@ -291,13 +291,17 @@ in a single write with one DA1. Returning to the base only removes overlays.
 A cache reset cancels outstanding comparisons.
 
 Accept opaque RGB8 with uniform None or Up filters and at most 32 MiB
-inflated. Sample both edges of four rows only to reject broad changes.
+inflated. Sample the left, center and right of four
+bands of up to eight rows. Only use sampling to reject broad changes.
 Compare the remaining candidates exactly with native Buffer comparisons
 in 16-row strips, then individual rows. For Up, accumulate differences
 modulo 256 so a persistent change survives matching filtered rows. For
 spans over 1024 bytes skip identical 512-byte blocks before adding. Split
-at gaps of two cell rows once all differences cancel, then look for a
-clear central strip between distant changes on the same rows. Keep an
+at gaps of two cell rows once all differences cancel. Collect up to 16
+bands and, if more than three, minimize cell-aligned area over all pairs
+of cut points (at most 105). The final band absorbs any overflow. With
+placements remaining, look for clear vertical strips at the midpoint
+and then the thirds. Try the larger remaining area first. Keep an
 entire axis if the pixels do not divide evenly across the grid.
 
 Send the original PNG above 50% combined cell-aligned area inline or
