@@ -1203,6 +1203,35 @@ With tmux 3.5a or WezTerm 20240203 at its default settings the mask was
 zero. Check ordinary typing and shortcuts there. Extended Enter mappings
 in tmux do not provide physical release events.
 
+### 2.x QEMU release check
+
+On 2026-12-23 we used Debian 13 under KVM at 1024 × 768, Node 24.18.0,
+Chromium Headless Shell 156.0.8078.149 and bcon checkout `61b5140`.
+Run `bash scripts/qemu/run.sh --term bcon kitty ghostty wezterm rio`
+for form submission, history and transfer checks. Each requested
+transport passed, including cleanup after exit.
+
+For the additional checks use PNG over shared memory. Send Shift+Enter,
+Ctrl+Enter and Enter. Press Right, press Ctrl, release Right and release
+Ctrl. Repeat the W/D hold above. Verify modifiers, repeats and independent
+releases in the page. Type Alt+L, `/zo`, Tab, `125`, Enter and check
+`innerWidth`. Change three separated squares from green to red, blue and
+back to green. Verify all three pixels in screen captures and check for
+patch image counts of 3, 3 and 0 in the trace.
+
+| Terminal | File / shm | Keys | Zoom in CSS px | Three patches | Setup |
+|---|---|---|---|---|---|
+| bcon 1.11.0 | Pass / pass | Pass | 800 → 640 | Pass | Default keys |
+| Ghostty 1.4.0 | Pass / pass | Pass | 816 → 654 | Pass | `keybind = ctrl+enter=unbind` |
+| kitty 0.41.1 | Pass / pass | Pass | 816 → 654 | Pass | Default keys |
+| Rio 0.5.32 | Pass / pass | Pass | 800 → 640 | Pass | Default keys |
+| WezTerm 20240203 | Pass / pass | Pass | 800 → 640 | Pass | `enable_kitty_keyboard = true` |
+
+Separately, set kitty to 16 × 32 px cells and force inline PNG. Move a
+full-viewport canvas of random RGB pixels for 5.5 seconds, then fill it
+blue. The trace showed motion scales of 0.75 and 0.5 at DPR 2. The idle
+screen showed the blue fill. Adaptive scaling was only tested in kitty.
+
 ### Partial keyboard support
 
 The [bunterm encoder](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/kitty-keyboard.cjs)
@@ -1670,3 +1699,56 @@ Chrome Headless Shell 159, the original 16 ms throttle gave median
 41.2 and 41.0 ms. Allowing a single early follow-up gave 34.05 and
 33.4 ms in reverse-paired runs. The deterministic input test checks
 the sustained interval and coalescing independently of X11 timing.
+
+### 2.x release comparison on Linux
+
+On 2026-12-23 we repeated the direct test on WSL 2 x86-64 with Node
+24.18.0, kitty 0.41.1 at 800 × 600 on Xvfb and the browser engines and
+flags from [Example measurements](#example-measurements). Run each command
+on a dedicated display with the executables configured as above.
+
+```sh
+for scene in '--patch' '--patch --motion' '--pan'; do
+  python3 scripts/e2e/compare.py --fine --reps 20 $scene casty tweb terminal-browser kittybrowser
+done
+```
+
+Each cell shows median / P95 click-to-display time in ms. The last number
+in each animated column counts visible green-channel changes per second
+at the sampled pixel over a separate three seconds. The pan test moves
+a textured background behind the animated rectangle.
+
+| Browser | Static patch | Animated patch | Panning background |
+|---|---:|---:|---:|
+| casty 873233e | 19.45 / 20.6 | 29.15 / 38.3 · 60 | 37.15 / 42.6 · 60 |
+| [TWeb 0.1.57](https://github.com/keyolk/tweb/releases/tag/v0.1.57) | 18.5 / 18.8 | 33.8 / 48.3 · 30 | 94.7 / 112.9 · 28.3 |
+| [terminal-browser 0.19.0](https://github.com/zenbu-labs/terminal-browser/releases/tag/v0.19.0) | 14.65 / 15.0 | 24.25 / 29.9 · 60 | 43.35 / 53.7 · 60 |
+| [kittybrowser 0.4.0](https://github.com/graiz/KittyBrowser/releases/tag/v0.4.0) | 22.85 / 27.7 | 39.65 / 43.8 · 19 | 40.05 / 44.1 · 19 |
+
+All 240 timed clicks produced the expected color. This was a single
+pass in table order with 1 ms polling. The results exclude startup,
+SSH, tmux and physical display latency. Game frame rates can differ.
+
+### Select menu timing on 2.x
+
+On 873233e with Linux, Node 24.18.0 and Chrome Headless Shell
+159.0.8154.59, focus a fresh single-select element with two options.
+Send Space as CDP `rawKeyDown`, `char` and `keyUp`. Check
+`client.nativePickerOpen()` before sending Escape. A native popup is
+outside the screencast. Repeat 40 times for each delay between
+`rawKeyDown` and `char`, leaving 35 ms after Escape.
+
+| Dispatch | Native popups out of 40 |
+|---|---:|
+| Normal pipelined dispatch | 0 |
+| Separate commands with 1 ms delay | 3 |
+| 4 ms delay | 16 |
+| 8 ms delay | 22 |
+| 16 ms delay | 40 |
+
+The first animation frame can remove the temporary picker style before
+the character opens the menu. Reapplying it on trusted keypress produced
+0 native popups in each of the five runs above (200 attempts total).
+Delaying only the key release by 60 ms on Node 22.24.0 produced 0 native
+popups in 40 attempts. These injected delays test event ordering. They
+do not estimate how often this affects interactive use.
