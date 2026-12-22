@@ -230,7 +230,10 @@ async function runHoverTrial() {
       const metrics = client.setViewport({ width: geometry.width, height: geometry.height, zoom, nativeScale });
       bar?.updateCellSize(cellWidth, cellHeight, zoom);
       await metrics;
-      capture = await startScreencast(client, { width: geometry.width, height: geometry.height, onFrame: sendFrame });
+      // Exercise exact screenshot dimensions and forced captures even when
+      // the test suppresses screencast notifications during rapid hover.
+      capture = await startScreencast(client, { width: geometry.width, height: geometry.height,
+        playback: false, onFrame: sendFrame });
       if (!bar) bar = startInputHandling(client, cellWidth, cellHeight, zoom, {}, () => {}, () => capture.forceCapture());
       for (const muted of [false, true]) {
         dropScreencastFrames = muted;

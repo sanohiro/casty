@@ -12,7 +12,7 @@ casty is not a text-mode browser like w3m or lynx. It launches headless Chrome, 
 
 - **[Keyboard input](#keybindings)** — With Kitty Keyboard Protocol (KKP) key events, pages can track held keys, simultaneous presses and releases.
 - **[Partial updates](#image-transfer)** — Small edits can send just the changed parts of a PNG. Scrolling the page uses full frames.
-- **[Adaptive resolution](#image-transfer) (experimental, off by default)** — On high-DPI displays, lower resolution when transfers fall behind and restore full detail when motion stops.
+- **[Adaptive resolution](#image-transfer) (on by default)** — If image transfer falls behind, casty can temporarily lower resolution to keep motion smooth.
 - **[Address bar](#address-bar)** — Complete recent URLs, type `/` to find commands and use `/zoom` to change the zoom level per tab.
 
 **2.0** marks features added in the development version. To try them, [install from source](#installation).
@@ -271,7 +271,7 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
   "searchUrl": "https://www.google.com/search?q=",
   "transport": "auto",
   "format": "auto",
-  "adaptiveResolution": false
+  "adaptiveResolution": true
 }
 ```
 
@@ -285,7 +285,7 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `appearance` **2.0** | Choose `light` or `dark` for pages and the tab bar. `auto` follows the terminal. Without a theme report, tabs use light colors and pages use the browser default. | `auto` |
 | `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
-| `adaptiveResolution` **2.0** | Temporarily lower resolution on high-DPI displays when transfer falls behind. Full resolution returns when motion stops (experimental). | `false` |
+| `adaptiveResolution` **2.0** | Temporarily lower resolution at terminal scales of 1.5× or higher when transfer falls behind. Full resolution returns when motion stops. | `true` |
 | `minimizeBackgroundTabs` **2.0** | Pause animations by hiding inactive tabs from sites. Some sites may pause media, calls or games. Applies to new windows (experimental). | `false` |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
@@ -302,8 +302,9 @@ At startup, `auto` selects the first available mode in the order shown below.
 | `inline` | Sends images directly to the terminal. |
 
 - SSH forces `inline` unless casty runs inside Zellij or Herdr on the server. [SSH test results](test/README.md#ssh-and-multiplexers)
+- **2.0** Videos and games keep streaming while the screen changes rapidly, even without input. This works with adaptive resolution off, including over SSH.
 - **2.0** `inline`, `file` and `shm` can send only the changed areas of a PNG when that saves work. If you see stale images, try `CASTY_PARTIAL=0 casty`. [Test results](test/README.md#partial-png-updates)
-- **2.0** Enable **Advanced settings → Adaptive resolution (experimental)** in `casty://settings`. Page layout and zoom stay fixed, though text may soften during motion. Launch with `CASTY_ADAPTIVE_RESOLUTION=1` (on) or `0` (off) to override the saved setting for one window.
+- **2.0** At a terminal scale of 1.5× or higher (cells at least 12 px wide), text may briefly soften during motion. Page layout and zoom stay fixed. To prioritize sharpness, uncheck **Advanced settings → Adaptive resolution** in `casty://settings`. Use `CASTY_ADAPTIVE_RESOLUTION=0` (off) or `1` (on) for one window.
 - `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
 - If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
 

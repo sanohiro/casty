@@ -82,7 +82,7 @@ const [
   { toURL, ZOOM_LEVELS },
   { setupPage, startScreencast, stopScreencast },
   kitty,
-  { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, setImageShift },
+  { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, imagesUseGridMargin, setImageShift },
   { internalAddress },
   { connectWindow, WindowPage },
   { TabBar, nextTabMetadata, pageIcon, windowTitle },
@@ -176,6 +176,8 @@ function calcZoom(cellWidth) {
 const macOption = options.macOption ?? (process.platform === 'darwin');
 
 
+const XT_VERSION = /\x1bP>\|([^\x1b]{1,64})\x1b\\/;
+let gridAligned = false;
 let sideMargin = 0; // iTerm2 side margin in device px, see queryTermSize
 const DA1 = /\x1b\[\?[\d;]*c/;
 
@@ -261,9 +263,18 @@ function queryTermSize({ keepAlive = false } = {}) {
   let cellSize = null;
   let reportedCell = null; // OSC 1337 ReportCellSize: points and backing scale
   async function finish(size) {
+    // Frames wait for DA1 replies only if this terminal delivers them
+    if (!keepAlive && useSentinel) setFrameAcks(sawDa1);
+    clearTimeout(timeout);
+    clearTimeout(fallbackTimer);
+    process.stdin.removeListener('data', onData);
     // CSI 14t (points) covers the side margins too: half the rest is one margin
     const points = size?.points;
-    if (points) {
+    if (points && !keepAlive && !kitty.tmux && !version) {
+      const reply = await probeTerminal('\x1b[>0q', XT_VERSION);
+      gridAligned = imagesUseGridMargin(reply?.[1]);
+    }
+    if (points && !gridAligned) {
       const cols = process.stdout.columns || 0;
       const shift = windowSize ? (windowSize.width - cols * points.width) / 2 : -1;
       // The margin is a fixed preference: a pty narrower than the window (not
@@ -271,17 +282,14 @@ function queryTermSize({ keepAlive = false } = {}) {
       if (shift >= 0 && shift <= 2 * points.width) sideMargin = Math.round(shift * points.scale);
       size.imageShiftX = sideMargin;
     }
-    // Frames wait for DA1 replies only if this terminal delivers them
-    if (!keepAlive && useSentinel) setFrameAcks(sawDa1);
-    clearTimeout(timeout);
-    clearTimeout(fallbackTimer);
-    process.stdin.removeListener('data', onData);
     if (!keepAlive && keyboardFlags) keyboardFlags = await probeKeyboardFlags();
     if (options.doctor && !kitty.transportConfirmed) inlineConfirmed = await probeInline();
     if (!options.doctor && kitty.tmux && !process.env.TMUX) await queryRemoteOrigin();
     holdFrames(false);
     if (!keepAlive) {
-      process.stdin.setRawMode(wasRaw);
+      // Keep echo off until the input handler takes over. A late DA1 can
+      // otherwise appear as literal text while Chrome starts.
+      if (options.doctor) process.stdin.setRawMode(wasRaw);
       process.stdin.pause();
     }
     resolve(size);
@@ -326,7 +334,11 @@ function queryTermSize({ keepAlive = false } = {}) {
     const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
     if (appearanceQuery) scheme = reportedScheme(buf) || scheme || backgroundScheme(buf);
-    if (version) kitty.detectRemoteTmux(buf);
+    if (version) {
+      kitty.detectRemoteTmux(buf);
+      // SSH already requests XTVERSION for remote tmux detection.
+      gridAligned ||= imagesUseGridMargin(XT_VERSION.exec(buf)?.[1]);
+    }
     if (probe) checkFileProbeReply(buf);
     if (!keepAlive && /\x1b\[\?\d+u/.test(buf)) keyboardFlags = 1;
     // Replies to frames sent before the query come first; they are not the sentinel
@@ -716,7 +728,6 @@ async function main() {
     if (paneHidden) return;
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
       adaptiveResolution: config.adaptiveResolution, displayScale: geometry.zoom, nativeScale: browser.nativeScale,
-      playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && kitty.transport !== 'inline'),
       onFrame(data, moved) {
         if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;
         tab.repaintPaused = false;

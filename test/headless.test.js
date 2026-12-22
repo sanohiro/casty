@@ -308,6 +308,9 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
         }
         await delay(500);
         assert.equal(await evaluate('scrollY'), 0);
+        // Forced screenshots resume after the burst of wheel paints settles.
+        for (let i = 0; capture.motion && i < 60; i++) await delay(50);
+        assert.equal(capture.motion, false, 'scrolling must return to idle capture');
         frames = [];
         for (let i = 0; i < 4; i++) {
           await capture.forceCapture();

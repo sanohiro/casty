@@ -75,7 +75,8 @@ function adaptivePngClient() {
     if (method === 'Page.screencastFrameAck') acks.push(opts.sessionId);
     return method === 'Page.captureScreenshot' ? { data: 'exact' } : {};
   };
-  const view = { width: 1280, height: 784, zoom: 1.125, motion: true, adaptiveResolution: true,
+  // A 1.5x terminal at 75% page zoom still exercises the one-pixel floor.
+  const view = { width: 1280, height: 784, displayScale: 1.5, zoom: 1.125, motion: true, adaptiveResolution: true,
     onFrame(data, moved) { frames.push([data, moved]); return true; } };
   let id = 0;
   function emit(w = 1440, h = 882, size = 180) {
@@ -91,6 +92,18 @@ function adaptivePngClient() {
   return { client, view, scales, acks, frames, emit };
 }
 
+test('page zoom alone cannot enable adaptive resolution below 1.5x terminal scale', async () => {
+  for (const displayScale of [1.25, 1.375, 1.5]) {
+    const { client, view, scales, emit } = adaptivePngClient();
+    const stream = await startScreencast(client, { ...view, displayScale, zoom: 1.5 });
+    try {
+      for (let i = 0; i < 3; i++) emit(1920, 1176);
+      await nextTurn();
+      assert.deepEqual(scales, displayScale === 1.5 ? [0.75] : []);
+    } finally { await stopScreencast(client, stream.cleanup); }
+  }
+});
+
 test('PNG transitions ignore stale dimensions and restore the original view on idle', async () => {
   const { client, view, scales, acks, frames, emit } = adaptivePngClient();
   const stream = await startScreencast(client, view);
@@ -105,6 +118,24 @@ test('PNG transitions ignore stale dimensions and restore the original view on i
     await delay(350);
     assert.deepEqual(scales, [1 / 1.125, 1]);
     assert.deepEqual(frames.at(-1), ['exact', true]);
+  } finally { await stopScreencast(client, stream.cleanup); }
+});
+
+test('input-driven motion adapts only to distinct dropped frames without playback detection', async () => {
+  const { client, view, scales, emit } = adaptivePngClient();
+  let dropped = false;
+  const stream = await startScreencast(client, { ...view, playback: false, onFrame: () => dropped });
+  try {
+    for (let i = 0; i < 6; i++) emit();
+    dropped = true;
+    const data = emit();
+    for (let i = 0; i < 3; i++) client.emit('Page.screencastFrame', { sessionId: 100 + i, data });
+    emit();
+    await nextTurn();
+    assert.deepEqual(scales, []);
+    emit();
+    await nextTurn();
+    assert.deepEqual(scales, [1 / view.zoom]);
   } finally { await stopScreencast(client, stream.cleanup); }
 });
 
@@ -492,18 +523,24 @@ test('each tab close restores the download policy even after an earlier restore 
   assert.deepEqual(errors, [failure]);
 });
 
-test('PNG playback tracking is opt-in and never displays a low-resolution preview', async () => {
-  for (const playback of [false, true]) {
-    const { client } = delayedClient();
-    const frames = [];
-    const stream = await startScreencast(client, { width: 800, height: 600, playback, onFrame: f => frames.push(f) });
+test('PNG playback starts at native resolution regardless of adaptive resolution', async () => {
+  for (const adaptiveResolution of [false, true]) {
+    const { client, view, frames, scales, emit } = adaptivePngClient();
+    const stream = await startScreencast(client, { ...view, motion: false, adaptiveResolution });
     try {
-      for (let i = 0; i < 8; i++) client.emit('Page.screencastFrame', { data: 'preview' + i, sessionId: 1 });
       await nextTurn();
-      assert.equal(stream.motion, playback);
-      assert.deepEqual(frames, []);
-      client.emit('Page.screencastFrame', { data: 'next', sessionId: 1 });
-      assert.deepEqual(frames, playback ? ['next'] : []);
+      assert.deepEqual(frames.splice(0), [['exact', false]]);
+      for (let i = 0; i < 5; i++) emit(320, 196);
+      assert.equal(stream.motion, false);
+      emit(320, 196);
+      await nextTurn();
+      assert.equal(stream.motion, true);
+      assert.deepEqual(frames, [], 'never show detection previews');
+      // The sender reports a displaced frame on every write.
+      const native = [emit(), emit(), emit()];
+      await nextTurn();
+      assert.deepEqual(frames.map(([data]) => data), native);
+      assert.deepEqual(scales, adaptiveResolution ? [1 / view.zoom] : []);
     } finally { stream.cleanup(); }
   }
 });

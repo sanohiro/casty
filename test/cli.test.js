@@ -70,7 +70,7 @@ test('startup validates hand-edited settings and honors locale overrides', t => 
   assert.equal(config.videoDevice, 0);
 });
 
-test('adaptive resolution is opt-in and each window can override the saved boolean', t => {
+test('adaptive resolution defaults on and each window can override the saved boolean', t => {
   const home = mkdtempSync(join(tmpdir(), 'casty-resolution-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   mkdirSync(join(home, '.casty'));
@@ -82,10 +82,13 @@ test('adaptive resolution is opt-in and each window can override the saved boole
     return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e',
       "import { loadConfig } from './lib/config.js'; console.log(loadConfig().adaptiveResolution)"], { env }));
   }
+  assert.equal(read(), true);
+  writeFileSync(path, JSON.stringify({ adaptiveResolution: 'false' }));
+  assert.equal(read(), true);
+  writeFileSync(path, JSON.stringify({ adaptiveResolution: false }));
   assert.equal(read(), false);
   assert.equal(read('1'), true);
-  writeFileSync(path, JSON.stringify({ adaptiveResolution: 'true' }));
-  assert.equal(read(), false);
+  assert.equal(read('invalid'), false);
   writeFileSync(path, JSON.stringify({ adaptiveResolution: true }));
   assert.equal(read('0'), false);
   assert.equal(read(), true);

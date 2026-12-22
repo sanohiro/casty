@@ -354,6 +354,7 @@ test('foreground popup handshakes preserve early hint input and restore the term
   const source = `
     import { WindowPage, WindowConnection } from './lib/window-session.js';
     process.stdin.isTTY = true;
+    process.stdin.isRaw = false;
     process.stdin.setRawMode = raw => process.send({ raw });
     const connect = WindowPage.prototype.connect;
     let first = true;
@@ -409,6 +410,7 @@ test('foreground popup handshakes preserve early hint input and restore the term
   await waitFor(() => screen.includes('\x1b[>31u\x1b[?u\x1b[<u\x1b[c'), 2000, 'probe and restore flags');
   cli.stdin.write('\x1b[?11u\x1b[?1;2c'); // bunterm supports all keys without associated text.
   await waitFor(() => screen.includes('Ready | casty'), 6000, 'first tab');
+  assert.ok(!messages.some(m => m.raw === false), 'late terminal replies must not echo during startup');
   assert.ok(screen.includes('\x1b[>11u\x1b[?1004h'));
   cli.stdin.write('\x1b[111u\x1b[111;1:3u');
   await waitFor(() => messages.includes('popup waiting'), 3000, 'foreground popup is connecting');
@@ -640,10 +642,11 @@ test('SSH inside tmux measures the outer pane offset and keeps keyboard modes lo
   cli.stdout.setEncoding('utf8').on('data', bytes => { screen += bytes; });
   cli.stderr.resume();
   await waitFor(() => screen.includes('\x1b[>0q'), 3000, 'version query');
-  cli.stdin.write('\x1b[6;18;9t\x1bP>|tmu');
+  cli.stdin.write('\x1b]1337;ReportCellSize=18;9;2\x07\x1b[6;18;9t\x1bP>|tmu');
   cli.stdin.write('x 3.7c\x1b\\\x1b[?1;2;4c');
   const probe = '\x1bPtmux;\x1b\x1b[6n\x1b\\';
   await waitFor(() => screen.split(probe).length === 3, 2000, 'two outer cursor reports');
+  assert.equal(screen.split('\x1b[>0q').length, 2, 'only one SSH version query');
   cli.stdin.write('\x1b[3;37R\x1b[4;38R');
   await waitFor(() => screen.includes('\x1bPtmux;\x1b\x1b[3;37H\x1b\x1b_Ga=T'), 6000, 'positioned image');
   assert.ok(screen.includes('\x1b[>4;1m\x1b[?1004h'));
