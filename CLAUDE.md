@@ -348,7 +348,10 @@ Measure fast output separately. After six gaps below 100 ms between frames
 ready for output, skip comparisons if the last full frame was acknowledged
 in under 8 ms inline or 5 ms over file/shm and no reply is pending.
 When a newer complete frame arrives on an idle link during a late
-comparison, skip the older PNG and send only the latest frame. Ignore
+comparison, skip the older PNG and send only the latest frame. Keep the
+worker running through the retry delay. After supersession or viewport
+movement, discard the outstanding result and base before accepting another
+comparison. Seed it from the latest full image. Ignore
 replies from retired workers immediately. Ask them to close between
 operations to avoid interrupting zlib initialization on Node 24.
 LayerTree paint events can miss visible changes (see test/README.md).
