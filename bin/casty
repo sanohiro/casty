@@ -58,7 +58,7 @@ install_chromium() {
   local json_url="https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json"
 
   local release download_url version
-  release=$(curl -fsSL --connect-timeout 15 --max-time 60 "$json_url" | node -e '
+  release=$(curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --max-time 60 "$json_url" | node -e '
     const platform = process.argv[1];
     const stable = JSON.parse(require("node:fs").readFileSync(0, "utf8")).channels.Stable;
     const shell = stable.downloads["chrome-headless-shell"]?.find(item => item.platform === platform);
@@ -82,9 +82,9 @@ install_chromium() {
   staging=$(mktemp -d "$BROWSERS_DIR/.install.XXXXXXXX") || return 1
   local tmp_zip="$staging/chrome.zip"
   if [ -t 2 ]; then
-    curl -fL --connect-timeout 15 --speed-time 60 --speed-limit 1 --progress-bar "$download_url" -o "$tmp_zip"
+    curl --proto '=https' --proto-redir '=https' -fL --connect-timeout 15 --speed-time 60 --speed-limit 1 --progress-bar "$download_url" -o "$tmp_zip"
   else
-    curl -fsSL --connect-timeout 15 --speed-time 60 --speed-limit 1 "$download_url" -o "$tmp_zip" 2>/dev/null
+    curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --speed-time 60 --speed-limit 1 "$download_url" -o "$tmp_zip" 2>/dev/null
   fi
   if [ $? -ne 0 ]; then
     rm -f "$tmp_zip"

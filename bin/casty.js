@@ -71,7 +71,7 @@ https://github.com/sanohiro/casty`);
 
 // Only the full browser loads the large module graph. Node <22.8 lacks
 // this API and other runtimes may expose an unimplemented stub.
-if (!process.env.NODE_DISABLE_COMPILE_CACHE && !process.env.NODE_V8_COVERAGE &&
+if (!options.doctor && !process.env.NODE_DISABLE_COMPILE_CACHE && !process.env.NODE_V8_COVERAGE &&
     !process.env.NODE_COMPILE_CACHE && typeof nodeModule.enableCompileCache === 'function') {
   try { nodeModule.enableCompileCache(); } catch {}
 }
@@ -79,30 +79,14 @@ if (!process.env.NODE_DISABLE_COMPILE_CACHE && !process.env.NODE_V8_COVERAGE &&
 const [
   { loadConfig },
   { findChrome },
-  { toURL, ZOOM_LEVELS },
-  { setupPage, startScreencast, stopScreencast },
   kitty,
-  { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, imagesUseGridMargin, setImageShift },
-  { internalAddress },
-  { connectWindow, WindowPage },
-  { TabBar, nextTabMetadata, pageIcon, windowTitle },
-  { loadKeyBindings },
   { selectKeyboardFlags },
-  { mouseTraceFile, traceMouse },
-  { onThemeChange },
+  { onThemeChange, imagesUseGridMargin, setImageShift },
 ] = await Promise.all([
   import('../lib/config.js'),
   import('../lib/chrome.js'),
-  import('../lib/urlbar.js'),
-  import('../lib/browser.js'),
   import('../lib/kitty.js'),
-  import('../lib/input.js'),
-  import('../lib/pages/validation.js'),
-  import('../lib/window-session.js'),
-  import('../lib/tabbar.js'),
-  import('../lib/keys.js'),
   import('../lib/kitty-keyboard.js'),
-  import('../lib/trace.js'),
   import('../lib/terminal-input.js'),
 ]);
 // Keep kitty as a module namespace so kitty.transport stays a live binding after probing.
@@ -120,7 +104,7 @@ try {
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 // Disconnect this window and restore its terminal even on an early exit.
-let windowPeer, restoreDisplay;
+let windowPeer, restoreDisplay, disableMouse;
 const initialRaw = !!(options.doctor && process.stdin.isRaw);
 function restoreInputMode() {
   if (!options.doctor || !!process.stdin.isRaw !== initialRaw) process.stdin.setRawMode(initialRaw);
@@ -134,26 +118,25 @@ process.on('exit', () => {
   try { restoreDisplay?.(); } catch {}
   // Reset to the terminal default, then pop the original title if the terminal saved it.
   try { if (terminalTitle !== null) process.stdout.write('\x1b]2;\x1b\\\x1b[23;2t'); } catch {}
-  if (!options.doctor) { try { endSync(); disableMouse(); showCursor(); } catch {} }
+  if (!options.doctor) { try { endSync(); disableMouse?.(); showCursor(); } catch {} }
   try { restoreInputMode(); } catch {}
   cleanupTmp();
 });
 // A pending frame reply is collected first, or it would reach the shell
-process.on('uncaughtException', (err) => {
+let failing = false;
+function fatal(err) {
+  if (failing) return;
+  failing = true;
   try { restoreDisplay?.(); } catch {}
   diagnostic('casty: fatal:', err?.stack || err);
   finishFrames().finally(() => process.exit(1));
-});
-process.on('unhandledRejection', (err) => {
-  try { restoreDisplay?.(); } catch {}
-  diagnostic('casty: unhandled rejection:', err?.stack || err);
-  finishFrames().finally(() => process.exit(1));
-});
+}
+process.on('uncaughtException', fatal);
+process.on('unhandledRejection', fatal);
 // Signals before main() installs the graceful shutdown still clean up via 'exit'
 let onSignal = () => process.exit(1);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => onSignal());
 
-const bindings = options.doctor ? null : loadKeyBindings();
 
 const TERM_QUERY_TIMEOUT = 1000;
 const TERM_PIXEL_FALLBACK_DELAY = 100;
@@ -236,11 +219,12 @@ function queryRemoteOrigin() {
     };
     const read = data => {
       buf = (buf + data).slice(-512);
-      const [a, b] = buf.matchAll(/\x1b\[(\d+);(\d+)R/g);
-      if (!b) return;
-      if (+a[1] >= 2 && +a[2] >= 1 && +b[1] === +a[1] + 1 && +b[2] === +a[2] + 1)
-        return finish({ top: +a[1] - 2, left: +a[2] - 1 });
-      finish();
+      let a;
+      for (const b of buf.matchAll(/\x1b\[(\d+);(\d+)R/g)) {
+        if (a && +a[1] >= 2 && +a[2] >= 1 && +b[1] === +a[1] + 1 && +b[2] === +a[2] + 1)
+          return finish({ top: +a[1] - 2, left: +a[2] - 1 });
+        a = b;
+      }
     };
     process.stdin.on('data', read);
     process.stdout.write('\x1b7\x1b[2;1H');
@@ -294,7 +278,6 @@ function queryTermSize({ keepAlive = false } = {}) {
     }
     resolve(size);
   }
-  const timeout = setTimeout(() => finish(cellSize || windowSize), TERM_QUERY_TIMEOUT);
 
   if (!keepAlive) {
     process.stdin.setRawMode(true);
@@ -362,6 +345,7 @@ function queryTermSize({ keepAlive = false } = {}) {
     }
   };
   const appearanceQuery = !keepAlive && followTheme ? themeQuery : '';
+  const timeout = setTimeout(() => finish(cellSize || windowSize), TERM_QUERY_TIMEOUT);
   process.stdin.on('data', onData);
 
   // Ask the immediate terminal, never the outer terminal through tmux.
@@ -405,7 +389,29 @@ async function getTermInfo({ keepAlive = false, previous } = {}) {
 }
 
 async function main() {
-  const term = await getTermInfo();
+  const [
+    term,
+    { toURL, ZOOM_LEVELS },
+    { setupPage, startScreencast, stopScreencast },
+    { enableMouse, disableMouse: resetMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling },
+    { internalAddress },
+    { connectWindow, WindowPage },
+    { TabBar, nextTabMetadata, pageIcon, windowTitle },
+    { loadKeyBindings },
+    { mouseTraceFile, traceMouse },
+  ] = await Promise.all([
+    getTermInfo(),
+    import('../lib/urlbar.js'),
+    import('../lib/browser.js'),
+    import('../lib/input.js'),
+    import('../lib/pages/validation.js'),
+    import('../lib/window-session.js'),
+    import('../lib/tabbar.js'),
+    import('../lib/keys.js'),
+    import('../lib/trace.js'),
+  ]);
+  disableMouse = resetMouse;
+  const bindings = loadKeyBindings();
   finishTransportProbe();
   const tabs = new Map();
   let settings;
@@ -662,6 +668,7 @@ async function main() {
         beginLink: background => peer.request('beginLink', { id, background }),
         endLink: () => peer.request('endLink', { id }).catch(() => {}),
         forward: str => active?.input?.receive(str) } });
+    tab.input.scheme = scheme;
     tab.input.mediaActivity = mediaActivity;
     tab.input.setFrame({ id, url: tab.url || 'about:blank' });
     client.on('Page.frameNavigated', ({ frame }) => {
@@ -881,10 +888,11 @@ async function main() {
         }
       } else if (name === 'tab_close') {
         const tab = tabs.get(id || active.id);
+        if (tab?.closing?.retry) return requestPageClose(tab);
         if (!tab || tab.closing) return;
         // Only target destruction commits a close. Neither a busy renderer
         // nor its confirmation should hold up other window commands.
-        tab.closing = { from: active.id, selected: tab === active && !tab.input.hasDialog ? selected : null };
+        tab.closing = { from: active?.id, selected: tab === active && !tab.input.hasDialog ? selected : null };
         requestPageClose(tab);
         if (tab.closing.selected) return 'closing';
         if (tab === active && tab.input.hasDialog) selected?.(null);
@@ -959,6 +967,10 @@ async function main() {
       drawTabs();
       for (const tab of tabs.values()) {
         if (!tab.client) continue;
+        if (tab.input) {
+          tab.input.scheme = value;
+          if (tab === active) tab.input.render();
+        }
         applyScheme(tab.client, value).then(() => {
           if (tab === active && !shuttingDown) {
             resetFrameCache();

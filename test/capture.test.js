@@ -388,6 +388,26 @@ test('an identical preview after the capture echo is checked, however late the e
   } finally { stream.cleanup(); }
 });
 
+test('a slow verification ignores its first echo after completion', async () => {
+  const { client, captures } = delayedClient();
+  const preview = () => client.emit('Page.screencastFrame', { data: 'same', sessionId: 1 });
+  const stream = await startScreencast(client, { width: 800, height: 600, onFrame() {} });
+  try {
+    captures[0]({ data: 'initial' });
+    await delay(90);
+    preview();
+    captures[1]({ data: 'first' });
+    await nextTurn();
+    preview();
+    await delay(250);
+    captures[2]({ data: 'verified' });
+    await nextTurn();
+    preview();
+    await delay(150);
+    assert.equal(captures.length, 3);
+  } finally { stream.cleanup(); }
+});
+
 test('a hidden motion stream is acknowledged slowly until it is shown again', async () => {
   const client = new EventEmitter(), acks = [];
   client.send = async (method, params) => { if (method === 'Page.screencastFrameAck') acks.push(params.sessionId); return {}; };

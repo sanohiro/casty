@@ -263,6 +263,8 @@ test('the PNG worker returns a reusable buffer after failed and successful compa
       const [{ patch, buffer }] = await once(worker, 'message');
       assert.deepEqual(patch, data === seed ? [] : null);
       input = Buffer.from(buffer);
+      const original = Buffer.from(data, 'base64');
+      assert.deepEqual(input.subarray(0, original.length), original);
       assert.equal(input.length, seed.length);
     }
   } finally { await worker.terminate(); }

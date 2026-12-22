@@ -348,7 +348,7 @@ test('status expiry and the loading spinner repaint a static page', async () => 
   const bar = new UrlBar();
   const lines = [];
   process.stdout.write = function (line, ...args) {
-    if (typeof line === 'string' && line.startsWith('\x1b[1;1H')) { lines.push(line); return true; }
+    if (typeof line === 'string' && (line.startsWith('\x1b[1;1H') || line.startsWith('\x1b7\x1b[1;2H'))) { lines.push(line); return true; }
     return write.call(this, line, ...args);
   };
   try {
@@ -361,6 +361,8 @@ test('status expiry and the loading spinner repaint a static page', async () => 
     const spinner = lines.at(-1);
     await new Promise(resolve => setTimeout(resolve, 120));
     assert.notEqual(lines.at(-1), spinner);
+    assert.match(lines.at(-1), /^\x1b7\x1b\[1;2H/);
+    assert.doesNotMatch(lines.at(-1), /about:blank/);
     bar.loading = false;
     assert.equal(bar._spinTimer, null);
   } finally { bar.setHidden(true); process.stdout.write = write; }
@@ -490,4 +492,10 @@ test('history is a preview until accepted at the end of the input', async () => 
     assert.doesNotMatch(draw(() => bar.handleInput('/')).text, /\/zoom/);
     bar.setDialog(null);
   });
+});
+
+test('combining and formatting marks do not move the address caret', () => {
+  for (const ch of ['\u3099', '\u309a', '\u0651', '\u2060', '\ufeff', '\x7f', '\x90']) {
+    assert.equal(charWidth(ch.codePointAt(0)), 0);
+  }
 });

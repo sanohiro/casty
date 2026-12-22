@@ -139,3 +139,32 @@ test('a queued fullscreen repair cannot undo a resize', async t => {
   }
   assert.equal(commands.length, 4);
 });
+
+test('expired queued resizes never change the viewport later', async t => {
+  const { client, commands, reply } = connection(t);
+  const shot = client.send('Page.captureScreenshot');
+  await assert.rejects(client.setViewport({ width: 120, height: 80, zoom: 1 }, 20), /timeout/);
+  reply(commands[0]);
+  await shot;
+  await turn();
+  assert.equal(commands.length, 1);
+});
+
+test('a failed visible size still commits the new pointer scale', async t => {
+  const { client, commands, reply } = connection(t);
+  const resize = client.setViewport({ width: 800, height: 600, zoom: 1, nativeScale: 2 });
+  await turn();
+  reply(commands[0]);
+  await turn();
+  const pending = client._pending.get(commands[1].id);
+  clearTimeout(pending.timer);
+  client._pending.delete(commands[1].id);
+  pending.reject(new Error('size failed'));
+  await assert.rejects(resize, /size failed/);
+  assert.equal(client.visibleSize, undefined);
+  const move = client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 40, y: 24 });
+  await turn();
+  assert.equal(commands[2].params.x, 20);
+  reply(commands[2]);
+  await move;
+});
