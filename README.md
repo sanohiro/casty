@@ -10,7 +10,7 @@ Use your mouse and keyboard on interactive sites, including WebGL apps, in a [te
 
 ![casty running on Ghostty](docs/screenshot-ghostty.png)
 
-<video src="https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8" autoplay loop muted playsinline></video>
+https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8
 
 [Watch the demo as an animated GIF](https://raw.githubusercontent.com/sanohiro/casty/main/docs/casty-demo.gif)
 
@@ -20,7 +20,7 @@ Use your mouse and keyboard on interactive sites, including WebGL apps, in a [te
 
 In kitty, you can turn and fire at the same time while playing [DOOM in the browser](https://js-dos.com/games/doom.exe.html).
 
-<video src="https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf" controls muted loop playsinline></video>
+https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf
 
 - **[Keyboard](#keybindings)** — On supported terminals, pages can track held keys, simultaneous presses and releases.
 - **[Address bar](#address-bar)** — Complete recent URLs, find commands with `/` and zoom individual tabs with `/zoom`.
