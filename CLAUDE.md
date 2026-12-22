@@ -316,6 +316,12 @@ cached spans of up to three preceding base rows. Reuse the decode buffer
 for packing crops. Transfer the resulting PNG buffers directly to the
 file/shm writer and encode only inline patches as base64.
 
+For comparison candidates up to 2 MiB of compressed PNG, decode base64
+into a dedicated buffer on the input thread and transfer ownership to the
+worker. Return it with the result for reuse, including on decode errors.
+Keep the original string for full output. Seeds and larger inputs use
+worker-side base64 decoding. PNG inflation always runs in the worker.
+
 Reset on top-level navigation or document.open(), tab switch and resize.
 Bypass comparison for a frame whose CDP root scroll offsets, top offset,
 page scale or device dimensions changed. Carry this flag forward when a
@@ -329,6 +335,13 @@ time by the fraction of bytes saved and includes round-trip latency.
 A gap of at least 250 ms between distinct frames from Chrome resets the
 backoff. Count changes even when a newer frame replaces them in the queue.
 Draining the queue and receiving duplicates do not count as new changes.
+On inline links with a full reply time of at least 30 ms, allow one
+early comparison after a failed patch per retry interval. A transition
+to a matching 4096-character base64 prefix can trigger it. In intervals
+of at least one second, also allow it after the greater of 200 ms and
+20 times the last comparison duration, covering top-row changes. Always
+compare the entire candidate for correctness. A miss keeps the original
+deadline. Expensive successful crops retain their normal cooldown.
 Measure fast output separately. After six gaps below 100 ms between frames
 ready for output, skip comparisons if the last full frame was acknowledged
 in under 8 ms inline or 5 ms over file/shm and no reply is pending.

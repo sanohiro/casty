@@ -240,6 +240,23 @@ test('a failed PNG seed cannot reply on behalf of the next comparison', async ()
   } finally { await worker.terminate(); }
 });
 
+test('the PNG worker returns a reusable buffer after failed and successful comparisons', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const seed = noisePng(42, 400, 200);
+    let input = Buffer.allocUnsafeSlow(seed.length);
+    for (const data of ['iVBORw0KGgoAAAANSUhEUg==', seed]) {
+      const bytes = input.subarray(0, input.write(data, 'base64'));
+      worker.postMessage({ seed, data: bytes, wireSize: data.length, cols: 40, rows: 10 }, [input.buffer]);
+      assert.equal(input.byteLength, 0);
+      const [{ patch, buffer }] = await once(worker, 'message');
+      assert.deepEqual(patch, data === seed ? [] : null);
+      input = Buffer.from(buffer);
+      assert.equal(input.length, seed.length);
+    }
+  } finally { await worker.terminate(); }
+});
+
 test('PNG Up comparisons preserve changes through unchanged filtered rows', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   const width = 200, height = 100, stride = width * 3 + 1;
@@ -420,7 +437,7 @@ test('separated changes yield exact crops as the cached PNG prefix grows in both
   } finally { await worker.terminate(); }
 });
 
-async function frameOutput(kitty, data, moved = false) {
+async function frameOutput(kitty, data, moved = false, beforeAck) {
   const original = process.stdout.write;
   const output = [];
   process.stdout.write = value => {
@@ -432,6 +449,7 @@ async function frameOutput(kitty, data, moved = false) {
     kitty.sendFrame(data, moved);
     for (let i = 0; !output.length && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 5));
     assert.equal(output.length, 1);
+    beforeAck?.();
     kitty.frameAcknowledged();
     return output[0];
   } finally { process.stdout.write = original; }
@@ -602,6 +620,53 @@ test('slow inline replies keep comparison backoff until the source goes idle', a
 
       now += 150; // 250 ms since the last arrival, only 150 ms since the write.
       assert.ok((await frameOutput(kitty, edit(5))).includes('z=1'));
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('a stable PNG prefix reopens exact comparisons on slow inline output', async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setDisplaySize(40, 10);
+    const send = data => frameOutput(kitty, data, false, () => { now += 40; });
+    const edit = n => noisePng(11, 400, 200, pixels => { pixels[120101] = n; });
+    try {
+      await send(noisePng(10, 400, 200));
+      assert.doesNotMatch(await send(edit(0)), /z=1/);
+      assert.match(await send(edit(1)), /z=1/);
+      assert.match(await send(edit(2)), /z=1/);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('a timed probe resumes top-row changes without a matching prefix', async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setDisplaySize(40, 10);
+    const send = data => frameOutput(kitty, data, false, () => { now += 100; });
+    try {
+      for (let seed = 10; seed < 18; seed++) await send(noisePng(seed, 400, 200));
+      const changed = noisePng(17, 400, 200, pixels => { pixels[1] ^= 1; });
+      assert.match(await send(changed), /z=1/);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('a missed timed probe preserves the original deadline for top-row edits', async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setDisplaySize(40, 10);
+    const send = data => frameOutput(kitty, data, false, () => { now += 100; });
+    const edit = n => noisePng(18, 400, 200, pixels => { pixels[1] = n; });
+    try {
+      for (let seed = 10; seed < 18; seed++) await send(noisePng(seed, 400, 200));
+      // Broad comparisons at 1100 and 1600, then one early miss at 1800.
+      assert.doesNotMatch(await send(edit(0)), /z=1/);
+      for (let i = 1; i < 8; i++) assert.doesNotMatch(await send(edit(i)), /z=1/);
+      assert.match(await send(edit(8)), /z=1/);
     } finally { kitty.cleanup(); }
   });
 });
