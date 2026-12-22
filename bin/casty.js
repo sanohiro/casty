@@ -121,7 +121,7 @@ try {
 
 // Disconnect this window and restore its terminal even on an early exit.
 let windowPeer, restoreDisplay;
-const initialRaw = options.doctor && !!process.stdin.isRaw;
+const initialRaw = !!(options.doctor && process.stdin.isRaw);
 function restoreInputMode() {
   if (!options.doctor || !!process.stdin.isRaw !== initialRaw) process.stdin.setRawMode(initialRaw);
 }
