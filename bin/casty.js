@@ -34,6 +34,8 @@ if (options.help) {
   console.log(`casty - A real Chrome browser in your terminal
 
 Usage: casty [url] [options]
+       casty doctor [options]  Check browser and terminal support without changing settings
+       casty -- doctor         Search for the word doctor
 
 Options:
   --help, -h       Show this help
@@ -114,20 +116,21 @@ const {
 const config = loadConfig();
 let headlessShellPath = options.headlessShellPath ?? config.headlessShellPath;
 try {
-  if (headlessShellPath !== '') headlessShellPath = findChrome(headlessShellPath).bin;
+  if (!options.doctor && headlessShellPath !== '') headlessShellPath = findChrome(headlessShellPath).bin;
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 // Disconnect this window and restore its terminal even on an early exit.
 let windowPeer, restoreDisplay;
 let keyboardFlags = 0;
-let scheme = config.appearance === 'auto' ? null : config.appearance;
+const followTheme = config.appearance === 'auto';
+let scheme = followTheme ? null : config.appearance;
 let terminalTitle = null;
 process.on('exit', () => {
   windowPeer?.socket.destroy();
   try { restoreDisplay?.(); } catch {}
   // Reset to the terminal default, then pop the original title if the terminal saved it.
   try { if (terminalTitle !== null) process.stdout.write('\x1b]2;\x1b\\\x1b[23;2t'); } catch {}
-  try { endSync(); disableMouse(); showCursor(); } catch {}
+  if (!options.doctor) { try { endSync(); disableMouse(); showCursor(); } catch {} }
   try { process.stdin.setRawMode(false); } catch {}
   cleanupTmp();
 });
@@ -146,7 +149,7 @@ process.on('unhandledRejection', (err) => {
 let onSignal = () => process.exit(1);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => onSignal());
 
-const bindings = loadKeyBindings();
+const bindings = options.doctor ? null : loadKeyBindings();
 
 const TERM_QUERY_TIMEOUT = 1000;
 const TERM_PIXEL_FALLBACK_DELAY = 100;
@@ -172,26 +175,40 @@ const macOption = options.macOption ?? (process.platform === 'darwin');
 let sideMargin = 0; // iTerm2 side margin in device px, see queryTermSize
 const DA1 = /\x1b\[\?[\d;]*c/;
 
-// CSI ? u reports the current flags. Probe on a temporary stack entry and
-// restore it in the same write, even if the terminal never answers.
-function probeKeyboardFlags() {
+// Read through DA1 so late replies do not reach the next probe or the shell.
+function probeTerminal(query, pattern, sentinel = '\x1b[c') {
   return new Promise(resolve => {
-    let buf = '', reported;
-    const finish = flags => {
+    let buf = '', reply;
+    const finish = () => {
       clearTimeout(timeout);
       process.stdin.off('data', read);
-      resolve(selectKeyboardFlags(flags));
+      resolve(reply);
     };
     const read = data => {
-      buf = (buf + data).slice(-256);
-      const reply = buf.match(/\x1b\[\?(\d+)u/);
-      if (reply) reported = +reply[1];
-      if (DA1.test(buf)) finish(reported ?? 1);
+      buf = (buf + data).slice(-512);
+      reply ??= pattern.exec(buf);
+      if (DA1.test(buf)) finish();
     };
-    const timeout = setTimeout(() => finish(reported ?? 1), TERM_QUERY_TIMEOUT);
+    const timeout = setTimeout(finish, TERM_QUERY_TIMEOUT);
     process.stdin.on('data', read);
-    process.stdout.write('\x1b[>31u\x1b[?u\x1b[<u\x1b[c');
+    process.stdout.write(query + sentinel);
   });
+}
+
+// Probe on a temporary stack entry and restore it in the same write.
+async function probeKeyboardFlags() {
+  const reply = await probeTerminal('\x1b[>31u\x1b[?u\x1b[<u', /\x1b\[\?(\d+)u/);
+  return selectKeyboardFlags(Number(reply?.[1] ?? 1));
+}
+
+let inlineConfirmed = false;
+async function probeInline() {
+  // Query a single RGB pixel without placing an image. Remote tmux is
+  // known only after XTVERSION, so wrap both requests after startup.
+  const id = 0x7ca56;
+  const query = wrapKitty(`\x1b_Ga=q,t=d,f=24,s=1,v=1,i=${id};AAAA\x1b\\`);
+  const ok = new RegExp(`\x1b_Gi=${id};OK\x1b\\\\`);
+  return !!await probeTerminal(query, ok, wrapKitty('\x1b[c'));
 }
 
 // Without access to tmux display, compare two known pane positions with the
@@ -256,7 +273,8 @@ function queryTermSize({ keepAlive = false } = {}) {
     clearTimeout(fallbackTimer);
     process.stdin.removeListener('data', onData);
     if (!keepAlive && keyboardFlags) keyboardFlags = await probeKeyboardFlags();
-    if (kitty.tmux && !process.env.TMUX) await queryRemoteOrigin();
+    if (options.doctor && !kitty.transportConfirmed) inlineConfirmed = await probeInline();
+    if (!options.doctor && kitty.tmux && !process.env.TMUX) await queryRemoteOrigin();
     holdFrames(false);
     if (!keepAlive) {
       process.stdin.setRawMode(wasRaw);
@@ -327,7 +345,7 @@ function queryTermSize({ keepAlive = false } = {}) {
       fallbackTimer = setTimeout(() => finish(windowSize), TERM_PIXEL_FALLBACK_DELAY);
     }
   };
-  const appearanceQuery = !keepAlive && config.appearance === 'auto' ? themeQuery : '';
+  const appearanceQuery = !keepAlive && followTheme ? themeQuery : '';
   process.stdin.on('data', onData);
 
   // Ask the immediate terminal, never the outer terminal through tmux.
@@ -508,7 +526,7 @@ async function main() {
       process.stdout.write(save + '\x1b]2;' + title + '\x1b\\');
       terminalTitle = title;
     }
-    strip.draw(tabs, active, geometry.cols, tabRow(), force);
+    strip.draw(tabs, active, geometry.cols, tabRow(), force, scheme);
   }
   function loadIcon(tab) {
     if (!tab.client || !tabRow() || tab.iconUrl === undefined || tab.iconRequest) return;
@@ -665,12 +683,14 @@ async function main() {
     client.on('Page.navigatedWithinDocument', () => { if (tab === active) delayedCapture(); });
     await client.connect(`ws://127.0.0.1:${browser.port}/devtools/page/${id}`);
     if (shuttingDown) throw new Error('Window closed');
-    if (scheme) await applyScheme(client, scheme).catch(() => {});
+    // A paused link target can delay the media reply until setupPage resumes it.
+    const appearance = scheme && applyScheme(client, scheme).catch(() => {});
     const prepared = await setupPage(browser, {
       width: geometry.width, height: pixels, zoom: geometry.zoom,
       nativeScale: browser.nativeScale, targetId: id, mediaPort: browser.mediaPort, mediaTab,
       session: client,
     });
+    if (appearance) await appearance;
     if (shuttingDown) throw new Error('Window closed');
     tab.view = { width: prepared.cssWidth, height: prepared.cssHeight, zoom: geometry.zoom };
     return prepared;
@@ -899,7 +919,7 @@ async function main() {
   const tmuxKeys = !keyboardFlags && kitty.tmux;
   restoreDisplay = () => {
     restoreDisplay = null;
-    if (config.appearance === 'auto') {
+    if (followTheme) {
       onThemeChange(null);
       process.stdout.write('\x1b[?2031l');
     }
@@ -912,10 +932,11 @@ async function main() {
   if (keyboardFlags) process.stdout.write(`\x1b[>${keyboardFlags}u`);
   else if (tmuxKeys) process.stdout.write('\x1b[>4;1m');
   process.stdout.write('\x1b[?1004h');
-  if (config.appearance === 'auto') {
+  if (followTheme) {
     onThemeChange(value => {
       if (value === scheme || shuttingDown) return;
       scheme = value;
+      drawTabs();
       for (const tab of tabs.values()) {
         if (!tab.client) continue;
         applyScheme(tab.client, value).then(() => {
@@ -1024,7 +1045,11 @@ async function main() {
 }
 
 try {
-  await main();
+  if (options.doctor) {
+    const { doctor } = await import('../lib/doctor.js');
+    const term = process.stdin.isTTY && process.stdout.isTTY ? await getTermInfo() : null;
+    process.exitCode = doctor({ term, keyboardFlags, scheme, headlessShellPath, inlineConfirmed });
+  } else await main();
 } catch (err) {
   // Collect a pending frame reply, then restore stdin from raw mode (prevent reply leaks)
   await finishFrames();

@@ -134,6 +134,8 @@ casty https://youtube.com
 casty   # ホームページを開く
 ```
 
+**2.0** 画像が出ないときやキーが効かないときは、同じ端末・ペインで `casty doctor` を実行してください。Chrome の実行ファイル、画像転送方式、キーボード、配色、tmux の設定を確認します。ブラウザの起動や設定の変更は行いません。`unconfirmed` は端末から成功応答を確認できなかったことを示します。
+
 ### キーバインド
 
 | キー | アクション |
@@ -257,7 +259,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | 反映のタイミング | 設定 |
 |---|---|
 | 開いているウィンドウで次に使うとき | ホームページ、検索 URL、PDF の用紙サイズ |
-| 新しい casty ウィンドウを開いたとき | 言語、ページの配色、画像転送、キャプチャ形式、動的解像度、非表示タブの動作、マウス追跡、スクロール量 |
+| 新しい casty ウィンドウを開いたとき | 言語、ページとタブの配色、画像転送、キャプチャ形式、動的解像度、非表示タブの動作、マウス追跡、スクロール量 |
 | すべての casty ウィンドウを閉じて起動し直したとき | カメラ・マイク、Chrome Headless Shell のパス |
 
 ![ホームページ、検索URL、ブラウザの言語、カメラ・マイクを変更できる設定画面](docs/screenshot-settings.png)
@@ -281,7 +283,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `searchUrl` | 検索 URL の先頭部分。末尾にエンコードした検索語を追加 | `https://www.google.com/search?q=` |
 | `pdfPaper` | `/pdf` の用紙サイズ: `a4`、`letter` | `a4` |
 | `language` | ブラウザの言語（例 `ja-JP`） | システムの言語 |
-| `appearance` **2.0** | ページの配色（`light`、`dark`）。`auto` は端末の応答に従い、判定できなければブラウザの既定値を使います。 | `auto` |
+| `appearance` **2.0** | ページとタブの配色（`light`、`dark`）。`auto` は端末の配色に従います。判定できない場合はタブを明るい配色にし、ページにはブラウザの既定値を使います。 | `auto` |
 | `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file / shm 転送のみ。他は PNG） | `auto` (bcon の file / shm 転送では JPEG と PNG を自動切替、それ以外は PNG) |
 | `adaptiveResolution` **2.0** | 高 DPI 環境で転送が追いつかないときに一時的に解像度を下げ、動きが止まると元に戻す（実験的） | `false` |
