@@ -13,6 +13,56 @@ import { WindowConnection, WindowPage, windowProtocol } from '../lib/window-sess
 import { HintMode } from '../lib/hints.js';
 
 const shell = process.env.CASTY_TEST_HEADLESS_SHELL;
+test('background rendering is isolated per terminal and resumes on activation', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-background-'));
+  const host = fork(new URL('../lib/window-host.js', import.meta.url), [], {
+    execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { ...process.env, HOME: home },
+  });
+  const ended = once(host, 'exit'), peers = [], clients = [];
+  t.after(async () => {
+    if (host.connected) host.disconnect();
+    for (const client of clients) client.close();
+    for (const peer of peers) peer.socket.destroy();
+    await ended;
+    rmSync(home, { recursive: true, force: true });
+  });
+  const [endpoint] = await once(host, 'message');
+  async function window() {
+    const socket = createConnection(endpoint);
+    await once(socket, 'connect');
+    const peer = new WindowConnection(socket);
+    peers.push(peer);
+    const { port } = await peer.request('join', { protocol: windowProtocol, zoom: 1, headlessShellPath: shell });
+    const id = await peer.request('create');
+    const client = new WindowPage(peer, id);
+    clients.push(client);
+    await client.connect(`ws://127.0.0.1:${port}/devtools/page/${id}`);
+    await client.send('Runtime.runIfWaitingForDebugger');
+    await peer.request('activate', { id });
+    const evaluate = async expression => (await client.send('Runtime.evaluate', { expression })).result.value;
+    await evaluate('window.ticks=0; requestAnimationFrame(function step() { window.ticks++; requestAnimationFrame(step) })');
+    return { id, peer, client, evaluate };
+  }
+  const a = await window(), b = await window();
+  await a.peer.request('background', { id: a.id });
+  assert.equal(await a.evaluate('document.hidden'), false);
+  const next = await a.peer.request('create');
+  await a.peer.request('activate', { id: next });
+  assert.equal(await a.evaluate('document.hidden'), false);
+  await assert.rejects(b.peer.request('background', { id: a.id }), /Tab closed/);
+  await a.peer.request('background', { id: a.id });
+  assert.equal(await a.evaluate('document.hidden'), true);
+  assert.equal(await b.evaluate('document.hidden'), false);
+  const before = await a.evaluate('ticks');
+  await a.peer.request('activate', { id: a.id });
+  const restored = await a.evaluate('document.visibilityState');
+  assert.equal(restored, 'visible');
+  const { result } = await a.client.send('Runtime.evaluate', {
+    expression: 'new Promise(resolve => requestAnimationFrame(() => resolve(ticks)))', awaitPromise: true,
+  }, 2000);
+  assert.ok(result.value > before);
+});
+
 test('a failed target close is retried when its window leaves the shared browser', { skip: !shell, timeout: 15000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), 'casty-window-leave-'));
   const source = `
@@ -404,6 +454,11 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
         setImmediate(() => process.send('read'));
       }
     });
+    const receive = WindowPage.prototype.receiveEvent;
+    WindowPage.prototype.receiveEvent = function(method, params) {
+      receive.call(this, method, params);
+      if (method === 'Page.javascriptDialogClosed') process.send('dismissed');
+    };
     const viewport = WindowPage.prototype.setViewport;
     WindowPage.prototype.setViewport = async function(view) {
       if (holdResize) {
@@ -477,6 +532,10 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   cli.send('resume'); await displayed('! First');
   assert.ok(!screen.includes('Leave this page?'), 'a late confirmation stays on its own tab');
   cli.send({ keys: '\x1b[1;3A' }); await displayed('Leave this page?');
+  cli.send({ keys: '\x03' });
+  await seen('dismissed');
+  cli.send({ keys: 'resumed' });
+  await waitFor(() => messages.some(m => m.text === 'resumed'), 3000, 'input after dismissing the dialog');
 });
 
 test('a window request that cannot be encoded releases its pending call', async t => {

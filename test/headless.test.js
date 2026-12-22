@@ -17,7 +17,7 @@ import { HintMode } from '../lib/hints.js';
 import { printableKey, dispatchKey, startInputHandling } from '../lib/input.js';
 import { observeHorizontalWheel } from '../lib/swipe.js';
 import { pageIcon } from '../lib/tabbar.js';
-import { savePdf, saveShot } from '../lib/save-page.js';
+import { saveMhtml, savePdf, saveShot } from '../lib/save-page.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
@@ -529,12 +529,16 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
-  await t.test('/pdf and /shot save the whole page under a safe name', async () => {
+  await t.test('/pdf, /mhtml and /shot save the whole page under a safe name', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'casty-save-test-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
     const loaded = once(client, 'Page.loadEventFired');
     await client.send('Page.navigate', { url: 'data:text/html,<title>a/b: c?</title><body style="margin:0"><div style="height:3000px">' + '<p>line</p>'.repeat(200) });
     await loaded;
+    const archive = await saveMhtml(client, { dir });
+    assert.equal(archive.name, 'a_b_ c_.mhtml');
+    assert.match(await readFile(join(dir, archive.name), 'utf8'), /Content-Type: multipart\/related/i);
+    assert.equal((await saveMhtml(client, { dir })).name, 'a_b_ c_ (1).mhtml');
     const pdf = await savePdf(client, { dir });
     assert.equal(pdf.name, 'a_b_ c_.pdf');
     assert.ok(pdf.pages > 1);
@@ -596,6 +600,85 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       await choose();
       bar.receive('\x1b');
       await until(() => !bar.hasDialog, 'Esc cancels');
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
+
+  await t.test('touch and file drops use page coordinates and cancel across tab or document changes', async () => {
+    await navigate();
+    await client.setViewport({ width: 800, height: 600, zoom: 2.5, nativeScale: 1.25 });
+    await evaluate(`window.events = [];
+      for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+        document.addEventListener(type, e => {
+          e.preventDefault();
+          const p = e.changedTouches[0];
+          events.push([type, Math.round(p.clientX), Math.round(p.clientY)]);
+        }, { passive: false });
+      }`);
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 2.5, { 'alt+l': 'url_bar' }, () => {}, () => {}, undefined, { initiallyActive: true });
+    const until = async condition => {
+      for (let i = 0; i < 150 && !await condition(); i++) await delay(10);
+      assert.ok(await condition());
+    };
+    const command = async text => {
+      bar.receive('\x1bl');
+      await until(() => bar.editing);
+      for (const ch of text + '\r') bar.receive(ch);
+    };
+    try {
+      await command('/touch');
+      await until(() => bar._status === 'Touch on');
+      bar.receive('\x1b[<0;26;12M');
+      bar.receive('\x1b[<32;46;12M');
+      bar.receive('\x1b[<0;46;12m');
+      await until(async () => await evaluate('events.length') >= 3);
+      assert.deepEqual(await evaluate('events.slice(0,2)'), [['touchstart', 102, 84], ['touchmove', 182, 84]]);
+      assert.equal(await evaluate('events[2][0]'), 'touchend');
+      bar.receive('\x1b[<0;26;12M');
+      await until(async () => await evaluate('events.length') === 4);
+      bar.setActive(false);
+      await until(async () => await evaluate('events.at(-1)[0]') === 'touchcancel');
+      bar.setActive(true);
+      await command('/touch');
+      await until(() => bar._status === 'Touch off');
+
+      await evaluate(`window.dropped = null;
+        document.ondragover = e => e.preventDefault();
+        document.ondrop = e => {
+          e.preventDefault();
+          dropped = [e.clientX, e.clientY, e.dataTransfer.files[0].name];
+        }`);
+      const file = join(profile, 'drop.txt');
+      await writeFile(file, 'test');
+      const chooseDrop = async () => {
+        await command('/drop');
+        await until(() => bar._status?.includes('drop target'));
+        bar.receive('\x1b[<0;26;12M');
+        bar.receive('\x1b[<0;26;12m');
+        await until(() => bar.hasDialog);
+        for (const ch of file) bar.receive(ch);
+      };
+      await chooseDrop();
+      bar.receive('\r');
+      await until(async () => await evaluate('!!dropped'));
+      assert.deepEqual(await evaluate('dropped'), [102, 84, 'drop.txt']);
+      await chooseDrop();
+      await evaluate(`window.dropped = null;
+        const overlay = document.createElement('div');
+        overlay.style = 'position:fixed;inset:0';
+        document.body.append(overlay); true`);
+      bar.receive('\r');
+      await until(() => bar._status?.includes('Drop target changed'));
+      assert.equal(await evaluate('dropped'), null);
+      await chooseDrop();
+      await navigate();
+      assert.equal(bar.hasDialog, false);
     } finally {
       bar.setActive(false);
       process.stdin.pause();

@@ -155,6 +155,10 @@ A Mac sends Option as characters (Option+L is `¬`), which casty on a remote hos
 
 ### Address Bar
 
+Use `/stop` to stop loading or `/reload` to reload the tab. After a page crash, casty waits for you to reload.
+
+Use `/touch` to toggle single-finger taps and drags with the left mouse button in this tab. Modified clicks and the wheel keep their usual behavior.
+
 Type `/zoom 125` for 125% tab zoom (50–200%). Use `/zoom +`, `/zoom -`, or `/zoom reset` to step or reset. `/zoom` shows the current level. Optional key actions are `zoom_in`, `zoom_out`, and `zoom_reset`.
 
 **Alt+L** edits the URL. Other text becomes a search. `/b` lists bookmarks and `/b query` opens the first bookmark whose name or URL contains the query. Right-click the bar for Back, Forward, Reload and Home.
@@ -201,11 +205,13 @@ Files are saved to `~/Downloads`. An existing file is never replaced: the new on
 
 ### Saving a page
 
-Type `/pdf` or `/shot` in the address bar to save the whole page to `~/Downloads` as a PDF or a PNG image, named after the page title. The PDF uses the page's print layout. Parts that a page loads only when scrolled into view may be missing.
+Type `/pdf` or `/shot` in the address bar to save the whole page to `~/Downloads` as a PDF or a PNG image, named after the page title. The PDF uses the page's print layout. Parts that a page loads only when scrolled into view may be missing. Use `/mhtml` to save a single-file archive of the page and its loaded resources. The archive can contain private page content.
 
 ### Uploads
 
 When a page opens a file chooser, the address bar asks for the path. **Tab** completes it and, pressed again, steps through the matches, **Enter** uploads and **Esc** cancels. You can also paste a path, or drop a file on the terminal. Where the page accepts several files, a `*` in the file name selects every match (`~/Pictures/*.png`); casty shows the count and asks for **Enter** again, and refuses more than 200 files. The path is on the machine running casty, which matters over SSH.
+
+For a drag-and-drop area, enter `/drop`, click the target, then enter one file path and press **Enter**. **Esc** cancels. The page may upload the file immediately.
 
 ### Bookmarks
 
@@ -255,6 +261,7 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
 | `adaptiveResolution` | Temporarily lower resolution on high-DPI displays when transfer falls behind. Full resolution returns when motion stops (experimental). | `false` |
+| `minimizeBackgroundTabs` | Pause animations by hiding inactive tabs from sites. Some sites may pause media, calls or games. Applies to new windows (experimental). | `false` |
 | `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
 | `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
 | `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |

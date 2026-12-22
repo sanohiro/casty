@@ -77,6 +77,14 @@ timings, and frame transmission. Keyboard input and page contents are not
 recorded. Reproduce the problem, including font-size changes, then quit with
 Ctrl+Q before inspecting the log. Tracing is disabled by default.
 
+Add `CASTY_TRACE_PERFORMANCE=1` to the command above to sample Chrome's
+Performance domain about once per second on the active stream. Compare
+`page-performance` events with `frame-sent` and `frame-ack`. Duration
+fields are interval deltas in milliseconds and may overlap. Heap bytes
+and DOM node counts are snapshots. Counter resets start a new baseline.
+The sampler stops on stream cleanup or unsupported CDP commands.
+Leave this off for normal timing runs.
+
 To save diagnostics in a shared checkout, create a log directory and select it
 with `CASTY_TRACE_DIR`:
 
@@ -1077,3 +1085,25 @@ Use a temporary profile and isolated local test pages for each run.
   the window also restored it. On a visible test page, touchStart and
   touchEnd reached the DOM and a synthetic dragEnter, dragOver, drop
   sequence delivered the selected local file name. No upload was made.
+
+With `minimizeBackgroundTabs` enabled, repeat the Ctrl+T counter test
+and switch back using Alt+Up. On Headless Shell 140 and 159 the callback
+counts were 60, 0 and 60 per second. Both reported hidden in the background.
+Only 159 reported loss of focus. Check visibility rather than focus alone.
+
+For a local CBOR comparison, run a 1920×1080 target in Chrome 159 with
+both endpoints enabled. Fill a canvas with seeded opaque colored squares.
+Alternate order for 24 fast PNG screenshots after four warm-ups. Compare
+a direct page WebSocket plus Base64 decoding with a host reading CBOR
+and sending the binary PNG over a Unix socket to a separate Node process.
+Verify the bytes are identical outside the timed region.
+
+| Square side | PNG bytes | Direct median / P95 ms | CBOR relay median / P95 ms |
+|---|---:|---:|---:|
+| 100 px | 35,974 | 50.19 / 51.13 | 49.75 / 50.79 |
+| 8 px | 167,962 | 50.58 / 51.65 | 49.40 / 51.39 |
+| 2 px | 1,878,716 | 64.03 / 74.48 | 55.23 / 65.64 |
+
+This prototype extracted a single known response shape. It omitted
+general CBOR routing, terminal output, concurrent tabs and inline encoding.
+Keep the WebSocket path until a streaming comparison covers those costs.
