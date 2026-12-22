@@ -18,10 +18,11 @@ export function stats(values) {
 // Sender timings only. The terminal may still be decoding or drawing.
 export function frameTimings(events) {
   const sent = events.filter(e => e.event === 'frame-sent');
-  const ages = events.filter(e => e.event === 'cast-frame' && e.ageMs >= 0);
+  const received = events.filter(e => e.event === 'cast-frame');
   return {
     intervalMs: stats(sent.slice(1).map((e, i) => e.at - sent[i].at)),
-    castAgeMs: stats(ages.map(e => e.ageMs)),
+    castIntervalMs: stats(received.flatMap(e => e.intervalMs ?? [])),
+    castTimestampOffsetMs: stats(received.map(e => e.offsetMs ?? e.ageMs)),
     queueMs: stats(sent.map(e => e.queueMs)),
     prepareMs: stats(sent.map(e => e.prepareMs)),
     ackMs: stats(events.filter(e => e.event === 'frame-ack').map(e => e.wait)),

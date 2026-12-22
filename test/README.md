@@ -102,14 +102,35 @@ timings, and frame transmission. Keyboard input and page contents are not
 recorded. Reproduce the problem, including font-size changes, then quit with
 Ctrl+Q before inspecting the log. Tracing is disabled by default.
 
-In motion mode, `cast-frame.ageMs` measures wall time from Chrome's
-screencast metadata timestamp to event handling when available.
+In motion mode, compare `timings.castIntervalMs` across Chrome versions.
+Each `cast-frame.intervalMs` measures the gap between callbacks on the
+same stream using Node's monotonic clock. The first frame after a stream
+switch has no interval. Gaps include any time without page changes.
+
+`timings.castTimestampOffsetMs` summarizes signed `cast-frame.offsetMs`
+values (formerly `ageMs`). It replaces `castAgeMs`, which discarded
+negative values. Use it only to debug metadata. [Chrome 140](https://github.com/chromium/chromium/blob/140.0.7339.207/content/browser/devtools/protocol/page_handler.cc#L174)
+samples wall time when building the metadata. [Chrome 159](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L169-L202)
+uses a frame reference time that may reflect an upcoming display deadline.
+Subtracting this timestamp from receipt time can give negative values.
+
 `frame-sent.queueMs` measures the latest frame's wait before preparation.
 `prepareMs` includes comparison and output submission. Inline writes may
 continue asynchronously. `frame-ack.wait` times each outstanding frame
 from submission to its DA1 reply in order. None measures display time.
 `npm run bench:transport` reports these distributions and intervals between
 submissions under `timings`. P95 needs 20 samples and P99 needs 100.
+
+To check the distinction, run a local 800 × 600 page changing its background
+on each animation frame with tracing enabled. Start in motion mode, let
+detection resume and call `noteMotion()` at 3.2 s. Stop 600 ms later.
+With playback detection off, Linux x64 and Node 24.18.0, both runs recorded
+156 motion frames and 154 intervals across two streams.
+
+| Headless Shell | Median receive interval | Median timestamp offset |
+|---|---:|---:|
+| 140.0.7339.207 | 16.64 ms | +4 ms |
+| 159.0.8154.59 | 16.71 ms | −10 ms |
 
 Add `CASTY_TRACE_PERFORMANCE=1` to the command above to sample Chrome's
 Performance domain about once per second on the active stream. Compare
