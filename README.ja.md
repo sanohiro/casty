@@ -106,27 +106,53 @@ Node.js と casty は WSL 2 内にインストールします。Windows 版の R
 
 #### tmux
 
-tmux 3.3 以降では、画像表示に 1 行目が必要です。casty 2.0 で **Shift+Enter** と **Ctrl+Enter** を区別するには、2 行目も `~/.tmux.conf` に追加してください。
+tmux 3.3 以降では、次の設定を `~/.tmux.conf` に追加してください。
 
 ```tmux
-set -g allow-passthrough on
-set -s extended-keys on
+set -g allow-passthrough on  # Display images
+
+# casty 2.0
+set -s extended-keys on      # Distinguish Shift+Enter and Ctrl+Enter
+set -s focus-events on       # Cancel drags when switching panes
 ```
 
-![NEW][new] ペインを切り替えたときにドラッグを解除するには、`set -s focus-events on` も追加してください。
+`tmux source-file ~/.tmux.conf` を実行し、以下の端末別設定を確認してから tmux に接続し直してください。
 
-設定を読み直してから tmux に接続し直してください。まだ通常の Enter になる場合は、bcon と WezTerm では `tmux -T extkeys attach` を試してください。kitty と Rio では[端末側のキー設定](test/README.md#modified-enter-in-tmux)も必要です。
+**Shift+Enter・Ctrl+Enter の追加設定**（[端末別の設定例](test/README.md#modified-enter-in-tmux)）
 
-**Alt+C** でコピーするには、端末が OSC 52 の書き込みに対応している必要があります。**Ctrl+V** の貼り付け設定は tmux のバージョンで異なります。`tmux -V` で確認してください。
+- **bcon・WezTerm** — `tmux -T extkeys attach` で再接続します。
+- **Ghostty** — [Ctrl+Enter の割り当てを解除](#ghostty)し、`tmux -T extkeys attach` で再接続します。
+- **kitty・Rio** — 端末側にキーの割り当てを追加します。
 
-- tmux 3.7 以降では `set -s set-clipboard on` と `set -s get-clipboard request` を追加します。端末側でも OSC 52 の読み取りを許可してください。
-- tmux 3.3〜3.6 では `set -s set-clipboard on` で tmux の最新バッファを貼り付けます。システムのクリップボードから貼り付けるには端末の貼り付け操作を使います。
+<details>
+<summary>コピー（Alt+C）と貼り付け（Ctrl+V）</summary>
 
-![NEW][new] tmux の状態を取得できる場合、どのクライアントにも表示されないウィンドウや他ペインの拡大で隠れたペインでは画像取得を休止します。音声は継続します。
+**Alt+C** には端末の OSC 52 書き込み対応が必要です。**Ctrl+V** を使うには、`tmux -V` でバージョンを確認し、該当する設定を `~/.tmux.conf` に追加してください。
 
-![NEW][new] tmux 内で casty を起動すると、同じ大きさのペインを入れ替えたときも画像が自動で移動します。tmux 内から SSH を起動し、画像が元の位置に残った場合はペインをリサイズしてください。Ghostty から SSH 先の tmux を使うときは、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
+**tmux 3.7 以降** — **Ctrl+V** でシステムのクリップボードから貼り付けます。端末側でも OSC 52 の読み取りを許可してください。
 
-ローカル接続と SSH 接続を切り替えた場合は、casty を再起動してください。
+```tmux
+set -s set-clipboard on
+set -s get-clipboard request
+```
+
+**tmux 3.3〜3.6** — **Ctrl+V** で tmux の最新バッファを貼り付けます。システムのクリップボードから貼り付けるには、端末の貼り付け操作を使ってください。
+
+```tmux
+set -s set-clipboard on
+```
+
+</details>
+
+<details>
+<summary>ペインの切り替えと SSH 接続</summary>
+
+- tmux の状態を取得できる場合、casty は同じ大きさのペインを入れ替えても画像を移動し、非表示のペインでは画像取得だけを休止します。音声は続きます。
+- tmux 内から SSH して画像が元の位置に残ったら、ペインをリサイズしてください。
+- Ghostty から SSH 先の tmux に接続する場合は、必要に応じて `infocmp -x xterm-ghostty | ssh SERVER tic -x -` で端末情報をコピーしてください。
+- ローカル接続と SSH 接続を切り替えたら、casty を再起動してください。
+
+</details>
 
 ## 使い方
 

@@ -106,26 +106,53 @@ For potentially faster transfers via shared memory or files, install a Linux ter
 
 #### tmux
 
-In tmux 3.3 or later, add the first line to `~/.tmux.conf` for images. Add the second line for **Shift+Enter** and **Ctrl+Enter** in casty 2.0.
+For tmux 3.3 or later, add these settings to `~/.tmux.conf`.
 
 ```tmux
-set -g allow-passthrough on
-set -s extended-keys on
+set -g allow-passthrough on  # Display images
+
+# casty 2.0
+set -s extended-keys on      # Distinguish Shift+Enter and Ctrl+Enter
+set -s focus-events on       # Cancel drags when switching panes
 ```
 
-![NEW][new] To cancel a drag when switching panes, also add `set -s focus-events on`.
+Run `tmux source-file ~/.tmux.conf`, then check the settings below before reconnecting to tmux.
 
-Reload the configuration and reconnect to tmux. If both shortcuts still send Enter, try `tmux -T extkeys attach` in bcon or WezTerm. For kitty and Rio, add [terminal key mappings](test/README.md#modified-enter-in-tmux).
+**Extra setup for Shift+Enter and Ctrl+Enter** ([terminal-specific examples](test/README.md#modified-enter-in-tmux))
 
-**Alt+C** needs a terminal that accepts OSC 52 writes. For **Ctrl+V**, check `tmux -V` and add the settings for your version.
+- **bcon and WezTerm** — Reconnect with `tmux -T extkeys attach`.
+- **Ghostty** — [Unbind Ctrl+Enter](#ghostty), then reconnect with `tmux -T extkeys attach`.
+- **kitty and Rio** — Add key mappings in the terminal settings.
 
-- On tmux 3.7 or later, add `set -s set-clipboard on` and `set -s get-clipboard request` on separate lines. Enable OSC 52 reads in the terminal as well.
-- On tmux 3.3–3.6, `set -s set-clipboard on` pastes the newest tmux buffer. Use the terminal’s paste shortcut for the system clipboard.
-- ![NEW][new] When casty can query tmux, it pauses capture while no client shows the window or another pane is zoomed. Audio continues.
-- ![NEW][new] casty follows equal-sized pane swaps automatically when run inside tmux. If you start SSH inside tmux and the image stays at the old position, resize the pane.
-- Over SSH, tmux on the server needs your terminal's terminfo. For Ghostty (`TERM=xterm-ghostty`), copy it once with `infocmp -x xterm-ghostty | ssh SERVER tic -x -`.
+<details>
+<summary>Copy (Alt+C) and paste (Ctrl+V)</summary>
 
-Restart casty if you switch between local and SSH connections.
+**Alt+C** requires a terminal that accepts OSC 52 writes. For **Ctrl+V**, check `tmux -V` and add the block for your version to `~/.tmux.conf`.
+
+**tmux 3.7 or later** — **Ctrl+V** pastes from the system clipboard. Allow OSC 52 reads in your terminal as well.
+
+```tmux
+set -s set-clipboard on
+set -s get-clipboard request
+```
+
+**tmux 3.3–3.6** — **Ctrl+V** pastes the latest tmux buffer. Use your terminal’s paste shortcut for the system clipboard.
+
+```tmux
+set -s set-clipboard on
+```
+
+</details>
+
+<details>
+<summary>Pane switching and SSH</summary>
+
+- When casty can query tmux, it follows equal-sized pane swaps and pauses capture in hidden panes. Audio continues.
+- If you start SSH inside tmux and the image stays in its old position, resize the pane.
+- If tmux on the SSH server lacks Ghostty’s terminfo, copy it with `infocmp -x xterm-ghostty | ssh SERVER tic -x -`.
+- Restart casty when switching between local and SSH connections.
+
+</details>
 
 ## Usage
 
