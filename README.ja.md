@@ -14,6 +14,8 @@ Kitty graphics protocol 対応の[端末](#環境別の設定)で、JavaScript �
 
 [デモをアニメーション GIF で見る](https://raw.githubusercontent.com/sanohiro/casty/main/docs/casty-demo.gif)
 
+<br>
+
 ## casty 2.0 の見どころ
 
 kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html) を起動し、旋回しながらの連射を[確認しました](test/README.md#doom)。
@@ -25,6 +27,8 @@ kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html) を起�
 
 本文中の ![NEW][new] は 2.0 の新機能を示します。
 
+<br>
+
 ## インストール
 
 ```bash
@@ -33,6 +37,8 @@ casty https://google.com
 ```
 
 URL を省略するとホームページが開きます。初回起動時に Chrome Headless Shell を自動でインストールします。
+
+<br>
 
 ### 必要環境
 
@@ -72,9 +78,13 @@ casty --headless-shell /usr/bin/chromium-headless-shell
 
 </details>
 
+<br>
+
 ## 使い方
 
 **Alt+L** で URL や検索語を入力し、**Enter** で開きます。終了は **Ctrl+Q** です。
+
+<br>
 
 ### キーバインド
 
@@ -110,6 +120,8 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 </details>
 
+<br>
+
 ### アドレスバー
 
 **Alt+L** で開きます。薄く表示された URL は **→** または **Tab** で補完し、**Enter** だけなら入力した文字列を使います。
@@ -119,6 +131,8 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 アドレスバーを右クリックすると、戻る・進む・再読み込み・ホームを選べます。
 
 <p><img src="docs/screenshot-address-menu.png" alt="アドレスバーの右クリックメニュー" width="780"></p>
+
+<br>
 
 #### コマンド
 
@@ -136,11 +150,15 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 | `/pdf`、`/shot`、`/mhtml` | [ページを保存](#ダウンロードとページの保存) |
 | `/drop` | [ファイルをドロップ](#アップロード) |
 
+<br>
+
 ### ヒントモード
 
 **Alt+F** で画面内のリンクや入力欄などに最大 300 個のラベルを表示します。`a s d f j k l` の組み合わせを入力して選択し、**Esc** でキャンセルします。
 
 ![NEW][new] 同一オリジンのフレーム内も選択できます。別オリジンでは枠にフォーカスします。
+
+<br>
 
 ### ページ内検索
 
@@ -153,9 +171,13 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 | 一致箇所に留まる | Enter |
 | 元の位置に戻る | Esc または Ctrl+G |
 
+<br>
+
 ### マウスとトラックパッド
 
 マウスのサイドボタンで戻る・進むができます。アドレスバー上、またはページの端を越えての横スワイプ・横ホイールでも移動します。
+
+<br>
 
 ### タブ
 
@@ -164,6 +186,8 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 - タブが2つ以上あると画面下にタブバーが出ます。**＋** で新規、**×** か中クリックで閉じます。**‹ / ›** でスクロール。**!** はダイアログの応答待ちです。
 - リンクを**中クリック**または **Ctrl+クリック**で背景タブに開きます。**Shift** を押しながら開くと、そのタブに移動します。
 - 端末ごとにタブは独立し、Chrome とサイトデータは共有します。
+
+<br>
 
 ### ダイアログとプルダウン
 
@@ -178,6 +202,8 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 ![NEW][new] 対応する Chrome では、単一選択のプルダウンをページ内で操作できます。
 
+<br>
+
 ### ダウンロードとページの保存
 
 保存先は casty を実行するマシンの `~/Downloads` です。同名ファイルには連番が付きます。
@@ -190,6 +216,8 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 スクロールして初めて読み込まれる部分は、先に表示してから保存してください。
 
+<br>
+
 ### アップロード
 
 ファイル選択時はアドレスバーにパスを入力します。貼り付けや端末へのドロップも使えます。**SSH では接続先のパスを指定します。**
@@ -198,11 +226,15 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 - 複数選択できる場合は `~/Pictures/*.png` のように指定できます（最大200件）。複数件に一致したら件数を確認して再度 **Enter**。
 - ![NEW][new] ドロップ欄に渡すには、`/drop` を実行 → ドロップ先をクリック → ファイル1件のパスを入力 → **Enter**。すぐにアップロードされる場合があります。
 
+<br>
+
 ### ブックマーク
 
 `/b` または `casty://bookmarks` で一覧を開き、**Add bookmark** で登録します。保存先は `~/.casty/bookmarks.json` です。
 
 ![検索欄、保存したリンク、編集・削除ボタンが並ぶブックマーク画面](docs/screenshot-bookmarks.png)
+
+<br>
 
 ### Google Meet でカメラ＆マイク（実験的）
 
@@ -225,6 +257,8 @@ HTTPS または localhost などのループバックアドレスが対象です
 ![casty で Google Meet](docs/screenshot-meet.png)
 
 </details>
+
+<br>
 
 ## 設定
 
@@ -261,6 +295,8 @@ HTTPS または localhost などのループバックアドレスが対象です
 
 </details>
 
+<br>
+
 ### 画像転送方式の選択
 
 `auto`（既定）は共有メモリ（`shm`）→ 一時ファイル（`file`）→ 直接転送（`inline`）の順に選びます。
@@ -269,6 +305,8 @@ HTTPS または localhost などのループバックアドレスが対象です
 - **今回だけ直接転送を試す** — `CASTY_TRANSPORT=inline casty`
 
 SSH では `inline` 固定です（接続先の Zellij・Herdr 内を除く）。
+
+<br>
 
 ## 環境別の設定
 
@@ -281,16 +319,22 @@ SSH では `inline` 固定です（接続先の Zellij・Herdr 内を除く）�
 | iTerm2 3.7 | macOS | — |
 | bcon | Linux | 背景タブで開くには中クリック。Ctrl+クリックは URL コピー |
 
+<br>
+
 ### Mac の Option キー
 
 - **Mac で特殊文字を入力する** — `casty --no-mac-option`
 - **SSH 先で Option を Alt として使う** — 接続先で `casty --mac-option`。端末が Alt を送る場合は不要です。
+
+<br>
 
 ### Windows で WSL 2 を使う場合
 
 Node.js と casty は **WSL 2 内**にインストールします。Windows 版の端末では `inline` で画像を転送します。
 
 `shm` や `file` を使うには、同じ WSL ディストリビューションに Linux 版の端末をインストールし、[WSLg](https://learn.microsoft.com/ja-jp/windows/wsl/tutorials/gui-apps) で起動します。
+
+<br>
 
 ### ターミナルマルチプレクサ
 
@@ -301,6 +345,8 @@ Node.js と casty は **WSL 2 内**にインストールします。Windows 版�
 | [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | ○ | SSH 先でもローカル転送を使用 |
 | [zmx](https://zmx.sh/) 1.0.2 | ○ | 追加設定なし |
 | GNU Screen 4.9.1 | × | 画像のパススルーに非対応 |
+
+<br>
 
 #### tmux
 
@@ -318,6 +364,8 @@ set -s focus-events on
 
 > ![NEW][new] **casty 2.0 に更新する方へ** — `extended-keys` と `focus-events` の2行を追加してください。
 
+<br>
+
 **クリップボード（任意）**
 
 **Alt+C** には端末の OSC 52 書き込み対応が必要です。**Ctrl+V** には `tmux -V` の結果に合う設定を追加します。
@@ -334,6 +382,8 @@ set -s get-clipboard request
 ```tmux
 set -s set-clipboard on
 ```
+
+<br>
 
 **端末別の tmux の起動方法（Shift+Enter・Ctrl+Enter 対応）**
 
@@ -390,6 +440,8 @@ keys = [
 
 </details>
 
+<br>
+
 ## 比較
 
 | ブラウザ | ターミナルでの表示 | JavaScript |
@@ -398,9 +450,13 @@ keys = [
 | Browsh | Firefox の画面を文字で再現 | ○ |
 | w3m / lynx | テキスト | × |
 
+<br>
+
 ## トラブルシューティング
 
 ![NEW][new] まず、問題が起きた端末・ペインで `casty doctor` を実行してください。ブラウザを起動せずに端末や設定を確認できます。`unconfirmed` は端末から確認応答がなかったことを示します。
+
+<br>
 
 ### casty が起動しない、または Chrome がクラッシュする
 
@@ -420,11 +476,15 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 
 </details>
 
+<br>
+
 ### アドレスバーしか表示されない
 
 - **tmux** — まず tmux の外で試します。表示できたら[パススルーの設定](#tmux)を確認します。[SSH で再接続した場合](#tmux-と-ssh)
 - **Windows 版 WezTerm** — [ConPTY の更新手順](#windows-版-wezterm-でページが表示されない)を確認します。
 - **ローカル端末** — `CASTY_TRANSPORT=inline casty` を試します。表示できたら[画像転送方式](#画像転送方式の選択)に **Inline** を保存し、新しいウィンドウを開きます。
+
+<br>
 
 ### 残像・文字のぼやけ
 
@@ -433,9 +493,13 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 | 古い画像が残る | `CASTY_PARTIAL=0 casty` で部分転送を無効にする |
 | スクロール中に文字がぼやける | `CASTY_ADAPTIVE_RESOLUTION=0 casty` で動的解像度を無効にする |
 
+<br>
+
 ### bcon で共有メモリが使えない
 
 信頼できるセッションでのみ、bcon の設定ファイルの `[security]` に `allow_kitty_remote = true` を追加します。端末出力からローカルファイルの読み取りや共有メモリの削除を要求できるようになります。
+
+<br>
 
 ### tmux と SSH
 
@@ -448,6 +512,8 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
     ssh SERVER tic -x -
   ```
 
+<br>
+
 ### Shift+Enter・Ctrl+Enter が効かない
 
 | 症状 | 対処 |
@@ -456,17 +522,25 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 | WezTerm で通常の Enter になる（tmux 外） | `~/.wezterm.lua` の設定テーブルに `enable_kitty_keyboard = true` を追加し、casty を再起動 |
 | Ghostty で Ctrl+Enter が全画面になる | [Ghostty の設定](https://ghostty.org/docs/config)に `keybind = ctrl+enter=unbind` を追加。他のアプリでもこのショートカットは無効になります |
 
+<br>
+
 ### Ctrl+V で貼り付けられない
 
 端末側の貼り付け操作（macOS では通常 **Cmd+V**）を使えます。**Ctrl+V** には端末の OSC 52 読み取り対応が必要です。[tmux の設定](#tmux)も確認してください。
+
+<br>
 
 ### 音が出ない
 
 音声は casty を実行しているマシンで再生されます。SSH では手元に転送されません。実行先の出力デバイスと音量を確認してください。
 
+<br>
+
 ### ARM64 Linux で動画を読み込めない
 
 動画の長さが 0 秒になる場合は、Headless Shell が H.264 や AAC に対応していない可能性があります。[再生環境の診断手順](test/README.md#video-playback-diagnostics)
+
+<br>
 
 ### Windows 版 WezTerm でページが表示されない
 
@@ -476,12 +550,16 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 2. コピー先の `wezterm-gui.exe` と同じ場所にある `conpty.dll` と `OpenConsole.exe` を [Microsoft.Windows.Console.ConPTY 1.25.261109001](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.25.261109001) の x64 版に置き換えます。
 3. コピー先から WezTerm を起動し、WSL 2 で casty を試します。
 
+<br>
+
 ## 謝辞
 
 **@vroby65** さんが実装したアドレスバーの確認ダイアログを取り込みました。また、Chrome が開いたタブを追跡する仕組みとキーボード操作は、同氏の実装をもとに下部タブに取り入れました。[確認ダイアログの元 PR](https://github.com/sanohiro/casty/pull/13)・[タブの元 PR](https://github.com/sanohiro/casty/pull/14)
 
 入力とページ遷移の修正は、[Issue #5](https://github.com/sanohiro/casty/issues/5) で共有された
 [jjtseng93 さんの fork](https://github.com/jjtseng93/casty) をもとに取り込みました。
+
+<br>
 
 ## ライセンス
 
