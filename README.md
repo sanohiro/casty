@@ -20,6 +20,8 @@ Use your mouse and keyboard on interactive sites, including WebGL apps, in a [te
 
 In kitty, you can turn and fire at the same time while playing [DOOM in the browser](https://js-dos.com/games/doom.exe.html).
 
+<video src="https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf" controls muted loop playsinline></video>
+
 - **[Keyboard](#keybindings)** — On supported terminals, pages can track held keys, simultaneous presses and releases.
 - **[Address bar](#address-bar)** — Complete recent URLs, find commands with `/` and zoom individual tabs with `/zoom`.
 - **Partial updates** — Small changes such as typing can use less bandwidth.

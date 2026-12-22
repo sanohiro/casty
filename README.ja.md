@@ -20,6 +20,8 @@ Kitty graphics protocol 対応の[端末](#環境別の設定)で、JavaScript �
 
 kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html)を遊ぶときも、旋回しながら連射できます。
 
+<video src="https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf" controls muted loop playsinline></video>
+
 - **[キーボード](#キーバインド)** — 対応端末では、長押し・同時押し・キーを離した瞬間もページに伝わります。
 - **[アドレスバー](#アドレスバー)** — 最近の URL を補完し、`/` でコマンドを検索。`/zoom` でタブごとに拡大・縮小できます。
 - **部分転送** — 文字入力など、画面の一部だけが変わるときの転送量を抑えます。
