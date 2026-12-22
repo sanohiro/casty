@@ -6,22 +6,24 @@
 
 casty は w3m や lynx のようなテキストブラウザではありません。ヘッドレス Chrome を起動し、CDP でレンダリング結果を取得して、Kitty graphics protocol でターミナルに描画します。Chrome のリモートデスクトップがターミナルに収まった感じです。
 
-## casty 2.0 の見どころ
-
-**ターミナルで DOOM は遊べる？** kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html) を起動し、旋回しながらの連射まで[確認しました](test/README.md#doom)。
-
-- **[キーボード入力](#キーバインド)** — Kitty Keyboard Protocol（KKP）のキーイベントに対応する端末では、長押しや同時押し、キーを離した瞬間もページに伝わります。
-- **[部分転送](#画像転送方式の選択)** — 文字入力などで画面の一部だけが変わると、PNG の転送量を抑えられます。スクロール時は全画面を送ります。
-- **[動的解像度](#画像転送方式の選択)（既定でオン）** — 画像転送が追いつかないときに一時的に解像度を下げ、動きを滑らかに保ちます。
-- **[アドレスバー](#アドレスバー)** — 最近開いた URL を補完できます。`/` でコマンドを探し、`/zoom` でタブごとに倍率を変えられます。
-
-**2.0** は開発版で追加した機能です。試すには[ソースからインストール](#インストール)してください。
+🚀 **casty 2.0** なら、ターミナルで DOOM が遊べます！ [見どころを見る →](#casty-20-の見どころ)
 
 ![Ghostty 上で動作する casty](docs/screenshot-ghostty.png)
 
 <video src="https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8" autoplay loop muted playsinline></video>
 
 [デモをアニメーション GIF で見る](https://raw.githubusercontent.com/sanohiro/casty/main/docs/casty-demo.gif)
+
+## casty 2.0 の見どころ
+
+kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html) を起動し、旋回しながらの連射まで[確認しました](test/README.md#doom)。
+
+- **[キーボード入力](#キーバインド)** — Kitty Keyboard Protocol（KKP）のキーイベントに対応する端末では、長押しや同時押し、キーを離した瞬間もページに伝わります。
+- **[部分転送](#画像転送方式の選択)** — 文字入力などで画面の一部だけが変わると、PNG の転送量を抑えられます。スクロール時は全画面を送ります。
+- **[動的解像度](#画像転送方式の選択)（既定でオン）** — 画像転送が追いつかないときに一時的に解像度を下げ、動きを滑らかに保ちます。
+- **[アドレスバー](#アドレスバー)** — 最近開いた URL を補完できます。`/` でコマンドを探し、`/zoom` でタブごとに倍率を変えられます。
+
+本文中の **2.0** は、casty 2.0 で追加された機能を示します。
 
 ## 仕組み
 
@@ -66,7 +68,7 @@ casty
 ソースから:
 
 ```bash
-git clone --branch 2.x https://github.com/sanohiro/casty.git
+git clone https://github.com/sanohiro/casty.git
 cd casty && npm install
 ./bin/casty
 ```

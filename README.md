@@ -6,22 +6,24 @@ Run a real Chrome browser inside your terminal.
 
 casty is not a text-mode browser like w3m or lynx. It launches headless Chrome, grabs the rendered frames over CDP, and draws them in your terminal via Kitty graphics protocol. Think of it as a remote desktop for Chrome that fits in a terminal window.
 
-## What's new in casty 2.0
-
-**Can it run DOOM?** We [tested it in kitty](test/README.md#doom) and could turn and fire at the same time in [browser-based DOOM](https://js-dos.com/games/doom.exe.html).
-
-- **[Keyboard input](#keybindings)** — With Kitty Keyboard Protocol (KKP) key events, pages can track held keys, simultaneous presses and releases.
-- **[Partial updates](#image-transfer)** — Small edits can send just the changed parts of a PNG. Scrolling the page uses full frames.
-- **[Adaptive resolution](#image-transfer) (on by default)** — If image transfer falls behind, casty can temporarily lower resolution to keep motion smooth.
-- **[Address bar](#address-bar)** — Complete recent URLs, type `/` to find commands and use `/zoom` to change the zoom level per tab.
-
-**2.0** marks features added in the development version. To try them, [install from source](#installation).
+🚀 **casty 2.0** lets you play DOOM in your terminal! [See what’s new →](#whats-new-in-casty-20)
 
 ![casty running on Ghostty](docs/screenshot-ghostty.png)
 
 <video src="https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8" autoplay loop muted playsinline></video>
 
 [Watch the demo as an animated GIF](https://raw.githubusercontent.com/sanohiro/casty/main/docs/casty-demo.gif)
+
+## What's new in casty 2.0
+
+In [our tests with kitty](test/README.md#doom), we could turn and fire at the same time in [browser-based DOOM](https://js-dos.com/games/doom.exe.html).
+
+- **[Keyboard input](#keybindings)** — With Kitty Keyboard Protocol (KKP) key events, pages can track held keys, simultaneous presses and releases.
+- **[Partial updates](#image-transfer)** — Small edits can send just the changed parts of a PNG. Scrolling the page uses full frames.
+- **[Adaptive resolution](#image-transfer) (on by default)** — If image transfer falls behind, casty can temporarily lower resolution to keep motion smooth.
+- **[Address bar](#address-bar)** — Complete recent URLs, type `/` to find commands and use `/zoom` to change the zoom level per tab.
+
+Features introduced in casty 2.0 are marked **2.0** below.
 
 ## How It Works
 
@@ -66,7 +68,7 @@ casty
 Or from source:
 
 ```bash
-git clone --branch 2.x https://github.com/sanohiro/casty.git
+git clone https://github.com/sanohiro/casty.git
 cd casty && npm install
 ./bin/casty
 ```
