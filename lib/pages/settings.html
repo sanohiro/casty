@@ -18,6 +18,8 @@
         <p id="home-help" class="hint">Opens when you start casty without a URL or choose New tab.</p>
         <label>Search URL prefix<input name="searchUrl" type="url" required spellcheck="false" aria-describedby="search-help"></label>
         <p id="search-help" class="hint">Address bar searches append your search terms to this URL.</p>
+        <label>Website and tab color scheme<select name="appearance" aria-describedby="appearance-help"><option value="auto">Follow terminal</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <p id="appearance-help" class="hint">Applies to new windows. Auto uses the browser default if the terminal does not report a preference or background.</p>
         <label>PDF paper size<select name="pdfPaper" aria-describedby="paper-help"><option value="a4">A4</option><option value="letter">Letter</option></select></label>
         <p id="paper-help" class="hint">Used by /pdf in the address bar unless the page sets its own size.</p>
         <label>Browser language<input name="language" required placeholder="en-US" spellcheck="false" aria-describedby="language-help"></label>
@@ -39,6 +41,10 @@
               <p id="format-help" class="hint">With local bcon file or shared memory transfer, Automatic and JPEG use JPEG during motion and PNG when idle. Choose PNG for lossless motion. Other terminals and all inline transfers use PNG.</p>
             </div>
           </div>
+          <label class="check"><input type="checkbox" name="adaptiveResolution" aria-describedby="resolution-help">Adaptive resolution</label>
+          <p id="resolution-help" class="hint">On by default. At terminal scales of 1.5× or higher, casty can lower resolution when image transfer falls behind. Text may soften during motion. Full detail returns when motion stops. Page zoom stays fixed.</p>
+          <label class="check"><input type="checkbox" name="minimizeBackgroundTabs" aria-describedby="background-help">Reduce background tab rendering (experimental)</label>
+          <p id="background-help" class="hint">In new casty windows, hide inactive tabs from sites to pause animations. Sites may pause games, video or calls.</p>
           <label>Mouse tracking<select name="mouseMode" aria-describedby="mouse-help"><option value="1003">Hover and drag (recommended)</option><option value="1002">Drag only</option></select></label>
           <p id="mouse-help" class="hint">Drag only reduces pointer updates and disables hover menus. Clicks, scrolling, and dragging work in both modes.</p>
           <label>Scroll step<select name="scrollStep" aria-describedby="scroll-help"><option value="auto">Automatic (recommended)</option><option value="line">One line (trackpad)</option><option value="notch">100 px (mouse wheel)</option></select></label>

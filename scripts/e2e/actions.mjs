@@ -1,3 +1,4 @@
+import { stats } from './metrics.mjs';
 // Response time of everyday actions in a real terminal on macOS.
 //
 //   node scripts/e2e/actions.mjs [--terminal ghostty|kitty] [--reps N] [--wrap tmux] [--transport inline|file] [outDir]
@@ -19,6 +20,8 @@ const terminal = opt('--terminal', 'ghostty');
 const reps = +opt('--reps', 5);
 const wrap = opt('--wrap');
 const transport = opt('--transport');
+const verify = args.includes('--verify');
+if (verify) args.splice(args.indexOf('--verify'), 1);
 const outDir = args[0];
 if (outDir) mkdirSync(outDir, { recursive: true });
 
@@ -67,9 +70,6 @@ const host = wrap?.startsWith('ssh') ? ssh.hostIp : '127.0.0.1';
 await new Promise(r => server.listen(0, host, r));
 const base = `http://${host}:${server.address().port}`;
 
-const median = (a) => { const s = a.filter(x => x != null).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
-const max = (a) => { const s = a.filter(x => x != null); return s.length ? Math.max(...s) : null; };
-
 async function runVariant(variant) {
   const s = await launch({ terminal, url: `${base}/?v=${variant}`, outDir, wrap, env: transport ? { CASTY_TRANSPORT: transport } : {} });
   // Page area starts on terminal row 2: map viewport fractions to the grid
@@ -78,19 +78,36 @@ async function runVariant(variant) {
   const press = (fx, fy) => s.mouse(0, ...at(fx, fy));
   const release = (fx, fy) => s.mouse(0, ...at(fx, fy), true);
   const results = {};
+  let yellow = false;
 
   // One measured action: inject, wait for the page mark (if any), then the
   // first frame casty writes after it.
   async function measure(name, input, mark, { settle = 700 } = {}) {
+    const first = marks.length;
     const sent = Date.now();
     s.input(input);
     let handled = null;
     if (mark) {
-      const m = await waitFor(() => marks.find(x => x.e === mark && x.t >= sent - 5), 5000, `${name}: page event`).catch(() => null);
+      const m = await waitFor(() => marks.slice(first).find(x => x.e === mark && x.t >= sent), 5000, `${name}: page event`).catch(() => null);
       handled = m?.t ?? null;
     }
     const from = handled ?? sent;
-    const frame = await waitFor(() => s.trace().find(e => e.event === 'frame-sent' && e.at >= from + 8), 5000, `${name}: frame`).catch(() => null);
+    const frame = mark && handled == null ? null : await waitFor(() => s.trace().find(e => e.event === 'frame-sent' && e.at >= from + 8), 5000, `${name}: frame`).catch(() => null);
+    if (verify && mark === 'click') {
+      // Only the click changes the button, even on the animated page.
+      yellow = !yellow;
+      let seen = null;
+      while (handled && Date.now() - sent < 5000) {
+        const { img } = await s.screenshot('button');
+        const [r, g, b] = img.at(...at(.25, .2));
+        if (r > 145 && b < 100 && (yellow ? g > 130 : g < 90)) {
+          seen = Date.now() - sent;
+          break;
+        }
+        await sleep(20);
+      }
+      (results[name + ' visible'] ??= []).push({ frame: seen });
+    }
     (results[name] ??= []).push({ page: handled && handled - sent, frame: frame && frame.at - sent });
     await sleep(settle);
   }
@@ -130,13 +147,19 @@ async function runVariant(variant) {
     await measure('address bar Enter', '\r', 'show2', { settle: 1500 });
     s.input('\x1b[1;3D'); await sleep(2500);
   }
+  const frames = s.trace().filter(e => e.event === 'frame-sent');
   await s.quit();
-  return Object.fromEntries(Object.entries(results).map(([k, v]) => [k, {
-    pageMs: median(v.map(x => x.page)),
-    frameMs: median(v.map(x => x.frame)),
-    worstFrameMs: max(v.map(x => x.frame)),
-    missed: v.filter(x => x.frame == null).length,
-  }]));
+  const summary = Object.fromEntries(Object.entries(results).map(([name, rows]) => {
+    const frame = stats(rows.map(r => r.frame));
+    const page = stats(rows.map(r => r.page));
+    return [name, { pageMs: page.median, pageP95Ms: page.p95, pageP99Ms: page.p99,
+      frameMs: frame.median, p99Ms: frame.p99,
+      worstFrameMs: frame.max, p95Ms: frame.p95, samples: frame.samples, missed: frame.missed }];
+  }));
+  summary.stream = { frames: frames.length, patches: frames.filter(f => f.patch).length,
+    base64Bytes: frames.reduce((sum, f) => sum + f.bytes, 0),
+    intervalMs: stats(frames.slice(1).map((f, i) => f.at - frames[i].at)) };
+  return summary;
 }
 
 const all = {};
@@ -147,10 +170,10 @@ for (const variant of ['light', 'heavy', 'busy']) {
 }
 server.close();
 if (outDir) writeFileSync(join(outDir, `${terminal}-actions.json`), JSON.stringify(all, null, 2));
-const names = [...new Set(Object.values(all).flatMap(v => Object.keys(v)))].filter(n => n !== 'error');
-console.log(`${terminal}: median page-handler ms / median frame ms / worst frame ms`);
+const names = [...new Set(Object.values(all).flatMap(v => Object.keys(v)))].filter(n => n !== 'error' && n !== 'stream');
+console.log(`${terminal}: median page-handler ms / median frame ms / p95 ms / worst frame ms`);
 console.log(['action'.padEnd(18), ...Object.keys(all).map(v => v.padEnd(20))].join(''));
 for (const n of names) {
-  console.log([n.padEnd(18), ...Object.values(all).map(r => (r[n] ? `${r[n].pageMs ?? '-'} / ${r[n].frameMs ?? '-'} / ${r[n].worstFrameMs ?? '-'}${r[n].missed ? ` (${r[n].missed} miss)` : ''}` : r.error ? 'error' : '-').padEnd(20))].join(''));
+  console.log([n.padEnd(18), ...Object.values(all).map(r => (r[n] ? `${r[n].pageMs ?? '-'} / ${r[n].frameMs ?? '-'} / ${r[n].p95Ms ?? '-'} / ${r[n].worstFrameMs ?? '-'}${r[n].missed ? ` (${r[n].missed} miss)` : ''}` : r.error ? 'error' : '-').padEnd(20))].join(''));
 }
 for (const [v, r] of Object.entries(all)) if (r.error) console.log(`${v}: ${r.error}`);

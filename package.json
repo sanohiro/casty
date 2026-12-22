@@ -1,6 +1,6 @@
 {
   "name": "@sanohiro/casty",
-  "version": "1.7.0",
+  "version": "2.0.0",
   "description": "TTY web browser using raw CDP and Kitty graphics protocol",
   "main": "bin/casty.js",
   "bin": {
@@ -14,7 +14,6 @@
   "scripts": {
     "start": "./bin/casty",
     "test": "node --test",
-    "postinstall": "echo 'Run casty to auto-install Chrome Headless Shell to ~/.casty/browsers/'",
     "e2e": "node scripts/e2e/run.mjs",
     "bench:transport": "node scripts/e2e/bench.mjs",
     "bench:actions": "node scripts/e2e/actions.mjs",
@@ -45,7 +44,7 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "ws": "8.23.2"
+    "ws": "8.23.4"
   },
   "optionalDependencies": {
     "@koromix/koffi-darwin-arm64": "3.5.0",

@@ -60,3 +60,19 @@ test('saving a setting keeps invalid disk homeUrl and searchUrl out of the runni
     assert.equal(running.searchUrl, DEFAULTS.searchUrl);
   `], { env: { ...process.env, HOME: home } });
 });
+
+test('restoring defaults over SSH keeps the saved local transport', t => {
+  const home = fs.mkdtempSync(join(tmpdir(), 'casty-ssh-settings-'));
+  const dir = join(home, '.casty'), path = join(dir, 'config.json');
+  fs.mkdirSync(dir);
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path, JSON.stringify({ transport: 'file', language: 'ja', mouseMode: 99 }));
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { readPage, savePage } from './lib/page-data.js';
+    const { version, settings } = readPage('settings');
+    assert.equal(settings.mouseMode, 99);
+    savePage('settings', { version, reset: true, keepTransport: true, changes: {} });
+  `], { env: { ...process.env, HOME: home } });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path)), { transport: 'file' });
+});

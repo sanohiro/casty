@@ -27,16 +27,19 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .55; cursor: default; }
 button.primary { color: var(--paper); background: var(--accent); border-color: var(--accent); }
 button.danger { color: var(--danger); border-color: currentColor; }
+button.danger:hover:not(:disabled) { color: var(--paper); background: var(--danger); border-color: var(--danger); }
+button.primary:hover:not(:disabled) { filter: brightness(1.15); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 label { display: grid; gap: .23rem; font-size: .91rem; font-weight: 550; margin: .65rem 0; }
 input:not([type=checkbox]), select { width: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: .45rem .65rem; }
 ul { list-style: none; padding: 0; margin: 1.15rem 0 0; }
 li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .7rem 0; border-top: 1px solid var(--line); }
 .bookmark { display: grid; min-width: 0; text-decoration: none; text-align: start; }
-.bookmark:hover strong { text-decoration: underline; }
+.bookmark[href]:hover strong { text-decoration: underline; }
 .bookmark strong, .address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .address, .hint, .cache p, .empty { color: var(--muted); font-size: .9rem; }
 .address { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .79rem; }
+.row-actions { flex-shrink: 0; }
 .row-actions button { padding: .2rem .45rem; font-size: .82rem; }
 fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
 legend { padding: 0; } details, .cache { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.25rem; }
@@ -60,3 +63,8 @@ footer { justify-content: flex-end; margin-top: 1rem; }
 .setting-conflict { display: flex; flex-wrap: wrap; gap: .35rem; margin: -.35rem 0 .65rem; }
 .setting-conflict small { flex-basis: 100%; color: var(--danger); overflow-wrap: anywhere; }
 .setting-conflict button { font-size: .82rem; padding: .15rem .45rem; }
+
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance: base-select; }
+  select::picker(select) { color: var(--ink); background: var(--surface); }
+}

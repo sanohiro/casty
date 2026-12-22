@@ -121,3 +121,50 @@ test('a resize queued behind an interrupted capture wins after successive naviga
   await resize;
   assert.deepEqual(commands.at(-1).params, { width: 1000, height: 800 });
 });
+
+test('a queued fullscreen repair cannot undo a resize', async t => {
+  const { client, commands, reply } = connection(t);
+  for (const width of [800, 960]) {
+    const resize = client.setViewport({ width, height: 600, zoom: 1.5, nativeScale: 1.25 });
+    const repair = client.visibleSize && client.send('Emulation.setVisibleSize', client.visibleSize);
+    await turn();
+    reply(commands.at(-1));
+    await turn();
+    reply(commands.at(-1));
+    await resize;
+    await turn();
+    assert.deepEqual(client.visibleSize, { width: width * 1.2, height: 720 });
+    assert.equal(commands.at(-1).params.width, width * 1.2);
+    await repair;
+  }
+  assert.equal(commands.length, 4);
+});
+
+test('expired queued resizes never change the viewport later', async t => {
+  const { client, commands, reply } = connection(t);
+  const shot = client.send('Page.captureScreenshot');
+  await assert.rejects(client.setViewport({ width: 120, height: 80, zoom: 1 }, 20), /timeout/);
+  reply(commands[0]);
+  await shot;
+  await turn();
+  assert.equal(commands.length, 1);
+});
+
+test('a failed visible size still commits the new pointer scale', async t => {
+  const { client, commands, reply } = connection(t);
+  const resize = client.setViewport({ width: 800, height: 600, zoom: 1, nativeScale: 2 });
+  await turn();
+  reply(commands[0]);
+  await turn();
+  const pending = client._pending.get(commands[1].id);
+  clearTimeout(pending.timer);
+  client._pending.delete(commands[1].id);
+  pending.reject(new Error('size failed'));
+  await assert.rejects(resize, /size failed/);
+  assert.equal(client.visibleSize, undefined);
+  const move = client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 40, y: 24 });
+  await turn();
+  assert.equal(commands[2].params.x, 20);
+  reply(commands[2]);
+  await move;
+});

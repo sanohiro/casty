@@ -17,7 +17,7 @@ import { HintMode } from '../lib/hints.js';
 import { printableKey, dispatchKey, startInputHandling } from '../lib/input.js';
 import { observeHorizontalWheel } from '../lib/swipe.js';
 import { pageIcon } from '../lib/tabbar.js';
-import { savePdf, saveShot } from '../lib/save-page.js';
+import { saveMhtml, savePdf, saveShot } from '../lib/save-page.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
@@ -76,6 +76,48 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { clearTimeout(timer); }
   };
   await navigate();
+  await t.test('single selects stay in the page and native pickers are recognized before clicking', async () => {
+    await evaluate(`document.body.innerHTML = '<select id="choice"><option>A</option><option>A longer choice</option></select><input id="day" type="date"><button onclick="day.showPicker()">Show</button>';
+      window.rect = el => {const r=el.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]};
+      choice.onchange = e => window.changed = e.isTrusted; true`);
+    const width = await evaluate('choice.offsetWidth');
+    await dispatchClick(client, ...await evaluate('rect(choice)'));
+    await delay(80);
+    assert.equal(await client.nativePickerOpen(), false);
+    assert.equal(await evaluate('choice.offsetWidth'), width);
+    await dispatchClick(client, ...await evaluate('rect(choice.options[1])'));
+    await delay(80);
+    assert.deepEqual(await evaluate('[choice.selectedIndex, window.changed, choice.hasAttribute("data-casty-picker")]'), [1, true, false]);
+    const until = async (condition, message) => {
+      for (let i = 0; i < 50; i++) {
+        if (await condition()) return;
+        await delay(20);
+      }
+      assert.fail(message);
+    };
+    await evaluate('choice.focus()');
+    await dispatchKey(client, { key: ' ', code: 'Space', keyCode: 32, text: ' ' });
+    await until(() => evaluate('choice.matches(":open")'), 'Space opens a select');
+    assert.equal(await client.nativePickerOpen(), false);
+    await dispatchKey(client, { key: 'Escape', code: 'Escape', keyCode: 27 });
+    await until(() => evaluate('!choice.hasAttribute("data-casty-picker")'), 'picker style is restored');
+    // Chrome can paint between the CDP keydown and character commands.
+    const space = { key: ' ', code: 'Space', keyCode: 32 };
+    await dispatchKey(client, space, 1);
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+    await client.send('Input.dispatchKeyEvent', { type: 'char', key: ' ', code: 'Space', text: ' ' });
+    await dispatchKey(client, space, 3);
+    await until(() => evaluate('choice.matches(":open")'), 'delayed Space opens a select');
+    assert.equal(await client.nativePickerOpen(), false);
+    await dispatchKey(client, { key: 'Escape', code: 'Escape', keyCode: 27 });
+    await until(() => evaluate('!choice.hasAttribute("data-casty-picker")'), 'delayed picker style is restored');
+    await dispatchClick(client, ...await evaluate('rect(document.querySelector("button"))'));
+    await delay(80);
+    assert.equal(await client.nativePickerOpen(), true);
+    await dispatchKey(client, { key: 'Escape', code: 'Escape', keyCode: 27 });
+    await navigate();
+  });
+
 
   await t.test('each page connection receives only its own download events', async () => {
     const other = await setupPage(browser, { width: 800, height: 600 });
@@ -137,9 +179,10 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       await within((async () => { while (!finishSlowDownload) await delay(20); })(), 3000);
       finishSlowDownload();
       await within(done, 3000);
-      await within((async () => { while (!(await readdir(dir)).includes('slow (1).bin')) await delay(20); })(), 3000);
+      // The destination exists as an empty placeholder before the rename.
+      await within(tracking.settle(), 3000);
       assert.deepEqual((await readdir(dir)).sort(), ['slow (1).bin', 'slow.bin']);
-      await tracking.settle();
+      assert.equal((await readFile(join(dir, 'slow (1).bin'))).length, 200003);
       assert.deepEqual(saved.map(({ name }) => name), ['slow (1).bin']);
       assert.equal(await readFile(join(dir, 'slow.bin'), 'utf8'), 'existing');
 
@@ -226,6 +269,50 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
+  await t.test('fullscreen entry and exit preserve the screencast surface', async () => {
+    await navigate();
+    await client.setViewport({ width: 960, height: 720, zoom: 1.25 });
+    const widths = [];
+    const stream = await startScreencast(client, {
+      width: 960, height: 720, zoom: 1.25, motion: true,
+      onFrame: data => widths.push(Buffer.from(data.slice(0, 32), 'base64').readUInt32BE(16)),
+    });
+    try {
+      for (const expression of ['document.documentElement.requestFullscreen()', 'document.exitFullscreen()']) {
+        const result = await client.send('Runtime.evaluate', { expression, userGesture: true, awaitPromise: true });
+        assert.equal(result.exceptionDetails, undefined);
+        await delay(100);
+        widths.length = 0;
+        for (let i = 0; i < 30 && widths.at(-1) !== 1200; i++) {
+          await evaluate(`document.body.textContent = ${i}`);
+          await delay(40);
+        }
+        assert.equal(widths.at(-1), 1200);
+      }
+    } finally { await stopScreencast(client, stream.cleanup); }
+  });
+
+  await t.test('idle capture picks up a one-pixel edit and settles', async () => {
+    await navigate();
+    await client.setViewport({ width: 800, height: 600, zoom: 1, nativeScale: 1.25 });
+    await evaluate(`document.body.innerHTML = '<div id="dot" style="position:absolute;left:473px;top:129px;width:1px;height:1px"></div>'`);
+    const frames = [];
+    const stream = await startScreencast(client, { width: 800, height: 600, onFrame: data => frames.push(data) });
+    try {
+      await delay(400);
+      const initial = frames.at(-1);
+      assert.ok(initial);
+      await evaluate('dot.style.background = "black"');
+      await delay(400);
+      assert.notEqual(frames.at(-1), initial);
+      const count = frames.length;
+      await delay(300);
+      assert.equal(frames.length, count);
+      const actual = await client.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, captureBeyondViewport: false });
+      assert.ok(frames.at(-1) === actual.data);
+    } finally { await stopScreencast(client, stream.cleanup); }
+  });
+
   await t.test('scrolling past the top settles without capture feedback or stuck input', async () => {
     await navigate();
     await evaluate('document.body.style.height="3000px"');
@@ -245,6 +332,9 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
         }
         await delay(500);
         assert.equal(await evaluate('scrollY'), 0);
+        // Forced screenshots resume after the burst of wheel paints settles.
+        for (let i = 0; capture.motion && i < 60; i++) await delay(50);
+        assert.equal(capture.motion, false, 'scrolling must return to idle capture');
         frames = [];
         for (let i = 0; i < 4; i++) {
           await capture.forceCapture();
@@ -260,6 +350,26 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
         assert.equal((await evaluate('clicks.at(-1)')).id, 'target');
       } finally { await stopScreencast(client, capture.cleanup); }
     }
+  });
+
+  await t.test('hints follow open shadow roots and moved same-origin frames', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML='<div id="host"></div><iframe id="nested" style="margin:20px;border:5px solid"></iframe>';
+      const root = host.attachShadow({mode:"open"});
+      root.innerHTML='<button>Shadow</button>';
+      root.firstChild.onclick=e=>window.shadowClick=e.isTrusted;
+      nested.contentDocument.body.innerHTML='<button>Inner</button>';
+      nested.contentDocument.querySelector('button').onclick=e=>window.frameClick=e.isTrusted;
+      true`);
+    const hints = new HintMode();
+    await hints.start(client);
+    await hints.handleInput('a');
+    assert.equal(await evaluate('window.shadowClick'), true);
+    await hints.start(client);
+    await evaluate('nested.style.marginLeft="80px"');
+    await hints.handleInput('s');
+    assert.equal(await evaluate('window.frameClick'), true);
+    assert.equal(await evaluate('!!document.getElementById("__casty_hints")'), false);
   });
 
   await t.test('hints resolve a target that moved after labels were displayed', async () => {
@@ -292,6 +402,31 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(clicks.length, 1);
     assert.equal(clicks[0].id, 'wrapped');
     assert.equal(await evaluate("document.querySelectorAll('[data-casty-hint-id]').length"), 0);
+  });
+
+  await t.test('hint labels are drawn above a modal dialog', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML='<dialog id="modal" style="width:400px;height:200px"><button style="width:200px;height:60px">Inside</button></dialog><style>'
+      + '[popover]{opacity:0;transform:translate(50px,30px)!important} [popover]:not(.open){display:none} [popover]::backdrop{background:#000!important}</style>'; modal.showModal();`);
+    const hints = new HintMode();
+    await hints.start(client);
+    assert.equal(hints._hints.length, 1);
+    const { data } = await client.send('Page.captureScreenshot', { format: 'png' });
+    const painted = await evaluate(`(async () => {
+      const box = document.querySelector('#__casty_hints').shadowRoot.querySelector('span').getBoundingClientRect();
+      const image = await createImageBitmap(await (await fetch('data:image/png;base64,${data}')).blob());
+      const canvas = new OffscreenCanvas(1, 1).getContext('2d');
+      canvas.drawImage(image, -Math.round((box.x + 2) * devicePixelRatio), -Math.round((box.y + 2) * devicePixelRatio));
+      const label = [...canvas.getImageData(0, 0, 1, 1).data];
+      const button = modal.firstChild.getBoundingClientRect();
+      canvas.drawImage(image, -Math.round((button.x + 100) * devicePixelRatio), -Math.round((button.y + 8) * devicePixelRatio));
+      return { label, inside: canvas.getImageData(0, 0, 1, 1).data[0], offset: [box.x - button.x, box.y - button.y].map(Math.round) };
+    })()`);
+    assert.deepEqual(painted.label, [255, 238, 0, 255]);
+    assert.deepEqual(painted.offset, [0, 0]);
+    assert.ok(painted.inside > 200, 'the page is not dimmed');
+    await hints.cancel();
+    assert.equal(await evaluate('modal.open && !document.getElementById("__casty_hints") && document.adoptedStyleSheets.every(s => !s.cssRules[0].cssText.includes("casty"))'), true);
   });
 
   await t.test('hints label every visible link when there are more than 49', async () => {
@@ -358,6 +493,100 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { await stopScreencast(client, capture.cleanup); }
   });
 
+  await t.test('clicks see the final hover and canceled pointer capture releases without clicking', async () => {
+    await navigate();
+    await evaluate('window.points=[]; onmousemove=e=>points.push(["move",e.clientX]); onmousedown=e=>points.push(["down",e.clientX]); onmouseup=()=>points.push(["up"])');
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[1;1H') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 1, {}, () => {}, () => {}, undefined, { initiallyActive: true });
+    try {
+      bar.receive('\x1b[<35;5;5M');
+      bar.receive('\x1b[<35;15;5M');
+      bar.receive('\x1b[<0;15;5M');
+      bar.receive('\x1b[<0;15;5m');
+      for (let i = 0; i < 100 && !await evaluate('points.some(p=>p[0]==="up")'); i++) await delay(10);
+      const points = await evaluate('points');
+      const down = points.findIndex(([type]) => type === 'down');
+      assert.ok(down > 0);
+      assert.deepEqual(points[down + 1], ['up']);
+      assert.deepEqual(points[down - 1], ['move', points[down][1]]);
+
+      // A game can hold pointer capture outside the visible page.
+      await evaluate(`points=[];
+        onpointerdown=e=>e.target.setPointerCapture(e.pointerId);
+        onclick=()=>points.push(["click"]);
+        ondblclick=()=>points.push(["double"])`);
+      bar.receive('\x1b[<0;15;5M');
+      bar.receive('\x1b[O');
+      for (let i = 0; i < 100 && !await evaluate('points.some(p=>p[0]==="up")'); i++) await delay(10);
+      assert.deepEqual(await evaluate('points.map(p=>p[0])'), ['down', 'up']);
+      bar.receive('\x1b[<0;15;5M');
+      bar.receive('\x1b[<0;15;5m');
+      for (let i = 0; i < 100 && !await evaluate('points.length >= 5'); i++) await delay(10);
+      assert.deepEqual(await evaluate('points.map(p=>p[0])'), ['down', 'up', 'down', 'up', 'click']);
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
+
+  await t.test('Shift+Enter inserts a newline and Ctrl+Enter reaches the page as a shortcut', async () => {
+    await evaluate(`document.body.innerHTML = '<textarea></textarea>';
+      window.enters = [];
+      const area = document.querySelector('textarea');
+      area.onkeydown = e => { if (e.key === 'Enter') enters.push([e.shiftKey, e.ctrlKey]); };
+      area.focus()`);
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[1;1H') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 1, {}, () => {}, () => {}, undefined, { initiallyActive: true });
+    try {
+      bar.receive('\x1b[13;2u');
+      bar.receive('\x1b[13;5u');
+      for (let i = 0; i < 100 && await evaluate('enters.length') < 2; i++) await delay(10);
+      assert.deepEqual(await evaluate('[enters, document.querySelector("textarea").value]'),
+        [[[true, false], [false, true]], '\n']);
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
+
+  await t.test('Kitty holds two keys, repeats text and releases the remaining key on blur', async () => {
+    await evaluate(`document.body.innerHTML = '<textarea></textarea>';
+      window.keys = [];
+      const field = document.querySelector('textarea');
+      for (const type of ['keydown', 'keyup']) field.addEventListener(type, e => keys.push([type, e.key, e.repeat]));
+      field.focus()`);
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[1;1H') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 1, {}, () => {}, () => {}, undefined,
+      { initiallyActive: true, keyboardFlags: 31 });
+    try {
+      for (const seq of ['119;;119u', '100;1;100u', '100;1:2;100u', '100;1;100u', '119;1:3u', 'O']) {
+        bar.receive('\x1b[' + seq);
+      }
+      for (let i = 0; i < 100 && await evaluate('keys.length') < 6; i++) await delay(10);
+      assert.deepEqual(await evaluate('keys'), [
+        ['keydown', 'w', false], ['keydown', 'd', false], ['keydown', 'd', true],
+        ['keydown', 'd', true], ['keyup', 'w', false], ['keyup', 'd', false],
+      ]);
+      bar.receive('\x1b[97;1;97:98:99:100:101u');
+      bar.receive('\x1b[97;1:3u');
+      for (let i = 0; i < 100 && await evaluate('keys.length') < 8; i++) await delay(10);
+      assert.deepEqual(await evaluate('keys.slice(6)'), [['keydown', 'a', false], ['keyup', 'a', false]]);
+      assert.equal(await evaluate('document.querySelector("textarea").value'), 'wdddabcde');
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
+
   await t.test('Alt+S searches the page incrementally and Ctrl+G returns to the start', async () => {
     const loaded = once(client, 'Page.loadEventFired');
     await client.send('Page.navigate', { url: 'data:text/html,<p>alpha</p><div style="height:3000px"></div><p>Beta one</p><p>beta two</p>' });
@@ -414,12 +643,16 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
-  await t.test('/pdf and /shot save the whole page under a safe name', async () => {
+  await t.test('/pdf, /mhtml and /shot save the whole page under a safe name', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'casty-save-test-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
     const loaded = once(client, 'Page.loadEventFired');
     await client.send('Page.navigate', { url: 'data:text/html,<title>a/b: c?</title><body style="margin:0"><div style="height:3000px">' + '<p>line</p>'.repeat(200) });
     await loaded;
+    const archive = await saveMhtml(client, { dir });
+    assert.equal(archive.name, 'a_b_ c_.mhtml');
+    assert.match(await readFile(join(dir, archive.name), 'utf8'), /Content-Type: multipart\/related/i);
+    assert.equal((await saveMhtml(client, { dir })).name, 'a_b_ c_ (1).mhtml');
     const pdf = await savePdf(client, { dir });
     assert.equal(pdf.name, 'a_b_ c_.pdf');
     assert.ok(pdf.pages > 1);
@@ -481,6 +714,85 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       await choose();
       bar.receive('\x1b');
       await until(() => !bar.hasDialog, 'Esc cancels');
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
+
+  await t.test('touch and file drops use page coordinates and cancel across tab or document changes', async () => {
+    await navigate();
+    await client.setViewport({ width: 800, height: 600, zoom: 2.5, nativeScale: 1.25 });
+    await evaluate(`window.events = [];
+      for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+        document.addEventListener(type, e => {
+          e.preventDefault();
+          const p = e.changedTouches[0];
+          events.push([type, Math.round(p.clientX), Math.round(p.clientY)]);
+        }, { passive: false });
+      }`);
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    process.stdout.write = (chunk, ...rest) => String(chunk).startsWith('\x1b[') || write.call(process.stdout, chunk, ...rest);
+    const bar = startInputHandling(client, 10, 20, 2.5, { 'alt+l': 'url_bar' }, () => {}, () => {}, undefined, { initiallyActive: true });
+    const until = async condition => {
+      for (let i = 0; i < 150 && !await condition(); i++) await delay(10);
+      assert.ok(await condition());
+    };
+    const command = async text => {
+      bar.receive('\x1bl');
+      await until(() => bar.editing);
+      for (const ch of text + '\r') bar.receive(ch);
+    };
+    try {
+      await command('/touch');
+      await until(() => bar._status === 'Touch on');
+      bar.receive('\x1b[<0;26;12M');
+      bar.receive('\x1b[<32;46;12M');
+      bar.receive('\x1b[<0;46;12m');
+      await until(async () => await evaluate('events.length') >= 3);
+      assert.deepEqual(await evaluate('events.slice(0,2)'), [['touchstart', 102, 84], ['touchmove', 182, 84]]);
+      assert.equal(await evaluate('events[2][0]'), 'touchend');
+      bar.receive('\x1b[<0;26;12M');
+      await until(async () => await evaluate('events.length') === 4);
+      bar.setActive(false);
+      await until(async () => await evaluate('events.at(-1)[0]') === 'touchcancel');
+      bar.setActive(true);
+      await command('/touch');
+      await until(() => bar._status === 'Touch off');
+
+      await evaluate(`window.dropped = null;
+        document.ondragover = e => e.preventDefault();
+        document.ondrop = e => {
+          e.preventDefault();
+          dropped = [e.clientX, e.clientY, e.dataTransfer.files[0].name];
+        }`);
+      const file = join(profile, 'drop.txt');
+      await writeFile(file, 'test');
+      const chooseDrop = async () => {
+        await command('/drop');
+        await until(() => bar._status?.includes('drop target'));
+        bar.receive('\x1b[<0;26;12M');
+        bar.receive('\x1b[<0;26;12m');
+        await until(() => bar.hasDialog);
+        for (const ch of file) bar.receive(ch);
+      };
+      await chooseDrop();
+      bar.receive('\r');
+      await until(async () => await evaluate('!!dropped'));
+      assert.deepEqual(await evaluate('dropped'), [102, 84, 'drop.txt']);
+      await chooseDrop();
+      await evaluate(`window.dropped = null;
+        const overlay = document.createElement('div');
+        overlay.style = 'position:fixed;inset:0';
+        document.body.append(overlay); true`);
+      bar.receive('\r');
+      await until(() => bar._status?.includes('Drop target changed'));
+      assert.equal(await evaluate('dropped'), null);
+      await chooseDrop();
+      await navigate();
+      assert.equal(bar.hasDialog, false);
     } finally {
       bar.setActive(false);
       process.stdin.pause();

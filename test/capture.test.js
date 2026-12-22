@@ -6,6 +6,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startScreencast, stopScreencast } from '../lib/browser.js';
+import { enableTimers } from '../scripts/mock-timers.mjs';
 import { saveDownload, trackDownloads } from '../lib/downloads.js';
 
 function delayedClient() {
@@ -33,6 +34,246 @@ test('a forced refresh during capture is coalesced and delivered afterward', asy
     await nextTurn();
     assert.deepEqual(frames, ['old page', 'new page']);
   } finally { capture.cleanup(); }
+});
+
+test('screencast marks viewport changes for the inline sender', async () => {
+  const { client } = delayedClient();
+  const changes = [];
+  const stream = await startScreencast(client, { width: 800, height: 600, motion: true,
+    onFrame: (_, moved) => changes.push(moved) });
+  try {
+    for (const [scrollOffsetY, deviceWidth, deviceHeight] of [[0], [0], [0.25], [0.25], [0], [0, 800], [0, 800, 600]]) {
+      client.emit('Page.screencastFrame', { data: 'png', metadata: { scrollOffsetY, deviceWidth, deviceHeight }, sessionId: 1 });
+    }
+    assert.deepEqual(changes, [false, false, true, false, true, true, true]);
+  } finally { stream.cleanup(); }
+});
+
+test('idle scroll survives an identical preview and an older capture in flight', async () => {
+  const { client, captures } = delayedClient();
+  const changes = [];
+  const stream = await startScreencast(client, { width: 800, height: 600,
+    onFrame: (_, moved) => changes.push(moved) });
+  const preview = scrollOffsetY => client.emit('Page.screencastFrame',
+    { data: 'preview', metadata: { scrollOffsetY }, sessionId: 1 });
+  try {
+    preview(0);
+    captures[0]({ data: 'initial' });
+    await delay(100);
+    preview(80);
+    captures[1]({ data: 'before scroll' });
+    await delay(100);
+    captures[2]({ data: 'after scroll' });
+    await nextTurn();
+    assert.deepEqual(changes, [false, false, true]);
+  } finally { stream.cleanup(); }
+});
+
+function adaptivePngClient() {
+  const client = new EventEmitter(), scales = [], acks = [], frames = [];
+  client.setViewport = async view => { scales.push(view.renderScale); };
+  client.send = async (method, opts) => {
+    if (method === 'Page.screencastFrameAck') acks.push(opts.sessionId);
+    return method === 'Page.captureScreenshot' ? { data: 'exact' } : {};
+  };
+  // A 1.5x terminal at 75% page zoom still exercises the one-pixel floor.
+  const view = { width: 1280, height: 784, displayScale: 1.5, zoom: 1.125, motion: true, adaptiveResolution: true,
+    onFrame(data, moved) { frames.push([data, moved]); return true; } };
+  let id = 0;
+  function emit(w = 1440, h = 882, size = 180) {
+    const png = Buffer.alloc(size);
+    png.write('89504e470d0a1a0a0000000d49484452', 'hex');
+    png.writeUInt32BE(w, 16);
+    png.writeUInt32BE(h, 20);
+    png.writeUInt32BE(++id, 24);
+    const data = png.toString('base64');
+    client.emit('Page.screencastFrame', { sessionId: id, data });
+    return data;
+  }
+  return { client, view, scales, acks, frames, emit };
+}
+
+test('page zoom alone cannot enable adaptive resolution below 1.5x terminal scale', async () => {
+  for (const displayScale of [1.25, 1.375, 1.5]) {
+    const { client, view, scales, emit } = adaptivePngClient();
+    const stream = await startScreencast(client, { ...view, displayScale, zoom: 1.5 });
+    try {
+      for (let i = 0; i < 3; i++) emit(1920, 1176);
+      await nextTurn();
+      assert.deepEqual(scales, displayScale === 1.5 ? [0.75] : []);
+    } finally { await stopScreencast(client, stream.cleanup); }
+  }
+});
+
+test('PNG transitions ignore stale dimensions and restore the original view on idle', async () => {
+  const { client, view, scales, acks, frames, emit } = adaptivePngClient();
+  const stream = await startScreencast(client, view);
+  try {
+    emit(); emit(); emit();
+    await nextTurn();
+    emit();
+    const first = emit(1280, 783, 90), second = emit(1280, 783, 90);
+    assert.deepEqual(acks, [1, 2, 3, 4, 5, 6]);
+    assert.equal(frames.length, 5);
+    assert.deepEqual(frames.slice(-2), [[first, true], [second, false]]);
+    await delay(350);
+    assert.deepEqual(scales, [1 / 1.125, 1]);
+    assert.deepEqual(frames.at(-1), ['exact', true]);
+  } finally { await stopScreencast(client, stream.cleanup); }
+});
+
+test('input-driven motion adapts only to distinct dropped frames without playback detection', async () => {
+  const { client, view, scales, emit } = adaptivePngClient();
+  let dropped = false;
+  const stream = await startScreencast(client, { ...view, playback: false, onFrame: () => dropped });
+  try {
+    for (let i = 0; i < 6; i++) emit();
+    dropped = true;
+    const data = emit();
+    for (let i = 0; i < 3; i++) client.emit('Page.screencastFrame', { sessionId: 100 + i, data });
+    emit();
+    await nextTurn();
+    assert.deepEqual(scales, []);
+    emit();
+    await nextTurn();
+    assert.deepEqual(scales, [1 / view.zoom]);
+  } finally { await stopScreencast(client, stream.cleanup); }
+});
+
+test('a failed PNG resize or persistent wrong size falls back to native resolution', async () => {
+  for (const reject of [true, false]) {
+    const { client, view, scales, frames, emit } = adaptivePngClient();
+    if (reject) {
+      const resize = client.setViewport;
+      client.setViewport = async v => {
+        await resize(v);
+        if (v.renderScale !== 1) throw new Error('resize failed');
+      };
+    }
+    const stream = await startScreencast(client, view);
+    try {
+      emit(); emit(); emit();
+      await nextTurn();
+      if (!reject) {
+        emit(); emit(); emit();
+        await nextTurn();
+        await stream.noteMotion();
+      }
+      emit(); emit(); const last = emit();
+      await nextTurn();
+      assert.deepEqual(scales, [1 / 1.125, 1]);
+      assert.equal(frames.at(-1)[0], last);
+    } finally { await stopScreencast(client, stream.cleanup); }
+  }
+});
+
+test('stopping during a PNG resize waits for native geometry before releasing the tab', async () => {
+  const { client, view, scales, emit } = adaptivePngClient();
+  let finish;
+  client.setViewport = async ({ renderScale }) => {
+    scales.push(renderScale);
+    if (renderScale !== 1) await new Promise(resolve => { finish = resolve; });
+  };
+  const stream = await startScreencast(client, view);
+  emit(); emit(); emit();
+  await nextTurn();
+  const stopped = stopScreencast(client, stream.cleanup);
+  finish();
+  await stopped;
+  assert.deepEqual(scales, [1 / 1.125, 1]);
+});
+
+test('stopping retries the native geometry when a busy page misses the first attempt', async () => {
+  const { client, view, scales, emit } = adaptivePngClient();
+  let failed = false;
+  client.setViewport = async ({ renderScale }, timeoutMs) => {
+    assert.ok(timeoutMs <= 1000);
+    scales.push(renderScale);
+    if (renderScale === 1 && !failed) { failed = true; throw new Error('CDP timeout'); }
+  };
+  const stream = await startScreencast(client, view);
+  emit(); emit(); emit();
+  await nextTurn();
+  await stopScreencast(client, stream.cleanup);
+  assert.deepEqual(scales, [1 / 1.125, 1, 1]);
+});
+
+test('adaptive JPEG motion caps only congested high-DPI streams and restores an exact idle frame', async () => {
+  const client = new EventEmitter(), starts = [], frames = [];
+  client.send = async (method, opts) => {
+    if (method === 'Page.startScreencast') starts.push([opts.maxWidth, opts.maxHeight]);
+    return method === 'Page.captureScreenshot' ? { data: 'exact' } : {};
+  };
+  let id = 0, congested = false;
+  const emit = size => client.emit('Page.screencastFrame', { sessionId: ++id, data: String(id).padStart(size, '0') });
+  const stream = await startScreencast(client, {
+    width: 800, height: 600, zoom: 2, motion: true, adaptiveResolution: true, format: 'jpeg',
+    onFrame(data, moved) { frames.push([data, moved]); return congested; },
+  });
+  try {
+    for (let i = 0; i < 10; i++) emit(100);
+    await nextTurn();
+    assert.deepEqual(starts, [[4096, 4096]]);
+    congested = true;
+    for (const size of [100, 50]) {
+      for (let i = 0; i < 3; i++) emit(size);
+      await nextTurn();
+    }
+    emit(25);
+    emit(24);
+    // The first frame at each new scale is full. Subsequent frames
+    // are eligible for comparison with that scale's base.
+    assert.deepEqual(frames.slice(-5).map(([, moved]) => moved), [true, false, false, true, false]);
+    assert.deepEqual(starts.slice(1), [[1200, 900], [800, 600]]);
+    await delay(350);
+    assert.equal(stream.motion, false);
+    assert.deepEqual(frames.at(-1), ['exact', true]);
+  } finally { stream.cleanup(); }
+});
+
+test('adaptive recovery skips an ineffective intermediate cap for the rest of the burst', async t => {
+  let now = Date.now(), id = 0, congested = true;
+  t.mock.method(Date, 'now', () => now);
+  const client = new EventEmitter(), widths = [];
+  client.send = async (method, opts) => {
+    if (method === 'Page.startScreencast') widths.push(opts.maxWidth);
+    return {};
+  };
+  const stream = await startScreencast(client, { width: 800, height: 600,
+    zoom: 2, format: 'jpeg', adaptiveResolution: true, motion: true, onFrame: () => congested });
+  async function emit(size) {
+    client.emit('Page.screencastFrame', { sessionId: ++id, data: String(id).padStart(size, '0') });
+    await nextTurn();
+  }
+  try {
+    for (const size of [100, 100, 100, 110, 50]) await emit(size);
+    congested = false;
+    now += 1500;
+    await emit(50);
+    assert.deepEqual(widths, [4096, 1200, 800, 4096]);
+    congested = true;
+    for (let i = 0; i < 3; i++) await emit(100);
+    assert.equal(widths.at(-1), 800);
+  } finally { stream.cleanup(); }
+});
+
+test('adaptive motion rejects larger encodings and leaves 1x or disabled streams alone', async () => {
+  for (const [zoom, adaptiveResolution] of [[1, true], [2, false], [2, true]]) {
+    const client = new EventEmitter(), widths = [];
+    client.send = async (method, opts) => {
+      if (method === 'Page.startScreencast') widths.push(opts.maxWidth);
+      return {};
+    };
+    const stream = await startScreencast(client, { width: 800, height: 600,
+      zoom, format: 'jpeg', adaptiveResolution, motion: true, onFrame: () => true });
+    try {
+      for (let i = 0; i < 15; i++) {
+        client.emit('Page.screencastFrame', { sessionId: i, data: String(i).padStart(10, '0') });
+        await nextTurn();
+      }
+      assert.deepEqual(widths, zoom === 2 && adaptiveResolution ? [4096, 1200, 800, 4096] : [4096]);
+    } finally { stream.cleanup(); }
+  }
 });
 
 test('moving a pane during motion requests a frame even on a static page', async () => {
@@ -102,6 +343,91 @@ test('unchanged screencast frames do not start redundant screenshots', async () 
     await delay(100);
     assert.equal(screenshots, initial + 2);
   } finally { capture.cleanup(); }
+});
+
+test('identical idle previews trigger one full resolution check without feedback', async () => {
+  const client = new EventEmitter();
+  const preview = () => client.emit('Page.screencastFrame', { data: 'same', sessionId: 1 });
+  let count = 0;
+  client.send = async method => {
+    if (method !== 'Page.captureScreenshot') return {};
+    if (++count >= 3) preview();
+    return { data: String(count) };
+  };
+  const frames = [];
+  const stream = await startScreencast(client, { width: 800, height: 600, onFrame: data => frames.push(data) });
+  try {
+    await nextTurn();
+    preview();
+    await delay(100);
+    preview();
+    preview();
+    await delay(300);
+    assert.deepEqual(frames, ['1', '2', '3']);
+  } finally { stream.cleanup(); }
+});
+
+test('an identical preview after the capture echo is checked, however late the echo is', async () => {
+  const { client, captures } = delayedClient();
+  const preview = () => client.emit('Page.screencastFrame', { data: 'same', sessionId: 1 });
+  const stream = await startScreencast(client, { width: 800, height: 600, onFrame() {} });
+  try {
+    captures[0]({ data: '0' });
+    await delay(80);
+    preview();
+    assert.equal(captures.length, 2);
+    preview(); // The echo of that capture
+    preview(); // A tiny change after the picture was taken
+    captures[1]({ data: '1' });
+    await delay(150);
+    assert.equal(captures.length, 3);
+    await delay(110);
+    preview(); // A slow echo of the check does not start another one
+    captures[2]({ data: '2' });
+    await delay(150);
+    assert.equal(captures.length, 3);
+  } finally { stream.cleanup(); }
+});
+
+test('a slow verification ignores its first echo after completion', async () => {
+  const { client, captures } = delayedClient();
+  const preview = () => client.emit('Page.screencastFrame', { data: 'same', sessionId: 1 });
+  const stream = await startScreencast(client, { width: 800, height: 600, onFrame() {} });
+  try {
+    captures[0]({ data: 'initial' });
+    await delay(90);
+    preview();
+    captures[1]({ data: 'first' });
+    await nextTurn();
+    preview();
+    await delay(250);
+    captures[2]({ data: 'verified' });
+    await nextTurn();
+    preview();
+    await delay(150);
+    assert.equal(captures.length, 3);
+  } finally { stream.cleanup(); }
+});
+
+test('a hidden motion stream is acknowledged slowly until it is shown again', async () => {
+  const client = new EventEmitter(), acks = [];
+  client.send = async (method, params) => { if (method === 'Page.screencastFrameAck') acks.push(params.sessionId); return {}; };
+  let paused = true;
+  const stream = await startScreencast(client, { width: 800, height: 600, motion: true, paused: () => paused, onFrame() {} });
+  const frame = sessionId => client.emit('Page.screencastFrame', { data: 'frame ' + sessionId, sessionId });
+  try {
+    frame(1);
+    await delay(100);
+    assert.deepEqual(acks, []);
+    await delay(200);
+    assert.deepEqual(acks, [1]);
+    frame(2);
+    paused = false;
+    stream.noteMotion();
+    assert.deepEqual(acks, [1, 2]);
+    frame(3);
+    assert.deepEqual(acks, [1, 2, 3]);
+  } finally { stream.cleanup(); }
 });
 
 test('a failed screenshot does not suppress the next identical change notification', async () => {
@@ -276,20 +602,63 @@ test('each tab close restores the download policy even after an earlier restore 
   assert.deepEqual(errors, [failure]);
 });
 
-test('PNG playback tracking is opt-in and never displays a low-resolution preview', async () => {
-  for (const playback of [false, true]) {
-    const { client } = delayedClient();
-    const frames = [];
-    const stream = await startScreencast(client, { width: 800, height: 600, playback, onFrame: f => frames.push(f) });
+test('PNG playback starts at native resolution regardless of adaptive resolution', async () => {
+  for (const adaptiveResolution of [false, true]) {
+    const { client, view, frames, scales, emit } = adaptivePngClient();
+    const stream = await startScreencast(client, { ...view, motion: false, adaptiveResolution });
     try {
-      for (let i = 0; i < 8; i++) client.emit('Page.screencastFrame', { data: 'preview' + i, sessionId: 1 });
       await nextTurn();
-      assert.equal(stream.motion, playback);
-      assert.deepEqual(frames, []);
-      client.emit('Page.screencastFrame', { data: 'next', sessionId: 1 });
-      assert.deepEqual(frames, playback ? ['next'] : []);
+      assert.deepEqual(frames.splice(0), [['exact', false]]);
+      for (let i = 0; i < 5; i++) emit(320, 196);
+      assert.equal(stream.motion, false);
+      emit(320, 196);
+      await nextTurn();
+      assert.equal(stream.motion, true);
+      assert.deepEqual(frames, [], 'never show detection previews');
+      // The sender reports a displaced frame on every write.
+      const native = [emit(), emit(), emit()];
+      await nextTurn();
+      assert.deepEqual(frames.map(([data]) => data), native);
+      assert.deepEqual(scales, adaptiveResolution ? [1 / view.zoom] : []);
     } finally { stream.cleanup(); }
   }
+});
+
+test('input that stops playback checks the final paint without interrupting active frames', async t => {
+  enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
+  const { client, captures } = delayedClient();
+  const frames = [];
+  const stream = await startScreencast(client, {
+    width: 800, height: 600, motion: true, onFrame: data => frames.push(data),
+  });
+  const emit = data => client.emit('Page.screencastFrame', { data, sessionId: 1 });
+  const tick = ms => t.mock.timers.tick(ms);
+  try {
+    for (let i = 0; i < 6; i++) {
+      tick(40);
+      emit('frame' + i);
+    }
+    stream.noteMotion();
+    for (let i = 6; i < 14; i++) {
+      tick(40);
+      emit('frame' + i);
+    }
+    assert.equal(stream.motion, true);
+    assert.equal(captures.length, 0);
+
+    stream.noteMotion();
+    tick(20);
+    emit('in flight');
+    tick(200);
+    emit('in flight');
+    tick(30);
+    await nextTurn();
+    assert.equal(stream.motion, false);
+    assert.equal(captures.length, 1);
+    captures[0]({ data: 'paused' });
+    await nextTurn();
+    assert.equal(frames.at(-1), 'paused');
+  } finally { await stream.cleanup(); }
 });
 
 test('sustained JPEG changes enter direct streaming and a paused video returns to capture', async () => {
@@ -311,4 +680,29 @@ test('sustained JPEG changes enter direct streaming and a paused video returns t
     assert.equal(stream.motion, false);
     assert.equal(captures.length, 2);
   } finally { stream.cleanup(); }
+});
+
+test('fullscreen repairs use the widget size once per change and acknowledge stale frames', async t => {
+  const client = new EventEmitter();
+  const sizes = [], frames = [], acks = [];
+  client.visibleSize = { width: 960, height: 720 };
+  client.send = async (method, params) => {
+    if (method === 'Emulation.setVisibleSize') sizes.push(params);
+    if (method === 'Page.screencastFrameAck') acks.push(params.sessionId);
+  };
+  const stream = await startScreencast(client, { width: 800, height: 600, motion: true,
+    onFrame: frame => frames.push(frame) });
+  t.after(stream.cleanup);
+  for (const [sessionId, deviceWidth] of [960.4, 640, 640, 960, 640, 960].entries()) {
+    client.emit('Page.screencastFrame', { sessionId, metadata: { deviceWidth, deviceHeight: 720 }, data: String(sessionId) });
+  }
+  assert.deepEqual(sizes, [client.visibleSize, client.visibleSize]);
+  assert.deepEqual(acks, [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(frames, ['0', '3', '5']);
+  const stale = { sessionId: 6, metadata: { deviceWidth: 640, deviceHeight: 720 }, data: 'fallback' };
+  client.emit('Page.screencastFrame', stale);
+  await nextTurn();
+  client.emit('Page.screencastFrame', { ...stale, sessionId: 7 });
+  assert.equal(sizes.length, 3);
+  assert.deepEqual(frames, ['0', '3', '5', 'fallback']);
 });

@@ -114,7 +114,7 @@ addEventListener('pageshow', () => mark({ e: 'show' }));
 new MutationObserver(() => {
   const c = document.getElementById('__casty_hints');
   if (!c) return mark({ e: 'hints', on: false });
-  const labels = [...c.children].map((s, i) => ({ label: s.dataset.label, id: document.querySelector('[data-casty-hint-id="' + i + '"]')?.id }));
+  const labels = [...c.children].map((s, i) => ({ label: s.dataset.label, id: c.targets[i].id }));
   const visible = [...document.querySelectorAll('a')].filter(a => { const r = a.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length;
   mark({ e: 'hints', on: true, labels, visible });
 }).observe(document.documentElement, { childList: true });

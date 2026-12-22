@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chmod, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -27,6 +27,7 @@ test('overlapping managed installs publish one verified shell and clean failed s
     'mkdir "$4/chrome-headless-shell-linux64"',
     'printf "#!/bin/sh\\nexit 0\\n" > "$4/chrome-headless-shell-linux64/chrome-headless-shell"',
   ].join('\n'));
+  await mkdir(join(browsers, '.install.killed'), { recursive: true });
   const install = () => run('bash', ['bin/casty'], { env: { ...process.env, HOME: home, CASTY_ENSURE_CHROME: '1', PATH: bin + ':' + process.env.PATH } });
   await Promise.all([install(), install()]);
   assert.equal((await readFile(join(home, 'downloads'), 'utf8')).trim(), 'archive');
@@ -60,10 +61,13 @@ test('an ARM64 update keeps an active Linux shell and the previous generation', 
   await fake('uname', 'case "$1" in -s) echo Linux ;; *) echo aarch64 ;; esac');
   await fake('npx', [
     'test "$PLAYWRIGHT_SKIP_BROWSER_GC" = 1 || exit 1',
+    'test "$2" = playwright@latest || exit 1',
     'dir="$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-300"',
     'mkdir -p "$dir" && touch "$dir/headless_shell" && chmod +x "$dir/headless_shell"',
   ].join('\n'));
-  const claim = join(home, '.casty/profile/.casty-running', process.pid + '-test-active');
+  const chrome = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', '--', '--remote-debugging-pipe']);
+  t.after(() => chrome.kill());
+  const claim = join(home, '.casty/profile/.casty-running', chrome.pid + '-test-active');
   await mkdir(claim, { recursive: true });
   for (const version of [100, 200]) {
     const dir = join(browsers, 'chromium_headless_shell-' + version);
