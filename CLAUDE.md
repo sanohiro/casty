@@ -389,7 +389,8 @@ plausible value (at most two cells).
   A focus change invalidates the old keystroke while the decoder still consumes the
   complete sequence. A mouse release finishes the original press. Paste stays attached
   to the field or document where it began.
-- Wheel deltas merge only within the same modifier state and age limit.
+- Merge wheel deltas only within the same terminal cell, modifier state and age limit.
+  Queue the final throttled hover before a page mouse press.
   Count clicks at arrival so CDP stalls cannot manufacture double clicks.
   Terminal blur cancels outstanding drags, including those owned by hidden tabs.
 - OSC 52 clipboard reads allow time for terminal permission prompts without blocking input.

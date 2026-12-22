@@ -961,3 +961,25 @@ test('blur in a new tab cancels the original tab’s drag', () => terminal(async
   assert.equal(next.events.filter(e => e.type === 'mouseReleased').length, 0);
   assert.equal(tabs.releaseOwners.size, 0);
 }));
+
+test('queued wheels keep separate targets and intervening pointer motion', () => terminal(async () => {
+  const { events } = tab();
+  input('\x1b[<65;5;6M\x1b[<35;12;6M\x1b[<65;12;6M\x1b[<65;14;6M');
+  await turn();
+  assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.x]),
+    [['mouseWheel', 45], ['mouseMoved', 115], ['mouseWheel', 115], ['mouseWheel', 135]]);
+}));
+
+test('changing wheel targets preserves return trips but bounds a stalled burst', () => terminal(async () => {
+  const { bar, events } = tab();
+  const wheel = x => input('\x1b[<65;' + x + ';6M');
+  bar.ready(false);
+  for (const x of [5, 12, 5]) wheel(x);
+  bar.ready();
+  await turn();
+  bar.ready(false);
+  for (let x = 1; x <= 50; x++) wheel(x);
+  bar.ready();
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => e.x), [45, 115, 45, 475, 485, 495]);
+}));
