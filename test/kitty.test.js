@@ -409,6 +409,73 @@ for (const mode of ['inline', 'file', 'shm']) {
   });
 }
 
+test('reusing one shm crop preserves its base and retries the whole PNG on eviction', {
+  skip: process.platform !== 'linux' || !existsSync('/dev/shm'),
+}, async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'shm' }, async kitty => {
+    try {
+      const id = kitty.fileProbeQuery().match(/i=(\d+);/)[1];
+      kitty.checkFileProbeReply(`\x1b_Gi=${id};OK\x1b\\`);
+      kitty.finishTransportProbe();
+      kitty.setDisplaySize(40, 10);
+      const edit = x => noisePng(42, 400, 200, pixels => { pixels[40 * 1201 + 1 + 3 * x] ^= 1; });
+      const base = noisePng(42, 400, 200), left = edit(10), right = edit(390);
+      await frameOutput(kitty, base);
+      assert.match(await frameOutput(kitty, left), /i=3,c=1,r=1,z=1/);
+      assert.match(await frameOutput(kitty, right), /i=4,c=1,r=1,z=1/);
+      const place = captureStdout(() => kitty.sendFrame(left));
+      assert.ok(place.startsWith('\x1b[4;2H\x1b_Ga=p,i=3,p=1,C=1,c=1,r=1,z=1;'));
+      assert.ok(place.includes('d=i,i=4,') && !place.includes('d=i,i=1,'));
+      kitty.placementAcknowledged('i=3,p=1;OK');
+      assert.equal(captureStdout(kitty.frameAcknowledged), '');
+      now += 250;
+      const restore = await frameOutput(kitty, base);
+      assert.ok(restore.includes('d=i,i=3,') && !restore.includes('a=T'));
+      assert.ok(captureStdout(() => kitty.sendFrame(left)).includes('a=p,i=3,p=2'));
+      const retry = captureStdout(kitty.frameAcknowledged);
+      assert.match(retry, /a=T,f=100,t=s,.*i=2,c=40,r=10;/);
+      assert.ok(retry.includes('d=i,i=3,') && retry.includes('d=i,i=1,'));
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('slow shm overlaps small PNG comparisons with a bounded synchronized update', {
+  skip: process.platform !== 'linux' || !existsSync('/dev/shm'),
+}, async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'shm' }, async kitty => {
+    const start = '\x1b[?2026h', end = '\x1b[?2026l';
+    try {
+      const id = kitty.fileProbeQuery().match(/i=(\d+);/)[1];
+      kitty.checkFileProbeReply(`\x1b_Gi=${id};OK\x1b\\`);
+      kitty.finishTransportProbe();
+      kitty.setDisplaySize(16, 8);
+      const edit = value => noisePng(21, 96, 48, pixels => { pixels[1] = value; });
+      for (let i = 0; i < 3; i++) {
+        assert.match(captureStdout(() => kitty.sendFrame(edit(i))), /a=T/);
+        now += 8;
+        kitty.frameAcknowledged();
+      }
+      assert.equal(captureStdout(() => kitty.sendFrame(edit(3))), start);
+      assert.equal(captureStdout(kitty.resetFrameCache), end);
+      assert.equal(captureStdout(kitty.endSync), '');
+      // A resize takes ownership and keeps its own timeout.
+      for (let i = 0; i < 3; i++) {
+        captureStdout(() => kitty.sendFrame(edit(i)));
+        now += 8;
+        kitty.frameAcknowledged();
+      }
+      assert.equal(captureStdout(() => kitty.sendFrame(edit(3))), start);
+      const resize = captureStdout(kitty.clearForResize);
+      assert.ok(!resize.includes(end) && !resize.includes(start));
+      assert.equal(captureStdout(kitty.endSync), end);
+    } finally { kitty.cleanup(); }
+  });
+});
+
 test('fast file replies skip sustained PNG comparisons until motion settles', async t => {
   let now = 1000;
   t.mock.method(Date, 'now', () => now);

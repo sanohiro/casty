@@ -265,8 +265,8 @@ against the preceding state as well. Keep one extra frame up to 512 KiB and
 up to two sets of 64 KiB of crop payloads. Expire them after 5 s of idle.
 Only replay crops against the same visible base. An empty set removes the
 overlays. Scroll and forced repaints bypass this shortcut.
-With confirmed shm outside tmux and working DA1 replies, a full image can
-also be placed again using `a=p`. Require an OK with the matching image
+With confirmed shm outside tmux and working DA1 replies, a full image or
+a single crop can be placed again using `a=p`. Require an OK with the matching image
 and placement IDs before DA1. On eviction, missing OK or timeout, send the
 latest complete frame and disable placement reuse for that window.
 Slow output retains only the latest pending frame.
@@ -277,7 +277,13 @@ Node 22.0–22.1.
 
 For PNGs of at least 8 KiB in base64 inline or 32 KiB over file/shm, a
 worker compares each candidate to the last full frame. File/shm requires
-frame acknowledgements for partial updates. The first paint, JPEGs and
+frame acknowledgements for partial updates. With confirmed shm outside
+tmux, a full-frame reply taking at least 5 ms lowers the cutoff to 8 KiB
+once there is a worker or a previous state to compare against. Start a
+synchronized update just before posting the comparison to overlap the
+terminal input delay with PNG work. End it with the frame, on cancellation
+or after 16 ms. Resize retains its own 300 ms deadline.
+The first paint, JPEGs and
 unsupported PNGs go through whole. `CASTY_PARTIAL=0` disables comparisons.
 The base alternates IDs 1–2. Up to three opaque overlays alternate between
 IDs 3/5/7 and 4/6/8. Send all new placements before retiring the old ones
@@ -288,7 +294,8 @@ Accept opaque RGB8 with uniform None or Up filters and at most 32 MiB
 inflated. Sample both edges of four rows only to reject broad changes.
 Compare the remaining candidates exactly with native Buffer comparisons
 in 16-row strips, then individual rows. For Up, accumulate differences
-modulo 256 so a persistent change survives matching filtered rows. Split
+modulo 256 so a persistent change survives matching filtered rows. For
+spans over 1024 bytes skip identical 512-byte blocks before adding. Split
 at gaps of two cell rows once all differences cancel, then look for a
 clear central strip between distant changes on the same rows. Keep an
 entire axis if the pixels do not divide evenly across the grid.
