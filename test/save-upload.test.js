@@ -39,33 +39,33 @@ test('upload paths: checks, quotes, home, wildcards and completion', async t => 
   await writeFile(join(dir, 'secret'), 'x');
   await chmod(join(dir, 'secret'), 0);
   const file = join(dir, 'a b.txt');
-  assert.deepEqual(resolveUploads(` ${file} `), { files: [file] });
-  assert.deepEqual(resolveUploads(`'${file}'`), { files: [file] });
-  assert.deepEqual(resolveUploads(file.replaceAll(' ', '\\ ')), { files: [file] });
-  assert.deepEqual(resolveUploads(''), { error: 'Enter a file path' });
-  assert.deepEqual(resolveUploads(join(dir, 'missing')), { error: 'No such file' });
-  assert.deepEqual(resolveUploads(join(dir, 'sub dir')), { error: 'Not a file' });
-  if (process.getuid?.()) assert.deepEqual(resolveUploads(join(dir, 'secret')), { error: 'Cannot read file' });
-  assert.deepEqual(resolveUploads(join(dir, '*.txt')), { error: 'No such file' });
-  assert.deepEqual(resolveUploads(join(dir, '*.txt'), true), { files: [file, join(dir, 'a c.txt')] });
-  assert.deepEqual(resolveUploads(join(dir, '*.png'), true), { error: 'No files match' });
+  assert.deepEqual(await resolveUploads(` ${file} `), { files: [file] });
+  assert.deepEqual(await resolveUploads(`'${file}'`), { files: [file] });
+  assert.deepEqual(await resolveUploads(file.replaceAll(' ', '\\ ')), { files: [file] });
+  assert.deepEqual(await resolveUploads(''), { error: 'Enter a file path' });
+  assert.deepEqual(await resolveUploads(join(dir, 'missing')), { error: 'No such file' });
+  assert.deepEqual(await resolveUploads(join(dir, 'sub dir')), { error: 'Not a file' });
+  if (process.getuid?.()) assert.deepEqual(await resolveUploads(join(dir, 'secret')), { error: 'Cannot read file' });
+  assert.deepEqual(await resolveUploads(join(dir, '*.txt')), { error: 'No such file' });
+  assert.deepEqual(await resolveUploads(join(dir, '*.txt'), true), { files: [file, join(dir, 'a c.txt')] });
+  assert.deepEqual(await resolveUploads(join(dir, '*.png'), true), { error: 'No files match' });
   const decomposed = join(dir, 'がぞう.jpg'.normalize('NFD'));
   await writeFile(decomposed, 'x');
-  assert.deepEqual(resolveUploads(join(dir, 'が*.jpg'.normalize('NFC')), true), { files: [decomposed] });
-  assert.equal(completePath(join(dir, 'がぞ'.normalize('NFC'))), decomposed);
+  assert.deepEqual(await resolveUploads(join(dir, 'が*.jpg'.normalize('NFC')), true), { files: [decomposed] });
+  assert.equal(await completePath(join(dir, 'がぞ'.normalize('NFC'))), decomposed);
   await writeFile(join(dir, 'がぞえ.jpg'.normalize('NFC')), 'x');
-  assert.equal(completePath(join(dir, 'が'.normalize('NFC'))), join(dir, 'がぞ'.normalize('NFC')));
+  assert.equal(await completePath(join(dir, 'が'.normalize('NFC'))), join(dir, 'がぞ'.normalize('NFC')));
   await mkdir(join(dir, 'many'));
   await Promise.all(Array.from({ length: 201 }, (_, i) => writeFile(join(dir, 'many', `${i}.txt`), 'x')));
-  assert.deepEqual(resolveUploads(join(dir, 'many', '*'), true), { error: 'Too many files (201), at most 200' });
+  assert.deepEqual(await resolveUploads(join(dir, 'many', '*'), true), { error: 'Too many files (201), at most 200' });
 
-  assert.equal(completePath(join(dir, 'a')), join(dir, 'a '));
-  assert.equal(completePath(join(dir, 'a b')), file);
-  assert.equal(completePath(join(dir, 'su')), join(dir, 'sub dir/'));
-  assert.equal(completePath(join(dir, '.h')), join(dir, '.hidden.txt'));
-  assert.equal(completePath(join(dir, 'zzz')), join(dir, 'zzz'));
-  assert.equal(completePath('~/').startsWith('~/'), true);
-  assert.equal(completePath('~'), '~');
+  assert.equal(await completePath(join(dir, 'a')), join(dir, 'a '));
+  assert.equal(await completePath(join(dir, 'a b')), file);
+  assert.equal(await completePath(join(dir, 'su')), join(dir, 'sub dir/'));
+  assert.equal(await completePath(join(dir, '.h')), join(dir, '.hidden.txt'));
+  assert.equal(await completePath(join(dir, 'zzz')), join(dir, 'zzz'));
+  assert.equal((await completePath('~/')).startsWith('~/'), true);
+  assert.equal(await completePath('~'), '~/');
 });
 
 test('Tab completes an upload path, lists the matches and steps through them', async t => {
@@ -80,20 +80,20 @@ test('Tab completes an upload path, lists the matches and steps through them', a
     const bar = new UrlBar();
     bar.setDialog('prompt', 'Upload file', '');
     bar.completePath = true;
-    const tab = () => { out = ''; bar.handleInput('\t'); return bar.text.slice(dir.length + 1); };
+    const tab = async () => { out = ''; await bar.handleInput('\t'); return bar.text.slice(dir.length + 1); };
     bar.insertText(join(dir, 'n'));
-    assert.equal(tab(), 'note.txt');
+    assert.equal(await tab(), 'note.txt');
     bar.handleInput('\x15');
     bar.insertText(join(dir, 'i'));
-    assert.equal(tab(), 'img');
+    assert.equal(await tab(), 'img');
     assert.match(out, /3: img dir\/ img1/);
-    assert.deepEqual([tab(), tab(), tab(), tab()], ['img dir/', 'img1.png', 'img2.png', 'img dir/']);
+    assert.deepEqual([await tab(), await tab(), await tab(), await tab()], ['img dir/', 'img1.png', 'img2.png', 'img dir/']);
     assert.match(out, /1\/3/);
     // Completing inside the chosen directory starts over
     out = '';
     bar.insertText('x');
     assert.match(out, /Upload file/);
-    assert.equal(tab(), 'img dir/x');
+    assert.equal(await tab(), 'img dir/x');
   } finally { process.stdout.write = write; }
 });
 
@@ -131,7 +131,7 @@ test('upload wildcard matching runs in linear time and Tab completion sanitizes 
   t.after(() => rm(dir, { recursive: true, force: true }));
   await writeFile(join(dir, 'a'.repeat(40) + 'c'), 'x');
   const start = Date.now();
-  const res = resolveUploads(join(dir, '*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b'), true);
+  const res = await resolveUploads(join(dir, '*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b'), true);
   assert.deepEqual(res, { error: 'No files match' });
   assert.ok(Date.now() - start < 500, 'glob matching must not backtrack exponentially');
 
@@ -146,7 +146,7 @@ test('upload wildcard matching runs in linear time and Tab completion sanitizes 
     bar.completePath = true;
     bar.insertText(join(dir, 'ev'));
     out = '';
-    bar.handleInput('\t');
+    await bar.handleInput('\t');
     assert.ok(!out.includes('\x1b]52;'), 'terminal escape sequence must not be written to stdout');
     assert.ok(!out.includes('NaN'), 'cursor column must stay numeric with control+combining sequences');
   } finally { process.stdout.write = write; }

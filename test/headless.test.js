@@ -88,6 +88,19 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await dispatchClick(client, ...await evaluate('rect(choice.options[1])'));
     await delay(80);
     assert.deepEqual(await evaluate('[choice.selectedIndex, window.changed, choice.hasAttribute("data-casty-picker")]'), [1, true, false]);
+    const until = async (condition, message) => {
+      for (let i = 0; i < 50; i++) {
+        if (await condition()) return;
+        await delay(20);
+      }
+      assert.fail(message);
+    };
+    await evaluate('choice.focus()');
+    await dispatchKey(client, { key: ' ', code: 'Space', keyCode: 32, text: ' ' });
+    await until(() => evaluate('choice.matches(":open")'), 'Space opens a select');
+    assert.equal(await client.nativePickerOpen(), false);
+    await dispatchKey(client, { key: 'Escape', code: 'Escape', keyCode: 27 });
+    await until(() => evaluate('!choice.hasAttribute("data-casty-picker")'), 'picker style is restored');
     await dispatchClick(client, ...await evaluate('rect(document.querySelector("button"))'));
     await delay(80);
     assert.equal(await client.nativePickerOpen(), true);
@@ -390,7 +403,7 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(hints._hints.length, 1);
     const { data } = await client.send('Page.captureScreenshot', { format: 'png' });
     const painted = await evaluate(`(async () => {
-      const box = document.querySelector('#__casty_hints span').getBoundingClientRect();
+      const box = document.querySelector('#__casty_hints').shadowRoot.querySelector('span').getBoundingClientRect();
       const image = await createImageBitmap(await (await fetch('data:image/png;base64,${data}')).blob());
       const canvas = new OffscreenCanvas(1, 1).getContext('2d');
       canvas.drawImage(image, -Math.round((box.x + 2) * devicePixelRatio), -Math.round((box.y + 2) * devicePixelRatio));

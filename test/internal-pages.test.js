@@ -457,3 +457,11 @@ test('settings sync across tabs, windows and external edits without replacing dr
   await sibling.save();
   await until(() => JSON.parse(readFileSync(path)).language === 'fr', 'draft saved after restoring the symlink target');
 });
+
+test('closing internal pages during listen settles the pending navigation', async () => {
+  const pages = createInternalPages({});
+  const pending = pages.resolve('casty://settings');
+  pages.close();
+  await assert.rejects(pending, /closed/);
+  await assert.rejects(pages.resolve('casty://settings'), /closed/);
+});

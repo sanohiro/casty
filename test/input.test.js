@@ -228,6 +228,7 @@ test('same-document navigation during dragOver cancels file delivery', () => {
       for (const token of chunk.startsWith('\\x1b') ? [chunk] : [...chunk]) bar.receive(token);
       await turn();
     }
+    for (let i = 0; i < 100 && !events.includes('cancel'); i++) await new Promise(resolve => setTimeout(resolve, 5));
     assert.deepEqual(events, ['dragEnter', 'dragOver', 'cancel']);
     process.exit(0);
   `;
@@ -1005,6 +1006,11 @@ test('split paste markers retain their destination and stalled pastes release th
     input('\\x1b[200~old'); bar.setActive(false); bar.setActive(true); input(' tab\\x1b[201~');
     await settle();
     assert.deepEqual(text, []);
+
+    input('\\x1b[200~split end\\x1b[');
+    await wait(90);
+    input('201~'); await settle();
+    assert.equal(text.at(-1), 'split end');
 
     // Recover from a missing paste terminator without submitting its contents.
     const clock = Date.now;
