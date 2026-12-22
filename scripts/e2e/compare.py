@@ -18,17 +18,67 @@ commands = {'casty': ['casty'], 'tweb': ['tweb', 'open'],
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--tmux', action='store_true')
 parser.add_argument('--patch', action='store_true')
+parser.add_argument('--large', action='store_true', help='Use a 1440x900 terminal window')
+changes = parser.add_mutually_exclusive_group()
+changes.add_argument('--motion', action='store_true',
+                     help='Animate green continuously and count visible changes after the clicks')
+changes.add_argument('--pan', action='store_true',
+                     help='Scroll a textured background behind the animated patch')
+changes.add_argument('--vary', action='store_true',
+                     help='Vary the green channel on each click to prevent two-frame reuse')
+parser.add_argument('--fine', action='store_true',
+                    help='Poll every 1 ms and vary click intervals to avoid locking to a repaint period')
 parser.add_argument('--reps', type=int, default=20)
 parser.add_argument('browsers', nargs='*', help=', '.join(commands))
 args = parser.parse_args()
 if args.reps < 1 or any(name not in commands for name in args.browsers):
     parser.error('Use known browsers and a positive repetition count')
+if args.pan:
+    args.motion = args.patch = True
 mux = args.tmux
 size = 'width:32vw;height:48vh;left:10vw;top:8vh' if args.patch else 'inset:0'
+script = """let n=0, frame=0;
+const targetBox = document.querySelector('#target');
+function paint(g) {
+  targetBox.style.background = n%2 ? `rgb(255,${g},0)` : `rgb(0,${g},255)`;
+}
+"""
+if args.pan:
+    script += """const field = document.createElement('canvas');
+    field.width = innerWidth + 512;
+    field.height = innerHeight;
+    document.body.prepend(field);
+    field.style.position = 'fixed';
+    const ctx = field.getContext('2d', {alpha:false});
+    let seed = 941, offset = 0;
+    for (let y=0; y<field.height; y+=8) {
+      for (let x=0; x<field.width; x+=8) {
+        seed = (Math.imul(seed,1664525)+1013904223)>>>0;
+        ctx.fillStyle = '#' + (seed>>>8).toString(16).padStart(6,'0');
+        ctx.fillRect(x,y,8,8);
+      }
+    }
+    function pan() {
+      offset = (offset+5)%512;
+      field.style.transform = `translateX(-${offset}px)`;
+    }
+    """
+if args.motion:
+    script += """onclick=()=>{n++; paint(frame)};
+    requestAnimationFrame(function tick() {
+      if (typeof pan === 'function') pan();
+      frame=(frame+73)%256;
+      paint(frame);
+      requestAnimationFrame(tick);
+    });"""
+elif args.vary:
+    script += 'onclick=()=>paint(++n*73%256)'
+else:
+    script += 'onclick=()=>paint(++n%2 ? 34 : 136)'
 page = ('''<!doctype html><style>body {margin:0;background:#555}
 #target {position:fixed;background:#08f;''' + size + '''}</style>
 <div id=target>Latency test</div>
-<script>let n=0;onclick=()=>document.querySelector('#target').style.background=++n%2?'#f20':'#08f'</script>''').encode()
+<script>''' + script + '''</script>''').encode()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -63,25 +113,30 @@ def sample(window):
     if not display:
         raise RuntimeError('X11 display unavailable')
 
+    def read_pixel():
+        image = lib.XGetImage(display, window, 200, 200, 1, 1, -1, 2)
+        if not image:
+            raise RuntimeError('No terminal image')
+        pixel = lib.XGetPixel(image, 0, 0)
+        lib.XDestroyImage(image)
+        return pixel
+
     def wait(red, seconds):
         start = time.monotonic()
         while time.monotonic() - start < seconds:
-            image = lib.XGetImage(display, window, 200, 200, 1, 1, -1, 2)
-            if not image:
-                raise RuntimeError('No terminal image')
-            pixel = lib.XGetPixel(image, 0, 0)
-            lib.XDestroyImage(image)
+            pixel = read_pixel()
             r, b = (pixel >> 16) & 255, pixel & 255
             if (red and r > 180 and b < 70) or (not red and b > 180 and r < 70):
                 return
-            time.sleep(.004)
+            time.sleep(.001 if args.fine else .004)
         raise TimeoutError('Missing red page marker' if red else 'Missing blue page marker')
 
     try:
         wait(False, 28)
         times = []
         for i in range(args.reps + 2):
-            time.sleep(.25)
+            # Walk the same 21 offsets in every run, independently of the browser.
+            time.sleep((240 + (13 * i) % 21) / 1000 if args.fine else .25)
             start = time.monotonic()
             button(display, 1, 1, 0)
             button(display, 1, 0, 0)
@@ -91,7 +146,19 @@ def sample(window):
             except TimeoutError as e:
                 raise TimeoutError(f'{e} after click {i + 1} including warmups') from e
             times.append(round((time.monotonic() - start) * 1000, 1))
-        return times[2:]
+        rate = None
+        if args.motion:
+            previous = read_pixel()
+            count = 0
+            start = time.monotonic()
+            while time.monotonic() - start < 3:
+                time.sleep(.001)
+                pixel = read_pixel()
+                if (pixel ^ previous) & 0xff00:
+                    count += 1
+                previous = pixel
+            rate = round(count / (time.monotonic() - start), 1)
+        return times[2:], rate
     finally:
         lib.XCloseDisplay(display)
 
@@ -121,7 +188,8 @@ def run(name, url, home):
                 tm('set', '-g', k, v)
         terminal = sp.Popen(['kitty', '--hold', '--config', 'NONE', '--title', title,
                              '-o', 'linux_display_server=x11', '-o', 'remember_window_size=no',
-                             '-o', 'initial_window_width=800', '-o', 'initial_window_height=600',
+                             '-o', 'initial_window_width=' + ('1440' if args.large else '800'),
+                             '-o', 'initial_window_height=' + ('900' if args.large else '600'),
                              *([*tmux, 'attach'] if mux else child)], env=env)
         win = sp.check_output(['xdotool', 'search', '--sync', '--onlyvisible', '--name', title],
                               timeout=8, text=True).splitlines()[0]
@@ -147,10 +215,13 @@ def run(name, url, home):
 with http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     for name in args.browsers or commands:
-        result = dict(browser=name, tmux=mux, patch=args.patch)
+        result = dict(browser=name, tmux=mux, patch=args.patch, fine=args.fine,
+                      vary=args.vary, large=args.large, motion=args.motion, pan=args.pan)
         try:
             with tempfile.TemporaryDirectory() as home:
-                data = run(name, 'http://127.0.0.1:' + str(server.server_port), home)
+                data, rate = run(name, 'http://127.0.0.1:' + str(server.server_port), home)
+            if args.motion:
+                result.update(greenChangesPerSecond=rate)
             result.update(medianMs=round(statistics.median(data), 2),
                           p95Ms=sorted(data)[-1 - len(data) // 20] if len(data) >= 20 else None,
                           samplesMs=data)

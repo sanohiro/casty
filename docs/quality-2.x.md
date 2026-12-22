@@ -93,3 +93,46 @@ kitty 0.41.1 の黒背景・白背景で [CSI ? 996 n](https://contour-terminal.
 | [#71](https://github.com/sanohiro/casty/pull/71) | 自動・ライト・ダークの設定を追加。自動ではウィンドウごとの端末応答と変更通知を各タブに反映。 |
 
 今後の比較ではまず TWeb を確認し、terminal-browser と kittybrowser も同じページで測る。[測定方法と結果](../test/README.md#click-to-display-comparison-on-linux) は全画面と小領域の色変更を対象に、kitty 直結と tmux 経由を分けた。SSH の転送量、連続スクロール、ゲームでのキー解放、動画、CPU とメモリ、Mac 実機での再確認は別に測る。
+
+## TWeb と入力応答を比較した結果
+
+[測定条件と実測値](../test/README.md#runtime-and-frame-delivery) は起動時の読み込み、画像の解析と送信、クリックから画面変化までを分けて記録した。手元の小領域変更では TWeb のほうが速い。Node のメジャーバージョンだけを変えても逆転しなかった。Node.js 22 以上という動作要件を維持し、ランタイム別の設定をユーザーに求めない。
+
+### 描画と転送
+
+- [TWeb の入力・描画](https://github.com/keyolk/tweb/blob/126853abf4c1fed470416960ba7cd2872cd71565/electron/main.cjs#L3694) では [Electron のオフスクリーン描画](https://www.electronjs.org/docs/latest/tutorial/offscreen-rendering) から変更範囲を得られる。casty は Chrome と直接 CDP で通信する。[Chromium のスクリーンキャスト](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/content/browser/devtools/protocol/page_handler.cc) は既に高速な PNG エンコーダーを使う。全画面の PNG が届くまでの時間は、受信後の処理を高速化しても残る。
+- [TWeb の出力順序](https://github.com/keyolk/tweb/blob/126853abf4c1fed470416960ba7cd2872cd71565/electron/frame-writer.cjs) を参考に、同一更新の画像をまとめる。casty では既存のフロー制御と最新フレーム優先を維持し、分割した Base64 を [Buffer.write](https://nodejs.org/api/buffer.html#bufwritestring-offset-length-encoding) で最終バッファに直接書く。複数の画像があるときも中間バッファの連結が不要になる。
+- [TWeb の転送量制御](https://github.com/keyolk/tweb/blob/126853abf4c1fed470416960ba7cd2872cd71565/electron/patch-budget.cjs) は連続する重い書き込みを避ける。casty では既存の端末応答時間と差分処理コストに応じた制御を継続する。ローカルの file/shm と SSH の inline に同じバイト上限を設定すると、回線速度の違いを反映できない。
+
+### Node.js と互換性
+
+- [コンパイルキャッシュ](https://nodejs.org/api/module.html#module-compile-cache) と [V8 の解説](https://v8.dev/blog/code-caching-for-devs) を参考に、通常起動時だけ動的 import の前に有効化した。初回は保存コストがあり、キャッシュはランタイムの更新で使えなくなる場合がある。利用者指定のキャッシュと無効化設定を優先し、カバレッジ収集時は自動有効化しない。
+- [Bun の互換表](https://bun.com/docs/runtime/nodejs-compat#node-module) だけではスタブの挙動まで判断できないため、起動時は関数の有無を確認し、例外が発生しても処理を続ける。Node 22.0 と 22.1 には [zlib.crc32](https://nodejs.org/api/zlib.html#zlibcrc32data-value) もなく、PNG 差分ワーカーの起動に失敗していた。未搭載時だけワーカー内で PNG 用の CRC を計算する。
+- [Node のイベントループ](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop)、[プロファイリング](https://nodejs.org/learn/getting-started/profiling)、[ワーカーへの転送](https://nodejs.org/api/worker_threads.html) と [ws の圧縮コスト](https://github.com/websockets/ws#websocket-compression) も確認した。差分処理はワーカーに残し、CDP の WebSocket 再圧縮は無効のままにする。入力側では中規模画像も JSON 全体の文字列化を避け、同じフレームを重ねて比較する処理を減らす。
+
+次に調べるのは入力の往復と Chrome 内部の描画待ち時間。押下前にネイティブの選択画面を確認する処理や、ダイアログを開くクリックの解放順を保ちながら改善する。端末側の描画間隔や CPU 消費も別に測る。
+
+### 繰り返し表示と入力遅延
+
+[Chromium のマウス入力処理](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/input_handler.cc#L753-L779) を確認し、押下応答を待たずに解放する実験を行った。単独では中央値が 21.35 ms のままだった。選択画面の事前確認も省くと 20.0 ms になったが、ダイアログやドラッグ時の順序を維持するため両方とも現状を維持する。GPU 無効化、ゼロコピー、差分判定の対象を 8 KiB まで広げる変更にも安定した効果はなかった。
+
+[kitty の画像保持と破棄](https://sw.kovidgoyal.net/kitty/graphics-protocol/#image-persistence-and-storage-quotas) を踏まえ、直前とその一つ前の状態を行き来する場合に画像を再利用する。全画面の再配置には端末からの成功応答を要求する。差分は同じ背景が残っている間だけ再利用する。[計測手順と結果](../test/README.md#returning-to-an-earlier-frame) に毎回異なる画像の対照実験を追加した。次の課題はこの対照実験でも残った Chrome の描画待ちと、端末への書き込みから表示までの遅延。動画やゲームの評価では固有フレーム数と入力遅延を併記する。
+
+### 連続更新中の応答性
+
+[kitty の入力処理](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/vt-parser.c#L1457-L1465) を参考に、確認済みの shm で全画面の応答に 5 ms 以上かかった場合だけ、差分計算の直前に同期描画を開始する。比較の中止、リサイズへの引き継ぎ、16 ms のタイムアウトを扱う。小さい PNG でも端末のデコードに時間がかかる場合は差分を試す。単一の差分画像も再配置できるようにし、端末側の破棄を検知したら全画面を再送する。離れた変更の間は 512 バイトずつ完全一致を確認して差分の加算を省く。
+
+[比較手順と結果](../test/README.md#continuous-animation-and-input-latency) に単発、連続更新、背景移動を分けて記録した。TWeb の既定値は上限 30 なので、上限 60 で自動調整を切った場合も計測する。単発クリックの遅延は引き続き課題。GPU ラスタライズ無効化は改善せず、スレッド合成の無効化では最初の画像を取得できなかった。推測した時間に入力直後のカーソル移動を予約する方法も不安定だった。
+
+[Chrome 159 の実装](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L1667-L1668) と [CDP 定義](https://github.com/ChromeDevTools/devtools-protocol/blob/master/pdl/domains/Page.pdl) を確認し、動きのあるときだけ `maxFramesInFlight: 1` と `sendLastFrame: true` を組み合わせる実験を行った。1440×900 の移動背景では 121.25 → 116.25 ms、2560×1600 では 296.95 → 316.8 ms と逆転した。Chrome 側の既定値を維持する。高解像度で広範囲が連続して動く負荷は別途、画質を固定したまま Chrome 内のフレーム生成と端末の画像処理を個別に調べる。
+
+## CDP の追加調査（Chrome Headless Shell 140・159）
+
+[実測条件](../test/README.md#cdp-transport-and-background-targets) は Linux、Node 24。両バージョンの実行ファイルから `/json/protocol` を取得し、宣言だけでは分からない復帰動作や画面の更新も確認した。以下は実験結果と候補で、製品の既定動作は変更していない。
+
+1. **非表示ページの描画を休ませる。** casty はタブの切り替えでスクリーンキャストを停止する。実際に Ctrl+T で隠れたページは Chrome 159 では visible のまま描画を続けた。[Browser.getWindowForTarget と setWindowBounds](https://github.com/ChromeDevTools/devtools-protocol/blob/master/pdl/domains/Browser.pdl) で対象のウィンドウを最小化すると、タイマーは動いたまま requestAnimationFrame が止まり、normal で再開した。最初は明示的な休止か設定で試す。ホストで同じ windowId を使う他の表示中のターゲットがないことを確認し、復帰、切り替え失敗時の巻き戻し、画面サイズ、音声・通話・ゲーム、複数端末を検証する。140 と 159 では blur の有無も違った。
+2. **負荷の計測。** [Performance.getMetrics](https://github.com/ChromeDevTools/devtools-protocol/blob/master/pdl/domains/Performance.pdl) の TaskDuration、LayoutDuration、ScriptDuration の差分を既存のフレーム送信時刻と端末応答に重ねる。計測時だけ有効化する。159 の screencastFrame に追加された monotonicTimestamp は [映像キャプチャの参照時刻](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L168-L203)。受信時刻をわずかに超える例があり、Node の時計との単純な差を遅延や破棄の根拠にしない。
+3. **バイナリ転送。** [Chromium の pipe 実装](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/devtools_pipe_handler.cc#L406-L429) は `--remote-debugging-pipe=cbor` で PNG バイト列を返す。画像部分が Base64 より約25%小さい。非公開の通信形式で専用処理が必要。現行の [各端末からの直接接続](../lib/window-session.js) は遅い端末を隔離できる。ホスト経由で二重にコピーすると利得が消える可能性がある。まず大きな画像と file/shm でホスト中継も含めて測り、inline は既存の Base64 をそのまま使う利点も比較する。
+4. **ページ操作。** [Input.dispatchTouchEvent と dispatchDragEvent](https://github.com/ChromeDevTools/devtools-protocol/blob/master/pdl/domains/Input.pdl) で明示的なタッチ操作モードと、ドロップ専用のアップロード先への対応が可能。端末のマウスから複数の指を自動的に復元することはできない。ファイルは利用者が選択した casty 実行側のパスだけを、対象タブとページの一致を確認して渡す。[Page.captureSnapshot](https://github.com/ChromeDevTools/devtools-protocol/blob/master/pdl/domains/Page.pdl) の MHTML 保存も PDF・PNG に追加できる。保存後の再現性は要検証。
+
+**見送り候補。** [Page.setWebLifecycleState](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L2190-L2207) の frozen はページを隠すが active は凍結だけを解除する。試験ではタイマーが戻っても描画が止まったままだった。HeadlessExperimental.beginFrame は追加起動設定が必要で、hasDamage から変更矩形は得られない。159 の Page.startScreenRecording は停止時にストリームを取得する録画用。Page.getAnnotatedPageContent は実験的な protobuf で、ヒントの候補生成に使うには形式追従と座標精度の検証が要る。

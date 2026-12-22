@@ -159,3 +159,21 @@ test('startup uses config or CLI precedence and skips the managed installer', ()
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('compile cache support is optional and respects explicit cache settings', () => {
+  const env = { ...process.env };
+  for (const name of ['NODE_COMPILE_CACHE', 'NODE_DISABLE_COMPILE_CACHE', 'NODE_V8_COVERAGE']) delete env[name];
+  const stub = `
+    import mod from 'node:module';
+    mod.enableCompileCache = () => { console.error('cache attempt'); throw Error('unsupported'); };
+  `;
+  for (const disabled of [true, false]) {
+    const result = spawnSync(process.execPath, [
+      '--import', 'data:text/javascript,' + encodeURIComponent(stub),
+      'bin/casty.js', '--headless-shell', '/nonexistent-casty-test-shell',
+    ], { encoding: 'utf8', env: disabled ? { ...env, NODE_DISABLE_COMPILE_CACHE: '1' } : env });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Headless shell is not executable/);
+    assert.equal(result.stderr.includes('cache attempt'), !disabled);
+  }
+});

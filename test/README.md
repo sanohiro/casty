@@ -860,3 +860,220 @@ The largest observed gap between casty and TWeb occurred on direct patch
 updates. Repeating with `--patch --reps 40 tweb casty` in reverse order
 gave TWeb 17.2 / 17.5 ms and casty 25.7 / 26.5 ms. Use the casty action
 benchmark to investigate input, capture and write times separately.
+
+### Runtime and frame delivery
+
+Repeat the Linux comparison above with the same 800×600 kitty and Chrome
+159. The optional fine mode polls every 1 ms and varies the pause between
+trials from 240 to 260 ms in a reproducible order to sample different
+parts of the refresh cycle. Keep the same mode for every browser.
+
+```sh
+xvfb-run -a python3 scripts/e2e/compare.py --fine --patch --reps 40 casty tweb
+```
+
+The table separates three measurements. Startup is a fresh process loading
+the CLI and its imports up to validation of a deliberately missing external
+shell. Alternate `NODE_DISABLE_COMPILE_CACHE=1` and automatic caching in an
+isolated temp directory. Drop two warmups and take the median of 25 runs per setting.
+The first cache fill can cost more. This excludes launching Chrome.
+Packing measures a 4 MiB Base64 string split into 4096-byte inline chunks
+without tmux. Compare the old and new packing functions with identical
+input and output, alternating order over nine batches of 12 iterations.
+The click column uses the fine-mode command above, one run per runtime.
+All times are milliseconds. The baseline is 5d8dc92.
+
+| Runtime | Startup disabled → warm | Inline packing before → after | Direct small change median / P95 |
+|---|---:|---:|---:|
+| Node 22.24.0 | 72.25 → 66.88 | 1.20 → 0.63 | 22.1 / 23.2 |
+| Node 24.18.0 | 66.23 → 61.34 | 1.39 → 0.70 | 22.1 / 23.2 |
+| Node 26.15.1 | 66.50 → 61.13 | 1.54 → 0.85 | 23.35 / 27.1 |
+| TWeb 0.1.57 | — | — | 17.45 / 18.2 |
+
+Node 22.0.0 lacked the cache API and ran without it. Bun 1.5.0 exposed it
+and the same CLI load check took about 23 ms with either setting. This
+limited compatibility check does not establish full Bun support.
+
+With tmux the 4 MiB packing time on Node 24 fell from 1.43 to 0.77 ms.
+The sender avoids a second 4 MiB buffer in this case. These are CPU-side
+measurements before writing to a PTY. Smaller payloads varied more, including
+a 1 MiB run on Node 22 where packing rose from 0.17 to 0.18 ms.
+For CDP, parse a JSON screencast event holding 15,336 Base64 characters
+from a Buffer. On Node 24 parsing the entire message took about 5 µs
+versus 2 µs for parsing only the envelope and reading the payload directly.
+
+The original Node 24 direct click result in fine mode was 21.9 / 23.0 ms.
+This local shared-memory workload showed no measurable gain. In a separate
+36-click diagnostic run with `CASTY_TRACE_MOUSE=1`, mouse report to release
+response averaged 3.5 ms, then 6.1 ms to the screencast frame and 0.2 ms
+to the output write. The observed pixel followed about 12 ms later.
+Disabling the frame limit or GPU vsync gave no consistent improvement.
+Running all compositor stages before drawing raised median latency to
+37.2 ms. None of those Chrome switches are enabled by casty.
+
+Reversing the order gave TWeb 17.6 / 18.1 ms and casty 22.9 / 23.7 ms.
+For a terminal-side control, running kitty with temporary options
+`-o input_delay=1 -o repaint_delay=3` gave TWeb 15.85 / 16.9 ms and casty
+20.05 / 22.4 ms. Lower delays can increase CPU usage. These overrides
+apply only to that diagnostic run.
+
+For an inline-only check on the same machine, use
+`CASTY_TRANSPORT=inline`, `TWEB_FRAME_TRANSPORT=direct` and
+`TWEB_SHM_FRAMES=0`. Verify the transfer in each engine's log. With
+casty mouse diagnostics enabled, the baseline gave 21.5 / 26.7 ms,
+the new sender 21.4 / 28.2 ms and TWeb 18.4 / 19.2 ms. This tiny patch
+test did not establish an end-to-end speedup. It excludes SSH and
+network delay.
+
+### Returning to an earlier frame
+
+Run the same Linux X11 click test with repeated and changing colors. The
+`--vary` control changes green on each click while leaving the red and
+blue detection thresholds unchanged. Use an X screen larger than the
+terminal for `--large`.
+
+```sh
+for args in '' '--vary' '--large'; do
+  xvfb-run -a -s '-screen 0 1600x1000x24' python3 scripts/e2e/compare.py \
+    --fine --patch --reps 40 $args casty tweb
+done
+```
+
+Direct kitty 0.41.1 on Xvfb, Chrome Headless Shell 159, Node 24.18.0.
+Values are click-to-pixel median / P95 in ms after two warm-ups.
+Use the new harness with the baseline entry point at 1f43838.
+
+| Window and stimulus | Clicks | Baseline | With reuse | TWeb 0.1.57 |
+|---|---:|---:|---:|---:|
+| 800×600 alternating | 40 | 21.9 / 22.9 | 19.6 / 20.3 | 17.35 / 18.5 |
+| 800×600 varying | 40 | 22.0 / 22.8 | 22.0 / 23.0 | 17.3 / 17.7 |
+| 1440×900 alternating | 32 | 35.8 / 45.9 | 32.4 / 35.3 | 31.7 / 32.9 |
+
+The small-window runs tested placement reuse. The larger test also needed
+cached crops. Placement reuse alone gave 35.9 / 46.1 ms there.
+In 32-click diagnostics the aggregate process CPU time per click went
+from 56.6 to 54.1 ms at 800×600 and from 143.4 to 135.0 ms at 1440×900.
+These estimates sum user and system ticks in /proc for processes sharing
+the isolated test HOME at both sample boundaries, including kitty and
+Chrome. They exclude Xvfb and short-lived processes. These samples
+do not establish a gain for video, scrolling or other continuously
+changing images.
+
+A 40-click rerun with both optimizations enabled gave 19.95 / 20.9 ms
+for alternating colors and 22.1 / 23.3 ms for varying colors at 800×600.
+At 1440×900 alternating colors gave 31.95 / 33.1 ms.
+
+### Continuous animation and input latency
+
+Use the same X11 setup with an isolated HOME. The page updates green on
+each requestAnimationFrame. Clicks switch red and blue independently.
+After the last click, poll a pixel every millisecond for three seconds
+and count visible green changes. This samples the displayed animation.
+It cannot count identical frames or detect changes outside that pixel.
+
+```sh
+for size in '' '--large'; do
+  xvfb-run -a -s '-screen 0 1600x1000x24' python3 scripts/e2e/compare.py \
+    --fine --patch --motion $size --reps 24 casty tweb
+  BENCH_TWEB='tweb open --frame-rate 60 --no-adaptive-frame-rate' \
+    xvfb-run -a -s '-screen 0 1600x1000x24' python3 scripts/e2e/compare.py \
+    --fine --patch --motion $size --reps 24 tweb
+done
+```
+
+Linux Xvfb and direct kitty 0.41.1 with Node 24.18.0 and Headless Shell
+159 for casty. TWeb 0.1.57 used headless Electron with GPU disabled.
+Each cell gives median / P95 click-to-pixel milliseconds and observed
+green changes per second. Two warm-up clicks precede each sample.
+
+| Configuration | 800×600 | 1440×900 |
+|---|---:|---:|
+| casty 4c86be1 | 36.05 / 41.5 · 60 | 83.7 / 95.9 · 56.7 |
+| casty with overlapping comparison and terminal input | 32.65 / 40.1 · 60 | 59.45 / 64.9 · 60 |
+| TWeb default | 41.75 / 49.3 · 30 | 54.15 / 82.8 · 18.3 |
+| TWeb fixed 60 limit | 42.75 / 54.6 · 60 | 81.65 / 93.3 · 42.7 |
+
+For isolated clicks use `--vary` in place of `--motion`. With 32 clicks,
+casty went from 22.4 / 23.5 to 20.5 / 21.0 at 800×600 and from
+34.75 / 37.3 to 32.3 / 33.7 at 1440×900. TWeb defaults gave 17.4 / 17.9
+and 31.85 / 32.8 over 24 clicks. Changing the entire 800×600 window
+instead gave casty 22.8 / 24.0 before and 22.7 / 27.6 after.
+Alternating two states with single-crop placement reuse gave 19.9 / 20.8
+and 31.8 / 34.2. This test uses flat colors. Do not extrapolate to
+photographic video, remote terminals or macOS.
+
+For a more expensive workload replace `--patch --motion` with `--pan`.
+The same patch covers a deterministic canvas of 8×8 colored squares
+translated by five CSS pixels on every animation tick. The marker still
+samples the patch, so this measures responsiveness under load rather
+than the correctness of every background pixel. At 1440×900 over 24 clicks
+casty gave 121.25 / 134.8 ms and 44 visible changes/s. TWeb with a fixed
+60 limit gave 127.85 / 147.7 ms and 33.7 changes/s.
+
+For a Chrome queue experiment, set `maxFramesInFlight` and
+`sendLastFrame: true` on the motion stream only. Compare against the
+unchanged Chrome settings on the same build. On the 1440×900 animated
+patch, the control, one and two in-flight frames gave 59.0 / 79.5,
+57.2 / 65.7 and 59.0 / 94.8 ms respectively. All showed 60 changes/s.
+On the panning scene one in-flight frame gave 116.25 / 131.4 ms and
+45 changes/s.
+
+In a separate 1920×1080 replay, time a single PNG worker round trip over
+32 distinct frames twice after eight warm-ups. Compare against 4c86be1
+with the same full base. Skipping identical 512-byte blocks for sparse
+Up deltas reduced the median for scattered particles from 3.44 to 2.89 ms.
+A dense moving panel went from 6.71 to 7.00 ms. Both cases produced the
+same payload sizes as before.
+
+The full-window P95 increase above did not repeat in an isolated 48-click
+run. At 800×600 with `--fine --vary` the baseline gave 22.6 / 23.5 ms
+and the final sender gave 22.25 / 23.4 ms. Treat full-window performance
+as unchanged.
+
+A stress run changed the large terminal to 2560×1600, the X screen to
+2720×1740 and the sample pixel to (440, 340) to keep it in the patch.
+Over 16 clicks with `--pan`, the original Chrome queue and a one-frame
+queue both delivered 14.3 visible changes/s. Median latency rose from
+296.95 to 316.8 ms with one frame. Keep the browser defaults.
+
+### CDP transport and background targets
+
+Linux, Node 24.18.0, Chrome Headless Shell 140.0.7339.207 and
+159.0.8154.59. Inspect each running browser's /json/protocol.
+Use a temporary profile and isolated local test pages for each run.
+
+* With the same 159 target attached over a flattened WebSocket session
+  and JSON pipe, alternate order for 160 calls after eight warm-ups.
+  Median Browser.getVersion was 1.12 / 0.20 ms and evaluating the native
+  picker check was 1.38 / 0.45 ms (WebSocket / pipe). For 24 fast PNG
+  screenshots the medians were 33.39 / 33.21 ms.
+* Model the actual process boundary with a separate Node child using
+  the direct page WebSocket for screencast delivery in both cases.
+  On an 800×600 page change the body color on each click. Alternate
+  direct input with a WindowConnection Unix socket hop to the host's
+  JSON pipe. Time the picker check, press and release in sequence until
+  receipt of a changed PNG. Over three 40-click runs per path on 159
+  after eight warm-ups, direct medians were 9.09, 9.08 and 9.10 ms.
+  Relayed medians were 8.90, 8.99 and 9.15 ms. This excludes terminal output.
+* For a binary check launch with the CBOR pipe mode. At 800×600 the
+  WebSocket screenshot had 14,176 Base64 characters. Both the CBOR
+  screenshot and the screencast contained the same 10,630 PNG bytes
+  after decoding the reference, on both versions. This measures payload
+  size only. It does not remove Chrome's PNG encoding.
+* In casty on 159 start a requestAnimationFrame counter and open a new
+  tab. Read the original counter over its direct session for one second
+  per state. Foreground, background, minimized and restored gave
+  60, 60, 0 and 60 callbacks. Separately create two page targets with
+  different window IDs. Run a 2 ms busy loop per animation callback
+  and a 10 ms timer on the first. Sample Performance.getMetrics over
+  one second after each window state change. TaskDuration deltas for
+  normal, minimized and normal were 133, 1 and 133 ms on 159 and
+  129, 2 and 134 ms on 140. The timer still ran 100 times per second
+  and the second page stayed visible. These are synthetic page task
+  times, not total browser CPU usage.
+* Check freezing separately. On both versions active, Target.activateTarget
+  and a screencast restart left the page hidden after freezing. Focus
+  emulation restored animation while enabled. Minimizing then restoring
+  the window also restored it. On a visible test page, touchStart and
+  touchEnd reached the DOM and a synthetic dragEnter, dragOver, drop
+  sequence delivered the selected local file name. No upload was made.
