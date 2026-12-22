@@ -540,6 +540,44 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   await waitFor(() => messages.some(m => m.text === 'resumed'), 3000, 'input after dismissing the dialog');
 });
 
+test('a tab whose page connection is lost can still be closed', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-lost-page-'));
+  const source = `
+    import { WindowPage } from './lib/window-session.js';
+    process.stdin.setRawMode = () => {};
+    const pages = [], connect = WindowPage.prototype.connect;
+    WindowPage.prototype.connect = function(url) { pages.push(this); return connect.call(this, url); };
+    process.on('message', () => {
+      pages.at(-1).once('close', () => process.send('lost'));
+      pages.at(-1)._ws.terminate();
+    });
+    process.argv.splice(1, 0, 'bin/casty.js');
+    await import('./bin/casty.js');
+  `;
+  const url = 'data:text/html,' + encodeURIComponent('<title>First</title><script>onkeydown = () => { window.open().document.title = "Second"; }</script>');
+  const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', '--headless-shell', shell, url], {
+    env: { ...process.env, HOME: home, TERM_PROGRAM: 'kitty', TMUX: '' }, stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
+  });
+  const exit = once(cli, 'exit');
+  t.after(async () => {
+    if (cli.exitCode === null && cli.signalCode === null) cli.kill();
+    await exit;
+    rmSync(home, { recursive: true, force: true });
+  });
+  let screen = '';
+  cli.stdout.setEncoding('utf8').on('data', bytes => { screen += bytes; });
+  cli.stderr.resume();
+  await waitFor(() => screen.includes('First | casty'), 6000, 'first tab');
+  cli.stdin.write('o');
+  await waitFor(() => screen.includes('Second | casty'), 5000, 'second tab');
+  const lost = once(cli, 'message');
+  cli.send('disconnect');
+  await lost;
+  screen = '';
+  cli.stdin.write('\x17');
+  await waitFor(() => screen.includes('First | casty'), 5000, 'the lost tab closed');
+});
+
 test('a window request that cannot be encoded releases its pending call', async t => {
   const socket = new Socket();
   t.after(() => socket.destroy());

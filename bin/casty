@@ -44,7 +44,8 @@ is_arm64_linux() {
 
 install_chromium_playwright() {
   echo "casty: Installing Chrome Headless Shell via Playwright..." >&2
-  if PLAYWRIGHT_SKIP_BROWSER_GC=1 PLAYWRIGHT_BROWSERS_PATH="$BROWSERS_DIR" npx -y playwright install chromium-headless-shell; then
+  # Without a version, npx prefers a copy from the project we were started in.
+  if (cd "$BROWSERS_DIR" && PLAYWRIGHT_SKIP_BROWSER_GC=1 PLAYWRIGHT_BROWSERS_PATH="$BROWSERS_DIR" npx -y playwright@latest install chromium-headless-shell); then
     touch "$STAMP"
   else
     return 1
@@ -181,6 +182,8 @@ if [ "$CASTY_ENSURE_CHROME" = prune ] || { has_chrome && ! needs_update; }; then
   prune_if_idle
   exit $?
 fi
+# The claim excludes other installers: these are left from a killed one.
+rm -rf "$BROWSERS_DIR"/.install.*
 if is_arm64_linux; then
   install_chromium_playwright || exit 1
 else

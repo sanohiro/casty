@@ -154,7 +154,11 @@ Canceling address editing or finishing /shot requests a redraw even in
 motion mode. An unchanged idle preview may hide a one-pixel edit. Coalesce
 such notifications into a full-resolution check after 110 ms, canceled by
 a regular capture or motion. Ignore the first matching echo within 100 ms
-of verification or refinement to avoid screenshot feedback.
+of verification or refinement to avoid screenshot feedback. During a capture
+the first matching preview is its echo, however late. A second one may show
+a change painted after the picture was taken, so check once more.
+While the address bar hides the page, hold motion acks for 250 ms so Chrome
+does not encode unseen frames at full rate.
 
 Each terminal reads `adaptiveResolution` (default true) at startup.
 `CASTY_ADAPTIVE_RESOLUTION=1` or `0` overrides it for that window only.
@@ -182,7 +186,8 @@ visible size in the same queue as pointer input. Keep the stream uncapped.
 After switching, acknowledge stale PNG dimensions without displaying them
 or counting their bytes. Allow for rounding to whole widget DIPs. A failed
 reduction or three consecutive mismatches disable adaptation for this stream.
-Restore native geometry before idle capture and on teardown. JPEG retains
+Restore native geometry before idle capture and on teardown. Each attempt
+is limited to 1 s, so a blocked renderer cannot hold up a tab switch. JPEG retains
 the screencast size caps and native geometry throughout.
 
 Resize: a lone SIGWINCH (font size change) is handled at once, bursts are
@@ -236,6 +241,10 @@ Optional capabilities and missing replies are advisory.
   screen. The input handler resumes reading when the first tab is ready.
   The standalone doctor restores the previous mode after probing.
 - Each terminal is a window. A detached host starts one Chrome per profile and assigns new page targets to their originating window. Each terminal streams its own active tab directly. Closing the last window shuts down Chrome.
+- Profile claims name a PID, which an unrelated process can own after a crash
+  or reboot. Check its command line. Do not compare start times: they shift
+  with clock corrections and a paused VM, and a wrong guess would run two
+  Chromes on one profile.
 - If a managed shell is installed, the daily update check runs detached. Explicitly selected shells skip installation and updates.
 
 ### Stealth Patches
@@ -400,6 +409,12 @@ replies from retired workers immediately. Ask them to close between
 operations to avoid interrupting zlib initialization on Node 24.
 LayerTree paint events can miss visible changes (see test/README.md).
 
+Large CDP messages reuse one receive buffer, released after 5 s without
+one. This wraps `consume` of the pinned ws receiver. Check it when updating
+ws: a test fails if reuse stops. Freed frame memory stays in the macOS
+malloc cache, so avoiding allocations matters more than collecting sooner:
+`malloc_zone_pressure_relief` returned nothing on macOS 27.2.
+
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
 waits for its reply (file/shm: 1 in flight, inline: 2, so SSH is not capped at one
 frame per round trip; 1 s timeout). After 3 unanswered, or when startup saw
@@ -452,6 +467,10 @@ when a narrower PTY leaves extra space.
   modifyOtherKeys mode 1 and accept both CSI u and xterm extended keys.
   Passing a keyboard mode through to the outer terminal affects other panes.
 - Quit bypasses the input queue; page clicks cancel address-bar editing
+- A page can block its renderer for as long as it likes. A browser command (tabs,
+  address bar, history) that waited while one input ran for 1 s abandons
+  that input and drops the ones queued before the command. A crashed page
+  receives no input at all until it is reloaded.
 - Mac Option key: Unicode chars and legacy ESC b/f arrows are mapped via rawBindings.
   Explicit key bindings take priority when the terminal sends identical bytes for
   Option+F and Option+Right. These fallbacks are enabled on macOS by default.

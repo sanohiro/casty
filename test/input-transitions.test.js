@@ -1055,3 +1055,28 @@ test('short pointer movements get one early follow-up before steady throttling',
   mock.timers.tick(8);
   assert.deepEqual(positions(), [45, 65, 75, 85, 95]);
 }));
+
+test('a blocked middle-click release lets the address bar open while the link handoff finishes', () => terminal(async () => {
+  const { mock } = await import('node:test');
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+  let release, ended = 0;
+  const tabs = {
+    row: () => 0, hasDialog: () => false,
+    beginLink: async () => {}, endLink: async () => { ended++; },
+  };
+  const { bar } = tab({ tabs }, async (method, p) => {
+    if (p.type === 'mouseReleased') await new Promise(resolve => { release = resolve; });
+    return {};
+  });
+  input('\x1b[<1;5;6M\x1b[<1;5;6m');
+  await turn();
+  assert.ok(release);
+  input('\x1bl');
+  mock.timers.tick(1000);
+  await turn();
+  assert.ok(bar.editing);
+  assert.equal(ended, 0);
+  release();
+  await turn();
+  assert.equal(ended, 1);
+}));

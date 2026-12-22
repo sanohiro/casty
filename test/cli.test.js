@@ -60,9 +60,11 @@ test('startup validates hand-edited settings and honors locale overrides', t => 
   t.after(() => rmSync(home, { recursive: true, force: true }));
   mkdirSync(join(home, '.casty'));
   writeFileSync(join(home, '.casty/config.json'), JSON.stringify({ media: 'false', mouseMode: '1002', format: 'pdf', videoDevice: 0 }));
-  const config = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e',
+  const load = locale => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e',
     "import { loadConfig } from './lib/config.js'; console.log(JSON.stringify(loadConfig()))"],
-    { env: { ...process.env, HOME: home, LC_ALL: 'ja_JP.UTF-8', LC_MESSAGES: 'fr_FR.UTF-8', LANG: 'en_US.UTF-8' } }));
+    { env: { ...process.env, HOME: home, LC_ALL: locale, LC_MESSAGES: 'fr_FR.UTF-8', LANG: 'en_US.UTF-8' } }));
+  const config = load('ja_JP.UTF-8');
+  assert.equal(load('fil_PH.UTF-8').language, 'fil-PH');
   assert.equal(config.language, 'ja-JP');
   assert.equal(config.media, false);
   assert.equal(config.mouseMode, 1002);

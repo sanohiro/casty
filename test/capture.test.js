@@ -182,6 +182,21 @@ test('stopping during a PNG resize waits for native geometry before releasing th
   assert.deepEqual(scales, [1 / 1.125, 1]);
 });
 
+test('stopping retries the native geometry when a busy page misses the first attempt', async () => {
+  const { client, view, scales, emit } = adaptivePngClient();
+  let failed = false;
+  client.setViewport = async ({ renderScale }, timeoutMs) => {
+    assert.ok(timeoutMs <= 1000);
+    scales.push(renderScale);
+    if (renderScale === 1 && !failed) { failed = true; throw new Error('CDP timeout'); }
+  };
+  const stream = await startScreencast(client, view);
+  emit(); emit(); emit();
+  await nextTurn();
+  await stopScreencast(client, stream.cleanup);
+  assert.deepEqual(scales, [1 / 1.125, 1, 1]);
+});
+
 test('adaptive JPEG motion caps only congested high-DPI streams and restores an exact idle frame', async () => {
   const client = new EventEmitter(), starts = [], frames = [];
   client.send = async (method, opts) => {
@@ -348,6 +363,49 @@ test('identical idle previews trigger one full resolution check without feedback
     preview();
     await delay(300);
     assert.deepEqual(frames, ['1', '2', '3']);
+  } finally { stream.cleanup(); }
+});
+
+test('an identical preview after the capture echo is checked, however late the echo is', async () => {
+  const { client, captures } = delayedClient();
+  const preview = () => client.emit('Page.screencastFrame', { data: 'same', sessionId: 1 });
+  const stream = await startScreencast(client, { width: 800, height: 600, onFrame() {} });
+  try {
+    captures[0]({ data: '0' });
+    await delay(80);
+    preview();
+    assert.equal(captures.length, 2);
+    preview(); // The echo of that capture
+    preview(); // A tiny change after the picture was taken
+    captures[1]({ data: '1' });
+    await delay(150);
+    assert.equal(captures.length, 3);
+    await delay(110);
+    preview(); // A slow echo of the check does not start another one
+    captures[2]({ data: '2' });
+    await delay(150);
+    assert.equal(captures.length, 3);
+  } finally { stream.cleanup(); }
+});
+
+test('a hidden motion stream is acknowledged slowly until it is shown again', async () => {
+  const client = new EventEmitter(), acks = [];
+  client.send = async (method, params) => { if (method === 'Page.screencastFrameAck') acks.push(params.sessionId); return {}; };
+  let paused = true;
+  const stream = await startScreencast(client, { width: 800, height: 600, motion: true, paused: () => paused, onFrame() {} });
+  const frame = sessionId => client.emit('Page.screencastFrame', { data: 'frame ' + sessionId, sessionId });
+  try {
+    frame(1);
+    await delay(100);
+    assert.deepEqual(acks, []);
+    await delay(200);
+    assert.deepEqual(acks, [1]);
+    frame(2);
+    paused = false;
+    stream.noteMotion();
+    assert.deepEqual(acks, [1, 2]);
+    frame(3);
+    assert.deepEqual(acks, [1, 2, 3]);
   } finally { stream.cleanup(); }
 });
 
