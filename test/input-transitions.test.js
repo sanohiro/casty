@@ -8,6 +8,7 @@ function terminal(run) {
     import { EventEmitter } from 'node:events';
     import { setImmediate as turn, setTimeout as wait } from 'node:timers/promises';
     import * as inputApi from './lib/input.js';
+    import { enableTimers } from './scripts/mock-timers.mjs';
     const { startInputHandling, deferResizeDuringPaste } = inputApi;
     process.stdin.setRawMode = () => {};
     let output = '';
@@ -1027,7 +1028,7 @@ test('a letter release can pass matching wheel ticks under pressure, but presses
 
 test('short pointer movements get one early follow-up before steady throttling', () => terminal(async () => {
   const { mock } = await import('node:test');
-  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+  enableTimers(mock, { apis: ['Date', 'setTimeout'], now: 1000 });
   const { events } = tab();
   const move = async x => {
     input('\x1b[<35;' + x + ';6M');
@@ -1058,7 +1059,7 @@ test('short pointer movements get one early follow-up before steady throttling',
 
 test('a blocked middle-click release lets the address bar open while the link handoff finishes', () => terminal(async () => {
   const { mock } = await import('node:test');
-  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+  enableTimers(mock, { apis: ['Date', 'setTimeout'], now: 1000 });
   let release, ended = 0;
   const tabs = {
     row: () => 0, hasDialog: () => false,
