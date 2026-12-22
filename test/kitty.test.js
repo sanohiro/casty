@@ -532,6 +532,38 @@ async function frameOutput(kitty, data, moved = false, beforeAck) {
 }
 
 for (const mode of ['inline', 'file', 'shm']) {
+  test(`unchanged overlays survive updates and retire independently over ${mode}`, {
+    skip: mode === 'shm' && (process.platform !== 'linux' || !existsSync('/dev/shm')),
+  }, async t => {
+    let now = 1000;
+    t.mock.method(Date, 'now', () => now);
+    await withKitty({ CASTY_TRANSPORT: mode }, async kitty => {
+      const scene = (...cells) => noisePng(43, 400, 200, pixels => {
+        for (const [row, value] of cells) {
+          for (let y = row * 20; y < row * 20 + 20; y++) pixels.fill(value, y * 1201 + 1, y * 1201 + 31);
+        }
+      });
+      async function update(frame, sent, removed) {
+        const out = await frameOutput(kitty, frame);
+        assert.deepEqual([...out.matchAll(/a=T,[^;]*?i=(\d+),/g)].map(m => +m[1]), sent);
+        assert.deepEqual([...out.matchAll(/a=d,d=i,i=(\d+),/g)].map(m => +m[1]), removed);
+        assert.equal(out.split(DA1).length, 2);
+      }
+      try {
+        kitty.setDisplaySize(40, 10);
+        const base = scene(), first = scene([0, 1], [4, 2], [8, 3]);
+        await frameOutput(kitty, base, false, () => { now += 20; });
+        await update(first, [3, 5, 7], []);
+        await update(scene([0, 1], [4, 4], [8, 3]), [6], [5]);
+        await update(first, [5], [6]);
+        await update(scene([1, 1], [4, 2], [8, 3]), [4], [3]);
+        await update(scene([1, 1], [4, 2]), [], [7]);
+        await update(scene([1, 5], [4, 6]), [3, 6], [4, 5]);
+        await update(base, [], [3, 6]);
+      } finally { kitty.cleanup(); }
+    });
+  });
+
   test(`one write and acknowledgement per multi-image update over ${mode}`, {
     skip: mode === 'shm' && (process.platform !== 'linux' || !existsSync('/dev/shm')),
   }, async () => {
