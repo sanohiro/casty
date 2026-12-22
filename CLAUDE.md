@@ -53,9 +53,9 @@ Key points:
 - Assess security fixes and Node.js compatibility regressions immediately.
   Ship an expedited fix when needed, without waiting for the monthly review
   or the seven-day window.
-- Test existing pins first when a Node.js major ships. Run macOS CI manually
-  on the release candidate before publishing. Pushing a version tag such as
-  `v2.0.0` also checks Node.js 22 and latest on Apple Silicon.
+- Test existing pins first when a Node.js major ships. Before publishing,
+  check the release candidate locally on Apple Silicon with Node.js 22 and
+  latest. The macOS GitHub Actions workflow is optional and manual only.
 
 Before adopting a candidate, including an urgent fix:
 
@@ -64,9 +64,9 @@ Before adopting a candidate, including an urgent fix:
    changes to maintainers, scripts or bundled binaries.
 2. Test in a clean checkout with the proposed pins. Run
    `npm install --ignore-scripts --omit=optional`, `npm audit` and `npm test`
-   on Linux. Verify the macOS CDP and shared memory CI checks with optional
-   packages installed. For Koffi changes, also check macOS fallback with
-   optional packages omitted.
+   on Linux. On macOS, install optional packages and run
+   `CASTY_TEST_MAC_SHM=1 node --test test/cdp.test.js test/mac-shm.test.js test/kitty.test.js`.
+   For Koffi changes, also check macOS fallback with optional packages omitted.
 3. Record the reason, upstream release or advisory, tested versions, results
    and relevant skips in the PR. Merge only after review and passing checks.
    If a regression or suspicious change remains unexplained, keep the
