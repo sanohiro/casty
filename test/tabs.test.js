@@ -312,6 +312,13 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   await waitFor(() => Buffer.from(tabIcons().get(site[0]) || '', 'base64')
     .subarray(0, 4).equals(Buffer.from([0, 140, 82, 255])), 4000, 'site favicon');
   assert.equal(tabIcons().get(missing[0]), missing[1].art.data);
+  const favicon = tabIcons().get(site[0]);
+  const night = layoutTabs(tabs, two, 80, 'dark');
+  cli.stdin.write('\x1b[?997;1n');
+  await waitFor(() => tabIcons().get(missing[0]) === night.images.get(missing[0]).art.data, 2000, 'dark tab strip');
+  assert.equal(tabIcons().get(site[0]), favicon);
+  cli.stdin.write('\x1b[?997;2n');
+  await waitFor(() => tabIcons().get(missing[0]) === missing[1].art.data, 2000, 'light tab strip');
   assert.equal(missingIcons, 2, 'a reopened page tries its icon again');
   cli.stdin.write('r');
   await waitFor(() => missingIcons === 3, 4000, 'reload retries the missing icon');
@@ -461,4 +468,26 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   assert.equal(code, 0);
   assert.equal(output.split('\x1b[22;2t').length, 2);
   assert.equal(output.split('\x1b]2;\x1b\\\x1b[23;2t').length, 2);
+});
+
+test('dark tabs recolor the whole strip without moving targets or tinting favicons', () => {
+  const tabs = new Map([1, 2, 3].map(id => [id, { id, title: 'Tab ' + id }]));
+  tabs.get(2).icon = Buffer.alloc(16 * 16 * 4, 128).toString('base64');
+  const layout = scheme => layoutTabs(tabs, tabs.get(1), 80, scheme);
+  const light = layout('light'), dark = layout('dark');
+  assert.deepEqual(layout(null), light);
+  assert.deepEqual(dark.hits, light.hits);
+  assert.deepEqual(dark.buttons, light.buttons);
+  assert.match(light.line, /48;2;255;255;255m/);
+  assert.match(dark.line, /48;2;32;33;36m/);
+  assert.match(dark.line, /48;2;53;54;58m/);
+  assert.match(dark.line, /38;2;232;234;237m/);
+  for (const [id, { art, col, cells }] of dark.images) {
+    const before = light.images.get(id);
+    assert.equal(col, before.col);
+    assert.equal(cells, before.cells);
+    if (id === 3002) assert.equal(art.data, tabs.get(2).icon);
+    else assert.notEqual(art.data, before.art.data);
+  }
+  assert.equal(dark.images.get(2997).art, layout('dark').images.get(2997).art);
 });

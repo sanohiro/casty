@@ -77,6 +77,7 @@ Before adopting a candidate, including an urgent fix:
 bin/casty            Shell wrapper for casty.js and host-invoked browser installer
 bin/casty.js         Entry point, terminal setup, main loop
 lib/cli.js           Command-line options
+lib/doctor.js        Read-only browser and terminal diagnostics
 lib/browser.js       CDP browser control, hybrid frame capture, stealth patches
 lib/cdp.js           Lightweight CDP WebSocket client
 lib/chrome.js        Chrome binary detection and process launch
@@ -206,7 +207,17 @@ runtime because the minimum Node version predates it.
 Automatic appearance asks the immediate terminal for CSI ?996n and OSC 11
 within the existing startup deadline. Explicit reports take precedence over
 background brightness. Mode 2031 notifications update each connected target
-in this window. Fixed appearance skips both queries and notifications.
+and redraw the tab strip in this window. Its lazy RGBA masks and text use
+the same palette. If the terminal reports no scheme, tabs retain the light
+palette. Fixed appearance skips both queries and notifications.
+
+`casty doctor` reuses startup probes and executable discovery without
+connecting to the browser host or running the installer. If neither file
+nor shm is confirmed, query one inline pixel after remote tmux detection.
+Only a successful reply confirms graphics. Redirecting stdin or stdout
+skips terminal probes. The command exits with status 1 for skipped probes,
+an invalid external shell, a rejected transport or disabled tmux passthrough.
+Optional capabilities and missing replies are advisory.
 
 - Terminal size query (CSI 16t/14t) is followed by DA1 (CSI c). Terminals reply
   in order and practically all answer DA1, so its reply ends the wait instead of

@@ -177,3 +177,70 @@ test('compile cache support is optional and respects explicit cache settings', (
     assert.equal(result.stderr.includes('cache attempt'), !disabled);
   }
 });
+
+test('doctor is a command unless passed after the option terminator', () => {
+  assert.deepEqual(parseArgs(['doctor', '--headless-shell', '/tmp/external']), { doctor: true, headlessShellPath: '/tmp/external' });
+  assert.deepEqual(parseArgs(['--', 'doctor']), { url: 'doctor' });
+  assert.throws(() => parseArgs(['doctor', 'other']), /Unexpected argument/);
+});
+
+test('redirected doctor skips terminal probes, browser launch and installation', t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-doctor-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: home, TERM_PROGRAM: 'bad\x1b[2J\nname', CASTY_ENSURE_CHROME: '' };
+  const run = (...args) => spawnSync(process.execPath, ['bin/casty.js', 'doctor', ...args],
+    { env, encoding: 'utf8', timeout: 5000 });
+  const missing = run();
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /Not installed/);
+  assert.match(missing.stdout, /Terminal probes +Skipped/);
+  assert.doesNotMatch(missing.stdout, /\x1b/);
+  assert.ok(!existsSync(join(home, '.casty')));
+  const shell = join(home, 'shell');
+  writeFileSync(shell, '#!/bin/sh\ntouch "$HOME/launched"\n', { mode: 0o755 });
+  const external = run('--headless-shell', shell);
+  assert.ok(external.stdout.includes(shell));
+  assert.ok(!existsSync(join(home, 'launched')));
+  assert.match(run('--headless-shell', shell + '-missing').stdout, /not executable/);
+});
+
+test('doctor checks inline graphics independently from SSH selection and reports keyboard events', t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-probes-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const stub = String.raw`
+    import { writeSync } from 'node:fs';
+    const { stdin, stdout } = process;
+    stdin.isTTY = stdout.isTTY = true;
+    stdin.isRaw = !!process.env.REPLY;
+    stdin.setRawMode = raw => { stdin.isRaw = raw; };
+    const write = stdout.write.bind(stdout);
+    process.on('beforeExit', () => {
+      process.once('exit', () => writeSync(1, 'Raw mode at exit ' + stdin.isRaw));
+    });
+    stdout.write = data => {
+      if (!data.startsWith('\x1b')) return write(data);
+      let reply;
+      if (data.includes('\x1b[16t')) reply = '\x1b[?997;1n\x1b[6;20;10t\x1b[?0u';
+      else if (data.includes('\x1b[>31u')) reply = '\x1b[?31u';
+      else if (data.includes('a=q,t=d')) reply = process.env.REPLY ? '\x1b_Gi=999;OK\x1b\\\x1b_Gi=' + data.match(/i=(\d+)/)[1] + ';OK\x1b\\' : '';
+      else throw Error('unexpected terminal output');
+      queueMicrotask(() => {
+        stdin.emit('data', reply.slice(0, 5));
+        stdin.emit('data', reply.slice(5) + '\x1b[?62c');
+      });
+      return true;
+    };
+  `;
+  for (const REPLY of ['', 'yes']) {
+    const env = { ...process.env, HOME: home, REPLY, SSH_CONNECTION: 'test', TMUX: '', ZELLIJ: '', HERDR_PANE_ID: '', CASTY_TRANSPORT: 'shm' };
+    const result = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(stub), 'bin/casty.js', 'doctor'],
+      { env, encoding: 'utf8', timeout: 5000 });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes('Raw mode at exit ' + !!REPLY), result.stdout);
+    assert.match(result.stdout, /Kitty keyboard +flags 31/);
+    assert.match(result.stdout, /Image transfer +inline/);
+    assert.match(result.stdout, /zoom 1.25x/);
+    assert.match(result.stdout, /Color scheme +dark/);
+    assert.match(result.stdout, REPLY ? /Kitty graphics +confirmed/ : /Kitty graphics +No confirmation/);
+  }
+});

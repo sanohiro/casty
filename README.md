@@ -133,6 +133,8 @@ casty https://youtube.com
 casty   # opens home page
 ```
 
+**2.0** If images or keys do not work, run `casty doctor` in the same terminal and pane. It checks the Chrome executable, image transfer, keyboard, color scheme and tmux settings without starting the browser or changing settings. `unconfirmed` means the terminal did not acknowledge the probe.
+
 ### Keybindings
 
 | Key | Action |
@@ -256,7 +258,7 @@ Open `casty://settings` or edit `~/.casty/config.json` directly. Open settings p
 | When changes take effect | Settings |
 |---|---|
 | Next use in any open window | Home page, search URL, PDF paper size |
-| Next launch of a casty window | Language, page appearance, image transfer, capture format, adaptive resolution, background tab behavior, mouse tracking, scroll step |
+| Next launch of a casty window | Language, page and tab appearance, image transfer, capture format, adaptive resolution, background tab behavior, mouse tracking, scroll step |
 | After closing all casty windows and reopening casty | Camera and microphone, Chrome Headless Shell path |
 
 ![Settings page with home page, search URL, browser language, and camera and microphone controls](docs/screenshot-settings.png)
@@ -280,7 +282,7 @@ Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HT
 | `searchUrl` | URL prefix to which casty appends the encoded search terms | `https://www.google.com/search?q=` |
 | `pdfPaper` | Paper size for `/pdf`: `a4`, `letter` | `a4` |
 | `language` | Browser language, such as `ja-JP` | System locale |
-| `appearance` **2.0** | Request light or dark pages. `auto` follows terminal reports when available and otherwise uses the browser default. | `auto` |
+| `appearance` **2.0** | Choose `light` or `dark` for pages and the tab bar. `auto` follows the terminal. Without a theme report, tabs use light colors and pages use the browser default. | `auto` |
 | `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
 | `adaptiveResolution` **2.0** | Temporarily lower resolution on high-DPI displays when transfer falls behind. Full resolution returns when motion stops (experimental). | `false` |
