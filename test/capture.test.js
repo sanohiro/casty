@@ -528,3 +528,28 @@ test('sustained JPEG changes enter direct streaming and a paused video returns t
     assert.equal(captures.length, 2);
   } finally { stream.cleanup(); }
 });
+
+test('fullscreen repairs use the widget size once per change and acknowledge stale frames', async t => {
+  const client = new EventEmitter();
+  const sizes = [], frames = [], acks = [];
+  client.visibleSize = { width: 960, height: 720 };
+  client.send = async (method, params) => {
+    if (method === 'Emulation.setVisibleSize') sizes.push(params);
+    if (method === 'Page.screencastFrameAck') acks.push(params.sessionId);
+  };
+  const stream = await startScreencast(client, { width: 800, height: 600, motion: true,
+    onFrame: frame => frames.push(frame) });
+  t.after(stream.cleanup);
+  for (const [sessionId, deviceWidth] of [960.4, 640, 640, 960, 640, 960].entries()) {
+    client.emit('Page.screencastFrame', { sessionId, metadata: { deviceWidth, deviceHeight: 720 }, data: String(sessionId) });
+  }
+  assert.deepEqual(sizes, [client.visibleSize, client.visibleSize]);
+  assert.deepEqual(acks, [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(frames, ['0', '3', '5']);
+  const stale = { sessionId: 6, metadata: { deviceWidth: 640, deviceHeight: 720 }, data: 'fallback' };
+  client.emit('Page.screencastFrame', stale);
+  await nextTurn();
+  client.emit('Page.screencastFrame', { ...stale, sessionId: 7 });
+  assert.equal(sizes.length, 3);
+  assert.deepEqual(frames, ['0', '3', '5', 'fallback']);
+});

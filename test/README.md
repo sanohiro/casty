@@ -938,6 +938,47 @@ observed text was `wddA`, with independent key releases and one repeat.
 This exercised the encoder on Linux. Android hardware, IMEs and the full
 Buninu environment were not tested.
 
+## DOOM
+
+Run `casty https://js-dos.com/games/doom.exe.html` in kitty outside tmux.
+Wait for the title screen. Press Esc and then Enter three times for a new
+game in the first episode. Click **Fullscreen** on the page. Check that the
+whole status bar is visible, including the ammo counters at the right.
+Walk with ↑, then hold → and left Ctrl together. The view should rotate
+and the ammo count should decrease. Release both and check that both stop.
+Press Esc to leave fullscreen and check that the page fits again.
+
+On Linux x64 with kitty 0.41.1 on Xvfb, Chrome Headless Shell 159.0.8154.59,
+Node 24.18.0, local shm and adaptive resolution off, we sampled the center
+240 × 128 pixels of the terminal about every 4 ms during two five-second
+turns per size. The second turn added FFmpeg X11 capture at 60 Hz and
+H.264 encoding (libx264 veryfast, CRF 18, null output).
+
+| Window in pixels | Visible changes/s | With encoder | p95 gap with encoder |
+|---|---:|---:|---:|
+| 1008 × 774 | 29.6 | 30.6 | 51 ms |
+| 1296 × 990 | 30.6 | 29.8 | 54 ms |
+
+These short samples count visible changes in the terminal. They do not
+measure input latency or game engine FPS. All transfers during the turns
+were full frames. For a recording, 1008 × 648 with 9 × 18 cells leaves a
+16:10 game area under the address bar. This js-dos build had both music
+and sound effects disabled in its bundled game configuration.
+
+At 1008 × 648 a continuous 30-second turn produced 34.0, 34.0 and 33.5
+visible changes/s in successive ten-second intervals. In a separate
+1296 × 990 run with adaptive resolution enabled, turning and firing
+together under encoder load yielded 29.9 changes/s over 12 seconds.
+Resolution stayed at full size during that sample.
+
+For a latency check, inject left Ctrl via XTest and poll the units digit
+of the ammo counter every 2 ms. Release 50 ms after the digit changes
+and wait 550 ms before repeating. At 1008 × 648 the median of ten shots
+was 250.5 ms standing still and 218.5 ms while turning. This includes
+emulation and weapon timing. A control page that toggled the same area
+on keydown took 22 ms at rest and 66 ms with a continuously animated
+canvas. These measurements exclude physical keyboard and monitor delay.
+
 ## Modified Enter in tmux
 
 Open a multiline text field. Shift+Enter should insert a newline. In a page

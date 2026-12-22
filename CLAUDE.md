@@ -191,6 +191,10 @@ viewport update: emulation scale is current DPR / native DPR, and visible size
 is the floored CSS viewport multiplied by that scale. This matches screenshot
 capture geometry and prevents hover from shifting during capture. Screenshot
 capture, pointer input, and viewport changes are serialized.
+On fullscreen entry or exit, headless Chrome can reset the visible widget
+while keeping the emulated CSS viewport. Compare screencast metadata with
+the committed widget size, allowing two DIPs for rounding. Reapply the size
+once per unexpected geometry and skip a queued repair if a resize won the race.
 
 ### Startup
 

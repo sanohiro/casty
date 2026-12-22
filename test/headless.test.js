@@ -245,6 +245,29 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
+  await t.test('fullscreen entry and exit preserve the screencast surface', async () => {
+    await navigate();
+    await client.setViewport({ width: 960, height: 720, zoom: 1.25 });
+    const widths = [];
+    const stream = await startScreencast(client, {
+      width: 960, height: 720, zoom: 1.25, motion: true,
+      onFrame: data => widths.push(Buffer.from(data.slice(0, 32), 'base64').readUInt32BE(16)),
+    });
+    try {
+      for (const expression of ['document.documentElement.requestFullscreen()', 'document.exitFullscreen()']) {
+        const result = await client.send('Runtime.evaluate', { expression, userGesture: true, awaitPromise: true });
+        assert.equal(result.exceptionDetails, undefined);
+        await delay(100);
+        widths.length = 0;
+        for (let i = 0; i < 30 && widths.at(-1) !== 1200; i++) {
+          await evaluate(`document.body.textContent = ${i}`);
+          await delay(40);
+        }
+        assert.equal(widths.at(-1), 1200);
+      }
+    } finally { await stopScreencast(client, stream.cleanup); }
+  });
+
   await t.test('idle capture picks up a one-pixel edit and settles', async () => {
     await navigate();
     await client.setViewport({ width: 800, height: 600, zoom: 1, nativeScale: 1.25 });
