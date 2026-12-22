@@ -1150,6 +1150,17 @@ green changes per second. Two warm-up clicks precede each sample.
 | TWeb default | 41.75 / 49.3 · 30 | 54.15 / 82.8 · 18.3 |
 | TWeb fixed 60 limit | 42.75 / 54.6 · 60 | 81.65 / 93.3 · 42.7 |
 
+To test worker startup under contention, insert
+`Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 70)` at
+the start of lib/png-patch.js in both disposable checkouts. Use the
+1440×900 motion test with 20 measured clicks and mouse tracing. On the
+same Linux setup with a timestamped marker, e1dc3a5 sent 0 patches in
+338 outputs and missed six comparisons. Reusing the worker after a
+late result gave 358 patches in 364 outputs. Median click-to-pixel
+went from 75.6 to 60.05 ms and visible changes from 53.3 to 60/s.
+This deliberately delays each worker startup. It measures recovery
+and does not predict a speedup with a warm worker.
+
 For isolated clicks use `--vary` in place of `--motion`. With 32 clicks,
 casty went from 22.4 / 23.5 to 20.5 / 21.0 at 800×600 and from
 34.75 / 37.3 to 32.3 / 33.7 at 1440×900. TWeb defaults gave 17.4 / 17.9

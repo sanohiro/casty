@@ -384,10 +384,11 @@ test('opposite sidebars with an unchanged center still use narrow patches', asyn
   } finally { await worker.terminate(); }
 });
 
-test('an idle link sends only the newest frame when a comparison is late', async t => {
+test('a late comparison yields to the latest frame and reuses its worker with a new base', async t => {
+  const post = t.mock.method(Worker.prototype, 'postMessage');
   let now = 1000;
   t.mock.method(Date, 'now', () => now);
-  await withKitty({ CASTY_TRANSPORT: 'inline' }, kitty => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
     kitty.setDisplaySize(40, 10);
     try {
       captureStdout(() => kitty.sendFrame(noisePng(10, 400, 200)));
@@ -395,12 +396,25 @@ test('an idle link sends only the newest frame when a comparison is late', async
       kitty.frameAcknowledged();
       const late = noisePng(11, 400, 200), latest = noisePng(12, 400, 200);
       assert.equal(captureStdout(() => kitty.sendFrame(late)), '');
+      const worker = post.mock.calls.at(-1).this;
+      worker.ref();
+      const discarded = once(worker, 'message');
       now += 21;
       const out = captureStdout(() => kitty.sendFrame(latest));
       assert.ok(out.includes(latest.slice(0, 128)));
       assert.ok(!out.includes(late.slice(0, 128)));
       assert.equal(out.split(DA1).length, 2);
       kitty.frameAcknowledged();
+      // Even after the deadline, a stale reply must never claim a new frame.
+      now += 1100;
+      const next = noisePng(13, 400, 200);
+      assert.ok(captureStdout(() => kitty.sendFrame(next)).includes(next.slice(0, 128)));
+      kitty.frameAcknowledged();
+      await discarded;
+      const edit = noisePng(13, 400, 200, pixels => { pixels[1] ^= 1; });
+      assert.match(await frameOutput(kitty, edit), /z=1/);
+      assert.equal(post.mock.calls.at(-1).this, worker);
+      assert.equal(post.mock.calls.at(-1).arguments[0].seed, next);
     } finally { kitty.cleanup(); }
   });
 });
