@@ -121,10 +121,10 @@ from submission to its DA1 reply in order. None measures display time.
 `npm run bench:transport` reports these distributions and intervals between
 submissions under `timings`. P95 needs 20 samples and P99 needs 100.
 
-To check the distinction, run a local 800 × 600 page changing its background
-on each animation frame with tracing enabled. Start in motion mode, let
-detection resume and call `noteMotion()` at 3.2 s. Stop 600 ms later.
-With playback detection off, Linux x64 and Node 24.18.0, both runs recorded
+An earlier test used a local 800 × 600 page changing its background
+on each animation frame with tracing enabled. It started in motion mode,
+let detection resume and called `noteMotion()` at 3.2 s, stopping 600 ms later.
+With playback detection off on Linux x64 and Node 24.18.0, both runs recorded
 156 motion frames and 154 intervals across two streams.
 
 | Headless Shell | Median receive interval | Median timestamp offset |
@@ -190,6 +190,263 @@ Input is injected through a pty relay (`scripts/e2e/relay.py`), so no
 Accessibility permission is needed and no keystrokes reach other apps. The
 terminal running the script needs the Screen Recording permission. The window
 takes focus while the check runs. Screenshots and reports go to `outDir`.
+
+### macOS Retina checks on 2.x
+
+Baseline `881382a` and iTerm2 retests used an M1 Mac with its Retina display, macOS
+27.2.1, Node 24.1.0 and Chrome Headless Shell 159.0.8154.59. Run `e2e`
+and `e2e:checks -- --only accuracy` for each terminal. The latter injects
+PTY reports at targets located in window captures. It excludes physical
+mouse reporting. The limit is 1.6 CSS px per axis.
+
+| Terminal | Auto transfer | Basic checks | Accuracy checks | Max error (CSS px) |
+|---|---|---:|---:|---:|
+| Ghostty 1.4.0 | shm | 7/7 | 5/5 | 0.7 |
+| kitty 0.45.0 | shm | 7/7 | 8/8 | 0.7 |
+| WezTerm 20240203 | file | 7/7 | 5/5 | 0.4 |
+| iTerm2 3.7.10 | shm | 7/7 | 0/5 → 5/5 | 4.7 → 0.2 |
+
+The arrows show the iTerm2 results before and after the fixes.
+
+With the shell, native kitty and macOS shm checks enabled,
+`node --test --test-concurrency=3` passed 329 tests and skipped 11
+Linux checks. Two default-concurrency runs timed out once each, first
+closing a popup and then observing config creation. The tab suite passed
+in isolation. The config timeout also reproduced in isolation on
+unmodified `881382a`. The final run after the comparison changes used
+Headless Shell 159.0.8154.112 with the same concurrency and options.
+It passed 334 tests, skipped 11 and had no failures.
+
+- At zoom 2.25, the image and text both started 10 device pixels from
+  the left edge. Clicks used to land 4.4–4.7 CSS px to the right.
+  After the fix, all 30 targets passed across idle, motion, scroll,
+  resize and history navigation. The file and inline idle retests also
+  stayed within 0.2 CSS px (five and six visible targets respectively).
+- With local tmux 3.8a, capture the window every 65 ms during startup
+  and check the PTY output. A late DA1 reply used to appear as
+  `^[[?64;1;2;4;6;17;18;21;22;52c` before the first page. The reply
+  still arrived after the fix and no longer echoed.
+- Run `npm run bench:actions -- --terminal iterm --reps 1 --verify`.
+  Cold clicks on light and heavy pages previously missed both the
+  frame and visual samples. All six clicks across light, heavy and busy
+  pages now have both samples. Check for a `frame-sent` patch with
+  zero images and zero payload bytes when removing the last overlays.
+
+For a local inline comparison, draw a 1000 × 540 canvas of 5 px colored
+tiles and three separated 50 CSS px squares. Change green to red, blue
+and back to green. Direct and local tmux captures matched full redraws
+pixel for pixel in the page interior. Red and blue each used three patches
+(13,628–13,632 base64 bytes versus 751,800–751,804). Keep SSH checks separate.
+
+On the baseline, enable adaptive resolution without tmux and pan for 3.5 s.
+The render scale changed from 1 to 0.75 to 0.5 and returned to 1.
+All four corners stayed filled at half scale. The viewport stayed at
+880 × 551 CSS px, DPR 2.25, and repeated clicks reported (824, 471).
+The idle page interior matched the initial capture within one RGB level.
+
+### Retina throughput under output pressure
+
+For the current policy see [Recovery from a late comparison](#recovery-from-a-late-comparison).
+The initial throughput and CPU measurements below predate that change.
+
+On the same M1, run `python3 scripts/e2e/retina.py` with the managed
+shell or `CASTY_TEST_HEADLESS_SHELL`. Use `--runs 2` to repeat in reverse
+order. Each four-second scene moves a 48 × 48 square every 33 ms. The
+pan also moves a 900 × 200 block of random pixels. The CSS viewport is
+800 × 600 at DPR 2. Both features are switched through their environment
+variables. Chrome and casty choose the render scale during the run.
+
+The PTY counts DA1 replies sent back to casty and reads inline bytes
+including command framing. At 40 Mbit/s it adds 10 ms before replying.
+The uncapped reader adds no delay. These are single runs without SSH,
+terminal decoding or display timing.
+
+| PTY | Partial | Adaptive | Square replies / MB | Pan replies / MB | Pan scale |
+|---|---|---|---:|---:|---|
+| 40 Mbit/s | Off | Off | 25 / 19.62 | 25 / 19.65 | 100% |
+| 40 Mbit/s | On | Off | 119 / 0.081 | 24 / 19.14 | 100% |
+| 40 Mbit/s | On | On | 119 / 0.081 | 94 / 19.36 | 100 → 75 → 50 → 100% |
+| Uncapped | Off | Off | 114 / 88.67 | 120 / 93.47 | 100% |
+| Uncapped | On | Off | 115 / 21.06 | 119 / 92.69 | 100% |
+| Uncapped | On | On | 120 / 0.081 | 119 / 92.80 | 100% |
+
+The square stayed at native resolution throughout. On the uncapped PTY,
+88 of 115 and 120 of 120 updates used patches in the two partial runs.
+The difference in bytes occurred without a scale change.
+
+Run `python3 scripts/e2e/retina.py --recovery --runs 2` to lift the
+40 Mbit/s limit and reply delay two seconds into an eight-second pan.
+Both runs reached 75% at 213–221 ms and 50% at 331–342 ms from input.
+After lifting the limit they returned to 75% in 1.36–1.45 s and 100%
+in 2.89–2.98 s while still moving. The second run briefly dropped to
+75% again at 7.36 s and recovered at 8.28 s from input.
+
+For comparison, run the same canvas in Ghostty 1.4.0 using the macOS
+harness with shm, a 16 pt font and an 816 × 574 CSS viewport at DPR 2.
+Send `s` for the square and `p` for the pan, moving the pointer every
+400 ms to keep motion mode active. Count `frame-ack` events for four
+seconds after each key. MB here estimates binary PNG data in shared
+memory from `frame-sent.bytes × 0.75`. Only names go through the PTY.
+
+| Partial | Adaptive | Square replies / MB | Pan replies / MB | Square patches |
+|---|---|---:|---:|---:|
+| Off | Off | 119 / 67.44 | 119 / 67.54 | 0/120 |
+| On | Off | 119 / 57.96 | 119 / 66.98 | 18/119 |
+| On | On | 120 / 8.25 | 120 / 67.54 | 120/120 |
+
+No pending frames were replaced. The pan took a median 4 ms to acknowledge
+in all three runs and stayed at full resolution. These single runs show
+variation in patch use on fast output. They cannot establish a throughput
+gain from adaptive resolution on local shm.
+
+### Continuous updates without input
+
+On the M1, repeat the 40 Mbit/s inline PTY test with partial updates
+enabled. Run each animation for seven seconds without pointer reports.
+Count replies and PTY bytes from seconds three through seven, after
+the two-second input hold expires. These are individual runs.
+
+| Playback detection | Adaptive resolution | Square replies / MB | Pan replies / MB |
+|---|---|---:|---:|
+| Previous inline default, off | Off | 61 / 0.042 | 25 / 19.67 |
+| On | Off | 121 / 0.082 | 25 / 19.62 |
+| On | On | 122 / 0.081 | 103 / 19.90 |
+
+With detection enabled, both scenes kept streaming beyond the input
+hold. Only the adaptive pan reduced resolution, reaching 75% at 210 ms
+and 50% at 343 ms. It returned to native resolution at 7.38 s.
+Faster links can carry more data when streaming continues. In a separate
+200 Mbit/s pan with adaptive resolution off, enabling detection increased
+replies from 61 to 112 and traffic from 47.09 to 87.20 MB.
+
+In two further runs per setting (off/on, then on/off), sample cumulative
+CPU time with macOS `ps` at seconds three and seven. Sum the differences
+for the casty sender and the Chrome process tree for the temporary
+profile, including the window host when identified. The six sampled
+PIDs stayed stable within each interval. The PTY reader and any real
+terminal rendering are excluded. Playback detection stayed on.
+
+| Scene | Adaptive | CPU seconds per 4 s | PTY replies | MB |
+|---|---|---:|---:|---:|
+| Pan | Off | 3.33, 3.33 | 22, 23 | 17.71, 18.05 |
+| Pan | On | 1.33, 1.39 | 102, 101 | 19.73, 19.42 |
+| Square | Off | 3.62, 3.62 | 89, 83 | 5.50, 5.11 |
+| Square | On | 3.64, 3.64 | 121, 121 | 0.082, 0.081 |
+
+Only the adaptive pan changed scale (100% → 75% → 50% → 100%).
+The square stayed at native resolution in every run. The two off runs
+sent seven and six full frames among the patches, unlike the preceding
+square trial. The reason for this variation is unresolved. These samples
+do not measure mobile decoding cost, battery use or displayed FPS.
+
+### Default adaptive resolution on the M1
+
+Repeat the four-second CPU sample above using a fresh profile with
+`CASTY_ADAPTIVE_RESOLUTION` unset (default on), then compare with an
+explicit `0`. Use a 16 px cell width and 100% page zoom. Test both
+40 Mbit/s and an unthrottled PTY. In the latter case the reader adds
+no artificial delay, but local output can still stall.
+
+| Link | Scene | CPU seconds off → default | Replies off → default | MB off → default |
+|---|---|---:|---:|---:|
+| 40 Mbit/s | Pan | 3.32 → 1.30 | 25 → 102 | 19.41 → 19.70 |
+| 40 Mbit/s | Square | 3.55 → 3.34 | 121 → 92 | 0.082 → 1.158 |
+| Unthrottled, isolated | Pan | 3.44 → 3.44 | 121 → 121 | 94.25 → 94.20 |
+| Unthrottled, isolated | Square | 3.59 → 3.68 | 122 → 117 | 0.082 → 3.181 |
+
+The unthrottled repeat ran after all tests finished, default first.
+Both scenes stayed at native resolution. Four full frames accounted
+for the extra square traffic even without a scale change. In an earlier
+unthrottled trial overlapping other tests, the default briefly reached
+75% in both scenes. CPU seconds went from 3.41 to 3.37 for the pan and
+3.57 to 3.72 for the square. These individual runs cannot establish
+a consistent CPU penalty or a cause for the extra full frames.
+
+At 40 Mbit/s the default pan dropped to 50% at 412 ms. The square also dropped
+to 50% late in this trial (6.69 s) and returned to native at 7.42 s.
+Scale changes require full frames, which can cost more than patching
+a small moving area. Both cases recovered after motion ended.
+
+### Native scale with adaptive resolution on and off
+
+Repeat the unthrottled square alone on the M1 with partial updates on.
+Run ON, OFF, OFF, ON twice, restarting casty for each trial. In a temporary
+copy, time the call to `adapt` with `performance.now()` and trace the
+partial update eligibility and retry timer when sending a full frame.
+All eight trials stayed at native scale for the entire animation.
+
+| Adaptive | Replies in seconds 3–7 | Sender and Chrome CPU seconds | Full frames in sample |
+|---|---|---|---|
+| On | 121, 121, 121, 121 | 3.58, 3.67, 3.68, 3.61 | 0, 0, 0, 0 |
+| Off | 117, 122, 122, 121 | 3.65, 3.58, 3.57, 3.66 | 31, 0, 0, 0 |
+
+The first 180 adaptation calls per ON trial took 0.304–0.337 ms total
+per trial including timing overhead. In the 117-reply OFF trial, two
+screencast arrivals were 139 ms apart. The later frame superseded a
+pending comparison, triggering a one-second pause in patch comparisons
+and 31 full frames (24.17 MB total traffic). The trace does not explain
+the original stall or identify the cause of the earlier four full frames.
+These trials show no consistent slowdown from enabling adaptation at
+native scale. They do not measure terminal presentation latency.
+
+### Recovery from a late comparison
+
+Run `python3 scripts/e2e/retina.py --steady --runs 2` on the M1 with
+Headless Shell 159.0.8154.112. Each run uses a new profile per setting,
+partial updates enabled and no pointer reports. The second run reverses
+the settings. Count inline bytes and simulated replies from seconds
+three through seven. On macOS the script samples `ps` CPU seconds for
+the sender, its detached host and their descendants at both boundaries.
+Check `changedPids` before comparing samples. These counts exclude the
+PTY reader, terminal rendering and SSH.
+
+With no injected delay, two runs per setting gave the following ranges.
+The process sets were stable. The square used only partial updates at
+native resolution. Only the 40 Mbit/s adaptive pan reduced resolution.
+
+| Link | Scene | Replies off → on | MB off → on | CPU seconds off → on |
+|---|---|---:|---:|---:|
+| 40 Mbit/s | Square | 120–121 → 121 | 0.081–0.082 → 0.081–0.082 | 3.52–3.75 → 3.55–3.56 |
+| 40 Mbit/s | Pan | 25 → 99–102 | 19.37–19.52 → 19.15–19.67 | 3.25–3.45 → 1.30–1.37 |
+| Unthrottled | Square | 121 → 121 | 0.081–0.086 → 0.081 | 3.48–3.59 → 3.54–3.65 |
+| Unthrottled | Pan | 121 → 121–122 | 94.25–94.30 → 94.22–95.03 | 3.50 → 3.55–3.63 |
+
+In a separate `--recovery` run the pan returned from 50% to 75% at
+1.35 s and to 100% at 2.88 s after lifting the limit. The small CPU
+differences at native resolution need more trials to separate them
+from run-to-run variation.
+
+To reproduce a single late comparison, use disposable copies of the old
+and new senders with the same script. In `lib/png-patch.js` initialize
+`let count = 0` outside the message handler and insert the following
+immediately before `const frame = decode(data)` in both copies.
+
+```js
+if (++count === 122) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 110);
+```
+
+Measure the square alone with adaptive resolution on. At 40 Mbit/s run
+old, new, new, old. Compare with one unthrottled pair. The old sender
+paused comparisons for one second on the first missed deadline.
+
+| Link | Sender | Replies | Full frames | MB | CPU seconds | Minimum scale |
+|---|---|---:|---:|---:|---:|---:|
+| 40 Mbit/s | Old | 106–107 | 21 | 5.836–5.975 | 2.17–2.30 | 50% |
+| 40 Mbit/s | New | 119 | 0 | 0.081 | 3.53–3.69 | 100% |
+| Unthrottled | Old | 120 | 30 | 23.398 | 3.52 | 100% |
+| Unthrottled | New | 121 | 3 | 2.417 | 3.49 | 100% |
+
+At 40 Mbit/s the previous full reply took longer than the delayed
+comparison. Keeping the patch saved bandwidth and maintained full
+detail, with more CPU spent rendering at native resolution. On the
+unthrottled PTY, sending a full frame was faster. The sender resumed
+patching as soon as the worker drained the obsolete result.
+
+For sustained misses, delay every comparison from number 122 by 50 ms.
+On the unthrottled PTY the new sender backed off for 500, 1000 and
+2000 ms and delivered 116 replies versus 119 previously. At 40 Mbit/s
+patches still beat full writes (82 versus 83 replies, all patches).
+Check `frame-skipped` and `patch-backoff` with `CASTY_TRACE_MOUSE=1`.
 
 ### Inside tmux
 
@@ -455,21 +712,25 @@ for the test pattern and the restored canvas.
 
 ## Adaptive motion resolution
 
-Open `casty://settings` with a fresh profile. Expand **Advanced settings**,
-check **Adaptive resolution (experimental)** and save. Verify that
-`adaptiveResolution` is a JSON boolean and stays checked on reload.
-Open another window with `CASTY_ADAPTIVE_RESOLUTION=0`. The original
+Open `casty://settings` with a fresh profile. Expand **Advanced settings**.
+Verify that **Adaptive resolution** is checked by default.
+Uncheck it and save. Verify that `adaptiveResolution` is the JSON boolean
+`false` and stays unchecked on reload.
+Open another window with `CASTY_ADAPTIVE_RESOLUTION=1`. The original
 window keeps its launch setting and the checkbox still shows the saved
 value. Restore defaults and save to remove the key.
 
 Compare `CASTY_ADAPTIVE_RESOLUTION=0` and `CASTY_ADAPTIVE_RESOLUTION=1`
 with `CASTY_TRACE_MOUSE=1`
-on a high-DPI terminal. Look for `cast-resolution` events. Verify the
+with cells at least 12 px wide and page zoom at 100%. Look for `cast-resolution` events. Verify the
 first stationary capture against a native PNG. Keep the CSS viewport,
 devicePixelRatio and click coordinates fixed throughout.
 
-For the PNG surface path, use Linux, kitty under Xvfb, a 1440 × 900 window
-and 9 × 18 cells. Run the moving canvas from `scripts/e2e/compare.py`
+The following historical PNG surface measurements predate the 1.5×
+terminal scale threshold. The original 9 × 18 cells no longer qualify.
+To exercise the same effective zoom, use 12 × 24 cells and 75% page
+zoom in a 1440 × 900 window on Linux with kitty under Xvfb.
+Run the moving canvas from `scripts/e2e/compare.py`
 with `--large --pan --fine --reps 20` and adaptation enabled. Compare
 the previous adaptive cap with the new surface at the same DPR of 1.125.
 Count visible changes over three seconds and time clicks to visible feedback.
@@ -505,7 +766,7 @@ to native resolution within 50 ms of the first reduced frame. In all runs,
 clicking (790, 590) hit the bottom-right target and the final PNG matched
 the native screenshot. Separately display all three sizes on the same
 100 × 40 cell grid in kitty 0.41.1 under Xvfb and sample all four corners.
-All three filled the grid. Check macOS Retina appearance separately.
+All three filled the grid. See the [macOS Retina checks](#macos-retina-checks-on-2x).
 
 ### Motion, queue pressure and scale recovery
 
@@ -585,7 +846,7 @@ tmux 3.5a on the server. Full payloads were 168,656–170,292 bytes.
 | kitty 0.41.1 | Passed | Passed | 23,516–23,692 | Up to one level of RGB rounding |
 | Rio 0.5.32 | Passed | Passed | 2,116–2,120 | Restored base |
 | WezTerm 20240203 | Passed | Passed | 2,888–23,528 | Restored base |
-| iTerm2 | Pending | Pending | — | Check margins and Retina scaling |
+| iTerm2 | Pending | Pending | — | [Local Retina results](#macos-retina-checks-on-2x) |
 | [Rex](https://www.superlogical.com/rex/docs/what-is-rex) | Pending | Pending | — | Check local and remote servers, detach/reattach, resizing, keyboard flags and mouse coordinates |
 | [bunterm](https://github.com/jjtseng93/buninu-linux/blob/9c61f826ae3cc3301b83943c84e09970e8aa73dc/initramfs/lib/bunterm/images.js) | Pending | Pending | — | Check the Buninu client and Android input on hardware |
 

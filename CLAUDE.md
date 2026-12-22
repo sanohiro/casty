@@ -141,9 +141,9 @@ Motion mode: on any page input (keys, clicks, scroll, drag, pointer movement,
 hints, address-bar and history navigation; noteMotion), the screencast
 is restarted (stop first: Chrome refuses a second start) as an uncapped stream
 in the capture format, and its frames are shown directly, acked after the
-write. No captures run or are shown meanwhile (running both slows both). With JPEG
-or Linux file/shm transfers, six changes at most 100 ms apart also start or
-extend motion mode for video. 2 s
+write. No captures run or are shown meanwhile (running both slows both).
+For every transport and format, six changes at most 100 ms apart also
+start or extend motion mode without input. 2 s
 after the last input or burst of changes the 1/4 detection stream returns, and once it runs one
 capture restores the exact frame (its first frame is not skipped: it may
 show a change painted after that capture). A screencast started at the same moment as a
@@ -155,11 +155,18 @@ such notifications into a full-resolution check after 110 ms, canceled by
 a regular capture or motion. Ignore the first matching echo within 100 ms
 of verification or refinement to avoid screenshot feedback.
 
-Each terminal reads `adaptiveResolution` (default false) at startup.
+Each terminal reads `adaptiveResolution` (default true) at startup.
 `CASTY_ADAPTIVE_RESOLUTION=1` or `0` overrides it for that window only.
-The settings page always edits the saved boolean. When enabled, use
-playback detection on high-DPI views within the 4096 px motion limit. Three distinct pending full frames
-displaced within 250 ms lower motion resolution to 75%, then 50%, with
+The settings page always edits the saved boolean. This setting only affects
+motion resolution when terminal scale (cell width in pixels / 8) is at
+least 1.5, effective zoom exceeds 1 and the view fits the 4096 px motion
+limit. Page zoom alone cannot qualify a smaller terminal scale.
+At native resolution skip adaptation bookkeeping unless a frame was
+displaced or an ineffective reduction still needs an idle reset.
+Only count distinct pending frames displaced during full-frame output.
+Waiting for a comparison, a patch (including overlay removal) or a size
+query does not signal full-frame congestion.
+Three such displacements within 250 ms lower motion resolution to 75%, then 50%, with
 a floor of one pixel per CSS pixel. Keep CSS viewport, DPR and Kitty placement
 fixed. Each scale transition forces a full frame, including restoration.
 At a stable scale, allow patches against the new base. Carry the transition
@@ -224,6 +231,9 @@ Optional capabilities and missing replies are advisory.
   the 1 s timeout. A 50 ms grace covers out-of-order replies and terminals that
   skip DA1 (a received cell size is always kept). tmux answers DA1 itself, so
   there the sentinel (startup only) is wrapped in passthrough for the outer terminal.
+  Keep stdin raw while Chrome starts so a late reply cannot echo onto the
+  screen. The input handler resumes reading when the first tab is ready.
+  The standalone doctor restores the previous mode after probing.
 - Each terminal is a window. A detached host starts one Chrome per profile and assigns new page targets to their originating window. Each terminal streams its own active tab directly. Closing the last window shuts down Chrome.
 - If a managed shell is installed, the daily update check runs detached. Explicitly selected shells skip installation and updates.
 
@@ -319,6 +329,8 @@ The base alternates IDs 1–2. Three opaque overlay slots independently alternat
 IDs 3/4, 5/6 and 7/8. Between multi-crop updates, retain a visible slot
 when its cached PNG bytes and cell rectangle still match exactly. Send all new placements before retiring the old ones
 in a single write with one DA1. Returning to the base only removes overlays.
+Count a deletion-only write as a `frame-sent` patch with zero images and
+zero payload bytes so the trace includes the corresponding visible change.
 A cache reset cancels outstanding comparisons.
 
 Accept opaque RGB8 with uniform None or Up filters and at most 32 MiB
@@ -356,8 +368,10 @@ queued frame is replaced. The first stationary frame is eligible again.
 Input still starts motion capture. Nested scrolling, canceled input and
 autonomous changes remain eligible, including video in a small area.
 During continuous motion, retry after 500, 1000 and then 2000 ms when
-a patch fails or three successive crops cost more time than the estimated
-transfer savings. The estimate scales the last full-frame acknowledgement
+a patch fails or three consecutive comparisons are superseded or cost
+more time than the estimated transfer savings. After three misses, a
+further expensive retry advances the backoff. A cheap result clears it.
+The estimate scales the last full-frame acknowledgement
 time by the fraction of bytes saved and includes round-trip latency.
 A gap of at least 250 ms between distinct frames from Chrome resets the
 backoff. Count changes even when a newer frame replaces them in the queue.
@@ -372,11 +386,15 @@ deadline. Expensive successful crops retain their normal cooldown.
 Measure fast output separately. After six gaps below 100 ms between frames
 ready for output, skip comparisons if the last full frame was acknowledged
 in under 8 ms inline or 5 ms over file/shm and no reply is pending.
-When a newer complete frame arrives on an idle link during a late
-comparison, skip the older PNG and send only the latest frame. Keep the
-worker running through the retry delay. After supersession or viewport
-movement, discard the outstanding result and base before accepting another
-comparison. Seed it from the latest full image. Ignore
+When a newer frame arrives during comparison on an idle link, allow half
+the last full-frame reply time for the comparison. If the last inline
+update was a patch, allow the full reply time. Until then keep only the
+newest pending frame. Once over budget, send the newest image immediately.
+Discard the stale result and base, then reuse the worker with the latest
+full image as seed. An isolated miss adds no retry delay. Viewport movement
+always cancels the comparison without counting as a miss. Trace
+`frame-skipped` with reason `superseded` for missed deadlines and
+`patch-backoff` for the reason and duration of each pause. Ignore
 replies from retired workers immediately. Ask them to close between
 operations to avoid interrupting zlib initialization on Node 24.
 LayerTree paint events can miss visible changes (see test/README.md).
@@ -393,12 +411,13 @@ for seconds. Quit collects the last reply while stdin is still raw.
 
 iTerm2: CSI 16t/14t are in points. `OSC 1337;ReportCellSize` (sent to every
 terminal; iTerm2 and WezTerm answer) adds the scale, applied only when CSI 16t
-equals the reported points. Terminal names are not checked (policy: detect by
-reply; only bcon's JPEG/file and Ghostty's pixel mouse use TERM_PROGRAM).
-It draws Kitty images from the window edge, ignoring the side margin
-((14t width - cols x cell) / 2), so cell clicks are shifted by that margin.
-The margin is a fixed preference: a window wider than its cells keeps the last
-plausible value (at most two cells).
+equals the reported points. For point-based replies outside tmux, check
+XTVERSION once at startup. [iTerm2 3.7.10 added the left margin to image
+placement](https://github.com/gnachman/iTerm2/commit/7aca7c555), so clicks
+use the text grid directly from that version onward. For older or unknown
+versions, shift clicks by half the difference between the window width and
+the text grid width. Keep the last plausible margin (at most two cells)
+when a narrower PTY leaves extra space.
 
 ### Input
 

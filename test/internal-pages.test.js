@@ -188,7 +188,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await until(() => js('document.forms.settings.media.checked'), 'toggle media with the keyboard');
   await click('summary');
   const adaptive = 'document.forms.settings.adaptiveResolution.checked';
-  assert.equal(await js(adaptive), false);
+  assert.equal(await js(adaptive), true);
   await fill('[name=appearance]', 'dark');
   await click('[name=adaptiveResolution]');
   assert.equal(await js('document.forms.settings.minimizeBackgroundTabs.checked'), false);
@@ -206,7 +206,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(read('config').language, 'ja-JP');
   assert.equal(read('config').media, true);
   assert.equal(read('config').appearance, 'dark');
-  assert.equal(read('config').adaptiveResolution, true);
+  assert.equal(read('config').adaptiveResolution, false);
   assert.equal(read('config').minimizeBackgroundTabs, true);
 
   const tabs = async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).filter(tab => tab.type === 'page');
@@ -276,9 +276,9 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   address('casty://settings');
   await page('Settings');
   await until(async () => !(await disabled('#defaults')), 'settings ready');
-  assert.equal(await js(adaptive), true);
-  await click('#defaults');
   assert.equal(await js(adaptive), false);
+  await click('#defaults');
+  assert.equal(await js(adaptive), true);
   assert.equal(await js("document.querySelector('[name=homeUrl]').value"), 'https://github.com/sanohiro/casty');
   assert.equal(read('config').homeUrl, 'casty://bookmarks');
   await click('#save');

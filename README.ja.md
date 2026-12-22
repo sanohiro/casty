@@ -12,7 +12,7 @@ casty は w3m や lynx のようなテキストブラウザではありません
 
 - **[キーボード入力](#キーバインド)** — Kitty Keyboard Protocol（KKP）のキーイベントに対応する端末では、長押しや同時押し、キーを離した瞬間もページに伝わります。
 - **[部分転送](#画像転送方式の選択)** — 文字入力などで画面の一部だけが変わると、PNG の転送量を抑えられます。スクロール時は全画面を送ります。
-- **[動的解像度](#画像転送方式の選択)（試作・既定でオフ）** — 高 DPI 環境で転送が追いつかないときだけ解像度を下げ、動きが止まると元に戻します。
+- **[動的解像度](#画像転送方式の選択)（既定でオン）** — 画像転送が追いつかないときに一時的に解像度を下げ、動きを滑らかに保ちます。
 - **[アドレスバー](#アドレスバー)** — 最近開いた URL を補完できます。`/` でコマンドを探し、`/zoom` でタブごとに倍率を変えられます。
 
 **2.0** は開発版で追加した機能です。試すには[ソースからインストール](#インストール)してください。
@@ -272,7 +272,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
   "searchUrl": "https://www.google.com/search?q=",
   "transport": "auto",
   "format": "auto",
-  "adaptiveResolution": false
+  "adaptiveResolution": true
 }
 ```
 
@@ -286,7 +286,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `appearance` **2.0** | ページとタブの配色（`light`、`dark`）。`auto` は端末の配色に従います。判定できない場合はタブを明るい配色にし、ページにはブラウザの既定値を使います。 | `auto` |
 | `transport` | 画像転送方式: `auto`, `shm`, `file`, `inline` | `auto` |
 | `format` | キャプチャ形式: `auto`, `png`, `jpeg`（JPEG は bcon の file / shm 転送のみ。他は PNG） | `auto` (bcon の file / shm 転送では JPEG と PNG を自動切替、それ以外は PNG) |
-| `adaptiveResolution` **2.0** | 高 DPI 環境で転送が追いつかないときに一時的に解像度を下げ、動きが止まると元に戻す（実験的） | `false` |
+| `adaptiveResolution` **2.0** | 端末の表示倍率が1.5倍以上で転送が追いつかないときに一時的に解像度を下げ、動きが止まると元に戻す | `true` |
 | `minimizeBackgroundTabs` **2.0** | 非表示タブのアニメーションを抑える。サイトによっては動画・通話・ゲームも止まる。新しいウィンドウから適用（実験的） | `false` |
 | `mouseMode` | ポインターの移動をホバーとドラッグの両方で送信（`1003`）、またはドラッグ中だけ送信（`1002`）。クリックとスクロールはどちらでも使えます。 | `1003` |
 | `scrollStep` | スクロール1回あたりの量: `line`（端末1行分、トラックパッド向け）、`notch`（100 px、マウスホイール向け）、`auto` | `auto`（Option 変換が有効なら `line`、無効なら `notch`。macOS では既定で有効） |
@@ -303,8 +303,9 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 | `inline` | 画像を端末に直接送ります。 |
 
 - SSH 接続では、SSH 先の Zellij または Herdr 内で casty を実行する場合を除き、設定にかかわらず `inline` を使います。[SSH の検証結果](test/README.md#ssh-and-multiplexers)
+- **2.0** 動画やゲームで画面が頻繁に変わる間は、操作を止めても連続描画が続きます。動的解像度がオフでも、SSH 接続でも有効です。
 - **2.0** `inline`・`file`・`shm` では、負荷を減らせると判断したときに PNG の変更部分だけを送ります。古い表示が残る場合は `CASTY_PARTIAL=0 casty` を試してください。[検証結果](test/README.md#partial-png-updates)
-- **2.0** `casty://settings` の **Advanced settings → Adaptive resolution (experimental)** で有効にできます。ページのレイアウトとズーム倍率は変わりません。動いている間は文字がぼやけることがあります。起動時に `CASTY_ADAPTIVE_RESOLUTION=1`（有効）または `0`（無効）を指定すると、そのウィンドウだけ保存した設定より優先されます。
+- **2.0** 端末の表示倍率が1.5倍以上（文字セル幅が12px以上）では、画面が動く間に文字が一時的にぼやけることがあります。ページのレイアウトとズーム倍率は変わりません。鮮明さを優先するには、`casty://settings` の **Advanced settings → Adaptive resolution** のチェックを外してください。起動時に `CASTY_ADAPTIVE_RESOLUTION=0`（オフ）または `1`（オン）を指定すると、そのウィンドウだけ設定を変更できます。
 - `CASTY_TRANSPORT` は保存した設定より優先されます。方式を直接指定すると、失敗しても別の方式に切り替わりません。
 - 起動できない場合は `CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
 

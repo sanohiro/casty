@@ -419,6 +419,69 @@ test('a late comparison yields to the latest frame and reuses its worker with a 
   });
 });
 
+test('an isolated late comparison retries immediately, repeated misses back off until a cheap patch', async t => {
+  const post = t.mock.method(Worker.prototype, 'postMessage');
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setDisplaySize(20, 10);
+    let index = 0;
+    const edit = () => noisePng(17, 200, 100, pixels => { pixels[1] = ++index; });
+    const send = () => frameOutput(kitty, edit(), false, () => { now += 40; });
+    async function miss() {
+      assert.equal(captureStdout(() => kitty.sendFrame(edit())), '');
+      const worker = post.mock.calls.at(-1).this;
+      worker.ref();
+      const stale = once(worker, 'message');
+      now += 41;
+      const latest = edit();
+      assert.ok(captureStdout(() => kitty.sendFrame(latest)).includes(latest.slice(0, 128)));
+      now += 40;
+      kitty.frameAcknowledged();
+      await stale;
+    }
+    try {
+      await send();
+      await miss();
+      assert.match(await send(), /z=1/);
+      for (let i = 0; i < 3; i++) await miss();
+      // Keep the source active throughout the 500 ms interval.
+      for (let i = 0; i < 3; i++) {
+        assert.doesNotMatch(await send(), /z=1/);
+        now += 120;
+      }
+      assert.match(await send(), /z=1/);
+      await miss();
+      assert.match(await send(), /z=1/);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('inline patches keep a full reply budget even after removing the last overlay', async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setDisplaySize(20, 10);
+    const edit = i => noisePng(17, 200, 100, pixels => { pixels[1] = i; });
+    try {
+      await frameOutput(kitty, edit(0), false, () => { now += 100; });
+      assert.match(await frameOutput(kitty, edit(1)), /z=1/);
+      assert.doesNotMatch(await frameOutput(kitty, edit(0)), /a=T/);
+      assert.equal(captureStdout(() => {
+        kitty.sendFrame(edit(2));
+        now += 60;
+        assert.equal(kitty.sendFrame(edit(3)), false);
+        now += 30;
+        assert.equal(kitty.sendFrame(edit(4)), false);
+      }), '');
+      now += 10;
+      const latest = edit(5);
+      assert.ok(captureStdout(() => kitty.sendFrame(latest)).includes(latest.slice(0, 128)));
+      kitty.frameAcknowledged();
+    } finally { kitty.cleanup(); }
+  });
+});
+
 test('inline diagnostics time the two outstanding frames in order and keep the newest queue time', () => {
   const dir = mkdtempSync(join(tmpdir(), 'casty-frame-trace-'));
   try {
@@ -447,6 +510,34 @@ test('inline diagnostics time the two outstanding frames in order and keep the n
     assert.deepEqual(events.filter(e => e.event === 'frame-ack').map(e => e.wait), [45, 40, 10]);
     assert.deepEqual(events.filter(e => e.event === 'frame-sent').map(e => e.queueMs), [0, 0, 15]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('restoring the base by removing overlays records a zero-byte frame', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'casty-restore-trace-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const base = separatedPng();
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { readFileSync } from 'node:fs';
+    import * as kitty from '${moduleUrl.href}';
+    ${frameOutput}
+    kitty.setDisplaySize(40, 10);
+    const [base, edit] = JSON.parse(readFileSync(0, 'utf8'));
+    for (const frame of [base, edit, base]) await frameOutput(kitty, frame);
+    kitty.cleanup();
+  `], {
+    input: JSON.stringify([base, separatedPng(3)]),
+    env: { ...process.env, TMUX: '', CASTY_PARTIAL: '1', CASTY_TRANSPORT: 'inline',
+      CASTY_TRACE_MOUSE: '1', CASTY_TRACE_DIR: dir },
+  });
+  assert.equal(child.status, 0, child.stderr.toString());
+  const events = readFileSync(join(dir, readdirSync(dir).find(f => f.endsWith('.jsonl'))), 'utf8')
+    .trim().split('\n').map(line => JSON.parse(line));
+  const frames = events.filter(e => e.event === 'frame-sent');
+  assert.deepEqual(frames.map(e => e.images), [1, 3, 0]);
+  assert.equal(frames[2].bytes, 0);
+  assert.equal(frames[2].fullBytes, base.length);
+  assert.equal(frames[2].patch, true);
 });
 
 test('scrolling supersedes a pending comparison and survives a held output queue', async () => {
@@ -695,6 +786,28 @@ test('resolution feedback counts only distinct frames displaced by slow output',
         kitty.holdFrames();
         assert.equal(kitty.sendFrame('during query'), false);
       });
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('queued patches and overlay removal do not signal full-frame pressure', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setDisplaySize(20, 10);
+    const edit = i => noisePng(17, 200, 100, pixels => { pixels[1] = i; });
+    try {
+      await frameOutput(kitty, edit(0));
+      await frameOutput(kitty, edit(1));
+      await frameOutput(kitty, edit(0));
+      // Replay the two cached states without acknowledging either.
+      const out = captureStdout(() => {
+        kitty.sendFrame(edit(1));
+        kitty.sendFrame(edit(0));
+        assert.equal(kitty.sendFrame(edit(2)), false);
+        assert.equal(kitty.sendFrame(edit(3)), false);
+      });
+      assert.equal(out.split(DA1).length, 3);
+      assert.match(out, /z=1/);
+      assert.match(out, /a=d,d=i/);
     } finally { kitty.cleanup(); }
   });
 });

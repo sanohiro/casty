@@ -41,8 +41,8 @@
               <p id="format-help" class="hint">With local bcon file or shared memory transfer, Automatic and JPEG use JPEG during motion and PNG when idle. Choose PNG for lossless motion. Other terminals and all inline transfers use PNG.</p>
             </div>
           </div>
-          <label class="check"><input type="checkbox" name="adaptiveResolution" aria-describedby="resolution-help">Adaptive resolution (experimental)</label>
-          <p id="resolution-help" class="hint">On high-DPI displays, lower resolution during motion if image transfer falls behind. Page zoom stays fixed. Full resolution returns when motion stops.</p>
+          <label class="check"><input type="checkbox" name="adaptiveResolution" aria-describedby="resolution-help">Adaptive resolution</label>
+          <p id="resolution-help" class="hint">On by default. At terminal scales of 1.5× or higher, casty can lower resolution when image transfer falls behind. Text may soften during motion. Full detail returns when motion stops. Page zoom stays fixed.</p>
           <label class="check"><input type="checkbox" name="minimizeBackgroundTabs" aria-describedby="background-help">Reduce background tab rendering (experimental)</label>
           <p id="background-help" class="hint">In new casty windows, hide inactive tabs from sites to pause animations. Sites may pause games, video or calls.</p>
           <label>Mouse tracking<select name="mouseMode" aria-describedby="mouse-help"><option value="1003">Hover and drag (recommended)</option><option value="1002">Drag only</option></select></label>

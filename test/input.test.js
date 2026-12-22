@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cellToPixel, pixelToViewport, setImageShift } from '../lib/input.js';
+import { cellToPixel, imagesUseGridMargin, pixelToViewport, setImageShift } from '../lib/input.js';
 import { toURL } from '../lib/urlbar.js';
 import { HistorySwipe, WheelAxis } from '../lib/swipe.js';
 
@@ -52,7 +52,17 @@ test('terminal cells map to CSS coordinates before and after a font-size change'
   assert.deepEqual(cellToPixel(26, 12, 16, 32, 2), { x: 204, y: 168 });
   assert.deepEqual(pixelToViewport(403, 354, 30, 2), { x: 201.5, y: 162 });
   assert.deepEqual(pixelToViewport(409, 354, 30, 2), { x: 204.5, y: 162 });
-  // iTerm2 draws the image 10 device px left of its text grid
+});
+
+test('iTerm2 includes the grid margin when placing images from 3.7.10 onward', () => {
+  for (const version of ['iTerm2 3.7.9', 'iTerm2 3.6.12', 'other 3.7.10', undefined]) {
+    assert.equal(imagesUseGridMargin(version), false);
+  }
+  for (const version of ['iTerm2 3.7.10', 'iTerm2 3.8.0', 'iTerm2 4.0.0']) {
+    assert.equal(imagesUseGridMargin(version), true);
+  }
+  assert.equal(cellToPixel(26, 12, 20, 44, 2.5).x, 204);
+  // Older versions draw the image 10 device px left of this text grid.
   setImageShift(10);
   try { assert.deepEqual(cellToPixel(26, 12, 20, 44, 2.5), { x: 208, y: 184.8 }); }
   finally { setImageShift(0); }
