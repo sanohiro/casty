@@ -142,6 +142,42 @@ test('input preserves button holds, short drags, event ordering, and address-bar
   execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
 });
 
+test('stop restores the committed URL and crash recovery waits for an explicit reload', () => {
+  const source = `
+    import assert from 'node:assert/strict';
+    import { EventEmitter } from 'node:events';
+    import { setImmediate as turn } from 'node:timers/promises';
+    import { startInputHandling } from ${JSON.stringify(new URL('../lib/input.js', import.meta.url).href)};
+    process.stdout.write = () => true;
+    process.stdin.setRawMode = () => {};
+    const client = new EventEmitter();
+    const calls = [];
+    client.send = async method => { calls.push(method); return { entries: [] }; };
+    const bar = startInputHandling(client, 10, 20, 1, {'alt+l':'url_bar'}, () => {}, () => {});
+    async function command(text) {
+      process.stdin.emit('data', Buffer.from('\\x1bl'));
+      await turn();
+      process.stdin.emit('data', Buffer.from(text + '\\r'));
+      await turn();
+    }
+    const frame = { id: 'main', url: 'https://example.org/' };
+    client.emit('Page.frameNavigated', { frame });
+    await command('/stop');
+    assert.ok(calls.includes('Page.stopLoading'));
+    assert.equal(bar.loading, false);
+    assert.equal(bar.currentUrl, frame.url);
+    client.emit('Inspector.targetCrashed');
+    assert.match(bar._status, /crashed/);
+    assert.ok(!calls.includes('Page.reload'));
+    await command('/reload');
+    assert.equal(calls.at(-1), 'Page.reload');
+    client.emit('Page.frameNavigated', { frame });
+    assert.equal(bar._status, null);
+    process.exit(0);
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
+});
+
 test('page dialogs can be read and answered while page input is blocked', () => {
   const source = `
     import assert from 'node:assert/strict';
