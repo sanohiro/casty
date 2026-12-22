@@ -83,7 +83,7 @@ lib/chrome.js        Chrome binary detection and process launch
 lib/window-host.js   Shared Chrome lifetime, tab ownership, media and settings writes
 lib/window-session.js Private terminal-to-host socket and per-tab CDP routing
 lib/downloads.js     Host-side renaming of GUID-named downloads, safe file names
-lib/save-page.js     /pdf and /shot: whole-page PDF and PNG
+lib/save-page.js     /pdf, /shot and /mhtml page exports
 lib/upload.js        Upload dialog paths: completion, wildcards and checks
 lib/media.js         Camera/mic capture via ffmpeg, WebSocket relay to pages
 lib/terminal-input.js  Window-level terminal input decoding, paste and clipboard replies
@@ -400,7 +400,16 @@ plausible value (at most two cells).
 - `/pdf` reads `Page.printToPDF` as a stream and counts page objects for the
   status line (CDP reports no page count; headless has no PDF viewer for a
   preview). `/shot` uses `captureBeyondViewport` through the viewport queue,
-  with rendering paused
+  with rendering paused. `/mhtml` writes the complete `Page.captureSnapshot`
+  response to a newly claimed file. Large archives consume memory in one go.
+- `/touch` uses single-touch emulation per page. Scale touch points like
+  mouse coordinates. Cancel a held gesture on tab, focus or geometry changes.
+- `/drop` asks for a target and then a single path. Drag events take CSS
+  pixels directly. Recheck the hit node before drag entry and drop. Navigation,
+  hiding the tab or resizing cancels the prompt. A changing page may reject
+  the drop, and CDP does not atomically bind a drop to a DOM node.
+- `/stop` calls `Page.stopLoading`. On `Inspector.targetCrashed`, discard
+  pending input and offer `/reload`. The existing stream resumes after reload.
 - Esc also calls `exitFullscreen` (headless has no browser UI to do it)
 - The emulated screen equals the viewport (headless default screen is tiny,
   which breaks fullscreen players and looks like headless)

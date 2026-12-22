@@ -91,7 +91,7 @@ test('Tab completes an upload path, lists the matches and steps through them', a
   } finally { process.stdout.write = write; }
 });
 
-test('the address bar turns /pdf and /shot into commands', async () => {
+test('the address bar recognizes exact page save commands', async () => {
   const write = process.stdout.write;
   process.stdout.write = () => true;
   try {

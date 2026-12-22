@@ -529,7 +529,7 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
-  await t.test('/pdf and /shot save the whole page under a safe name', async () => {
+  await t.test('/pdf, /mhtml and /shot save the whole page under a safe name', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'casty-save-test-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
     const loaded = once(client, 'Page.loadEventFired');
@@ -668,6 +668,14 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       bar.receive('\r');
       await until(async () => await evaluate('!!dropped'));
       assert.deepEqual(await evaluate('dropped'), [102, 84, 'drop.txt']);
+      await chooseDrop();
+      await evaluate(`window.dropped = null;
+        const overlay = document.createElement('div');
+        overlay.style = 'position:fixed;inset:0';
+        document.body.append(overlay); true`);
+      bar.receive('\r');
+      await until(() => bar._status?.includes('Drop target changed'));
+      assert.equal(await evaluate('dropped'), null);
       await chooseDrop();
       await navigate();
       assert.equal(bar.hasDialog, false);
