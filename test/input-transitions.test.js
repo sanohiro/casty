@@ -1024,3 +1024,34 @@ test('a letter release can pass matching wheel ticks under pressure, but presses
     ['rawKeyDown', 'd'], [45, 100], ['keyUp', 'd'], [55, 100],
   ]);
 }));
+
+test('short pointer movements get one early follow-up before steady throttling', () => terminal(async () => {
+  const { mock } = await import('node:test');
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+  const { events } = tab();
+  const move = async x => {
+    input('\x1b[<35;' + x + ';6M');
+    await turn();
+  };
+  const positions = () => events.filter(e => e.type === 'mouseMoved').map(e => e.x);
+  await move(5);
+  mock.timers.tick(4);
+  await move(6);
+  await move(7);
+  mock.timers.tick(3);
+  assert.deepEqual(positions(), [45]);
+  mock.timers.tick(1);
+  await turn();
+  assert.deepEqual(positions(), [45, 65]);
+  await move(8);
+  mock.timers.tick(15);
+  assert.deepEqual(positions(), [45, 65]);
+  mock.timers.tick(1);
+  await turn();
+  assert.deepEqual(positions(), [45, 65, 75]);
+  mock.timers.tick(200);
+  await move(9);
+  await move(10);
+  mock.timers.tick(8);
+  assert.deepEqual(positions(), [45, 65, 75, 85, 95]);
+}));
