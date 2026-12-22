@@ -321,7 +321,8 @@ and then the thirds. Try the larger remaining area first. Keep an
 entire axis if the pixels do not divide evenly across the grid.
 
 Send the original PNG above 50% combined cell-aligned area inline or
-25% over file/shm, or if estimated savings fall below 10% including
+25% over file/shm (37.5% when the image does not divide evenly into
+the grid and the last full reply took at least 16 ms), or if estimated savings fall below 10% including
 96 bytes per image. Reconstruct only the first row of each crop using
 cached spans of up to three preceding base rows. Reuse the decode buffer
 for packing crops. Transfer the resulting PNG buffers directly to the

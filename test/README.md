@@ -1328,3 +1328,17 @@ Verify the bytes are identical outside the timed region.
 This prototype extracted a single known response shape. It omitted
 general CBOR routing, terminal output, concurrent tabs and inline encoding.
 Keep the WebSocket path until a streaming comparison covers those costs.
+
+### Fractional cell strips
+
+On Linux with Chrome Headless Shell 159 and kitty under Xvfb, use the
+1440 × 900 animated patch comparison with a horizontal CSS gradient
+(`linear-gradient(to right,#125,#de9)`) filling the viewport. In disposable
+copies fix the motion surface to one pixel per CSS pixel at DPR 1.125.
+At 1280 × 783 on 160 × 49 cells, a 32vw × 48vh panel requires a 52-column
+strip covering all rows. Keep mouse tracing on for both copies. Run the
+candidate, baseline, baseline and candidate with 14 clicks per run and
+three seconds of marker sampling. The 25% local cutoff gave 39.7 and 38.3
+visible changes/s with median clicks of 137.0 and 131.2 ms. Allowing 37.5%
+after slow full replies gave 58.3 and 50.6 changes/s with 104.3 and
+112.1 ms. These runs isolate the reduced surface and exclude scale changes.
