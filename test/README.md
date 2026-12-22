@@ -1090,3 +1090,20 @@ With `minimizeBackgroundTabs` enabled, repeat the Ctrl+T counter test
 and switch back using Alt+Up. On Headless Shell 140 and 159 the callback
 counts were 60, 0 and 60 per second. Both reported hidden in the background.
 Only 159 reported loss of focus. Check visibility rather than focus alone.
+
+For a local CBOR comparison, run a 1920×1080 target in Chrome 159 with
+both endpoints enabled. Fill a canvas with seeded opaque colored squares.
+Alternate order for 24 fast PNG screenshots after four warm-ups. Compare
+a direct page WebSocket plus Base64 decoding with a host reading CBOR
+and sending the binary PNG over a Unix socket to a separate Node process.
+Verify the bytes are identical outside the timed region.
+
+| Square side | PNG bytes | Direct median / P95 ms | CBOR relay median / P95 ms |
+|---|---:|---:|---:|
+| 100 px | 35,974 | 50.19 / 51.13 | 49.75 / 50.79 |
+| 8 px | 167,962 | 50.58 / 51.65 | 49.40 / 51.39 |
+| 2 px | 1,878,716 | 64.03 / 74.48 | 55.23 / 65.64 |
+
+This prototype extracted a single known response shape. It omitted
+general CBOR routing, terminal output, concurrent tabs and inline encoding.
+Keep the WebSocket path until a streaming comparison covers those costs.
