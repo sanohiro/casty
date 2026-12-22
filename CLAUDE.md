@@ -388,6 +388,12 @@ plausible value (at most two cells).
 - OSC 52 clipboard reads allow time for terminal permission prompts without blocking input.
 - Printable ASCII is sent as key events (US-layout virtual key codes) so page
   shortcuts see keydown; other text uses `Input.insertText`
+- Command choices share the address row so they remain visible over Kitty
+  images. Keep the typed text separate from the highlighted command and
+  the history preview. A terminal process retains up to 100 recent HTTP(S)
+  addresses from committed main-frame and same-document navigation. Skip
+  userinfo, strip queries and fragments, and require a path prefix before
+  previewing a path. Completion performs no CDP calls or disk reads.
 - Page search (Alt+S) is append-only editing in the address bar with a drawn
   caret, since frames keep arriving and move the terminal cursor. Each change
   runs `window.find()` from the start of the current match (headless has no
