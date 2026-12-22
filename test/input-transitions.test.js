@@ -1006,3 +1006,21 @@ test('a split focus report after a tab change releases the original pane drag', 
   assert.equal(tabs.releaseOwners.size, 0);
   assert.equal(first.events.filter(e => e.type === 'mouseReleased').length, 1);
 }));
+
+test('a letter release can pass matching wheel ticks under pressure, but presses stay ordered', () => terminal(async () => {
+  let unblock;
+  const { events } = tab({ keyboardFlags: 31 }, async (_, p) => {
+    if (!unblock && p.type === 'mouseWheel') await new Promise(resolve => { unblock = resolve; });
+  });
+  const wheel = '\x1b[<65;5;6M';
+  input('\x1b[119u' + wheel);
+  await turn();
+  input(wheel + '\x1b[119;1:3u' + wheel + '\x1b[100u' + wheel + '\x1b[100;1:3u\x1b[<65;6;6M');
+  unblock();
+  await turn();
+  assert.deepEqual(events.filter(e => e.type && e.type !== 'char').map(e =>
+    e.type === 'mouseWheel' ? [e.x, e.deltaY] : [e.type, e.key]), [
+    ['rawKeyDown', 'w'], [45, 100], ['keyUp', 'w'], [45, 200],
+    ['rawKeyDown', 'd'], [45, 100], ['keyUp', 'd'], [55, 100],
+  ]);
+}));

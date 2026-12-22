@@ -10,6 +10,7 @@ export function stats(values) {
     samples: n, missed: values.length - n,
     median: n ? (sorted[(n - 1) >> 1] + sorted[n >> 1]) / 2 : null,
     p95: n >= 20 ? sorted[Math.ceil(n * .95) - 1] : null,
+    p99: n >= 100 ? sorted[Math.ceil(n * .99) - 1] : null,
     max: sorted.at(-1) ?? null,
   };
 }
