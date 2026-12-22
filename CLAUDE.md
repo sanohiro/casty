@@ -292,8 +292,9 @@ terminal input delay with PNG work. End it with the frame, on cancellation
 or after 16 ms. Resize retains its own 300 ms deadline.
 The first paint, JPEGs and
 unsupported PNGs go through whole. `CASTY_PARTIAL=0` disables comparisons.
-The base alternates IDs 1–2. Up to three opaque overlays alternate between
-IDs 3/5/7 and 4/6/8. Send all new placements before retiring the old ones
+The base alternates IDs 1–2. Three opaque overlay slots independently alternate
+IDs 3/4, 5/6 and 7/8. Between multi-crop updates, retain a visible slot
+when its cached PNG bytes and cell rectangle still match exactly. Send all new placements before retiring the old ones
 in a single write with one DA1. Returning to the base only removes overlays.
 A cache reset cancels outstanding comparisons.
 

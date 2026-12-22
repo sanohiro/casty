@@ -596,6 +596,26 @@ CPU rising from 51 to 240 ms as more comparisons ran. Row stayed at 60
 and output fell from 849311 to 96257 bytes. Camera pan stayed at 21 and
 CPU fell from 84 to 44 ms. These runs exclude SSH and the display.
 
+### Retaining unchanged overlays
+
+Use the same canvas and eight variants. Shift two 360 × 160 regions
+starting at (20,20) and (1400,860) right by 10 px relative to the base.
+Move one orange square from (640,500) as above. For the control, add the
+variant index to both region shifts. Replay inline at 5 Mbit/s with 20 ms
+reply delay after the write and 750 ms for the initial frame to settle.
+Exclude the base and count bytes written and replies within two seconds.
+Run in ABBA order against 53267bd.
+
+| Scene | Previous bytes | Retaining overlays | Replies before → after |
+|---|---:|---:|---:|
+| Fixed regions, moving square | 1,246,689–1,268,277 | 51,858 | 57 → 60 |
+| All moving | 1,256,701 | 1,256,425–1,256,721 | 55 → 55 |
+
+The sender still prepares the crops. CPU time for the fixed regions was
+266–277 ms before and 271–284 ms after. This simulated link excludes
+SSH encryption and terminal rendering. The approach is inspired by
+[terminal-browser's live patches](https://github.com/zenbu-labs/terminal-browser/blob/ee7d73e5062ee868da2510fcde5531f4a59c0295/pixel/engine/crates/pixel-kitty/src/present/transmit_strategy.rs).
+
 ### Worker and local transport measurements
 
 Use the [game and UI replay](#game-and-ui-replay) inputs below. On Linux
