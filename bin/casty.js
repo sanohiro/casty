@@ -53,7 +53,8 @@ Key bindings:
   Ctrl+Q           Close this window and its tabs
 
 Address bar:
-  Type a URL or search query, then Enter
+  Type a URL or search query, then Enter. Right or Tab accepts a suggestion.
+  /                List commands (Up/Down to select, Tab to complete)
   /b               Open casty://bookmarks
   /b query         Open the first matching bookmark
   /zoom 125        Set tab zoom (50–200%, +, -, reset)
@@ -76,7 +77,7 @@ if (!process.env.NODE_DISABLE_COMPILE_CACHE && !process.env.NODE_V8_COVERAGE &&
 const [
   { loadConfig },
   { findChrome },
-  { toURL },
+  { toURL, ZOOM_LEVELS },
   { setupPage, startScreencast, stopScreencast },
   kitty,
   { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, setImageShift },
@@ -471,10 +472,9 @@ async function main() {
   function zoomTab(tab, value) {
     return changeView(async () => {
       if (tab !== active) return;
-      const levels = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
       const current = tab.percent ?? 100;
-      const percent = value === '+' ? levels.find(n => n > current) ?? current
-        : value === '-' ? levels.findLast(n => n < current) ?? current
+      const percent = value === '+' ? ZOOM_LEVELS.find(n => n > current) ?? current
+        : value === '-' ? ZOOM_LEVELS.findLast(n => n < current) ?? current
         : value === 'reset' ? 100 : value ? Number(value.replace('%', '')) : current;
       if (percent !== current && percent >= 50 && percent <= 200) {
         const previous = tab.view;

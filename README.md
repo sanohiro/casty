@@ -155,6 +155,10 @@ A Mac sends Option as characters (Option+L is `¬`), which casty on a remote hos
 
 ### Address Bar
 
+Press **Alt+L** and type `/` to list commands. Keep typing to filter, use **↑/↓** to select, then **Enter** to run or **Esc** to cancel. **Tab** or a click fills in a command. Type `/zoom` followed by a space for zoom levels.
+
+**→** or **Tab** accepts a faint address suggestion. **Enter** alone uses only what you typed. Suggestions come from recent HTTP(S) pages in this window and disappear when you close it. Type the start of a path to suggest it. Credentials, queries and fragments are excluded.
+
 Use `/stop` to stop loading or `/reload` to reload the tab. After a page crash, casty waits for you to reload.
 
 Use `/touch` to toggle single-finger taps and drags with the left mouse button in this tab. Modified clicks and the wheel keep their usual behavior.
