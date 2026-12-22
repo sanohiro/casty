@@ -397,7 +397,8 @@ plausible value (at most two cells).
 - Merge wheel deltas only within the same terminal cell, modifier state and age limit.
   Queue the final throttled hover before a page mouse press.
   Count clicks at arrival so CDP stalls cannot manufacture double clicks.
-  Terminal blur cancels outstanding drags, including those owned by hidden tabs.
+  Request focus events independently of keyboard flags. Terminal blur resets
+  the wheel gesture and cancels drags, including those owned by hidden tabs.
 - OSC 52 clipboard reads allow time for terminal permission prompts without blocking input.
 - Printable ASCII is sent as key events (US-layout virtual key codes) so page
   shortcuts see keydown; other text uses `Input.insertText`

@@ -147,6 +147,14 @@ takes focus while the check runs. Screenshots and reports go to `outDir`.
 
 ### Inside tmux
 
+To check focus reports, press a mouse button in the page, switch panes
+using a tmux key binding and release in the other pane. Check the first
+pane for a single release without a click. With tmux 3.5a and 3.7c in a
+Linux PTY, switching panes emitted focus out and in only with
+`set -s focus-events on`. The casty input handler released the held button
+once with that setting (mock CDP). Chrome pointer capture is covered by
+`test/headless.test.js`.
+
 `--wrap tmux` (checks and actions) runs casty in a private tmux server with
 `allow-passthrough on`; `--tmux-conf 'set -g x y; ...'` adds options, e.g.
 `set -s set-clipboard on; set -s get-clipboard request` for OSC 52 reads on

@@ -983,3 +983,26 @@ test('changing wheel targets preserves return trips but bounds a stalled burst',
   await turn();
   assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => e.x), [45, 115, 45, 475, 485, 495]);
 }));
+
+test('focus reports break wheel gestures even without Kitty key events', () => terminal(async () => {
+  const { events } = tab();
+  input('\x1b[<65;5;6M\x1b[O\x1b[I\x1b[<67;5;6M');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => [e.deltaX, e.deltaY]), [[0, 100], [100, 0]]);
+}));
+
+test('a split focus report after a tab change releases the original pane drag', () => terminal(async () => {
+  const tabs = { releaseOwners: new Map(), row: () => 0 };
+  const first = tab({ tabs }), next = tab({ tabs });
+  next.bar.setActive(false);
+  input('\x1b[<0;5;6M');
+  await turn();
+  input('\x1b[');
+  first.bar.setActive(false);
+  next.bar.setActive(true);
+  input('O\x1b[I');
+  await turn();
+  assert.equal(next.text(), '');
+  assert.equal(tabs.releaseOwners.size, 0);
+  assert.equal(first.events.filter(e => e.type === 'mouseReleased').length, 1);
+}));

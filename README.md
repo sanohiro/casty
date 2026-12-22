@@ -100,6 +100,8 @@ set -g allow-passthrough on
 set -s extended-keys on
 ```
 
+To cancel a drag when switching panes, also add `set -s focus-events on`.
+
 Reload the configuration and reconnect to tmux. If both shortcuts still send Enter, try `tmux -T extkeys attach` in bcon or WezTerm. For kitty and Rio, add [terminal key mappings](test/README.md#modified-enter-in-tmux).
 
 **Alt+C** needs a terminal that accepts OSC 52 writes. For **Ctrl+V**, check `tmux -V` and add the settings for your version.
