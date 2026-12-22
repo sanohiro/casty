@@ -208,10 +208,15 @@ test('doctor checks inline graphics independently from SSH selection and reports
   const home = mkdtempSync(join(tmpdir(), 'casty-probes-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const stub = String.raw`
+    import { writeSync } from 'node:fs';
     const { stdin, stdout } = process;
     stdin.isTTY = stdout.isTTY = true;
+    stdin.isRaw = !!process.env.REPLY;
     stdin.setRawMode = raw => { stdin.isRaw = raw; };
     const write = stdout.write.bind(stdout);
+    process.on('beforeExit', () => {
+      process.once('exit', () => writeSync(1, 'Raw mode at exit ' + stdin.isRaw));
+    });
     stdout.write = data => {
       if (!data.startsWith('\x1b')) return write(data);
       let reply;
@@ -231,6 +236,7 @@ test('doctor checks inline graphics independently from SSH selection and reports
     const result = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(stub), 'bin/casty.js', 'doctor'],
       { env, encoding: 'utf8', timeout: 5000 });
     assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes('Raw mode at exit ' + !!REPLY), result.stdout);
     assert.match(result.stdout, /Kitty keyboard +flags 31/);
     assert.match(result.stdout, /Image transfer +inline/);
     assert.match(result.stdout, /zoom 1.25x/);

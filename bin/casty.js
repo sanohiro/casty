@@ -121,6 +121,10 @@ try {
 
 // Disconnect this window and restore its terminal even on an early exit.
 let windowPeer, restoreDisplay;
+const initialRaw = options.doctor && !!process.stdin.isRaw;
+function restoreInputMode() {
+  if (!options.doctor || !!process.stdin.isRaw !== initialRaw) process.stdin.setRawMode(initialRaw);
+}
 let keyboardFlags = 0;
 const followTheme = config.appearance === 'auto';
 let scheme = followTheme ? null : config.appearance;
@@ -131,7 +135,7 @@ process.on('exit', () => {
   // Reset to the terminal default, then pop the original title if the terminal saved it.
   try { if (terminalTitle !== null) process.stdout.write('\x1b]2;\x1b\\\x1b[23;2t'); } catch {}
   if (!options.doctor) { try { endSync(); disableMouse(); showCursor(); } catch {} }
-  try { process.stdin.setRawMode(false); } catch {}
+  try { restoreInputMode(); } catch {}
   cleanupTmp();
 });
 // A pending frame reply is collected first, or it would reach the shell
@@ -984,7 +988,7 @@ async function main() {
     restoreDisplay?.();
     disableMouse();
     showCursor();
-    try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
+    try { restoreInputMode(); process.stdin.pause(); } catch {}
     diagnostic(`casty: ${reason || 'shutting down...'}`);
     await peer.request('leave', {}, 6500).catch(() => {});
     for (const tab of tabs.values()) tab.client?.close();
@@ -1053,7 +1057,7 @@ try {
 } catch (err) {
   // Collect a pending frame reply, then restore stdin from raw mode (prevent reply leaks)
   await finishFrames();
-  try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
+  try { restoreInputMode(); process.stdin.pause(); } catch {}
   try { restoreDisplay?.(); } catch {}
   diagnostic('casty: error:', err.message);
   windowPeer?.socket.destroy();
