@@ -53,8 +53,9 @@ Key points:
 - Assess security fixes and Node.js compatibility regressions immediately.
   Ship an expedited fix when needed, without waiting for the monthly review
   or the seven-day window.
-- Test existing pins first when a Node.js major ships. Weekly macOS CI checks
-  Node.js 22 and the latest stable release on Apple Silicon and Intel.
+- Test existing pins first when a Node.js major ships. Run macOS CI manually
+  on the release candidate before publishing. Pushing a version tag such as
+  `v2.0.0` also checks Node.js 22 and latest on Apple Silicon.
 
 Before adopting a candidate, including an urgent fix:
 
