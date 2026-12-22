@@ -454,6 +454,11 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
         setImmediate(() => process.send('read'));
       }
     });
+    const receive = WindowPage.prototype.receiveEvent;
+    WindowPage.prototype.receiveEvent = function(method, params) {
+      receive.call(this, method, params);
+      if (method === 'Page.javascriptDialogClosed') process.send('dismissed');
+    };
     const viewport = WindowPage.prototype.setViewport;
     WindowPage.prototype.setViewport = async function(view) {
       if (holdResize) {
@@ -527,6 +532,10 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   cli.send('resume'); await displayed('! First');
   assert.ok(!screen.includes('Leave this page?'), 'a late confirmation stays on its own tab');
   cli.send({ keys: '\x1b[1;3A' }); await displayed('Leave this page?');
+  cli.send({ keys: '\x03' });
+  await seen('dismissed');
+  cli.send({ keys: 'resumed' });
+  await waitFor(() => messages.some(m => m.text === 'resumed'), 3000, 'input after dismissing the dialog');
 });
 
 test('a window request that cannot be encoded releases its pending call', async t => {

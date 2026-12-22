@@ -718,6 +718,8 @@ async function main() {
       previous?.input?.setActive(false);
       active = tab;
       tab.input?.setActive(true);
+      // A modal dialog can block Chrome activation until it is answered.
+      if (tab.input?.hasDialog) { tab.input.render(); drawTabs(); }
     }
     try {
       const preparing = !tab.client && prepare(tab);
