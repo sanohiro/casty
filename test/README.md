@@ -151,6 +151,20 @@ CASTY_TRACE_MOUSE=1 CASTY_TRACE_DIR="$PWD/.local-logs" ./bin/casty https://githu
 The stderr log and `casty-mouse-*.jsonl` trace are both saved in `.local-logs/`,
 which is ignored by Git. Standard output remains attached to the terminal.
 
+## Video playback diagnostics
+
+From a source checkout with `npm install` completed, leave only the affected
+tab open in casty. Run this command at the repository root as the same user
+who started casty. Keep the video open for the ten-second sample.
+
+```sh
+node scripts/diagnose-playback.mjs
+```
+
+Check `.local-logs/playback-*.json` for codec support, playback state,
+media errors and Linux audio output. The script does not navigate the page.
+For PulseAudio, run `pactl info` as the same user to check connectivity.
+
 ## End-to-end check in a real terminal (macOS)
 
 ```sh

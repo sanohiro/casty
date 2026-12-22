@@ -2,9 +2,9 @@
 
 Run a real Chrome browser inside your terminal.
 
-**[Japanese](README.ja.md)** · [Install and run](#installation) · [Keybindings](#keybindings) · [Configuration](#configuration) · [Platform and terminal setup](#platform-and-terminal-setup) · [Troubleshooting](#troubleshooting)
+**[Japanese](README.ja.md)** · [Install and run](#installation) · [Keybindings](#keybindings) · [Configuration](#configuration) · [Terminals](#platform-and-terminal-setup) · [Troubleshooting](#troubleshooting)
 
-Use your mouse and keyboard on JavaScript and WebGL pages in any terminal with Kitty graphics support. Run casty over SSH to use remote web apps without X11 forwarding or VNC.
+Use your mouse and keyboard on interactive sites, including WebGL apps, in a [terminal with Kitty graphics support](#platform-and-terminal-setup). Browse over SSH without X11 forwarding or VNC.
 
 🚀 **casty 2.0** lets you play DOOM in your terminal! [See what’s new →](#whats-new-in-casty-20)
 
@@ -16,14 +16,14 @@ Use your mouse and keyboard on JavaScript and WebGL pages in any terminal with K
 
 ## What's new in casty 2.0
 
-In [our tests with kitty](test/README.md#doom), we could turn and fire at the same time in [browser-based DOOM](https://js-dos.com/games/doom.exe.html).
+In kitty, we could [turn and fire at the same time](test/README.md#doom) while playing [DOOM in the browser](https://js-dos.com/games/doom.exe.html).
 
-- **[Keyboard input](#keybindings)** — With Kitty Keyboard Protocol (KKP) key events, pages can track held keys, simultaneous presses and releases.
-- **[Partial updates](#image-transfer)** — Small edits can send just the changed parts of a PNG. Scrolling the page uses full frames.
-- **[Adaptive resolution](#image-transfer) (on by default)** — If image transfer falls behind, casty can temporarily lower resolution to keep motion smooth.
-- **[Address bar](#address-bar)** — Complete recent URLs, type `/` to find commands and use `/zoom` to change the zoom level per tab.
+- **[Keyboard](#keybindings)** — On supported terminals, pages can track held keys, simultaneous presses and releases.
+- **[Address bar](#address-bar)** — Complete recent URLs, find commands with `/` and zoom individual tabs with `/zoom`.
+- **Partial updates** — Small changes such as typing can use less bandwidth.
+- **Adaptive resolution** — When transfers fall behind, casty briefly lowers resolution to keep motion smooth. Enabled by default.
 
-Features introduced in casty 2.0 are marked ![NEW][new] below.
+![NEW][new] marks features introduced in 2.0.
 
 ## Installation
 
@@ -32,12 +32,21 @@ npm install -g @sanohiro/casty
 casty https://google.com
 ```
 
-Run `casty` without a URL to open your home page. The first launch installs Chrome Headless Shell in `~/.casty/browsers/`.
+Run `casty` without a URL to open your home page. The first launch installs Chrome Headless Shell automatically.
 
-After upgrading, close all casty windows and restart casty.
+### Requirements
+
+- macOS, Linux or Windows via [WSL 2](#windows-with-wsl-2). Native Windows is unsupported.
+- [A terminal with Kitty graphics support](#platform-and-terminal-setup). [Set up passthrough for tmux](#tmux).
+- Bash and Node.js 22 or later (24 or 26 LTS recommended)
+- For automatic browser installation, `curl` and `unzip` on macOS and x64 Linux, or `npx` on ARM64 Linux
 
 <details>
-<summary>Install from source or use an existing Headless Shell</summary>
+<summary>Update casty or run from source</summary>
+
+To update, run `npm install -g @sanohiro/casty` again, close all casty windows and restart casty.
+
+**Run from source**
 
 ```bash
 git clone https://github.com/sanohiro/casty.git
@@ -45,18 +54,27 @@ cd casty && npm install
 ./bin/casty
 ```
 
-To use an existing standalone headless shell instead (not a desktop Chrome), pass `--headless-shell PATH` or set `"headlessShellPath"` in `~/.casty/config.json`. casty then skips its own download and updates. On Debian: `apt install chromium-headless-shell fonts-noto-cjk fonts-noto-color-emoji`, then use `/usr/bin/chromium-headless-shell`.
+</details>
+
+<details>
+<summary>Use an existing Chrome Headless Shell</summary>
+
+Close all casty windows and run `casty --headless-shell PATH`. To keep using it, save the path under **Advanced settings → Chrome Headless Shell path** in [settings](#configuration).
+
+Use a standalone Headless Shell. Desktop Chrome is unsupported. Specifying a path disables automatic browser installation and updates.
+
+Example for Debian
+
+```bash
+sudo apt install chromium-headless-shell fonts-noto-cjk fonts-noto-color-emoji
+casty --headless-shell /usr/bin/chromium-headless-shell
+```
 
 </details>
 
-### Requirements
-
-- macOS, Linux, or Windows via [WSL 2](#windows-with-wsl-2) (native Windows is not supported)
-- A terminal with **Kitty graphics protocol** support (tested on Ghostty, kitty, Rio 0.5, iTerm2 3.7, WezTerm 20240203, bcon)
-- Node.js 22 or later. We recommend Node.js 24 or 26 LTS.
-- Bash. Automatic browser installation uses `curl` and `unzip` on macOS and x64 Linux, or `npx` on ARM64 Linux.
-
 ## Usage
+
+Press **Alt+L**, type a URL or search query and press **Enter**. Press **Ctrl+Q** to quit.
 
 ### Keybindings
 
@@ -65,49 +83,68 @@ To use an existing standalone headless shell instead (not a desktop Chrome), pas
 | Alt+L | [Address bar](#address-bar) |
 | Alt+F | [Hint mode](#hint-mode) (Vimium-style) |
 | Alt+S | [Search the page](#page-search) |
-| Alt+Left / Right | Back / Forward |
-| Ctrl+T / Ctrl+W | Open a new tab / Close the current tab |
-| Alt+Up / Alt+Down | Previous tab / Next tab (also Ctrl+PageUp / Ctrl+PageDown) |
-| Alt+C | Copy selected text |
-| Ctrl+V | Paste |
+| Alt+← / Alt+→ | Back / Forward |
+| Ctrl+T / Ctrl+W | Open / close a [tab](#tabs) |
+| Alt+↑ / Alt+↓ | Previous / next tab (also Ctrl+PageUp / Ctrl+PageDown) |
+| Alt+C / Ctrl+V | Copy selection / [paste](#ctrlv-does-not-paste) |
 | Ctrl+Q | Close the window |
-| Ctrl+C | Close the window, or cancel the address bar, search, hints, menu or dialog |
+| Ctrl+C | Cancel the address bar, search, hints, menu or dialog. Otherwise close the window. |
 
-Edit `~/.casty/keys.json` to change shortcuts. Set `"ctrl+c": "none"` to pass Ctrl+C to the page. Bind `search`, `zoom_in`, `zoom_out` or `zoom_reset` for search and zoom shortcuts.
+On macOS, use **Option** for **Alt**. [Option settings and SSH](#option-key-on-mac)
 
-![NEW][new] [Supported terminals](test/README.md#held-keys) report held keys, simultaneous presses and releases over SSH too. Run games that require simultaneous keys outside [tmux](#tmux).
+![NEW][new] For held or simultaneous keys, run casty outside tmux in a [supported terminal](test/README.md#held-keys).
 
-On macOS, **Option** acts as **Alt**. Run `casty --no-mac-option` to type special characters. [Using SSH from a Mac](#from-a-mac-over-ssh)
+<details>
+<summary>Customize shortcuts in <code>~/.casty/keys.json</code></summary>
 
-### Address Bar
+This example passes Ctrl+C to the page and binds F5 to reload.
 
-Press **Alt+L** to enter a URL or search query. Right-click for Back, Forward, Reload and Home.
+```json
+{
+  "ctrl+c": "none",
+  "f5": "reload"
+}
+```
 
-![NEW][new] Type `/` to list commands and keep typing to filter. **↑/↓** selects, **Tab** or a click completes, **Enter** runs and **Esc** cancels.
+You can also bind `search`, `zoom_in`, `zoom_out` and `zoom_reset`. Open a new window to try your changes.
+
+</details>
+
+### Address bar
+
+Press **Alt+L**. Use **→** or **Tab** to accept a suggested URL, or **Enter** to use only what you typed.
+
+Suggestions come from this window’s history. URLs with credentials are excluded. Queries and fragments are stripped.
+
+Right-click the address bar for Back, Forward, Reload and Home.
+
+<p><img src="docs/screenshot-address-menu.png" alt="Address bar menu with Back, Forward, Reload, and Home" width="780"></p>
+
+#### Commands
+
+![NEW][new] Press **Alt+L**, type `/` and keep typing to filter commands. **↑/↓** selects, **Tab** or a click completes, **Enter** runs and **Esc** cancels.
 
 | Command | Action |
 |---|---|
-| `/b`, `/b query` | List bookmarks or open the first matching name or URL |
-| `/stop`, `/reload` | Stop loading or reload, including after a crash |
-| `/touch` | Toggle taps and swipes with left-click and drag |
+| `/b` | Open [bookmarks](#bookmarks) |
+| `/b query` | Open the first bookmark whose name or URL contains the query |
+| `/stop` | Stop loading the page |
+| `/reload` | Reload the page, including after a tab crash |
+| `/touch` | Toggle touch mode in this tab. Click to tap, drag to swipe. |
 | `/zoom`, `/zoom 125` | Show or set tab zoom (50–200%) |
 | `/zoom +`, `/zoom -`, `/zoom reset` | Zoom in, out or reset to 100% |
-| `/pdf`, `/shot`, `/mhtml` | [Save the page](#saving-a-page) |
+| `/pdf`, `/shot`, `/mhtml` | [Save the page](#downloads-and-page-saves) |
 | `/drop` | [Drop a file](#uploads) |
-
-**URL completion** — **→** or **Tab** accepts a suggestion. **Enter** opens only what you typed. Suggestions use this window’s HTTP(S) history and expire when it closes. casty skips URLs with credentials and strips queries and fragments.
-
-<p><img src="docs/screenshot-address-menu.png" alt="Address bar menu with Back, Forward, Reload, and Home" width="780"></p>
 
 ### Hint Mode
 
 **Alt+F** labels up to 300 visible links, fields and other interactive elements. Type a label using `a s d f j k l` to select it, or press **Esc** to cancel.
 
-![NEW][new] Hints include open shadow roots and same-origin frames. Selecting a cross-origin frame focuses it.
+![NEW][new] Hints work inside same-origin frames. A cross-origin frame gets a label to focus the frame.
 
 ### Page Search
 
-Press **Alt+S** to search. Uppercase letters make the search case-sensitive. Search skips frames.
+Press **Alt+S** to search. Include an uppercase letter for a case-sensitive search. Search skips frames.
 
 | Action | Key |
 |---|---|
@@ -116,161 +153,170 @@ Press **Alt+S** to search. Uppercase letters make the search case-sensitive. Sea
 | Stay on match | Enter |
 | Return to starting position | Esc or Ctrl+G |
 
-### Mouse and trackpad navigation
+### Mouse and trackpad
 
 Mouse side buttons go back and forward. A horizontal swipe or tilt-wheel over the address bar, or past the edge of the page, does too.
-
-![NEW][new] On supported Chrome versions, click a single-select dropdown to see its options inside the page.
 
 ### Tabs
 
 ![Field Notes selected between Reading List and Reference](docs/screenshot-tabs.png)
 
-- The tab bar appears with the second tab. Use **+** to open, **×** or middle-click to close and **‹ / ›** to scroll. **!** marks a pending dialog.
-- **Ctrl-click** or **middle-click** a link opens it in a background tab; add **Shift** to switch to it. On bcon, Ctrl-click copies URLs, so use the middle button.
+- The tab bar appears with the second tab. Use **+** to open a tab, **×** or middle-click to close it and **‹ / ›** to scroll. **!** marks a pending dialog.
+- Middle-click or Ctrl-click a link to open a background tab. Hold **Shift** to switch to it.
 - Each terminal has its own tabs. All windows share Chrome and site data.
 
-### Page dialogs
+### Dialogs and menus
 
 Click buttons in the address bar or use the keys below. Scroll long messages with **← / →**.
 
 | Dialog | Enter | Esc |
 |--------|-------|-----|
-| Alert (`alert`) | Dismiss | Dismiss |
-| Confirmation (`confirm`) | OK | Cancel |
-| Text input (`prompt`) | Submit the edited text | Cancel |
-| Unsaved changes (`beforeunload`) | Leave the page | Stay on the page |
+| Alert | Dismiss | Dismiss |
+| Confirmation | OK | Cancel |
+| Text input | Submit the edited text | Cancel |
+| Unsaved changes | Leave the page | Stay on the page |
 
-### Downloads
+![NEW][new] On supported Chrome versions, single-select menus open inside the page.
 
-Downloads go to `~/Downloads`. Duplicate names get a number, such as `report (1).pdf`.
+### Downloads and page saves
 
-### Saving a page
+Downloads and saved pages go to `~/Downloads` on the machine running casty. Duplicate names get a number.
 
-Enter a command with **Alt+L**. Files go to `~/Downloads`. Content loaded only on scroll may be missing.
+To save a page, press **Alt+L**, type a command and press **Enter**.
 
 - `/pdf` — PDF using the print layout
 - `/shot` — Full-page PNG
-- ![NEW][new] `/mhtml` — Single file with loaded resources. May include private content from signed-in pages.
+- ![NEW][new] `/mhtml` — A single file with the page and its loaded resources. It may include private content from signed-in pages.
+
+If the page loads content as you scroll, scroll through it before saving.
 
 ### Uploads
 
-Type or paste a path into the file chooser, or drop a file on the terminal. **Over SSH, use a path on the remote host.**
+When a site asks for a file, type or paste its path in the address bar, or drop it on the terminal. **Over SSH, use a path on the remote host.**
 
-- **Tab** cycles through completions, **Enter** uploads and **Esc** cancels.
-- For multiple uploads, use a pattern such as `~/Pictures/*.png` (up to 200 files). Check the count and press **Enter** again.
-- ![NEW][new] `/drop` → click a drop area → enter one file path → **Enter**. The page may upload immediately.
+- **Tab** completes the path and cycles through matches. **Enter** confirms and **Esc** cancels.
+- If the site accepts multiple files, try `~/Pictures/*.png` (up to 200 files). For multiple matches, check the count and press **Enter** again.
+- ![NEW][new] For a drop area, run `/drop`, click the target, enter one file path and press **Enter**. The site may upload immediately.
 
 ### Bookmarks
 
-`casty://bookmarks` (or `/b`) manages bookmarks, stored in `~/.casty/bookmarks.json`:
+Open `/b` or `casty://bookmarks` in the address bar and select **Add bookmark**. Bookmarks are stored in `~/.casty/bookmarks.json`.
 
 ![Bookmarks page with a search field, saved links, and Edit and Delete buttons](docs/screenshot-bookmarks.png)
 
 ### Google Meet with camera & mic (experimental)
 
 1. Install `ffmpeg` on the casty host. Over SSH, the camera and mic are on the remote host.
-2. Enable `media` in [settings](#configuration), close all windows and restart casty.
-3. Press **F2** to allow a request or **Esc** to deny it.
-
-Only HTTPS and loopback pages such as localhost can request access. All windows share permissions per origin and device until the last window closes. Background effects are unavailable.
+2. Open `casty://settings`, check **Enable camera and microphone for WebRTC** and click **Save changes**.
+3. Close all casty windows and restart casty.
+4. Press **F2** to allow a request or **Esc** to deny it.
 
 <p><img src="docs/screenshot-media-permission.png" alt="Address bar asking whether to allow a site to use the microphone" width="780"></p>
 
-![Google Meet on casty](docs/screenshot-meet.png)
+When both devices are active, `[Mic+Cam]` appears before the URL.
 
 <p><img src="docs/screenshot-camera-and-microphone-active.png" alt="Camera and microphone indicator" width="780"></p>
 
+Only HTTPS and loopback pages such as localhost can request access. All windows share permissions per origin and device until the last window closes. Background effects are unavailable.
+
+<details>
+<summary>Google Meet screenshot</summary>
+
+![Google Meet on casty](docs/screenshot-meet.png)
+
+</details>
+
 ## Configuration
 
-Open `casty://settings` or edit `~/.casty/config.json` directly. Open settings pages follow file changes.
+Open `casty://settings` in the address bar and click **Save changes** after editing.
 
-| When changes take effect | Settings |
+<p><img src="docs/screenshot-settings.png" alt="Settings for the home page, colors, PDF paper size, language, camera and microphone" width="620"></p>
+
+| Setting | When it takes effect |
 |---|---|
-| Next use in any open window | Home page, search URL, PDF paper size |
-| Next launch of a casty window | Language, page and tab appearance, image transfer, capture format, adaptive resolution, background tab behavior, mouse tracking, scroll step |
-| After closing all casty windows and reopening casty | Camera and microphone, Chrome Headless Shell path |
+| Home page, search URL, PDF paper size | Next use |
+| Camera and microphone, Chrome Headless Shell path | After you close all casty windows and restart |
+| Other settings | When you open a new window. Opening a tab is not enough. |
 
-![Settings page with home page, search URL, browser language, and camera and microphone controls](docs/screenshot-settings.png)
+**Clear cache…** removes cached files while keeping your logins and bookmarks.
 
-Site data persists in `~/.casty/profile`. **Clear cache…** removes only the HTTP cache.
+<details>
+<summary>Settings and defaults in <code>~/.casty/config.json</code></summary>
 
-| Key | Description | Default |
-|-----|-------------|---------|
-| `homeUrl` | Start page | `https://github.com/sanohiro/casty` |
-| `headlessShellPath` | Explicit path to an external standalone headless shell | Empty (managed download) |
-| `searchUrl` | URL prefix to which casty appends the encoded search terms | `https://www.google.com/search?q=` |
-| `pdfPaper` | Paper size for `/pdf`: `a4`, `letter` | `a4` |
-| `language` | Browser language, such as `ja-JP` | System locale |
-| `appearance` ![NEW][new] | Choose `light` or `dark` for pages and the tab bar. `auto` follows the terminal. Without a theme report, tabs use light colors and pages use the browser default. | `auto` |
-| `transport` | Image transfer: `auto`, `shm`, `file`, `inline` | `auto` |
-| `format` | Capture format: `auto`, `png`, `jpeg` (JPEG requires bcon file or shared memory transfer; otherwise PNG) | `auto` (bcon file/shm→jpeg adaptive, others→png) |
-| `adaptiveResolution` ![NEW][new] | Temporarily lower resolution at terminal scales of 1.5× or higher when transfer falls behind. Full resolution returns when motion stops. | `true` |
-| `minimizeBackgroundTabs` ![NEW][new] | Pause animations by hiding inactive tabs from sites. Some sites may pause media, calls or games. Applies to new windows (experimental). | `false` |
-| `mouseMode` | Report pointer movement on hover and drag (`1003`) or only while dragging (`1002`). Both modes support clicks and scrolling. | `1003` |
-| `scrollStep` | Distance per scroll report: `line` (one terminal row, suits trackpads), `notch` (100 px, suits mouse wheels), `auto` | `auto` (`line` with Mac Option handling enabled, otherwise `notch`. Enabled by default on macOS) |
-| `media` | Enable camera/mic for WebRTC (experimental, requires `ffmpeg`) | `false` |
+| Key | Purpose | Default |
+|---|---|---|
+| `homeUrl` | Page shown at startup and in new tabs | `https://github.com/sanohiro/casty` |
+| `searchUrl` | URL prefix for search queries | `https://www.google.com/search?q=` |
+| `appearance` ![NEW][new] | Page and tab colors. Use `auto` to follow the terminal, or choose `light` or `dark`. | `auto` |
+| `pdfPaper` | Paper size for `/pdf`, either `a4` or `letter` | `a4` |
+| `language` | Language requested from sites, such as `ja-JP` | System locale |
+| `media` | Allow camera and microphone requests (experimental) | `false` |
+| `headlessShellPath` | Path to a standalone Headless Shell | Empty (automatic download) |
+| `transport` | [Image transfer](#image-transfer) | `auto` |
+| `format` | `auto`, `png` or `jpeg`. JPEG is available during motion in bcon with `file` or `shm`. | `auto` |
+| `adaptiveResolution` ![NEW][new] | Temporarily reduce resolution when transfers fall behind at terminal scales of 1.5× or higher | `true` |
+| `minimizeBackgroundTabs` ![NEW][new] | Reduce background rendering (experimental). May pause video, calls or games. | `false` |
+| `mouseMode` | Track hover and drag with `1003` or drag only with `1002` | `1003` |
+| `scrollStep` | `line` moves one terminal row, `notch` moves 100 px. `auto` uses `line` with Mac Option handling and `notch` otherwise. | `auto` |
+
+</details>
 
 ### Image transfer
 
-At startup, `auto` selects the first available mode in the order shown below.
+The default, `auto`, tries shared memory (`shm`), temporary files (`file`), then direct transfer (`inline`).
 
-| Mode | Description |
-|---|---|
-| `shm` | Uses shared memory. |
-| `file` | Uses temporary files. On Linux, casty prefers memory-backed files (tmpfs). |
-| `inline` | Sends images directly to the terminal. |
+- **Save a preference** — In `casty://settings`, choose **Advanced settings → Image transfer**, then **Save changes**.
+- **Try direct transfer for one window** — Run `CASTY_TRANSPORT=inline casty`.
 
-- SSH forces `inline` unless casty runs inside Zellij or Herdr on the server. [SSH test results](test/README.md#ssh-and-multiplexers)
-- ![NEW][new] Videos and games keep streaming while the screen changes rapidly, even without input. This works with adaptive resolution off, including over SSH.
-- ![NEW][new] `inline`, `file` and `shm` can send only the changed areas of a PNG when that saves work. If you see stale images, try `CASTY_PARTIAL=0 casty`. [Test results](test/README.md#partial-png-updates)
-- ![NEW][new] At a terminal scale of 1.5× or higher (cells at least 12 px wide), text may briefly soften during motion. Page layout and zoom stay fixed. To prioritize sharpness, uncheck **Advanced settings → Adaptive resolution** in `casty://settings`. Use `CASTY_ADAPTIVE_RESOLUTION=0` (off) or `1` (on) for one window.
-- `CASTY_TRANSPORT` overrides the saved setting. Explicit modes never fall back.
-- If casty fails to start, run `CASTY_TRANSPORT=auto casty casty://settings` to change the saved mode.
-
-If bcon has shared memory disabled, set `allow_kitty_remote = true` under
-`[security]` in its config only for trusted sessions. This lets terminal output
-request access to local files and removal of shared memory objects.
-
-[Linux terminal tests](test/README.md#linux-desktop-terminals-in-qemu) · [M1 Mac terminal tests and benchmarks](test/README.md#apple-m1-terminal-results)
+SSH always uses `inline` unless casty runs inside Zellij or Herdr on the remote host.
 
 ## Platform and terminal setup
 
-### From a Mac over SSH
+| Terminal | Page display verified on | Setup and limitations |
+|---|---|---|
+| Ghostty | macOS, Linux | [If Ctrl+Enter toggles fullscreen](#shiftenter-or-ctrlenter-does-not-work) |
+| kitty | macOS, Linux | [Key mappings for tmux](#tmux) |
+| Rio 0.5 | macOS, Linux, [WSL 2](docs/rio-wsl/README.md) | No extra setup on Windows |
+| WezTerm 20240203 | macOS, Linux, [WSL 2](docs/wezterm-wsl/README.md) | [Update ConPTY](#blank-pages-in-wezterm-on-windows) on Windows. [Keyboard settings](#shiftenter-or-ctrlenter-does-not-work) |
+| iTerm2 3.7 | macOS | — |
+| bcon | Linux | Middle-click for a background tab. Ctrl-click copies the URL. |
 
-Run `casty --mac-option` on the remote host or configure your terminal to send Option as Alt.
+### Option key on Mac
+
+- **Type special characters locally** — Run `casty --no-mac-option`.
+- **Use Option as Alt over SSH** — Run `casty --mac-option` on the remote host unless the terminal already sends Alt.
 
 ### Windows with WSL 2
 
-Install Node.js and casty inside WSL 2. Rio and WezTerm on Windows can only use `inline` image transfer because they cannot access WSL shared memory or open files using Linux paths.
+Install Node.js and casty **inside WSL 2**. Windows terminals use `inline` image transfer.
 
-For potentially faster transfers via shared memory or files, install a Linux terminal that supports Kitty graphics, such as Ghostty, kitty, or Rio, in the same WSL distribution as casty. Launch it with [WSLg](https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps) and run casty there.
-
-[Rio test report](docs/rio-wsl/README.md) · [Blank pages in WezTerm](#blank-pages-in-wezterm-on-windows)
+For `shm` or `file`, install a Linux terminal in the same WSL distribution and launch it with [WSLg](https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps).
 
 ### Terminal multiplexers
 
-| Multiplexer | Page displayed | Notes (tested in kitty) |
+| Multiplexer | Display | Notes ([tested in kitty](test/README.md#ssh-and-multiplexers)) |
 |---|:---:|---|
-| [tmux](#tmux) 3.5a, 3.7c | Yes | Enable passthrough. ![NEW][new] When starting SSH inside tmux, keep the pane active at startup and during resize. |
-| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | When Zellij runs on the SSH server, casty uses local transfers. We observed file transfer. Linux prefers memory-backed temporary storage (tmpfs). **On macOS, file transfer may increase SSD writes.** |
-| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | When Herdr runs on the SSH server, casty uses local transfers. |
-| [zmx](https://zmx.sh/) 1.0.2 | Yes | No extra setup needed. |
-| GNU Screen 4.9.1 | No | casty does not support GNU Screen’s passthrough mechanism. |
+| [tmux](#tmux) 3.5a, 3.7c | Yes | Enable passthrough. When starting SSH inside tmux, keep that pane active during launch and resize. |
+| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | Uses local transfers on the SSH host. May increase SSD writes on macOS. |
+| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | Uses local transfers on the SSH host. |
+| [zmx](https://zmx.sh/) 1.0.2 | Yes | No extra setup |
+| GNU Screen 4.9.1 | No | Image passthrough unsupported |
 
 #### tmux
 
-For tmux 3.3 or later, add these settings to `~/.tmux.conf`.
+For tmux 3.3 or later, add these lines to `~/.tmux.conf`.
 
 ```tmux
-set -g allow-passthrough on  # Display images
+set -g allow-passthrough on # Images
 
 # casty 2.0
-set -s extended-keys on      # Distinguish Shift+Enter and Ctrl+Enter
-set -s focus-events on       # Cancel drags when switching panes
+# Distinguish Shift/Ctrl+Enter
+set -s extended-keys on
+# End drags when switching panes
+set -s focus-events on
 ```
 
-> ![NEW][new] **Upgrading to casty 2.0?** Add the last two lines above.
+> ![NEW][new] **Upgrading to casty 2.0?** Add the `extended-keys` and `focus-events` lines.
 
 **Clipboard (optional)**
 
@@ -291,11 +337,13 @@ set -s set-clipboard on
 
 **Starting tmux with Shift+Enter and Ctrl+Enter support**
 
-| Terminal | Terminal settings before launch | New session | Reattach |
-|---|---|---|---|
-| bcon and WezTerm | No extra setup | `tmux -T extkeys` | `tmux -T extkeys attach` |
-| Ghostty | `keybind = ctrl+enter=unbind` | `tmux -T extkeys` | `tmux -T extkeys attach` |
-| kitty and Rio | Add the mappings below | `tmux` | `tmux attach` |
+In an existing session, run `tmux source-file ~/.tmux.conf`, detach and reattach.
+
+| Terminal and setup | Start | Reattach |
+|---|---|---|
+| bcon and WezTerm | `tmux -T extkeys` | `tmux -T extkeys attach` |
+| Ghostty (unbind Ctrl+Enter) | `tmux -T extkeys` | `tmux -T extkeys attach` |
+| kitty and Rio (add mappings below) | `tmux` | `tmux attach` |
 
 > [!TIP]
 > Always use `-T extkeys`? Add this alias to `~/.zshrc` or `~/.bashrc`.
@@ -303,8 +351,6 @@ set -s set-clipboard on
 > ```sh
 > alias tmux='tmux -T extkeys'
 > ```
-
-In an existing session, run `tmux source-file ~/.tmux.conf`, detach and reattach.
 
 <details>
 <summary>Ghostty — <code>config.ghostty</code></summary>
@@ -332,7 +378,7 @@ map ctrl+enter send_text all \x1b[13;5u
 <details>
 <summary>Rio — <code>~/.config/rio/config.toml</code></summary>
 
-If `[bindings]` already exists, add the two entries to its `keys` array. In Rio 0.5.32, use `control` because `ctrl` also turns plain Enter into Ctrl+Enter.
+If `[bindings]` exists, add just the two entries to its `keys` array. Rio 0.5.32 needs `control` instead of `ctrl`.
 
 ```toml
 [bindings]
@@ -344,91 +390,91 @@ keys = [
 
 </details>
 
-When casty can query tmux, the image follows equal-sized pane swaps. In hidden panes, capture pauses while audio continues.
-
 ## Comparison
 
-| | casty | Browsh | w3m/lynx |
-|---|---|---|---|
-| Engine | Chrome | Firefox | Custom parser |
-| Rendering | Chrome-rendered images | Text approximation | Text only |
-| JavaScript | Yes | Yes | No |
-| Display | Kitty graphics | Character cells | Character cells |
-| Dependencies | Node.js + Chrome | Go + Firefox | Standalone |
-
-[Source layout and implementation notes](CLAUDE.md) · [Running the tests](test/README.md)
+| Browser | Terminal display | JavaScript |
+|---|---|---|
+| casty | Chrome rendered with Kitty graphics | Yes |
+| Browsh | Firefox rendered as characters | Yes |
+| w3m / lynx | Text | No |
 
 ## Troubleshooting
 
-![NEW][new] For display or keyboard issues, run `casty doctor` in the affected pane. `unconfirmed` means the terminal didn’t confirm support.
-
-### Only the address bar appears
-
-Check that your terminal supports the Kitty graphics protocol. If you use [tmux](#tmux), try running casty outside tmux first.
-
-If the terminal cannot read casty’s temporary files, for example over SSH, try sending images directly for one session.
-
-```sh
-CASTY_TRANSPORT=inline casty https://example.com
-```
-
-If this works, open `casty://settings`, select **Advanced settings → Image transfer → Inline**, save and open a new window. For Windows WezTerm, also [check ConPTY](#blank-pages-in-wezterm-on-windows).
-
-### tmux and SSH
-
-- **No image after reattaching over SSH** — Restart casty in that pane to refresh the transfer mode.
-- **Image out of place after starting SSH inside tmux** — Select and resize the casty pane.
-- **Missing Ghostty terminfo on the server** — Run this locally in Ghostty with your SSH destination in place of `SERVER`.
-
-  ```sh
-  infocmp -x xterm-ghostty | ssh SERVER tic -x -
-  ```
-
-### WezTerm
-
-![NEW][new] If Shift+Enter sends Enter outside tmux, set `enable_kitty_keyboard = true` in the configuration table in `~/.wezterm.lua` and restart casty. Inside tmux, check the [tmux settings](#tmux).
-
-### Ghostty
-
-![NEW][new] If Ctrl+Enter toggles fullscreen, Ghostty consumes the keystroke. To send it to the page, add `keybind = ctrl+enter=unbind` to your Ghostty configuration. This disables the fullscreen shortcut for other applications too.
-
-### Ctrl+V does not paste
-
-**Ctrl+V** uses OSC 52 to request clipboard contents from your terminal. If the terminal does not support reads, use its paste shortcut (usually **Cmd+V** on macOS). Check the [tmux settings](#tmux) if applicable.
+![NEW][new] Run `casty doctor` in the affected terminal or pane. It checks the terminal and settings without launching the browser. `unconfirmed` means the terminal didn’t confirm support.
 
 ### casty fails to start or Chrome crashes
 
-If you use `--headless-shell` or `headlessShellPath`, check the executable path and permissions. Close all casty windows before switching browsers.
+- **After changing image transfer** — Run `CASTY_TRANSPORT=auto casty casty://settings` and reset **Advanced settings → Image transfer** to **Automatic**.
+- **Using an external Headless Shell** — Check the path and executable permissions for `--headless-shell` or `headlessShellPath`. Close all windows before switching browsers.
 
-If the managed browser installation is damaged, close all casty windows, then move the installation aside and download a fresh copy. This keeps settings, bookmarks and sign-ins.
+<details>
+<summary>Reinstall the managed browser or try a fresh profile</summary>
+
+If the managed browser is damaged, close all casty windows and run this command. It backs up the browser and downloads a fresh copy, keeping settings and sign-ins.
 
 ```bash
 mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 ```
 
-To try a fresh profile and default settings, close all windows and rename the entire `~/.casty` directory. Your original bookmarks and sign-ins stay in the renamed directory.
+To try a fresh profile and default settings, close all windows and rename `~/.casty`. Bookmarks and sign-ins stay in the renamed directory.
+
+</details>
+
+### Only the address bar appears
+
+- **tmux** — Try outside tmux first. If the page appears, check [passthrough](#tmux). [Reattached over SSH?](#tmux-and-ssh)
+- **WezTerm on Windows** — [Update ConPTY](#blank-pages-in-wezterm-on-windows).
+- **Local terminal** — Try `CASTY_TRANSPORT=inline casty`. If that works, save **Inline** under [Image transfer](#image-transfer) and open a new window.
+
+### Stale images or blurry text
+
+| Symptom | What to try |
+|---|---|
+| Parts of the page don’t update | Disable partial updates with `CASTY_PARTIAL=0 casty` |
+| Text blurs while scrolling | Disable adaptive resolution with `CASTY_ADAPTIVE_RESOLUTION=0 casty` |
+
+### Shared memory is disabled in bcon
+
+Only for trusted sessions, set `allow_kitty_remote = true` under `[security]` in bcon’s configuration. This lets terminal output request access to local files and removal of shared memory objects.
+
+### tmux and SSH
+
+- **No image after reattaching over SSH** — Restart casty in that pane. It selects the transfer mode at startup.
+- **Misplaced image after starting SSH inside tmux** — Select and resize the casty pane.
+- **Missing Ghostty terminfo on the server** — Run this locally in Ghostty with your SSH destination in place of `SERVER`.
+
+  ```sh
+  infocmp -x xterm-ghostty |
+    ssh SERVER tic -x -
+  ```
+
+### Shift+Enter or Ctrl+Enter does not work
+
+| Symptom | Fix |
+|---|---|
+| tmux sends plain Enter | Reattach using the [command for your terminal](#tmux). |
+| WezTerm sends plain Enter outside tmux | Add `enable_kitty_keyboard = true` to the configuration table in `~/.wezterm.lua` and restart casty. |
+| Ctrl+Enter toggles fullscreen in Ghostty | Add `keybind = ctrl+enter=unbind` to your [Ghostty configuration](https://ghostty.org/docs/config). This disables the shortcut for other applications too. |
+
+### Ctrl+V does not paste
+
+Use the terminal’s paste shortcut (usually **Cmd+V** on macOS). **Ctrl+V** needs a terminal that allows OSC 52 reads. Check [tmux clipboard settings](#tmux) if applicable.
 
 ### No audio
 
-Check the output device and volume on the casty host. SSH does not forward audio. For PulseAudio, run `pactl info` on the host.
+Check the output device and volume on the machine running casty. SSH does not forward audio to your terminal.
 
 ### Videos fail to load on ARM64 Linux
 
-If a video fails to load or shows a duration of zero, your headless-shell build may lack H.264 or AAC support.
-
-Keep only the affected tab open in casty. From the repository root, run this command as the user running casty.
-
-```bash
-node scripts/diagnose-playback.mjs
-```
-
-The script records the browser version, codec support, media errors, playback
-state, and Linux audio output information in `.local-logs/playback-*.json`.
-It observes the existing session without navigating the page.
+If the duration shows zero, your Headless Shell build may lack H.264 or AAC support. [Check playback and codec support](test/README.md#video-playback-diagnostics).
 
 ### Blank pages in WezTerm on Windows
 
-On Windows x64, WezTerm 20240203’s bundled ConPTY dropped graphics commands from WSL 2, leaving only the address bar. To reproduce the [tested setup](docs/wezterm-wsl/README.md), copy WezTerm to a separate folder. Next to `wezterm-gui.exe` in that copy, replace `conpty.dll` and `OpenConsole.exe` with the x64 files from [Microsoft.Windows.Console.ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY) 1.25.261109001. Launch the copy to test it.
+We [tested this fix](docs/wezterm-wsl/README.md) with WezTerm 20240203 on Windows x64.
+
+1. Copy WezTerm to a separate folder.
+2. In the copy, replace `conpty.dll` and `OpenConsole.exe` next to `wezterm-gui.exe` with the x64 files from [Microsoft.Windows.Console.ConPTY 1.25.261109001](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.25.261109001).
+3. Launch the copy and run casty inside WSL 2.
 
 ## Acknowledgments
 
@@ -440,5 +486,9 @@ shared in [issue #5](https://github.com/sanohiro/casty/issues/5).
 ## License
 
 MIT
+
+---
+
+[Source layout and implementation notes](CLAUDE.md) · [Running the tests](test/README.md)
 
 [new]: docs/new.svg
