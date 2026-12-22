@@ -178,6 +178,39 @@ test('stop restores the committed URL and crash recovery waits for an explicit r
   execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
 });
 
+test('same-document navigation during dragOver cancels file delivery', () => {
+  const source = `
+    import assert from 'node:assert/strict';
+    import { EventEmitter } from 'node:events';
+    import { setImmediate as turn } from 'node:timers/promises';
+    import { startInputHandling } from ${JSON.stringify(new URL('../lib/input.js', import.meta.url).href)};
+    process.stdout.write = () => true;
+    process.stdin.setRawMode = () => {};
+    const client = new EventEmitter();
+    const events = [];
+    client.send = async (method, params) => {
+      if (method === 'DOM.getNodeForLocation') return { backendNodeId: 42 };
+      if (method === 'Input.dispatchDragEvent') {
+        events.push(params.type);
+        if (params.type === 'dragOver') client.emit('Page.navigatedWithinDocument', {
+          frameId: 'main', url: 'https://example.org/other',
+        });
+      }
+      if (method === 'Input.cancelDragging') events.push('cancel');
+      return { entries: [] };
+    };
+    const bar = startInputHandling(client, 10, 20, 1, {'alt+l':'url_bar'}, () => {}, () => {});
+    client.emit('Page.frameNavigated', { frame: { id: 'main', url: 'https://example.org/' } });
+    for (const chunk of ['\\x1bl', '/drop\\r', '\\x1b[<0;20;10M', '\\x1b[<0;20;10m', 'README.md\\r']) {
+      for (const token of chunk.startsWith('\\x1b') ? [chunk] : [...chunk]) bar.receive(token);
+      await turn();
+    }
+    assert.deepEqual(events, ['dragEnter', 'dragOver', 'cancel']);
+    process.exit(0);
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
+});
+
 test('page dialogs can be read and answered while page input is blocked', () => {
   const source = `
     import assert from 'node:assert/strict';
