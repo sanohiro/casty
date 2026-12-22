@@ -607,7 +607,7 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
-  await t.test('touch input uses page coordinates and cancels on tab switches', async () => {
+  await t.test('touch and file drops use page coordinates and cancel across tab or document changes', async () => {
     await navigate();
     await client.setViewport({ width: 800, height: 600, zoom: 2.5, nativeScale: 1.25 });
     await evaluate(`window.events = [];
@@ -647,6 +647,30 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       bar.setActive(true);
       await command('/touch');
       await until(() => bar._status === 'Touch off');
+
+      await evaluate(`window.dropped = null;
+        document.ondragover = e => e.preventDefault();
+        document.ondrop = e => {
+          e.preventDefault();
+          dropped = [e.clientX, e.clientY, e.dataTransfer.files[0].name];
+        }`);
+      const file = join(profile, 'drop.txt');
+      await writeFile(file, 'test');
+      const chooseDrop = async () => {
+        await command('/drop');
+        await until(() => bar._status?.includes('drop target'));
+        bar.receive('\x1b[<0;26;12M');
+        bar.receive('\x1b[<0;26;12m');
+        await until(() => bar.hasDialog);
+        for (const ch of file) bar.receive(ch);
+      };
+      await chooseDrop();
+      bar.receive('\r');
+      await until(async () => await evaluate('!!dropped'));
+      assert.deepEqual(await evaluate('dropped'), [102, 84, 'drop.txt']);
+      await chooseDrop();
+      await navigate();
+      assert.equal(bar.hasDialog, false);
     } finally {
       bar.setActive(false);
       process.stdin.pause();

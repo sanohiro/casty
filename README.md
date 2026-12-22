@@ -211,6 +211,8 @@ Type `/pdf` or `/shot` in the address bar to save the whole page to `~/Downloads
 
 When a page opens a file chooser, the address bar asks for the path. **Tab** completes it and, pressed again, steps through the matches, **Enter** uploads and **Esc** cancels. You can also paste a path, or drop a file on the terminal. Where the page accepts several files, a `*` in the file name selects every match (`~/Pictures/*.png`); casty shows the count and asks for **Enter** again, and refuses more than 200 files. The path is on the machine running casty, which matters over SSH.
 
+For a drag-and-drop area, enter `/drop`, click the target, then enter one file path and press **Enter**. **Esc** cancels. The page may upload the file immediately.
+
 ### Bookmarks
 
 `casty://bookmarks` (or `/b`) manages bookmarks, stored in `~/.casty/bookmarks.json`:
