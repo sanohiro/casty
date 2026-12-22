@@ -1342,3 +1342,15 @@ three seconds of marker sampling. The 25% local cutoff gave 39.7 and 38.3
 visible changes/s with median clicks of 137.0 and 131.2 ms. Allowing 37.5%
 after slow full replies gave 58.3 and 50.6 changes/s with 104.3 and
 112.1 ms. These runs isolate the reduced surface and exclude scale changes.
+
+### Short hover bursts
+
+In the 1440 × 900 kitty/Xvfb patch test, change the panel color when
+`mousemove` crosses CSS x=530. After about 250 ms at rest, inject two
+XTest movements 4 ms apart, first within the current side and then
+across the boundary. Alternate directions and time the second movement
+until the new color appears. Over 20 crossings after two warmups on
+Chrome Headless Shell 159, the original 16 ms throttle gave median
+41.2 and 41.0 ms. Allowing a single early follow-up gave 34.05 and
+33.4 ms in reverse-paired runs. The deterministic input test checks
+the sustained interval and coalescing independently of X11 timing.
