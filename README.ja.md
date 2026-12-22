@@ -116,33 +116,32 @@ set -s extended-keys on      # Distinguish Shift+Enter and Ctrl+Enter
 set -s focus-events on       # Cancel drags when switching panes
 ```
 
-`tmux source-file ~/.tmux.conf` を実行し、以下の端末別設定を確認してから tmux に接続し直してください。
+**クリップボード（任意）**
 
-**Shift+Enter・Ctrl+Enter の追加設定**（[端末別の設定例](test/README.md#modified-enter-in-tmux)）
+**Alt+C** でのコピーには端末の OSC 52 書き込み対応が必要です。**Ctrl+V** を使う場合は、`tmux -V` で確認したバージョンに合う設定を追加してください。
 
-- **bcon・WezTerm** — `tmux -T extkeys attach` で再接続します。
-- **Ghostty** — [Ctrl+Enter の割り当てを解除](#ghostty)し、`tmux -T extkeys attach` で再接続します。
-- **kitty・Rio** — 端末側にキーの割り当てを追加します。
-
-<details>
-<summary>コピー（Alt+C）と貼り付け（Ctrl+V）</summary>
-
-**Alt+C** には端末の OSC 52 書き込み対応が必要です。**Ctrl+V** を使うには、`tmux -V` でバージョンを確認し、該当する設定を `~/.tmux.conf` に追加してください。
-
-**tmux 3.7 以降** — **Ctrl+V** でシステムのクリップボードから貼り付けます。端末側でも OSC 52 の読み取りを許可してください。
+**3.7 以降** — システムのクリップボードから貼り付けます。端末で OSC 52 の読み取りを許可してください。
 
 ```tmux
 set -s set-clipboard on
 set -s get-clipboard request
 ```
 
-**tmux 3.3〜3.6** — **Ctrl+V** で tmux の最新バッファを貼り付けます。システムのクリップボードから貼り付けるには、端末の貼り付け操作を使ってください。
+**3.3〜3.6** — tmux の最新バッファから貼り付けます。システムのクリップボードには端末の貼り付け操作を使ってください。
 
 ```tmux
 set -s set-clipboard on
 ```
 
-</details>
+**設定の反映**
+
+`tmux source-file ~/.tmux.conf` を実行し、下記の端末別設定を確認してから tmux に接続し直してください。
+
+**Shift+Enter・Ctrl+Enter の追加設定**（[端末別の設定例](test/README.md#modified-enter-in-tmux)）
+
+- **bcon・WezTerm** — `tmux -T extkeys attach` で再接続します。
+- **Ghostty** — [Ctrl+Enter の割り当てを解除](#ghostty)し、`tmux -T extkeys attach` で再接続します。
+- **kitty・Rio** — 端末側にキーの割り当てを追加します。
 
 <details>
 <summary>ペインの切り替えと SSH 接続</summary>

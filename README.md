@@ -116,33 +116,32 @@ set -s extended-keys on      # Distinguish Shift+Enter and Ctrl+Enter
 set -s focus-events on       # Cancel drags when switching panes
 ```
 
-Run `tmux source-file ~/.tmux.conf`, then check the settings below before reconnecting to tmux.
+**Clipboard (optional)**
 
-**Extra setup for Shift+Enter and Ctrl+Enter** ([terminal-specific examples](test/README.md#modified-enter-in-tmux))
+Copying with **Alt+C** requires a terminal that accepts OSC 52 writes. For **Ctrl+V**, check `tmux -V` and add the block for your version.
 
-- **bcon and WezTerm** — Reconnect with `tmux -T extkeys attach`.
-- **Ghostty** — [Unbind Ctrl+Enter](#ghostty), then reconnect with `tmux -T extkeys attach`.
-- **kitty and Rio** — Add key mappings in the terminal settings.
-
-<details>
-<summary>Copy (Alt+C) and paste (Ctrl+V)</summary>
-
-**Alt+C** requires a terminal that accepts OSC 52 writes. For **Ctrl+V**, check `tmux -V` and add the block for your version to `~/.tmux.conf`.
-
-**tmux 3.7 or later** — **Ctrl+V** pastes from the system clipboard. Allow OSC 52 reads in your terminal as well.
+**3.7 or later** — Paste from the system clipboard. Allow OSC 52 reads in your terminal.
 
 ```tmux
 set -s set-clipboard on
 set -s get-clipboard request
 ```
 
-**tmux 3.3–3.6** — **Ctrl+V** pastes the latest tmux buffer. Use your terminal’s paste shortcut for the system clipboard.
+**3.3–3.6** — Paste from the latest tmux buffer. Use your terminal’s paste shortcut for the system clipboard.
 
 ```tmux
 set -s set-clipboard on
 ```
 
-</details>
+**Apply the settings**
+
+Run `tmux source-file ~/.tmux.conf`, then check the terminal-specific settings below before reconnecting to tmux.
+
+**Extra setup for Shift+Enter and Ctrl+Enter** ([terminal-specific examples](test/README.md#modified-enter-in-tmux))
+
+- **bcon and WezTerm** — Reconnect with `tmux -T extkeys attach`.
+- **Ghostty** — [Unbind Ctrl+Enter](#ghostty), then reconnect with `tmux -T extkeys attach`.
+- **kitty and Rio** — Add key mappings in the terminal settings.
 
 <details>
 <summary>Pane switching and SSH</summary>
