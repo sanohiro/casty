@@ -1038,6 +1038,170 @@ test('key names normalize; an unknown modifier never binds the plain key', async
   assert.equal(normalizeKeyName('super+left'), null);
 });
 
+test('extended keys keep composed text, lock states and editor keys usable', () => {
+  const output = execFileSync(process.execPath, ['--input-type=module', '-e', String.raw`
+    import assert from 'node:assert/strict';
+    import { EventEmitter } from 'node:events';
+    import { setTimeout as delay } from 'node:timers/promises';
+    import { startInputHandling } from './lib/input.js';
+    const write = process.stdout.write.bind(process.stdout);
+    process.stdout.write = () => true;
+    process.stdin.setRawMode = () => {};
+    const client = new EventEmitter();
+    let calls = [];
+    client.send = async (method, p) => { calls.push([method, p]); return { result: {} }; };
+    const bindings = { 'alt+l': 'url_bar', 'alt+5': 'search' };
+    const bar = startInputHandling(client, 10, 20, 1, bindings, () => {}, () => {}, () => {}, { keyboardFlags: 31, macOption: true });
+    const input = async s => { process.stdin.emit('data', s); await delay(5); };
+    const typed = () => calls.splice(0).map(([m, p]) => m === 'Input.insertText' ? p.text : p?.type === 'char' ? p.text : '').join('');
+
+    await input('[53;3;91u[53;3:3u');
+    assert.equal(typed(), '[');
+    await input('[108;3;64u[108;3:3u');
+    assert.equal(typed(), '@');
+    assert.equal(bar.editing, false);
+    await input('[103;3;169u[103;3:3u');
+    assert.equal(typed(), '©');
+    // A plain letter reported with Alt stays a shortcut.
+    await input('[103;3;103u[103;3:3u');
+    assert.equal(typed(), '');
+    // An Alt binding wins over a symbol nobody needs for typing.
+    await input('[53;3;8734u[53;3:3u');
+    assert.ok(bar.search);
+    await input('[27u[27;1:3u');
+    // A terminal version reply after its startup deadline is not input.
+    calls = [];
+    await input('P>|kitty(0.42)\\');
+    assert.equal(calls.length, 0);
+
+    await input('[108;3u[108;3:3u');
+    assert.ok(bar.editing);
+    for (const lock of [129, 65]) {
+      await input('abc[1;' + lock + 'D[1;' + lock + ':3D[3;' + lock + '~[3;' + lock + ':3~');
+      assert.equal(bar.text, 'ab');
+    }
+    await input('[127;2u');
+    assert.equal(bar.text, 'a');
+    await input('[27u[27;1:3u');
+
+    client.emit('Page.frameNavigated', { frame: { id: 'main', url: 'https://a.example/' } });
+    client.emit('Page.frameStoppedLoading', { frameId: 'child' });
+    assert.equal(bar.loading, true);
+    client.emit('Page.frameStoppedLoading', { frameId: 'main' });
+    assert.equal(bar.loading, false);
+    client.emit('Page.frameNavigated', { frame: { id: 'main', url: 'chrome-error://chromewebdata/', unreachableUrl: 'http://down.example/x?y=1' } });
+    assert.equal(bar.currentUrl, 'http://down.example/x?y=1');
+    write('ok');
+    process.exit();
+  `], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(output, 'ok');
+});
+
+test('a blocked or crashed page does not hold up browser commands', () => {
+  const output = execFileSync(process.execPath, ['--input-type=module', '-e', String.raw`
+    import assert from 'node:assert/strict';
+    import { EventEmitter } from 'node:events';
+    import { setTimeout as delay } from 'node:timers/promises';
+    import { startInputHandling } from './lib/input.js';
+    const write = process.stdout.write.bind(process.stdout);
+    process.stdout.write = () => true;
+    process.stdin.setRawMode = () => {};
+    const client = new EventEmitter();
+    let calls = [], blocked = true, answerPicker;
+    client.send = (method, p) => {
+      calls.push(p?.type ?? method);
+      return blocked && method.startsWith('Input.') ? new Promise(() => {}) : Promise.resolve({ result: {} });
+    };
+    client.nativePickerOpen = () => new Promise(resolve => { answerPicker = resolve; });
+    const bar = startInputHandling(client, 10, 20, 1, { 'alt+l': 'url_bar', 'alt+c': 'copy' }, () => {}, () => {});
+    const input = s => process.stdin.emit('data', s);
+
+    input('a'); input('b'); input('l');
+    await delay(700);
+    assert.equal(bar.editing, false, 'a slow page keeps its input order');
+    await delay(500);
+    assert.equal(bar.editing, true);
+    assert.equal(calls.filter(c => c === 'rawKeyDown').length, 1, 'input for the blocked page is dropped');
+    blocked = false;
+    input('xyz');
+    await delay(10);
+    assert.match(bar.text, /xyz$/);
+    input('');
+    await delay(80);
+
+    // An abandoned click must not press the button once the page recovers.
+    calls = [];
+    input('[<0;5;5M[<0;5;5ml');
+    await delay(1150);
+    assert.equal(bar.editing, true);
+    answerPicker(false);
+    await delay(10);
+    assert.ok(!calls.includes('mousePressed'));
+    input('');
+    await delay(80);
+
+    client.emit('Inspector.targetCrashed');
+    calls = [];
+    input('[<0;5;5M[<0;5;5m'); input('a'); input('c');
+    await delay(10);
+    assert.deepEqual(calls, []);
+    input('l');
+    await delay(10);
+    assert.equal(bar.editing, true);
+    write('ok');
+    process.exit();
+  `], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(output, 'ok');
+});
+
+test('interrupting a blocked page keeps split commands, held keys and the clipboard right', () => {
+  const output = execFileSync(process.execPath, ['--input-type=module', '-e', String.raw`
+    import assert from 'node:assert/strict';
+    import { EventEmitter } from 'node:events';
+    import { setTimeout as delay } from 'node:timers/promises';
+    import { startInputHandling } from './lib/input.js';
+    const write = process.stdout.write.bind(process.stdout);
+    let screen = '';
+    process.stdout.write = s => { screen += s; return true; };
+    process.stdin.setRawMode = () => {};
+    const client = new EventEmitter();
+    const calls = [];
+    let blocked = true, answer;
+    client.send = (method, p) => {
+      calls.push(p?.type ?? method);
+      if (method === 'Page.getNavigationHistory') return Promise.resolve({ currentIndex: 0, entries: [{ id: 1, url: 'https://a.example/' }] });
+      return blocked && (p?.type === 'rawKeyDown' || p?.expression?.includes('getSelection')) ?
+        new Promise(resolve => { answer = resolve; }) : Promise.resolve({ result: {} });
+    };
+    const bar = startInputHandling(client, 10, 20, 1, { 'alt+l': 'url_bar', 'alt+c': 'copy', 'alt+left': 'back' },
+      () => {}, () => {}, () => {}, { keyboardFlags: 2 });
+    const input = s => process.stdin.emit('data', s);
+
+    // The two bytes of Alt+L can arrive in separate reads.
+    input('a'); input('b'); input(''); input('l');
+    await delay(1150);
+    assert.equal(bar.editing, true);
+    input('');
+    await delay(80);
+
+    calls.length = 0;
+    input('[120;1:1u'); input('[120;1:3u'); input('[1;3D');
+    await delay(1150);
+    assert.equal(calls.filter(c => c === 'keyUp').length, 1, 'the dropped release still lifts the key');
+
+    input('c'); input('l');
+    await delay(1150);
+    assert.equal(bar.editing, true);
+    screen = '';
+    answer({ result: { value: 'late' } });
+    await delay(10);
+    assert.ok(!screen.includes(']52;'), 'a late selection leaves the clipboard alone');
+    write('ok');
+    process.exit();
+  `], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(output, 'ok');
+});
+
 test('Kitty accepts every independent flag and only requests associated text with all keys', async () => {
   const { selectKeyboardFlags, keyboardReport } = await import('../lib/kitty-keyboard.js');
   for (let mask = 0; mask < 32; mask++) {

@@ -622,6 +622,10 @@ async function main() {
     const closing = tab.closing;
     closing.documentReady = closing.retry = false;
     void tab.client.send('Page.close').catch(err => {
+      // The host can still close a page whose own connection is gone.
+      if (!/connection closed/i.test(err.message) || !tabs.has(tab.id)) throw err;
+      return peer.request('closeTab', { id: tab.id });
+    }).catch(err => {
       if (tab.closing !== closing || shuttingDown || !tabs.has(tab.id)) return;
       // During a renderer swap Chrome can reject Page.close before the new
       // document is active. Its commit or load may already have been reported.
@@ -671,7 +675,7 @@ async function main() {
       tab.iconRequest = null;
       tab.icon = null;
       if (frame.url !== 'about:blank') tab.opening = false;
-      update(tab, frame.url + (frame.urlFragment || ''));
+      update(tab, frame.unreachableUrl || frame.url + (frame.urlFragment || ''));
       void watchMetadata(tab);
       if (tab === active) delayedCapture();
       drawTabs();
@@ -728,6 +732,7 @@ async function main() {
     if (paneHidden) return;
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
       adaptiveResolution: config.adaptiveResolution, displayScale: geometry.zoom, nativeScale: browser.nativeScale,
+      paused: () => !!tab.paused && !tab.repaintPaused,
       onFrame(data, moved) {
         if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;
         tab.repaintPaused = false;

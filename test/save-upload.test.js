@@ -49,6 +49,12 @@ test('upload paths: checks, quotes, home, wildcards and completion', async t => 
   assert.deepEqual(resolveUploads(join(dir, '*.txt')), { error: 'No such file' });
   assert.deepEqual(resolveUploads(join(dir, '*.txt'), true), { files: [file, join(dir, 'a c.txt')] });
   assert.deepEqual(resolveUploads(join(dir, '*.png'), true), { error: 'No files match' });
+  const decomposed = join(dir, 'がぞう.jpg'.normalize('NFD'));
+  await writeFile(decomposed, 'x');
+  assert.deepEqual(resolveUploads(join(dir, 'が*.jpg'.normalize('NFC')), true), { files: [decomposed] });
+  assert.equal(completePath(join(dir, 'がぞ'.normalize('NFC'))), decomposed);
+  await writeFile(join(dir, 'がぞえ.jpg'.normalize('NFC')), 'x');
+  assert.equal(completePath(join(dir, 'が'.normalize('NFC'))), join(dir, 'がぞ'.normalize('NFC')));
   await mkdir(join(dir, 'many'));
   await Promise.all(Array.from({ length: 201 }, (_, i) => writeFile(join(dir, 'many', `${i}.txt`), 'x')));
   assert.deepEqual(resolveUploads(join(dir, 'many', '*'), true), { error: 'Too many files (201), at most 200' });

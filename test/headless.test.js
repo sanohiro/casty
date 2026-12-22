@@ -380,6 +380,31 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(await evaluate("document.querySelectorAll('[data-casty-hint-id]').length"), 0);
   });
 
+  await t.test('hint labels are drawn above a modal dialog', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML='<dialog id="modal" style="width:400px;height:200px"><button style="width:200px;height:60px">Inside</button></dialog><style>'
+      + '[popover]{opacity:0;transform:translate(50px,30px)!important} [popover]:not(.open){display:none} [popover]::backdrop{background:#000!important}</style>'; modal.showModal();`);
+    const hints = new HintMode();
+    await hints.start(client);
+    assert.equal(hints._hints.length, 1);
+    const { data } = await client.send('Page.captureScreenshot', { format: 'png' });
+    const painted = await evaluate(`(async () => {
+      const box = document.querySelector('#__casty_hints span').getBoundingClientRect();
+      const image = await createImageBitmap(await (await fetch('data:image/png;base64,${data}')).blob());
+      const canvas = new OffscreenCanvas(1, 1).getContext('2d');
+      canvas.drawImage(image, -Math.round((box.x + 2) * devicePixelRatio), -Math.round((box.y + 2) * devicePixelRatio));
+      const label = [...canvas.getImageData(0, 0, 1, 1).data];
+      const button = modal.firstChild.getBoundingClientRect();
+      canvas.drawImage(image, -Math.round((button.x + 100) * devicePixelRatio), -Math.round((button.y + 8) * devicePixelRatio));
+      return { label, inside: canvas.getImageData(0, 0, 1, 1).data[0], offset: [box.x - button.x, box.y - button.y].map(Math.round) };
+    })()`);
+    assert.deepEqual(painted.label, [255, 238, 0, 255]);
+    assert.deepEqual(painted.offset, [0, 0]);
+    assert.ok(painted.inside > 200, 'the page is not dimmed');
+    await hints.cancel();
+    assert.equal(await evaluate('modal.open && !document.getElementById("__casty_hints") && document.adoptedStyleSheets.every(s => !s.cssRules[0].cssText.includes("casty"))'), true);
+  });
+
   await t.test('hints label every visible link when there are more than 49', async () => {
     await navigate();
     await evaluate(`document.body.innerHTML=Array.from({length:60},(_,i)=>'<a id="L'+i+'" href="#" style="display:inline-block;width:90px;margin:2px">'+i+'</a>').join('')
