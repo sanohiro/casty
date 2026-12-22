@@ -1236,6 +1236,16 @@ test('a split placement OK between pasted bytes restores the image without typin
       assert.equal(pasted, 'leftright');
       assert.equal(writes, '');
       assert.ok(!kitty.awaitingPlacement());
+
+      // A tab switch forgets the frame, but its reply can still be in transit.
+      kitty.sendFrame(b);
+      assert.ok(kitty.awaitingPlacement());
+      kitty.resetFrameCache();
+      writes = '';
+      input('\x1b[200~next\x1b_Gi=2,p=2;OK\x1b\\\x1b[?1;2ctab\x1b[201~');
+      assert.equal(pasted, 'leftrightnexttab');
+      assert.equal(writes, '');
+      assert.ok(!kitty.awaitingPlacement());
     } finally { kitty.cleanup(); process.stdin.pause(); }
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
