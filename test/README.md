@@ -616,6 +616,33 @@ In three paired runs of the 10 Mbit/s pan on Linux x64 with Node 24.18.0,
 median sender CPU time fell from 120 to 90 ms. Measure `process.cpuUsage()`
 from the first update through the final reply, excluding the initial base.
 
+### Recovery from continuous motion
+
+Replay 20 pan frames followed by 30 frames of each scene at 33.5 ms
+intervals. Use 1920 × 1080 PNGs on a 192 × 54 grid. Simulate inline
+serialization at 30 Mbit/s with a further 20 ms per reply. Starting
+670 ms after the first pan frame, count bytes written and replies received
+for 980 ms. Measure time to the first patch from the same boundary.
+Sample Linux x64 runs on Node 24.18.0 compared with `b60c32d` follow.
+
+| Scene | First patch, ms (before → after) | MB written | Replies |
+|---|---:|---:|---:|
+| Small sprite | None → 100 | 3.79 → 0.36 | 9 → 26 |
+| Top-row score | 926 → 193 | 3.44 → 0.76 | 9 → 24 |
+| Embedded video | 944 → 106 | 3.55 → 1.86 | 9 → 26 |
+| Banner | 937 → 200 | 3.50 → 1.47 | 9 → 24 |
+| Continued pan | None → none | 3.80 → 3.80 | 9 → 9 |
+
+This excludes real SSH and terminal rendering. Earlier comparisons cost
+CPU. For the video case, process CPU time over the entire 1650 ms rose
+from 58 to 188 ms. For continued pan it was 38 and 37 ms.
+
+To isolate worker transfer costs, cycle eight score frames in separate
+processes for base64 strings and a dedicated transferable buffer. Warm up
+32 messages and time 80 more. Across three runs per mode, median round
+trip time at 3840 × 2160 fell from 11.44 to 10.81 ms. This includes
+base64 decoding, inflation, comparison and preparing inline crops.
+
 ### Inline replay and CDP checks
 
 This earlier single-rectangle sender benchmark excludes capture, SSH encryption
