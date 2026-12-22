@@ -121,3 +121,21 @@ test('a resize queued behind an interrupted capture wins after successive naviga
   await resize;
   assert.deepEqual(commands.at(-1).params, { width: 1000, height: 800 });
 });
+
+test('a queued fullscreen repair cannot undo a resize', async t => {
+  const { client, commands, reply } = connection(t);
+  for (const width of [800, 960]) {
+    const resize = client.setViewport({ width, height: 600, zoom: 1.5, nativeScale: 1.25 });
+    const repair = client.visibleSize && client.send('Emulation.setVisibleSize', client.visibleSize);
+    await turn();
+    reply(commands.at(-1));
+    await turn();
+    reply(commands.at(-1));
+    await resize;
+    await turn();
+    assert.deepEqual(client.visibleSize, { width: width * 1.2, height: 720 });
+    assert.equal(commands.at(-1).params.width, width * 1.2);
+    await repair;
+  }
+  assert.equal(commands.length, 4);
+});
