@@ -12,6 +12,7 @@
 //   input lag           : during that scroll, clicks with unique coordinates
 //                         are injected; lag = injection -> casty handles it
 //                         (stdin blocked by frame writes + queue wait)
+import { frameTimings, stats } from './metrics.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -52,7 +53,6 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
-const p95 = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * 0.95))] : null; };
 
 // With --video, replace the idle wheel trials with playback in a new tab.
 async function playback(s, label) {
@@ -104,11 +104,13 @@ async function measure(transport, run) {
     await sleep(1500);
 
     const trace = s.trace();
-    const sent = trace.filter(e => e.event === 'frame-sent' && e.at >= start && e.at <= end);
+    const scroll = trace.filter(e => e.at >= start && e.at <= end);
+    const sent = scroll.filter(e => e.event === 'frame-sent');
     const lags = probes.map(p => {
       const r = trace.find(e => e.event === 'mouse-report' && !e.release && e.button === 0 && e.y === p.y && e.at >= p.sent);
       return r ? r.at - p.sent : null;
     });
+    const { missed, ...inputLag } = stats(lags);
     if (!sent.length) throw new Error('no scroll frames');
     const extra = video
       ? { videoFps: await playback(s, `${transport}-${run}`) }
@@ -122,8 +124,9 @@ async function measure(transport, run) {
     return {
       transport, firstFrameMs: s.firstFrameMs, ...extra, frameFileMB: +(fileBytes / 1e6).toFixed(1),
       fps: +(sent.length / ((end - start) / 1000)).toFixed(1),
+      timings: frameTimings(scroll),
       frameKB: Math.round(median(sent.map(e => e.bytes)) / 1024),
-      inputLagMs: { median: median(lags.filter(x => x !== null)), p95: p95(lags.filter(x => x !== null)), lost: lags.filter(x => x === null).length },
+      inputLagMs: { ...inputLag, lost: missed },
     };
   } finally {
     await s.quit().catch(() => {});

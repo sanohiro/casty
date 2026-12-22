@@ -43,6 +43,8 @@ test('management URLs and validation', async t => {
   assert.equal(settingError('language', 'ja-JP'), '');
   assert.equal(settingError('scrollStep', 'line'), '');
   assert.ok(settingError('scrollStep', 17));
+  assert.equal(settingError('adaptiveResolution', false), '');
+  assert.ok(settingError('adaptiveResolution', 'false'));
   assert.equal(settingError('homeUrl', 'casty://settings'), '');
   const url = await pages.resolve('casty://BOOKMARKS/');
   assert.equal(pages.display(url), 'casty://bookmarks');
@@ -107,6 +109,17 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
 
   await until(() => js("document.querySelector('.bookmark strong')?.textContent === 'Example'"), 'legacy bookmark');
   await until(() => output.includes('casty://bookmarks'), 'friendly address');
+  const originalWidth = await js('innerWidth');
+  address('/zoom 125');
+  await until(() => js('innerWidth === ' + Math.round(originalWidth / 1.25)), 'page zoom');
+  address('/zoom reset');
+  await until(() => js('innerWidth === ' + originalWidth), 'page zoom reset');
+  cli.stdin.write('\x1b[?997;');
+  await sleep(10);
+  cli.stdin.write('1n');
+  await until(() => js('matchMedia("(prefers-color-scheme: dark)").matches'), 'live dark scheme');
+  cli.stdin.write('\x1b[?997;2n');
+  await until(() => js('matchMedia("(prefers-color-scheme: light)").matches'), 'live light scheme');
   await click('.bookmark .address');
   await until(() => js(`location.href === ${JSON.stringify(base + '/')}`), 'bookmark destination');
   address('/b');
@@ -174,6 +187,12 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   cli.stdin.write(' ');
   await until(() => js('document.forms.settings.media.checked'), 'toggle media with the keyboard');
   await click('summary');
+  const adaptive = 'document.forms.settings.adaptiveResolution.checked';
+  assert.equal(await js(adaptive), true);
+  await fill('[name=appearance]', 'dark');
+  await click('[name=adaptiveResolution]');
+  assert.equal(await js('document.forms.settings.minimizeBackgroundTabs.checked'), false);
+  await click('[name=minimizeBackgroundTabs]');
   await fill('[name=headlessShellPath]', join(dir, 'missing-executable'));
   await click('#save');
   await until(() => js("document.querySelector('#headlessShellPath-error').textContent.includes('executable')"), 'executable error');
@@ -186,6 +205,9 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(read('config').custom, 'preserved');
   assert.equal(read('config').language, 'ja-JP');
   assert.equal(read('config').media, true);
+  assert.equal(read('config').appearance, 'dark');
+  assert.equal(read('config').adaptiveResolution, false);
+  assert.equal(read('config').minimizeBackgroundTabs, true);
 
   const tabs = async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).filter(tab => tab.type === 'page');
   cli.stdin.write('\x14');
@@ -254,7 +276,9 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   address('casty://settings');
   await page('Settings');
   await until(async () => !(await disabled('#defaults')), 'settings ready');
+  assert.equal(await js(adaptive), false);
   await click('#defaults');
+  assert.equal(await js(adaptive), true);
   assert.equal(await js("document.querySelector('[name=homeUrl]').value"), 'https://github.com/sanohiro/casty');
   assert.equal(read('config').homeUrl, 'casty://bookmarks');
   await click('#save');
@@ -432,4 +456,12 @@ test('settings sync across tabs, windows and external edits without replacing dr
   assert.equal(await sibling.js('document.forms.settings.language.value'), 'fr');
   await sibling.save();
   await until(() => JSON.parse(readFileSync(path)).language === 'fr', 'draft saved after restoring the symlink target');
+});
+
+test('closing internal pages during listen settles the pending navigation', async () => {
+  const pages = createInternalPages({});
+  const pending = pages.resolve('casty://settings');
+  pages.close();
+  await assert.rejects(pending, /closed/);
+  await assert.rejects(pages.resolve('casty://settings'), /closed/);
 });

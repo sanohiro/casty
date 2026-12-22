@@ -114,7 +114,8 @@ async function runHoverTrial() {
 
   let capture;
   const frames = [];
-  let imageData = '';
+  let imageData = '', control;
+  const images = new Map();
   let geometry;
   let tracking = 0;
   process.stdout.write = value => {
@@ -125,22 +126,51 @@ async function runHoverTrial() {
         else if (tracking === parameter) tracking = 0;
       }
     }
-    for (const match of String(value).matchAll(/\x1b_G([^;]*);([^\x1b]*)\x1b\\/g)) {
-      if (match[1].includes('a=T')) {
-        imageData = match[1].includes('t=f')
-          ? readFileSync(Buffer.from(match[2], 'base64').toString()).toString('base64')
-          : match[2];
+    let changed = false;
+    for (const [, row, col, header, payload] of String(value).matchAll(/(?:\x1b\[(\d+);(\d+)H)?\x1b_G([^;]*);([^\x1b]*)\x1b\\/g)) {
+      if (header.includes('a=d')) {
+        if (header.includes('d=A')) images.clear();
+        else changed = images.delete(+header.match(/,i=(\d+)/)[1]) || changed;
+        continue;
       }
-      else if (/\bm=/.test(match[1])) imageData += match[2];
+      if (header.includes('a=T')) {
+        control = Object.fromEntries(header.split(',').map(pair => pair.split('=')));
+        // Each image starts at its own cursor position, even in one write.
+        control.x = (+col - 1) * geometry.cellWidth;
+        control.y = (+row - 2) * geometry.cellHeight;
+        imageData = header.includes('t=f')
+          ? readFileSync(Buffer.from(payload, 'base64').toString()).toString('base64')
+          : payload;
+      } else if (/\bm=/.test(header)) imageData += payload;
       else continue;
-      if (/\bm=1\b/.test(match[1])) continue;
+      if (/\bm=1\b/.test(header)) continue;
       const png = pngPixels(imageData);
-      assert.equal(png.width, Math.round(geometry.width * geometry.zoom));
-      assert.equal(png.height, Math.round(geometry.height * geometry.zoom));
+      const { x, y } = control;
+      const width = Math.round(geometry.width * geometry.zoom), height = Math.round(geometry.height * geometry.zoom);
+      if (!control.z) {
+        assert.equal(png.width, width);
+        assert.equal(png.height, height);
+      } else {
+        assert.equal(png.width, +control.c * geometry.cellWidth);
+        assert.equal(png.height, +control.r === geometry.rows ? height : +control.r * geometry.cellHeight);
+      }
+      images.set(+control.i, { png, x, y });
+      changed = true;
+    }
+    if (changed && images.size) {
+      // Sample the final composition after all placements and removals.
+      const layers = [...images.values()].reverse();
+      const color = (x, y) => {
+        for (const layer of layers) {
+          const dx = x - layer.x, dy = y - layer.y;
+          if (dx >= 0 && dy >= 0 && dx < layer.png.width && dy < layer.png.height) return layer.png.color(dx, dy);
+        }
+        assert.fail('Missing page pixels');
+      };
       frames.push({
-        a: png.color(200 * geometry.zoom, 150 * geometry.zoom).join(','),
-        b: png.color(200 * geometry.zoom, 250 * geometry.zoom).join(','),
-        rows: Array.from({ length: 7 }, (_, i) => png.color(390 * geometry.zoom, (116 + i * 32) * geometry.zoom).join(',')),
+        a: color(200 * geometry.zoom, 150 * geometry.zoom).join(','),
+        b: color(200 * geometry.zoom, 250 * geometry.zoom).join(','),
+        rows: Array.from({ length: 7 }, (_, i) => color(390 * geometry.zoom, (116 + i * 32) * geometry.zoom).join(',')),
       });
     }
     return true;
@@ -193,14 +223,17 @@ async function runHoverTrial() {
       inspectSizes = false;
       castSizes = [];
       if (capture) await stopScreencast(client, capture.cleanup);
-      geometry = { width: cols * 8, height: Math.round((rows - 1) * cellHeight / zoom), cellWidth, cellHeight, zoom };
+      geometry = { rows: rows - 1, width: cols * 8, height: Math.round((rows - 1) * cellHeight / zoom), cellWidth, cellHeight, zoom };
       setDisplaySize(cols, rows - 1);
       clearScreen();
       resetFrameCache();
       const metrics = client.setViewport({ width: geometry.width, height: geometry.height, zoom, nativeScale });
       bar?.updateCellSize(cellWidth, cellHeight, zoom);
       await metrics;
-      capture = await startScreencast(client, { width: geometry.width, height: geometry.height, onFrame: sendFrame });
+      // Exercise exact screenshot dimensions and forced captures even when
+      // the test suppresses screencast notifications during rapid hover.
+      capture = await startScreencast(client, { width: geometry.width, height: geometry.height,
+        playback: false, onFrame: sendFrame });
       if (!bar) bar = startInputHandling(client, cellWidth, cellHeight, zoom, {}, () => {}, () => capture.forceCapture());
       for (const muted of [false, true]) {
         dropScreencastFrames = muted;

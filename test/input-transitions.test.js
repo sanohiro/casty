@@ -8,6 +8,7 @@ function terminal(run) {
     import { EventEmitter } from 'node:events';
     import { setImmediate as turn, setTimeout as wait } from 'node:timers/promises';
     import * as inputApi from './lib/input.js';
+    import { enableTimers } from './scripts/mock-timers.mjs';
     const { startInputHandling, deferResizeDuringPaste } = inputApi;
     process.stdin.setRawMode = () => {};
     let output = '';
@@ -495,15 +496,21 @@ test('Escape preserves IME text and unfinished protocol headers recover their li
 
 test('Backspace edits an early hint label while waiting for the document', () => terminal(async () => {
   let labels;
-  const {bar,events,text} = tab({}, (_method,p) => ({
+  const {bar,events,text} = tab({ keyboardFlags: 31 }, (_method,p) => ({
     result:{value:p.expression?.includes('const CLICKABLE') ? JSON.stringify(labels) : {x:20,y:20}},
   }));
-  for (const label of ['s', 'ss']) {
+  for (const label of ['s', 'ss', 'sa']) {
     labels = [{id:'0',label:'a'}, {id:'1',label}];
     bar.waitForDocument(true);
-    input('ƒ'); input('a\x7f' + label); await turn();
+    if (label === 'sa') {
+      input('\x1b[102;3u\x1b[102;3:3u\x1b[97;;97u\x1b[97;1:3u\x1b[127u\x1b[127;1:3u');
+      input('\x1b[115;;115u\x1b[115;1:3u\x1b[97;;97u\x1b[97;1:3u');
+    } else {
+      input('ƒ'); input('a\x7f' + label);
+    }
+    await turn();
     bar.waitForDocument(false); await turn();
-    assert.ok(events.some(e => e.expression?.includes('data-casty-hint-id="1"')));
+    assert.ok(events.some(e => e.expression?.includes('targets?.[1]')));
     assert.equal(events.filter(e => e.type === 'mouseReleased').length, 1);
     assert.ok(!events.some(e => e.key === 'Backspace'));
     assert.equal(text(), '');
@@ -667,4 +674,410 @@ test('a delayed frame reply split twice does not type its parameters', () => ter
   input('?62;'); await turn();
   input('4;6cnext'); await turn();
   assert.equal(text(), 'next');
+}));
+
+test('Kitty and tmux extended keys preserve modifiers without typing shortcuts', () => terminal(async () => {
+  const { events, text } = tab();
+  input('\x1b[?1u\r\x1b[13;');
+  input('2u\x1b[13;5u\x1b[27;2;13~\x1b[27;5;13~');
+  input('\x1b[104;5u\x1b[105;5u\x1b[106;5u\x1b[109;5u\x1b[114;6u\x1b[27u');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.modifiers]), [
+    ['Enter', 0], ['Enter', 8], ['Enter', 2], ['Enter', 8], ['Enter', 2],
+    ['h', 2], ['i', 2], ['j', 2], ['m', 2], ['R', 10], ['Escape', 0],
+  ]);
+  assert.equal(text(), '\r\r\r');
+}));
+
+test('Kitty shortcuts share bindings and cancel editing without quitting', () => terminal(async () => {
+  bindings['ctrl+c'] = 'quit';
+  bindings['ctrl+shift+l'] = 'url_bar';
+  const { bar, text } = tab();
+  let quits = 0;
+  process.on('SIGINT', () => quits++);
+  input('\x1b[108;3uhello'); await turn();
+  assert.equal(bar.text, 'hello');
+  input('\x1b[117;5uabc'); await turn();
+  assert.equal(bar.text, 'abc');
+  input('\x1b[99;5u'); await turn();
+  assert.equal(bar.editing, false);
+  input('\x1b[108;6u'); await turn();
+  assert.equal(bar.editing, true);
+  input('\x1b[27u'); await turn();
+  assert.equal(bar.editing, false);
+  assert.equal(quits, 0);
+  assert.equal(text(), '');
+  input('\x1b[113;5u');
+  assert.equal(quits, 1);
+}));
+
+test('Kitty keypad, function keys and split sequences keep their destinations', () => terminal(async () => {
+  const first = tab();
+  input('\x1b[13;');
+  first.bar.setActive(false);
+  const { events, text } = tab();
+  input('2u\x1b[1;2R\x1b[57414u\x1b[57417u\x1b[P\x1b[Q\x1b[13~\x1b[S');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => e.key),
+    ['Enter', 'ArrowLeft', 'F1', 'F2', 'F3', 'F4']);
+  assert.equal(text(), '\r');
+  assert.equal(first.text(), '');
+}));
+
+test('extended shortcuts retain shifted punctuation and Unicode keys', () => terminal(async () => {
+  const { events, text } = tab();
+  input('\x1b[61;6u\x1b[49;6u\x1b[47;4u\x1b[233;5u\x1b[27;6;43~');
+  input('\x1b[97;2u\x1b[57399;2u\x1b[57358u\x1b[55296u');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.code, e.modifiers]), [
+    ['+', 'Equal', 10], ['!', 'Digit1', 10], ['?', 'Slash', 9], ['é', '', 2],
+    ['+', 'Equal', 10], ['A', 'KeyA', 8], ['0', 'Digit0', 8],
+  ]);
+  assert.equal(text(), 'A0');
+}));
+
+test('remote tmux cursor replies stay out of a paste started during resize', () => terminal(async () => {
+  let querying = true;
+  const { text } = tab({ queryingSize: () => querying });
+  input('\x1b[200~abc\x1b[3;');
+  input('37R\x1b[4;38Rdef\x1b[201~');
+  await turn();
+  assert.equal(text(), 'abcdef');
+  querying = false;
+  input('\x1b[200~\x1b[3;37R\x1b[201~');
+  await turn();
+  assert.equal(text(), 'abcdef\x1b[3;37R');
+}));
+
+test('Kitty releases survive a delayed prefix and a change of tab', () => terminal(async () => {
+  const first = tab({ keyboardFlags: 31 });
+  for (const prefix of ['\x1b', '\x1b[']) {
+    input('\x1b[119;;119u' + prefix);
+    await wait(80);
+    input('\x1b[119;1:3u'.slice(prefix.length));
+    await turn();
+  }
+  assert.equal(first.text(), 'ww');
+  assert.deepEqual(first.events.filter(e => e.type === 'keyUp').map(e => e.key), ['w', 'w']);
+  input('\x1b[119;;119u\x1b[');
+  await turn();
+  first.bar.setActive(false);
+  const next = tab({ keyboardFlags: 31 });
+  input('119;1:3u\x1b[119;;119u\x1b[119;1:3u');
+  await turn();
+  assert.equal(next.text(), 'w');
+}));
+
+test('Kitty repeats stay with the original editor or page', () => terminal(async () => {
+  const { bar, text } = tab({ keyboardFlags: 31 });
+  input('\x1b[119;;119u\x1b[108;3u\x1b[108;3:3u\x1b[119;;119u');
+  await turn();
+  input('\x1b[119;1:2;119u\x1b[119;1:3u');
+  await turn();
+  assert.equal(text(), 'w');
+  assert.equal(bar.text, 'https://home.test/');
+  input('\x1b[119;;119u\x1b[119;;119u\x1b[119;1:2;119u\x1b[119;1:3u');
+  await turn();
+  assert.equal(bar.text, 'www');
+}));
+
+test('holding Kitty Ctrl+C cancels editing once until physical release', () => terminal(async () => {
+  bindings['ctrl+c'] = 'quit';
+  let quits = 0;
+  process.on('SIGINT', () => quits++);
+  const { bar } = tab({ keyboardFlags: 31 });
+  input('\x1b[108;3u\x1b[108;3:3u\x1b[99;5;99u');
+  await turn();
+  assert.equal(bar.editing, false);
+  input('\x1b[99;5;99u\x1b[99;5:2;99u');
+  await turn();
+  assert.equal(quits, 0);
+  input('\x1b[99;5:3u\x1b[99;5;99u');
+  assert.equal(quits, 1);
+}));
+
+test('holding Kitty Ctrl+W closes only one tab and forwards new keys once', () => terminal(async () => {
+  bindings['ctrl+w'] = 'tab_close';
+  let closes = 0;
+  const tabs = {
+    row: () => 0, hasDialog: () => false, forward: event => next.bar.receive(event),
+    act: (action, _id, selected) => {
+      assert.equal(action, 'tab_close');
+      if (++closes > 1) return false;
+      first.bar.setActive(false);
+      next.bar.setActive(true);
+      selected(next.bar);
+    },
+  };
+  const first = tab({ tabs, keyboardFlags: 31 }), next = tab({ tabs, keyboardFlags: 31 });
+  input('\x1b[119;5u\x1b[100;;100u\x1b[100;1:3u');
+  await turn();
+  input('\x1b[119;5u\x1b[119;5:2u\x1b[119;5:3u');
+  await turn();
+  assert.equal(closes, 1);
+  assert.equal(next.text(), 'd');
+  assert.equal(next.events.filter(e => e.type === 'keyUp').length, 1);
+}));
+
+test('Kitty events preserve simultaneous presses, auto-repeat and independent releases', () => terminal(async () => {
+  const { events, text } = tab({ keyboardFlags: 31 });
+  input('\x1b[119;;119u\x1b[A\x1b[119;1:');
+  input('2;119u\x1b[1;1:3A\x1b[119;1:3u');
+  await turn();
+  assert.equal(text(), 'ww');
+  assert.deepEqual(events.filter(e => e.type && e.type !== 'char').map(e => [e.type, e.key, !!e.autoRepeat]), [
+    ['rawKeyDown', 'w', false], ['rawKeyDown', 'ArrowUp', false],
+    ['rawKeyDown', 'w', true], ['keyUp', 'ArrowUp', false], ['keyUp', 'w', false],
+  ]);
+}));
+
+test('Kitty associated text, alternate layouts and releases respect editor boundaries', () => terminal(async () => {
+  const { bar, events, text } = tab({ keyboardFlags: 31 });
+  input('\x1b[57441;2u\x1b[49:43;2;43u\x1b[49;2:3u\x1b[57441;1:3u\x1b[0;;12354:12356u');
+  await turn();
+  assert.equal(text(), '+あい');
+  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.code]), [['Shift', 'ShiftLeft'], ['+', 'Digit1']]);
+  input('\x1b[1083::108;3u\x1b[1083::108;3:3u\x1b[97:65;2;65u\x1b[97;2:3u\x1b[0;;12354u');
+  await turn();
+  assert.equal(bar.text, 'Aあ');
+  input('\x1b[127::8;1;8u\x1b[127::8;1:3u');
+  await turn();
+  assert.equal(bar.text, 'A');
+  input('\x1b[27u\x1b[27;1:3u');
+  await turn();
+  assert.equal(bar.editing, false);
+  assert.equal(events.filter(e => e.type === 'keyUp').length, 2);
+  assert.equal(text(), '+あい');
+}));
+
+test('Kitty held keys end on blur and deactivation and never quit from a release', () => terminal(async () => {
+  const first = tab({ keyboardFlags: 31 });
+  let quits = 0;
+  process.on('SIGINT', () => quits++);
+  input('\x1b[119;1;119u\x1b[O\x1b[119;1:3u\x1b[57442;5u');
+  await turn();
+  first.bar.setActive(false);
+  const next = tab({ keyboardFlags: 31 });
+  input('\x1b[57442;1:3u\x1b[113;5:3u\x1b[119;1:2;119u');
+  await turn();
+  assert.deepEqual(first.events.filter(e => e.type === 'keyUp').map(e => e.key), ['w', 'Control']);
+  assert.equal(next.events.some(e => e.type), false);
+  assert.equal(quits, 0);
+  input('\x1b[113;5;113u');
+  assert.equal(quits, 1);
+}));
+
+test('partial Kitty event support keeps text and modified Enter usable without releases', () => terminal(async () => {
+  const { events, text } = tab({ keyboardFlags: 3 });
+  input('a\x1b[97;1:3u\x1b[13;2u\x1b[13;2u\x1b[A');
+  await turn();
+  assert.equal(text(), 'a\r\r');
+  assert.deepEqual(events.filter(e => e.type === 'keyUp').map(e => e.key), ['a', 'Enter', 'Enter']);
+  input('\x1b[1;1:3A');
+  await turn();
+  assert.equal(events.at(-1).type, 'keyUp');
+  assert.equal(events.at(-1).key, 'ArrowUp');
+}));
+
+test('bunterm mask 11 preserves game key lifetimes and reconstructs editor text', () => terminal(async () => {
+  const { events, text, bar } = tab({ keyboardFlags: 11 });
+  input('\x1b[119u\x1b[100u\x1b[100;1:2u');
+  await turn();
+  assert.equal(text(), 'wdd');
+  assert.ok(!events.some(e => e.type === 'keyUp'));
+  input('\x1b[119;1:3u\x1b[100;1:3u');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'keyUp').map(e => e.key), ['w', 'd']);
+  input('\x1b[108;3u\x1b[108;3:3u');
+  input('\x1b[97;65u\x1b[97;65:3u\x1b[98;66u\x1b[98;66:3u\x1b[49;2u\x1b[49;2:3u');
+  input('\x1b[233;2u\x1b[233;2:3u\x1b[12354u\x1b[12354;1:3u');
+  await turn();
+  assert.equal(bar.text, 'Ab!Éあ');
+  assert.equal(text(), 'wdd');
+}));
+
+test('all-key reporting without event types uses taps and respects layout and text priority', () => terminal(async () => {
+  const { events, text } = tab({ keyboardFlags: 13 });
+  input('\x1b[49:43;2u\x1b[97:65;66u\x1b[98;65u\x1b[99;5u');
+  await turn();
+  assert.equal(text(), '+aB');
+  assert.deepEqual(events.filter(e => e.type === 'keyUp').map(e => e.key), ['+', 'a', 'B', 'c']);
+}));
+
+test('wheel merging respects modifiers and the age of queued reports', () => terminal(async () => {
+  const { events, bar } = tab();
+  let now = 10000;
+  Date.now = () => now;
+  input('\x1b[<65;5;6M\x1b[<65;5;6M\x1b[<81;5;6M');
+  await turn();
+  bar.ready(false);
+  input('\x1b[<65;5;6M');
+  now += 200;
+  input('\x1b[<65;5;6M');
+  bar.ready();
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => [e.deltaY, e.modifiers ?? 0]),
+    [[200, 0], [100, 2], [100, 0]]);
+}));
+
+test('click count uses arrival intervals even when dispatch stalls', () => terminal(async () => {
+  let now = 10000, unblock;
+  Date.now = () => now;
+  const { events } = tab({}, async (_, p) => {
+    if (p.type === 'mouseWheel') await new Promise(resolve => { unblock = resolve; });
+  });
+  input('\x1b[<65;5;6M');
+  await turn();
+  for (const gap of [0, 500, 100]) {
+    now += gap;
+    input('\x1b[<0;5;6M\x1b[<0;5;6m');
+  }
+  unblock();
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mousePressed').map(e => e.clickCount), [1, 1, 2]);
+}));
+
+test('focus loss releases a queued drag once and ignores stale drag motion', () => terminal(async () => {
+  const tabs = { releaseOwners: new Map(), row: () => 0 };
+  const { events } = tab({ keyboardFlags: 11, tabs });
+  input('\x1b[<0;5;6M\x1b[O');
+  await turn();
+  input('\x1b[I\x1b[<32;9;9M\x1b[<0;9;9m');
+  await turn();
+  assert.equal(tabs.releaseOwners.size, 0);
+  assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.buttons]),
+    [['mousePressed', 1], ['mouseReleased', 0], ['mouseMoved', 0]]);
+}));
+
+test('blur in a new tab cancels the original tab’s drag', () => terminal(async () => {
+  const tabs = { releaseOwners: new Map(), row: () => 0 };
+  const first = tab({ tabs, keyboardFlags: 11 });
+  input('\x1b[<0;5;6M');
+  await turn();
+  first.bar.setActive(false);
+  const next = tab({ tabs, keyboardFlags: 11 });
+  input('\x1b[O\x1b[I\x1b[<0;5;6m');
+  await turn();
+  assert.equal(first.events.filter(e => e.type === 'mouseReleased').length, 1);
+  assert.equal(next.events.filter(e => e.type === 'mouseReleased').length, 0);
+  assert.equal(tabs.releaseOwners.size, 0);
+}));
+
+test('queued wheels keep separate targets and intervening pointer motion', () => terminal(async () => {
+  const { events } = tab();
+  input('\x1b[<65;5;6M\x1b[<35;12;6M\x1b[<65;12;6M\x1b[<65;14;6M');
+  await turn();
+  assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.x]),
+    [['mouseWheel', 45], ['mouseMoved', 115], ['mouseWheel', 115], ['mouseWheel', 135]]);
+}));
+
+test('changing wheel targets preserves return trips but bounds a stalled burst', () => terminal(async () => {
+  const { bar, events } = tab();
+  const wheel = x => input('\x1b[<65;' + x + ';6M');
+  bar.ready(false);
+  for (const x of [5, 12, 5]) wheel(x);
+  bar.ready();
+  await turn();
+  bar.ready(false);
+  for (let x = 1; x <= 50; x++) wheel(x);
+  bar.ready();
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => e.x), [45, 115, 45, 475, 485, 495]);
+}));
+
+test('focus reports break wheel gestures even without Kitty key events', () => terminal(async () => {
+  const { events } = tab();
+  input('\x1b[<65;5;6M\x1b[O\x1b[I\x1b[<67;5;6M');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => [e.deltaX, e.deltaY]), [[0, 100], [100, 0]]);
+}));
+
+test('a split focus report after a tab change releases the original pane drag', () => terminal(async () => {
+  const tabs = { releaseOwners: new Map(), row: () => 0 };
+  const first = tab({ tabs }), next = tab({ tabs });
+  next.bar.setActive(false);
+  input('\x1b[<0;5;6M');
+  await turn();
+  input('\x1b[');
+  first.bar.setActive(false);
+  next.bar.setActive(true);
+  input('O\x1b[I');
+  await turn();
+  assert.equal(next.text(), '');
+  assert.equal(tabs.releaseOwners.size, 0);
+  assert.equal(first.events.filter(e => e.type === 'mouseReleased').length, 1);
+}));
+
+test('a letter release can pass matching wheel ticks under pressure, but presses stay ordered', () => terminal(async () => {
+  let unblock;
+  const { events } = tab({ keyboardFlags: 31 }, async (_, p) => {
+    if (!unblock && p.type === 'mouseWheel') await new Promise(resolve => { unblock = resolve; });
+  });
+  const wheel = '\x1b[<65;5;6M';
+  input('\x1b[119u' + wheel);
+  await turn();
+  input(wheel + '\x1b[119;1:3u' + wheel + '\x1b[100u' + wheel + '\x1b[100;1:3u\x1b[<65;6;6M');
+  unblock();
+  await turn();
+  assert.deepEqual(events.filter(e => e.type && e.type !== 'char').map(e =>
+    e.type === 'mouseWheel' ? [e.x, e.deltaY] : [e.type, e.key]), [
+    ['rawKeyDown', 'w'], [45, 100], ['keyUp', 'w'], [45, 200],
+    ['rawKeyDown', 'd'], [45, 100], ['keyUp', 'd'], [55, 100],
+  ]);
+}));
+
+test('short pointer movements get one early follow-up before steady throttling', () => terminal(async () => {
+  const { mock } = await import('node:test');
+  enableTimers(mock, { apis: ['Date', 'setTimeout'], now: 1000 });
+  const { events } = tab();
+  const move = async x => {
+    input('\x1b[<35;' + x + ';6M');
+    await turn();
+  };
+  const positions = () => events.filter(e => e.type === 'mouseMoved').map(e => e.x);
+  await move(5);
+  mock.timers.tick(4);
+  await move(6);
+  await move(7);
+  mock.timers.tick(3);
+  assert.deepEqual(positions(), [45]);
+  mock.timers.tick(1);
+  await turn();
+  assert.deepEqual(positions(), [45, 65]);
+  await move(8);
+  mock.timers.tick(15);
+  assert.deepEqual(positions(), [45, 65]);
+  mock.timers.tick(1);
+  await turn();
+  assert.deepEqual(positions(), [45, 65, 75]);
+  mock.timers.tick(200);
+  await move(9);
+  await move(10);
+  mock.timers.tick(8);
+  assert.deepEqual(positions(), [45, 65, 75, 85, 95]);
+}));
+
+test('a blocked middle-click release lets the address bar open while the link handoff finishes', () => terminal(async () => {
+  const { mock } = await import('node:test');
+  enableTimers(mock, { apis: ['Date', 'setTimeout'], now: 1000 });
+  let release, ended = 0;
+  const tabs = {
+    row: () => 0, hasDialog: () => false,
+    beginLink: async () => {}, endLink: async () => { ended++; },
+  };
+  const { bar } = tab({ tabs }, async (method, p) => {
+    if (p.type === 'mouseReleased') await new Promise(resolve => { release = resolve; });
+    return {};
+  });
+  input('\x1b[<1;5;6M\x1b[<1;5;6m');
+  await turn();
+  assert.ok(release);
+  input('\x1bl');
+  mock.timers.tick(1000);
+  await turn();
+  assert.ok(bar.editing);
+  assert.equal(ended, 0);
+  release();
+  await turn();
+  assert.equal(ended, 1);
 }));

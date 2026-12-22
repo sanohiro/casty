@@ -10,7 +10,9 @@ process.stdin.on('error', (err) => {
 });
 process.stderr.on('error', () => {});
 
+import { applyScheme, backgroundScheme, reportedScheme, themeQuery } from '../lib/appearance.js';
 import { diagnostic } from '../lib/terminal-text.js';
+import nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -32,6 +34,8 @@ if (options.help) {
   console.log(`casty - A real Chrome browser in your terminal
 
 Usage: casty [url] [options]
+       casty doctor [options]  Check browser and terminal support without changing settings
+       casty -- doctor         Search for the word doctor
 
 Options:
   --help, -h       Show this help
@@ -51,9 +55,11 @@ Key bindings:
   Ctrl+Q           Close this window and its tabs
 
 Address bar:
-  Type a URL or search query, then Enter
+  Type a URL or search query, then Enter. Right or Tab accepts a suggestion.
+  /                List commands (Up/Down to select, Tab to complete)
   /b               Open casty://bookmarks
   /b query         Open the first matching bookmark
+  /zoom 125        Set tab zoom (50–200%, +, -, reset)
   casty://settings  Open settings and clear the browser cache
 
 Config: ~/.casty/config.json
@@ -63,73 +69,74 @@ https://github.com/sanohiro/casty`);
   process.exit(0);
 }
 
+// Only the full browser loads the large module graph. Node <22.8 lacks
+// this API and other runtimes may expose an unimplemented stub.
+if (!options.doctor && !process.env.NODE_DISABLE_COMPILE_CACHE && !process.env.NODE_V8_COVERAGE &&
+    !process.env.NODE_COMPILE_CACHE && typeof nodeModule.enableCompileCache === 'function') {
+  try { nodeModule.enableCompileCache(); } catch {}
+}
+
 const [
   { loadConfig },
   { findChrome },
-  { toURL },
-  { setupPage, startScreencast, stopScreencast },
   kitty,
-  { enableMouse, disableMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling, setImageShift },
-  { internalAddress },
-  { connectWindow, WindowPage },
-  { TabBar, nextTabMetadata, pageIcon, windowTitle },
-  { loadKeyBindings },
-  { mouseTraceFile, traceMouse },
+  { selectKeyboardFlags },
+  { onThemeChange, imagesUseGridMargin, setImageShift },
 ] = await Promise.all([
   import('../lib/config.js'),
   import('../lib/chrome.js'),
-  import('../lib/urlbar.js'),
-  import('../lib/browser.js'),
   import('../lib/kitty.js'),
-  import('../lib/input.js'),
-  import('../lib/pages/validation.js'),
-  import('../lib/window-session.js'),
-  import('../lib/tabbar.js'),
-  import('../lib/keys.js'),
-  import('../lib/trace.js'),
+  import('../lib/kitty-keyboard.js'),
+  import('../lib/terminal-input.js'),
 ]);
 // Keep kitty as a module namespace so kitty.transport stays a live binding after probing.
 const {
   sendFrame, endSync, clearPageFrame, resetFrameCache, clearScreen, clearForResize,
   hideCursor, showCursor, cleanup: cleanupTmp, selectCaptureFormat, fileProbeQuery,
-  checkFileProbeReply, finishTransportProbe, setDisplaySize, refreshFrameOrigin,
+  checkFileProbeReply, finishTransportProbe, setDisplaySize, refreshFrameOrigin, watchFrameOrigin,
   disableDedup, wrapKitty, finishFrames, holdFrames, setFrameAcks,
 } = kitty;
 
 const config = loadConfig();
 let headlessShellPath = options.headlessShellPath ?? config.headlessShellPath;
 try {
-  if (headlessShellPath !== '') headlessShellPath = findChrome(headlessShellPath).bin;
+  if (!options.doctor && headlessShellPath !== '') headlessShellPath = findChrome(headlessShellPath).bin;
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 // Disconnect this window and restore its terminal even on an early exit.
-let windowPeer, restoreDisplay;
+let windowPeer, restoreDisplay, disableMouse;
+const initialRaw = !!(options.doctor && process.stdin.isRaw);
+function restoreInputMode() {
+  if (!options.doctor || !!process.stdin.isRaw !== initialRaw) process.stdin.setRawMode(initialRaw);
+}
+let keyboardFlags = 0;
+const followTheme = config.appearance === 'auto';
+let scheme = followTheme ? null : config.appearance;
 let terminalTitle = null;
 process.on('exit', () => {
   windowPeer?.socket.destroy();
   try { restoreDisplay?.(); } catch {}
   // Reset to the terminal default, then pop the original title if the terminal saved it.
   try { if (terminalTitle !== null) process.stdout.write('\x1b]2;\x1b\\\x1b[23;2t'); } catch {}
-  try { endSync(); disableMouse(); showCursor(); } catch {}
-  try { process.stdin.setRawMode(false); } catch {}
+  if (!options.doctor) { try { endSync(); disableMouse?.(); showCursor(); } catch {} }
+  try { restoreInputMode(); } catch {}
   cleanupTmp();
 });
 // A pending frame reply is collected first, or it would reach the shell
-process.on('uncaughtException', (err) => {
+let failing = false;
+function fatal(err) {
+  if (failing) return;
+  failing = true;
   try { restoreDisplay?.(); } catch {}
   diagnostic('casty: fatal:', err?.stack || err);
   finishFrames().finally(() => process.exit(1));
-});
-process.on('unhandledRejection', (err) => {
-  try { restoreDisplay?.(); } catch {}
-  diagnostic('casty: unhandled rejection:', err?.stack || err);
-  finishFrames().finally(() => process.exit(1));
-});
+}
+process.on('uncaughtException', fatal);
+process.on('unhandledRejection', fatal);
 // Signals before main() installs the graceful shutdown still clean up via 'exit'
 let onSignal = () => process.exit(1);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => onSignal());
 
-const bindings = loadKeyBindings();
 
 const TERM_QUERY_TIMEOUT = 1000;
 const TERM_PIXEL_FALLBACK_DELAY = 100;
@@ -152,8 +159,80 @@ function calcZoom(cellWidth) {
 const macOption = options.macOption ?? (process.platform === 'darwin');
 
 
+const XT_VERSION = /\x1bP>\|([^\x1b]{1,64})\x1b\\/;
+let gridAligned = false;
 let sideMargin = 0; // iTerm2 side margin in device px, see queryTermSize
 const DA1 = /\x1b\[\?[\d;]*c/;
+
+// Read through DA1 so late replies do not reach the next probe or the shell.
+function probeTerminal(query, pattern, sentinel = '\x1b[c') {
+  return new Promise(resolve => {
+    let buf = '', reply;
+    const finish = () => {
+      clearTimeout(timeout);
+      process.stdin.off('data', read);
+      resolve(reply);
+    };
+    const read = data => {
+      buf = (buf + data).slice(-512);
+      reply ??= pattern.exec(buf);
+      if (DA1.test(buf)) finish();
+    };
+    const timeout = setTimeout(finish, TERM_QUERY_TIMEOUT);
+    process.stdin.on('data', read);
+    process.stdout.write(query + sentinel);
+  });
+}
+
+// Probe on a temporary stack entry and restore it in the same write.
+async function probeKeyboardFlags() {
+  const reply = await probeTerminal('\x1b[>31u\x1b[?u\x1b[<u', /\x1b\[\?(\d+)u/);
+  return selectKeyboardFlags(Number(reply?.[1] ?? 1));
+}
+
+let inlineConfirmed = false;
+async function probeInline() {
+  // Query a single RGB pixel without placing an image. Remote tmux is
+  // known only after XTVERSION, so wrap both requests after startup.
+  const id = 0x7ca56;
+  const query = wrapKitty(`\x1b_Ga=q,t=d,f=24,s=1,v=1,i=${id};AAAA\x1b\\`);
+  const ok = new RegExp(`\x1b_Gi=${id};OK\x1b\\\\`);
+  return !!await probeTerminal(query, ok, wrapKitty('\x1b[c'));
+}
+
+// Without access to tmux display, compare two known pane positions with the
+// outer cursor. Let tmux redraw before requesting each position. An inactive
+// pane cannot move the outer cursor, so reject replies that do not track both.
+function queryRemoteOrigin() {
+  return new Promise(resolve => {
+    let buf = '';
+    const report = wrapKitty('\x1b[6n');
+    const finish = origin => {
+      // A failed measurement after a pane move invalidates the old coordinates.
+      kitty.setRemoteOrigin(origin);
+      clearTimeout(first);
+      clearTimeout(second);
+      clearTimeout(timeout);
+      process.stdin.off('data', read);
+      process.stdout.write('\x1b8');
+      resolve();
+    };
+    const read = data => {
+      buf = (buf + data).slice(-512);
+      let a;
+      for (const b of buf.matchAll(/\x1b\[(\d+);(\d+)R/g)) {
+        if (a && +a[1] >= 2 && +a[2] >= 1 && +b[1] === +a[1] + 1 && +b[2] === +a[2] + 1)
+          return finish({ top: +a[1] - 2, left: +a[2] - 1 });
+        a = b;
+      }
+    };
+    process.stdin.on('data', read);
+    process.stdout.write('\x1b7\x1b[2;1H');
+    const first = setTimeout(() => process.stdout.write(report + '\x1b[3;2H'), 40);
+    const second = setTimeout(() => process.stdout.write(report), 80);
+    const timeout = setTimeout(finish, TERM_QUERY_TIMEOUT);
+  });
+}
 
 // Query exact cell size via CSI 16t, with CSI 14t as a fallback.
 // keepAlive: true when called during operation (SIGWINCH) — don't touch stdin state
@@ -167,10 +246,19 @@ function queryTermSize({ keepAlive = false } = {}) {
   let windowSize = null;
   let cellSize = null;
   let reportedCell = null; // OSC 1337 ReportCellSize: points and backing scale
-  function finish(size) {
+  async function finish(size) {
+    // Frames wait for DA1 replies only if this terminal delivers them
+    if (!keepAlive && useSentinel) setFrameAcks(sawDa1);
+    clearTimeout(timeout);
+    clearTimeout(fallbackTimer);
+    process.stdin.removeListener('data', onData);
     // CSI 14t (points) covers the side margins too: half the rest is one margin
     const points = size?.points;
-    if (points) {
+    if (points && !keepAlive && !kitty.tmux && !version) {
+      const reply = await probeTerminal('\x1b[>0q', XT_VERSION);
+      gridAligned = imagesUseGridMargin(reply?.[1]);
+    }
+    if (points && !gridAligned) {
       const cols = process.stdout.columns || 0;
       const shift = windowSize ? (windowSize.width - cols * points.width) / 2 : -1;
       // The margin is a fixed preference: a pty narrower than the window (not
@@ -178,19 +266,18 @@ function queryTermSize({ keepAlive = false } = {}) {
       if (shift >= 0 && shift <= 2 * points.width) sideMargin = Math.round(shift * points.scale);
       size.imageShiftX = sideMargin;
     }
+    if (!keepAlive && keyboardFlags) keyboardFlags = await probeKeyboardFlags();
+    if (options.doctor && !kitty.transportConfirmed) inlineConfirmed = await probeInline();
+    if (!options.doctor && kitty.tmux && !process.env.TMUX) await queryRemoteOrigin();
     holdFrames(false);
-    // Frames wait for DA1 replies only if this terminal delivers them
-    if (!keepAlive && useSentinel) setFrameAcks(sawDa1);
-    clearTimeout(timeout);
-    clearTimeout(fallbackTimer);
-    process.stdin.removeListener('data', onData);
     if (!keepAlive) {
-      process.stdin.setRawMode(wasRaw);
+      // Keep echo off until the input handler takes over. A late DA1 can
+      // otherwise appear as literal text while Chrome starts.
+      if (options.doctor) process.stdin.setRawMode(wasRaw);
       process.stdin.pause();
     }
     resolve(size);
   }
-  const timeout = setTimeout(() => finish(cellSize || windowSize), TERM_QUERY_TIMEOUT);
 
   if (!keepAlive) {
     process.stdin.setRawMode(true);
@@ -203,9 +290,10 @@ function queryTermSize({ keepAlive = false } = {}) {
   // A short grace covers terminals that answer out of order or skip DA1.
   // tmux answers DA1 itself, so in tmux the sentinel goes through passthrough
   // to the outer terminal, after the transfer probes it orders (startup only).
-  const tmux = !!process.env.TMUX;
+  const tmux = kitty.tmux;
   const useSentinel = !tmux || !keepAlive;
   // The Kitty transfer probes ride on the same sentinel (startup only)
+  const version = !keepAlive && !tmux && kitty.terminalContext === 'ssh' ? '\x1b[>0q' : '';
   const probe = useSentinel && !keepAlive ? fileProbeQuery() : '';
   let buf = '', sawDa1 = false;
   let frameReplies = holdFrames(true, keepAlive && useSentinel);
@@ -228,7 +316,14 @@ function queryTermSize({ keepAlive = false } = {}) {
     }
     const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
+    if (appearanceQuery) scheme = reportedScheme(buf) || scheme || backgroundScheme(buf);
+    if (version) {
+      kitty.detectRemoteTmux(buf);
+      // SSH already requests XTVERSION for remote tmux detection.
+      gridAligned ||= imagesUseGridMargin(XT_VERSION.exec(buf)?.[1]);
+    }
     if (probe) checkFileProbeReply(buf);
+    if (!keepAlive && /\x1b\[\?\d+u/.test(buf)) keyboardFlags = 1;
     // Replies to frames sent before the query come first; they are not the sentinel
     for (let m; frameReplies && (m = DA1.exec(buf)); frameReplies--) buf = buf.slice(0, m.index) + buf.slice(m.index + m[0].length);
     const da1 = DA1.test(buf);
@@ -249,11 +344,15 @@ function queryTermSize({ keepAlive = false } = {}) {
       fallbackTimer = setTimeout(() => finish(windowSize), TERM_PIXEL_FALLBACK_DELAY);
     }
   };
+  const appearanceQuery = !keepAlive && followTheme ? themeQuery : '';
+  const timeout = setTimeout(() => finish(cellSize || windowSize), TERM_QUERY_TIMEOUT);
   process.stdin.on('data', onData);
 
+  // Ask the immediate terminal, never the outer terminal through tmux.
+  const keyboard = keepAlive ? '' : '\x1b[?u';
   const sentinel = !useSentinel ? '' : tmux ? wrapKitty('\x1b[c') : '\x1b[c';
   // Answered by iTerm2 and WezTerm, ignored elsewhere
-  process.stdout.write(`\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${sentinel}`);
+  process.stdout.write(`${appearanceQuery}\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${version}${keyboard}${sentinel}`);
   return promise;
 }
 
@@ -290,7 +389,29 @@ async function getTermInfo({ keepAlive = false, previous } = {}) {
 }
 
 async function main() {
-  const term = await getTermInfo();
+  const [
+    term,
+    { toURL, ZOOM_LEVELS },
+    { setupPage, startScreencast, stopScreencast },
+    { enableMouse, disableMouse: resetMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling },
+    { internalAddress },
+    { connectWindow, WindowPage },
+    { TabBar, nextTabMetadata, pageIcon, windowTitle },
+    { loadKeyBindings },
+    { mouseTraceFile, traceMouse },
+  ] = await Promise.all([
+    getTermInfo(),
+    import('../lib/urlbar.js'),
+    import('../lib/browser.js'),
+    import('../lib/input.js'),
+    import('../lib/pages/validation.js'),
+    import('../lib/window-session.js'),
+    import('../lib/tabbar.js'),
+    import('../lib/keys.js'),
+    import('../lib/trace.js'),
+  ]);
+  disableMouse = resetMouse;
+  const bindings = loadKeyBindings();
   finishTransportProbe();
   const tabs = new Map();
   let settings;
@@ -333,6 +454,7 @@ async function main() {
   peer.handle = (method, { id, origin, kinds }) =>
     method === 'permission' && active?.id === id && active.input?.requestMedia(origin, kinds);
   let geometry = term, active = null, stream = null, queryingSize = false;
+  let stopWatchingPane, paneHidden = false;
   let shuttingDown = false, transition = Promise.resolve();
   let delayedTimers = [], openingTimer;
   const screenshotFormat = selectCaptureFormat(config.format);
@@ -387,11 +509,35 @@ async function main() {
     return transition;
   }
   const tabRow = () => tabs.size > 1 && geometry.rows >= 3 ? geometry.rows : 0;
-  function viewport() {
+  function zoomTab(tab, value) {
+    return changeView(async () => {
+      if (tab !== active) return;
+      const current = tab.percent ?? 100;
+      const percent = value === '+' ? ZOOM_LEVELS.find(n => n > current) ?? current
+        : value === '-' ? ZOOM_LEVELS.findLast(n => n < current) ?? current
+        : value === 'reset' ? 100 : value ? Number(value.replace('%', '')) : current;
+      if (percent !== current && percent >= 50 && percent <= 200) {
+        const previous = tab.view;
+        tab.percent = percent;
+        try { await display(tab, 'zoom'); }
+        catch (error) {
+          tab.percent = current;
+          tab.view = previous;
+          tab.input.updateCellSize(geometry.cellWidth, geometry.cellHeight, previous.zoom);
+          await tab.client.setViewport({ ...previous, nativeScale: browser.nativeScale });
+          await startStream(tab, false);
+          throw error;
+        } finally { tab.input.ready(); }
+      } else stream?.redraw();
+      tab.input.flash(percent < 50 || percent > 200 ? 'Zoom range: 50–200%' : 'Zoom: ' + percent + '%', 1600);
+    });
+  }
+  function viewport(tab = active) {
+    const zoom = geometry.zoom * ((tab?.percent ?? 100) / 100);
     const rows = Math.max(1, geometry.rows - 1 - Number(!!tabRow()));
     const pixels = rows * geometry.cellHeight;
-    return { rows, pixels, width: Math.max(1, Math.round(geometry.width / geometry.zoom)),
-      height: Math.max(1, Math.round(pixels / geometry.zoom)) };
+    return { rows, pixels, zoom, width: Math.max(1, Math.round(geometry.width / zoom)),
+      height: Math.max(1, Math.round(pixels / zoom)) };
   }
   function drawTabs(force = false) {
     if (shuttingDown || !active) return;
@@ -402,7 +548,7 @@ async function main() {
       process.stdout.write(save + '\x1b]2;' + title + '\x1b\\');
       terminalTitle = title;
     }
-    strip.draw(tabs, active, geometry.cols, tabRow(), force);
+    strip.draw(tabs, active, geometry.cols, tabRow(), force, scheme);
   }
   function loadIcon(tab) {
     if (!tab.client || !tabRow() || tab.iconUrl === undefined || tab.iconRequest) return;
@@ -482,6 +628,10 @@ async function main() {
     const closing = tab.closing;
     closing.documentReady = closing.retry = false;
     void tab.client.send('Page.close').catch(err => {
+      // The host can still close a page whose own connection is gone.
+      if (!/connection closed/i.test(err.message) || !tabs.has(tab.id)) throw err;
+      return peer.request('closeTab', { id: tab.id });
+    }).catch(err => {
       if (tab.closing !== closing || shuttingDown || !tabs.has(tab.id)) return;
       // During a renderer swap Chrome can reject Page.close before the new
       // document is active. Its commit or load may already have been reported.
@@ -506,18 +656,24 @@ async function main() {
     client.on('error', err => diagnostic('casty: page CDP error:', err.message));
     tab.input = startInputHandling(client, geometry.cellWidth, geometry.cellHeight, geometry.zoom, bindings,
       (paused = true) => { tab.paused = paused; if (paused && tab === active) resetFrameCache(); },
-      () => { if (tab === active) stream?.forceCapture(); },
+      ({ redraw = false } = {}) => {
+        if (tab !== active || tab.paused) return;
+        return redraw ? stream?.redraw() : stream?.forceCapture();
+      },
       () => tab === active && stream?.noteMotion(),
-      { macOption, lineScroll: config.scrollStep === 'line' || (config.scrollStep === 'auto' && macOption), pages, initiallyActive: tab === active, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
+      { keyboardFlags, macOption, lineScroll: config.scrollStep === 'line' || (config.scrollStep === 'auto' && macOption), pages, initiallyActive: tab === active, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
+        zoom: value => zoomTab(tab, value),
         dialogChanged: () => drawTabs(),
         hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
         beginLink: background => peer.request('beginLink', { id, background }),
         endLink: () => peer.request('endLink', { id }).catch(() => {}),
         forward: str => active?.input?.receive(str) } });
+    tab.input.scheme = scheme;
     tab.input.mediaActivity = mediaActivity;
     tab.input.setFrame({ id, url: tab.url || 'about:blank' });
     client.on('Page.frameNavigated', ({ frame }) => {
       if (frame.parentId) return;
+      if (tab === active) resetFrameCache();
       closeDocumentReady(tab);
       tab.input.cancelMedia();
       tab.metadataWatch = null;
@@ -526,10 +682,16 @@ async function main() {
       tab.iconRequest = null;
       tab.icon = null;
       if (frame.url !== 'about:blank') tab.opening = false;
-      update(tab, frame.url + (frame.urlFragment || ''));
+      update(tab, frame.unreachableUrl || frame.url + (frame.urlFragment || ''));
       void watchMetadata(tab);
       if (tab === active) delayedCapture();
       drawTabs();
+    });
+    client.on('Page.documentOpened', ({ frame }) => {
+      if (!frame.parentId && tab === active) {
+        resetFrameCache();
+        delayedCapture();
+      }
     });
     client.on('Page.javascriptDialogOpening', () => {
       if (!tab.closing) return;
@@ -548,14 +710,21 @@ async function main() {
     client.on('Page.navigatedWithinDocument', () => { if (tab === active) delayedCapture(); });
     await client.connect(`ws://127.0.0.1:${browser.port}/devtools/page/${id}`);
     if (shuttingDown) throw new Error('Window closed');
+    // A paused link target can delay the media reply until setupPage resumes it.
+    const appearance = scheme && applyScheme(client, scheme).catch(() => {});
     const prepared = await setupPage(browser, {
       width: geometry.width, height: pixels, zoom: geometry.zoom,
       nativeScale: browser.nativeScale, targetId: id, mediaPort: browser.mediaPort, mediaTab,
       session: client,
     });
+    if (appearance) await appearance;
     if (shuttingDown) throw new Error('Window closed');
     tab.view = { width: prepared.cssWidth, height: prepared.cssHeight, zoom: geometry.zoom };
     return prepared;
+  }
+  async function minimize(tab) {
+    if (!config.minimizeBackgroundTabs || !tab || !tabs.has(tab.id) || tab.input?.hasDialog) return;
+    await peer.request('background', { id: tab.id }).catch(() => {});
   }
   async function stopStream() {
     clearTimeout(openingTimer);
@@ -567,13 +736,16 @@ async function main() {
     await stopScreencast(previous.client, previous.cleanup);
   }
   async function startStream(tab, motion) {
+    if (paneHidden) return;
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
-      playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && kitty.transport !== 'inline'),
-      onFrame(data) {
+      adaptiveResolution: config.adaptiveResolution, displayScale: geometry.zoom, nativeScale: browser.nativeScale,
+      paused: () => !!tab.paused && !tab.repaintPaused,
+      onFrame(data, moved) {
         if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;
         tab.repaintPaused = false;
-        sendFrame(data);
+        const dropped = sendFrame(data, moved);
         tab.input.renderIfDirty();
+        return dropped;
       },
     });
     if (shuttingDown) return stopScreencast(tab.client, next.cleanup);
@@ -583,7 +755,7 @@ async function main() {
   async function display(tab, resize = false, selected) {
     if (shuttingDown || !tab) return false;
     if (!resize && tab === active && stream) return;
-    const { rows, width, height } = viewport();
+    const { rows, width, height, zoom } = viewport(tab);
     const previous = active;
     const stopped = stopStream();
     tab.input?.ready(false);
@@ -593,6 +765,8 @@ async function main() {
       previous?.input?.setActive(false);
       active = tab;
       tab.input?.setActive(true);
+      // A modal dialog can block Chrome activation until it is answered.
+      if (tab.input?.hasDialog) { tab.input.render(); drawTabs(); }
     }
     try {
       const preparing = !tab.client && prepare(tab);
@@ -606,7 +780,7 @@ async function main() {
       if (!previous) clearScreen();
       else if (resize === 'terminal') clearForResize();
       else resetFrameCache();
-      tab.input.updateCellSize(geometry.cellWidth, geometry.cellHeight, geometry.zoom);
+      tab.input.updateCellSize(geometry.cellWidth, geometry.cellHeight, zoom);
       tab.input.render();
       drawTabs(resize === 'terminal');
       if (tab.opening) {
@@ -614,17 +788,19 @@ async function main() {
           if (tab === active && tab.opening) clearPageFrame();
         }, Math.max(0, tab.opening + 400 - Date.now()));
       }
-      if (tab.view.width !== width || tab.view.height !== height || tab.view.zoom !== geometry.zoom) {
-        const view = { width, height, zoom: geometry.zoom };
+      if (tab.view.width !== width || tab.view.height !== height || tab.view.zoom !== zoom) {
+        const view = { width, height, zoom };
         await tab.client.setViewport({ ...view, nativeScale: browser.nativeScale });
         tab.view = view;
       }
-      traceMouse('viewport', { width, height, zoom: geometry.zoom, cols: geometry.cols, rows: geometry.rows, sizeSource: geometry.sizeSource });
+      traceMouse('viewport', { width, height, zoom, cols: geometry.cols, rows: geometry.rows, sizeSource: geometry.sizeSource });
       if (shuttingDown) return;
       tab.repaintPaused = !!resize && tab.paused;
       // A paused editor needs a screenshot of the committed viewport.
       // Opening a new URL starts in motion mode to skip a wasted about:blank screenshot.
       await startStream(tab, (!!resize || !!tab.opening) && !tab.paused);
+      // Leave the previous page visible until the new stream succeeds.
+      if (previous !== tab) await minimize(previous);
     } catch (err) {
       await stopped;
       if (previous !== tab && previous?.view && tabs.has(previous.id) && !shuttingDown) {
@@ -637,13 +813,13 @@ async function main() {
         previous.input.render();
         drawTabs(true);
         await startStream(previous, false);
-      } else if (resize !== 'terminal' && tab.view && !shuttingDown) {
+      } else if (resize !== 'terminal' && resize !== 'zoom' && tab.view && !shuttingDown) {
         await startStream(tab, false);
       }
       throw err;
     } finally {
       // Terminal resizes release their input after any geometry rollback.
-      if (!shuttingDown && resize !== 'terminal') active?.input?.ready();
+      if (!shuttingDown && resize !== 'terminal' && resize !== 'zoom') active?.input?.ready();
     }
     for (const item of tabs.values()) loadIcon(item);
   }
@@ -712,10 +888,11 @@ async function main() {
         }
       } else if (name === 'tab_close') {
         const tab = tabs.get(id || active.id);
+        if (tab?.closing?.retry) return requestPageClose(tab);
         if (!tab || tab.closing) return;
         // Only target destruction commits a close. Neither a busy renderer
         // nor its confirmation should hold up other window commands.
-        tab.closing = { from: active.id, selected: tab === active && !tab.input.hasDialog ? selected : null };
+        tab.closing = { from: active?.id, selected: tab === active && !tab.input.hasDialog ? selected : null };
         requestPageClose(tab);
         if (tab.closing.selected) return 'closing';
         if (tab === active && tab.input.hasDialog) selected?.(null);
@@ -737,6 +914,7 @@ async function main() {
         if (!background) await display(tab);
         else {
           await prepare(tab);
+          await minimize(tab);
           if (row !== tabRow()) await display(active, 'layout');
           else drawTabs();
         }
@@ -763,21 +941,73 @@ async function main() {
   } catch (err) { if (shuttingDown) return; throw err; }
   if (shuttingDown) return;
 
-  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat} tracking=${mouseMode} transport=${kitty.transport} format=${screenshotFormat} macOption=${macOption}`);
+  diagnostic(`casty: ${term.width}x${term.height} cell=${term.cellWidth}x${term.cellHeight} size=${term.sizeSource} zoom=${term.zoom.toFixed(2)} mouse=${mouseFormat()} tracking=${mouseMode} transport=${kitty.transport} format=${screenshotFormat} macOption=${macOption} keyboardFlags=${keyboardFlags}`);
   if (mouseTraceFile) diagnostic(`casty: mouse trace ${mouseTraceFile}`);
+  // tmux can report extended keys per pane when enabled by the user.
+  const tmuxKeys = !keyboardFlags && kitty.tmux;
   restoreDisplay = () => {
     restoreDisplay = null;
+    if (followTheme) {
+      onThemeChange(null);
+      process.stdout.write('\x1b[?2031l');
+    }
+    process.stdout.write('\x1b[?1004l');
+    if (keyboardFlags) process.stdout.write('\x1b[<u');
+    else if (tmuxKeys) process.stdout.write('\x1b[>4m');
     strip.draw(tabs, active, geometry.cols, 0);
     clearScreen();
   };
+  if (keyboardFlags) process.stdout.write(`\x1b[>${keyboardFlags}u`);
+  else if (tmuxKeys) process.stdout.write('\x1b[>4;1m');
+  process.stdout.write('\x1b[?1004h');
+  if (followTheme) {
+    onThemeChange(value => {
+      if (value === scheme || shuttingDown) return;
+      scheme = value;
+      drawTabs();
+      for (const tab of tabs.values()) {
+        if (!tab.client) continue;
+        if (tab.input) {
+          tab.input.scheme = value;
+          if (tab === active) tab.input.render();
+        }
+        applyScheme(tab.client, value).then(() => {
+          if (tab === active && !shuttingDown) {
+            resetFrameCache();
+            stream?.redraw();
+          }
+        }).catch(() => {});
+      }
+    });
+    process.stdout.write('\x1b[?2031h');
+  }
   hideCursor();
   enableMouse();
   await changeView(() => openPage(firstTab, url));
   if (shuttingDown) return;
 
+  function refreshPane(returned = false) {
+    if (shuttingDown || !active || (!refreshFrameOrigin() && !returned)) return;
+    resetFrameCache();
+    drawTabs(true);
+    active.repaintPaused = active.paused;
+    void stream?.redraw();
+  }
+  stopWatchingPane = watchFrameOrigin((hidden, returned) => void changeView(async () => {
+    paneHidden = hidden;
+    if (hidden) {
+      resetFrameCache();
+      await stopStream();
+      return;
+    }
+    refreshPane(returned);
+    if (returned && active && !stream) await startStream(active, false);
+  }));
+
   async function shutdown(reason) {
     if (shuttingDown) return;
     shuttingDown = true;
+    stopWatchingPane?.();
     onSignal = () => process.exit(0);
     pages.close();
     void stopStream().catch(() => {});
@@ -786,7 +1016,7 @@ async function main() {
     restoreDisplay?.();
     disableMouse();
     showCursor();
-    try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
+    try { restoreInputMode(); process.stdin.pause(); } catch {}
     diagnostic(`casty: ${reason || 'shutting down...'}`);
     await peer.request('leave', {}, 6500).catch(() => {});
     for (const tab of tabs.values()) tab.client?.close();
@@ -806,12 +1036,7 @@ async function main() {
       finally { queryingSize = false; }
       if (shuttingDown) return;
       if (['cols', 'rows', 'cellHeight', 'cellWidth'].every(k => t[k] === geometry[k])) {
-        if (refreshFrameOrigin() && active) {
-          resetFrameCache();
-          drawTabs(true);
-          active.repaintPaused = active.paused;
-          void stream?.redraw();
-        }
+        refreshPane();
         return;
       }
       const previous = geometry, previousView = active?.view;
@@ -824,7 +1049,7 @@ async function main() {
         if (shuttingDown) return;
         geometry = previous;
         setDisplaySize(previous.cols, viewport().rows);
-        active?.input?.updateCellSize(previous.cellWidth, previous.cellHeight, previous.zoom);
+        active?.input?.updateCellSize(previous.cellWidth, previous.cellHeight, previousView?.zoom ?? previous.zoom);
         active?.input?.render();
         drawTabs(true);
         if (previousView && active && !stream && !shuttingDown) {
@@ -852,11 +1077,15 @@ async function main() {
 }
 
 try {
-  await main();
+  if (options.doctor) {
+    const { doctor } = await import('../lib/doctor.js');
+    const term = process.stdin.isTTY && process.stdout.isTTY ? await getTermInfo() : null;
+    process.exitCode = doctor({ term, keyboardFlags, scheme, headlessShellPath, inlineConfirmed });
+  } else await main();
 } catch (err) {
   // Collect a pending frame reply, then restore stdin from raw mode (prevent reply leaks)
   await finishFrames();
-  try { process.stdin.setRawMode(false); process.stdin.pause(); } catch {}
+  try { restoreInputMode(); process.stdin.pause(); } catch {}
   try { restoreDisplay?.(); } catch {}
   diagnostic('casty: error:', err.message);
   windowPeer?.socket.destroy();

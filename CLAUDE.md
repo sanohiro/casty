@@ -53,9 +53,9 @@ Key points:
 - Assess security fixes and Node.js compatibility regressions immediately.
   Ship an expedited fix when needed, without waiting for the monthly review
   or the seven-day window.
-- Test existing pins first when a Node.js major ships. Run macOS CI manually
-  on the release candidate before publishing. Pushing a version tag such as
-  `v2.0.0` also checks Node.js 22 and latest on Apple Silicon.
+- Test existing pins first when a Node.js major ships. Before publishing,
+  check the release candidate locally on Apple Silicon with Node.js 22 and
+  latest. The macOS GitHub Actions workflow is optional and manual only.
 
 Before adopting a candidate, including an urgent fix:
 
@@ -64,9 +64,9 @@ Before adopting a candidate, including an urgent fix:
    changes to maintainers, scripts or bundled binaries.
 2. Test in a clean checkout with the proposed pins. Run
    `npm install --ignore-scripts --omit=optional`, `npm audit` and `npm test`
-   on Linux. Verify the macOS CDP and shared memory CI checks with optional
-   packages installed. For Koffi changes, also check macOS fallback with
-   optional packages omitted.
+   on Linux. On macOS, install optional packages and run
+   `CASTY_TEST_MAC_SHM=1 node --test test/cdp.test.js test/mac-shm.test.js test/kitty.test.js`.
+   For Koffi changes, also check macOS fallback with optional packages omitted.
 3. Record the reason, upstream release or advisory, tested versions, results
    and relevant skips in the PR. Merge only after review and passing checks.
    If a regression or suspicious change remains unexplained, keep the
@@ -78,21 +78,24 @@ Before adopting a candidate, including an urgent fix:
 bin/casty            Shell wrapper for casty.js and host-invoked browser installer
 bin/casty.js         Entry point, terminal setup, main loop
 lib/cli.js           Command-line options
+lib/doctor.js        Read-only browser and terminal diagnostics
 lib/browser.js       CDP browser control, hybrid frame capture, stealth patches
 lib/cdp.js           Lightweight CDP WebSocket client
 lib/chrome.js        Chrome binary detection and process launch
 lib/window-host.js   Shared Chrome lifetime, tab ownership, media and settings writes
 lib/window-session.js Private terminal-to-host socket and per-tab CDP routing
 lib/downloads.js     Host-side renaming of GUID-named downloads, safe file names
-lib/save-page.js     /pdf and /shot: whole-page PDF and PNG
+lib/save-page.js     /pdf, /shot and /mhtml page exports
 lib/upload.js        Upload dialog paths: completion, wildcards and checks
 lib/media.js         Camera/mic capture via ffmpeg, WebSocket relay to pages
 lib/terminal-input.js  Window-level terminal input decoding, paste and clipboard replies
 lib/terminal-text.js Control-character stripping for displayed text
+lib/kitty-keyboard.js Kitty keyboard flags, event reports and modifier keys
 lib/input.js         Tab-level keyboard/mouse handling and key bindings
 lib/click.js         Trusted clicks for hint mode
 lib/swipe.js         Horizontal wheel history navigation at scroll edges
 lib/kitty.js         Kitty graphics protocol output (file/shm/inline transfer)
+lib/png-patch.js     Worker for cell-aligned partial PNG updates
 lib/mac-shm.js       Experimental POSIX shm via prebuilt Darwin Koffi bindings
 lib/urlbar.js        Address bar (always visible on line 1), page dialogs
 lib/tabbar.js        Bottom tab row layout and hit testing
@@ -139,14 +142,58 @@ Motion mode: on any page input (keys, clicks, scroll, drag, pointer movement,
 hints, address-bar and history navigation; noteMotion), the screencast
 is restarted (stop first: Chrome refuses a second start) as an uncapped stream
 in the capture format, and its frames are shown directly, acked after the
-write. No captures run or are shown meanwhile (running both slows both). With JPEG
-or Linux file/shm transfers, six changes at most 100 ms apart also start or
-extend motion mode for video. 2 s
+write. No captures run or are shown meanwhile (running both slows both).
+For every transport and format, six changes at most 100 ms apart also
+start or extend motion mode without input. 2 s
 after the last input or burst of changes the 1/4 detection stream returns, and once it runs one
 capture restores the exact frame (its first frame is not skipped: it may
-show a change painted after that capture). A screencast started at the same moment as a
+show a change painted after that capture). Input during a burst also
+schedules a check 250 ms later. If the visible stream has had no input
+or changed frames for 150 ms, return to detection and capture early.
+Chrome can otherwise miss the final paint when a key pauses a video.
+A screencast started at the same moment as a
 navigation never delivers frames, so casty-initiated navigation awaits
 noteMotion() (the stream switch) before navigating.
+Canceling address editing or finishing /shot requests a redraw even in
+motion mode. An unchanged idle preview may hide a one-pixel edit. Coalesce
+such notifications into a full-resolution check after 110 ms, canceled by
+a regular capture or motion. Ignore the first matching echo within 100 ms
+of verification or refinement to avoid screenshot feedback. During a capture
+the first matching preview is its echo, however late. A second one may show
+a change painted after the picture was taken, so check once more.
+While the address bar hides the page, hold motion acks for 250 ms so Chrome
+does not encode unseen frames at full rate.
+
+Each terminal reads `adaptiveResolution` (default true) at startup.
+`CASTY_ADAPTIVE_RESOLUTION=1` or `0` overrides it for that window only.
+The settings page always edits the saved boolean. This setting only affects
+motion resolution when terminal scale (cell width in pixels / 8) is at
+least 1.5, effective zoom exceeds 1 and the view fits the 4096 px motion
+limit. Page zoom alone cannot qualify a smaller terminal scale.
+At native resolution skip adaptation bookkeeping unless a frame was
+displaced or an ineffective reduction still needs an idle reset.
+Only count distinct pending frames displaced during full-frame output.
+Waiting for a comparison, a patch (including overlay removal) or a size
+query does not signal full-frame congestion.
+Three such displacements within 250 ms lower motion resolution to 75%, then 50%, with
+a floor of one pixel per CSS pixel. Keep CSS viewport, DPR and Kitty placement
+fixed. Each scale transition forces a full frame, including restoration.
+At a stable scale, allow patches against the new base. Carry the transition
+through the pending queue just like viewport movement. If a reduction
+saves less than about 10% against the native frame that triggered it, try
+the lowest scale. Skip ineffective reductions for the rest of the burst.
+Step up after 1.5 s without drops. After 250 ms without a new image,
+request an exact capture.
+
+For PNG, multiply the emulation scale by the motion scale and set the
+visible size in the same queue as pointer input. Keep the stream uncapped.
+After switching, acknowledge stale PNG dimensions without displaying them
+or counting their bytes. Allow for rounding to whole widget DIPs. A failed
+reduction or three consecutive mismatches disable adaptation for this stream.
+Restore native geometry before idle capture and on teardown. Each attempt
+is limited to 1 s, so a blocked renderer cannot hold up a tab switch. JPEG retains
+the screencast size caps and native geometry throughout.
+
 Resize: a lone SIGWINCH (font size change) is handled at once, bursts are
 debounced; an unchanged geometry is skipped (kitty signals twice). Text is
 erased with ED 0, which keeps the old image (ED 2 deletes images), and the
@@ -162,15 +209,46 @@ viewport update: emulation scale is current DPR / native DPR, and visible size
 is the floored CSS viewport multiplied by that scale. This matches screenshot
 capture geometry and prevents hover from shifting during capture. Screenshot
 capture, pointer input, and viewport changes are serialized.
+On fullscreen entry or exit, headless Chrome can reset the visible widget
+while keeping the emulated CSS viewport. Compare screencast metadata with
+the committed widget size, allowing two DIPs for rounding. Reapply the size
+once per unexpected geometry and skip a queued repair if a resize won the race.
 
 ### Startup
+
+The window enables the optional Node module compile cache before importing
+the browser graph. Respect explicit cache settings and V8 coverage. Keep
+help and version paths free of cache writes. Check for the function at
+runtime because the minimum Node version predates it.
+
+Automatic appearance asks the immediate terminal for CSI ?996n and OSC 11
+within the existing startup deadline. Explicit reports take precedence over
+background brightness. Mode 2031 notifications update each connected target
+and redraw the tab strip in this window. Its lazy RGBA masks and text use
+the same palette. If the terminal reports no scheme, tabs retain the light
+palette. Fixed appearance skips both queries and notifications.
+
+`casty doctor` reuses startup probes and executable discovery without
+connecting to the browser host or running the installer. If neither file
+nor shm is confirmed, query one inline pixel after remote tmux detection.
+Only a successful reply confirms graphics. Redirecting stdin or stdout
+skips terminal probes. The command exits with status 1 for skipped probes,
+an invalid external shell, a rejected transport or disabled tmux passthrough.
+Optional capabilities and missing replies are advisory.
 
 - Terminal size query (CSI 16t/14t) is followed by DA1 (CSI c). Terminals reply
   in order and practically all answer DA1, so its reply ends the wait instead of
   the 1 s timeout. A 50 ms grace covers out-of-order replies and terminals that
   skip DA1 (a received cell size is always kept). tmux answers DA1 itself, so
   there the sentinel (startup only) is wrapped in passthrough for the outer terminal.
+  Keep stdin raw while Chrome starts so a late reply cannot echo onto the
+  screen. The input handler resumes reading when the first tab is ready.
+  The standalone doctor restores the previous mode after probing.
 - Each terminal is a window. A detached host starts one Chrome per profile and assigns new page targets to their originating window. Each terminal streams its own active tab directly. Closing the last window shuts down Chrome.
+- Profile claims name a PID, which an unrelated process can own after a crash
+  or reboot. Check its command line. Do not compare start times: they shift
+  with clock corrections and a paused VM, and a wrong guess would run two
+  Chromes on one profile.
 - If a managed shell is installed, the daily update check runs detached. Explicitly selected shells skip installation and updates.
 
 ### Stealth Patches
@@ -205,12 +283,22 @@ never fall back. Forced shm requires a successful probe before Chrome starts.
 On macOS load only the architecture-specific optional Koffi prebuild when
 probing shm. Never invoke a compiler during install.
 
+SSH inside tmux: the startup size query includes XTVERSION when SSH is
+detected without a local tmux socket. A tmux reply enables passthrough for
+graphics and clipboard writes. Keep inline transfer and pane-local keyboard
+negotiation. At startup and resize, sample the outer cursor through passthrough
+after moving the pane cursor to two known positions. Accept the offset only
+if the outer cursor follows both moves. This requires the active pane.
+
 tmux (needs `allow-passthrough on`): graphics, the probe and its sentinel go
 through DCS passthrough, and tmux delivers the outer terminal's replies, so
 local tmux gets file transfer (inline through tmux stalls for seconds on busy
 pages). Each frame carries its own cursor move inside the passthrough, in outer
-coordinates from `tmux display` (pane offset, top status line), refreshed on
-resize: tmux syncs the outer cursor only when it redraws. OSC 52 writes also go
+coordinates from local `tmux display` or the SSH probe (pane offset, top status line), refreshed on
+resize. Equal-sized pane swaps can skip SIGWINCH. With a local tmux socket
+and pane ID, poll the pane coordinates and window activity asynchronously
+every 500 ms. Repaint on movement or return from a hidden window. This
+requires no tmux hooks. OSC 52 writes also go
 through passthrough (tmux drops them by default); reads stay plain, since tmux
 consumes the outer reply. With `set-clipboard on`, tmux 3.3–3.6 returns its paste
 buffer. On tmux 3.7+, add `get-clipboard request` to query the outer terminal.
@@ -221,7 +309,116 @@ Alternate image IDs preserve the old frame until the new frame is transferred.
 The old frame loses only its placement (`d=i`); the next transmit of that id
 replaces its data. Rio lowers its image memory count only on such a
 replacement: freeing with `d=I` made it evict the new frame after ~320 MB.
+For recurring PNG states (e.g. a blinking caret), compare the exact Base64
+against the preceding state as well. Keep one extra frame up to 512 KiB and
+up to two sets of 64 KiB of crop payloads. Expire them after 5 s of idle.
+Only replay crops against the same visible base. An empty set removes the
+overlays. Scroll and forced repaints bypass this shortcut.
+With confirmed shm outside tmux and working DA1 replies, a full image or
+a single crop can be placed again using `a=p`. Require an OK with the matching image
+and placement IDs before DA1. On eviction, missing OK or timeout, send the
+latest complete frame and disable placement reuse for that window.
 Slow output retains only the latest pending frame.
+Pack all inline chunks in a single final buffer, including mixed-size crops
+and tmux envelope splits. Keep a single acknowledgement per complete update.
+On a POSIX TTY, write large inline buffers (64 KiB or more) in 16 KiB
+slices. After 2 ms yield to input between writes. A single blocking write
+can take longer. Cork terminal output during yields so UI and diagnostic
+text cannot bisect a Kitty command. Finish the buffer before resize, clear
+or exit and restart the reply timeout after writing the final query.
+The PNG worker uses native CRC-32 when available and a local table on
+Node 22.0–22.1.
+
+For PNGs of at least 8 KiB in base64 inline or 32 KiB over file/shm, a
+worker compares each candidate to the last full frame. File/shm requires
+frame acknowledgements for partial updates. With confirmed shm outside
+tmux, a full-frame reply taking at least 5 ms lowers the cutoff to 8 KiB
+once there is a worker or a previous state to compare against. Start a
+synchronized update just before posting the comparison to overlap the
+terminal input delay with PNG work. End it with the frame, on cancellation
+or after 16 ms. Resize retains its own 300 ms deadline.
+The first paint, JPEGs and
+unsupported PNGs go through whole. `CASTY_PARTIAL=0` disables comparisons.
+The base alternates IDs 1–2. Three opaque overlay slots independently alternate
+IDs 3/4, 5/6 and 7/8. Between multi-crop updates, retain a visible slot
+when its cached PNG bytes and cell rectangle still match exactly. Send all new placements before retiring the old ones
+in a single write with one DA1. Returning to the base only removes overlays.
+Count a deletion-only write as a `frame-sent` patch with zero images and
+zero payload bytes so the trace includes the corresponding visible change.
+A cache reset cancels outstanding comparisons.
+
+Accept opaque RGB8 with uniform None or Up filters and at most 32 MiB
+inflated. Sample the left, center and right of four
+bands of up to eight rows. Only use sampling to reject broad changes.
+Compare the remaining candidates exactly with native Buffer comparisons
+in 16-row strips, then individual rows. For Up, accumulate differences
+modulo 256 so a persistent change survives matching filtered rows. For
+spans over 1024 bytes skip identical 512-byte blocks before adding. Split
+at gaps of two cell rows once all differences cancel. Collect up to 16
+bands and, if more than three, minimize cell-aligned area over all pairs
+of cut points (at most 105). The final band absorbs any overflow. With
+placements remaining, look for clear vertical strips at the midpoint
+and then the thirds. Try the larger remaining area first. Keep an
+entire axis if the pixels do not divide evenly across the grid.
+
+Send the original PNG above 50% combined cell-aligned area inline or
+25% over file/shm (37.5% when the image does not divide evenly into
+the grid and the last full reply took at least 16 ms), or if estimated savings fall below 10% including
+96 bytes per image. Reconstruct only the first row of each crop using
+cached spans of up to three preceding base rows. Reuse the decode buffer
+for packing crops. Transfer the resulting PNG buffers directly to the
+file/shm writer and encode only inline patches as base64.
+
+For comparison candidates up to 2 MiB of compressed PNG, decode base64
+into a dedicated buffer on the input thread and transfer ownership to the
+worker. Return it with the result for reuse, including on decode errors.
+Keep the original string for full output. Seeds and larger inputs use
+worker-side base64 decoding. PNG inflation always runs in the worker.
+
+Reset on top-level navigation or document.open(), tab switch and resize.
+Bypass comparison for a frame whose CDP root scroll offsets, top offset,
+page scale or device dimensions changed. Carry this flag forward when a
+queued frame is replaced. The first stationary frame is eligible again.
+Input still starts motion capture. Nested scrolling, canceled input and
+autonomous changes remain eligible, including video in a small area.
+During continuous motion, retry after 500, 1000 and then 2000 ms when
+a patch fails or three consecutive comparisons are superseded or cost
+more time than the estimated transfer savings. After three misses, a
+further expensive retry advances the backoff. A cheap result clears it.
+The estimate scales the last full-frame acknowledgement
+time by the fraction of bytes saved and includes round-trip latency.
+A gap of at least 250 ms between distinct frames from Chrome resets the
+backoff. Count changes even when a newer frame replaces them in the queue.
+Draining the queue and receiving duplicates do not count as new changes.
+On inline links with a full reply time of at least 30 ms, allow one
+early comparison after a failed patch per retry interval. A transition
+to a matching 4096-character base64 prefix can trigger it. In intervals
+of at least one second, also allow it after the greater of 200 ms and
+20 times the last comparison duration, covering top-row changes. Always
+compare the entire candidate for correctness. A miss keeps the original
+deadline. Expensive successful crops retain their normal cooldown.
+Measure fast output separately. After six gaps below 100 ms between frames
+ready for output, skip comparisons if the last full frame was acknowledged
+in under 8 ms inline or 5 ms over file/shm and no reply is pending.
+When a newer frame arrives during comparison on an idle link, allow half
+the last full-frame reply time for the comparison. If the last inline
+update was a patch, allow the full reply time. Until then keep only the
+newest pending frame. Once over budget, send the newest image immediately.
+Discard the stale result and base, then reuse the worker with the latest
+full image as seed. An isolated miss adds no retry delay. Viewport movement
+always cancels the comparison without counting as a miss. Trace
+`frame-skipped` with reason `superseded` for missed deadlines and
+`patch-backoff` for the reason and duration of each pause. Ignore
+replies from retired workers immediately. Ask them to close between
+operations to avoid interrupting zlib initialization on Node 24.
+LayerTree paint events can miss visible changes (see test/README.md).
+
+Large CDP messages reuse one receive buffer, released after 5 s without
+one. This wraps `consume` of the pinned ws receiver. Check it when updating
+ws: a test fails if reuse stops. Freed frame memory stays in the macOS
+malloc cache, so avoiding allocations matters more than collecting sooner:
+`malloc_zone_pressure_relief` returned nothing on macOS 27.2.
+
 Flow control: each frame is followed by DA1 (`CSI c`), and the next frame
 waits for its reply (file/shm: 1 in flight, inline: 2, so SSH is not capped at one
 frame per round trip; 1 s timeout). After 3 unanswered, or when startup saw
@@ -234,16 +431,20 @@ for seconds. Quit collects the last reply while stdin is still raw.
 
 iTerm2: CSI 16t/14t are in points. `OSC 1337;ReportCellSize` (sent to every
 terminal; iTerm2 and WezTerm answer) adds the scale, applied only when CSI 16t
-equals the reported points. Terminal names are not checked (policy: detect by
-reply; only bcon's JPEG/file and Ghostty's pixel mouse use TERM_PROGRAM).
-It draws Kitty images from the window edge, ignoring the side margin
-((14t width - cols x cell) / 2), so cell clicks are shifted by that margin.
-The margin is a fixed preference: a window wider than its cells keeps the last
-plausible value (at most two cells).
+equals the reported points. For point-based replies outside tmux, check
+XTVERSION once at startup. [iTerm2 3.7.10 added the left margin to image
+placement](https://github.com/gnachman/iTerm2/commit/7aca7c555), so clicks
+use the text grid directly from that version onward. For older or unknown
+versions, shift clicks by half the difference between the window width and
+the text grid width. Keep the last plausible margin (at most two cells)
+when a narrower PTY leaves extra space.
 
 ### Input
 
 - SGR 1006 mouse reports for clicks, drag and scroll. Ghostty outside tmux also uses pixel coordinates (1016).
+- After 100 ms without a hover dispatch, allow one follow-up at 8 ms.
+  Sustained hover stays at 16 ms with one command in flight. A press
+  still flushes the final pending position before the button event.
 - Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 300 px); stale wheel reports are discarded
 - A wheel report scrolls 100 CSS px (a notch), or one terminal row (config `scrollStep`,
   `auto` = row when macOption):
@@ -253,20 +454,55 @@ plausible value (at most two cells).
   use passes; WezTerm and Ghostty interleave stray sideways reports
 - On macOS, `:where(:root) { overscroll-behavior-y: none }` (adopted sheet,
   top frame) stops the rubber band, which bounced on every wheel past an edge
+- Query Kitty keyboard support (`CSI ? u`) before the startup DA1. Only after a
+  reply, push 31, query the active flags and pop in one write before a second
+  DA1. Use the reported subset for the window and pop on exit. Keep all-key
+  reporting (8) even without associated text (16), as in bunterm's mask 11.
+  Drop 16 when 8 is missing. Prefer associated text, then shifted and base
+  layout information (4). Reconstruct missing text from key codes, Shift and
+  Caps Lock using US punctuation when the layout is unknown.
+- With flag 2, track physical presses across tabs. Normalize duplicate presses
+  before resolving shortcuts and keep repeats with the original input owner.
+  Send multi-character associated text via Input.insertText between key events.
+  Release held keys on terminal blur, deactivation and
+  switches to casty UI. Navigation drops the previous document's keys.
+  Unencoded text and legacy keys keep their immediate key-up.
+- Ask only the immediate terminal. In tmux without a keyboard reply, request
+  modifyOtherKeys mode 1 and accept both CSI u and xterm extended keys.
+  Passing a keyboard mode through to the outer terminal affects other panes.
 - Quit bypasses the input queue; page clicks cancel address-bar editing
+- A page can block its renderer for as long as it likes. A browser command (tabs,
+  address bar, history) that waited while one input ran for 1 s abandons
+  that input and drops the ones queued before the command. A crashed page
+  receives no input at all until it is reloaded.
 - Mac Option key: Unicode chars and legacy ESC b/f arrows are mapped via rawBindings.
   Explicit key bindings take priority when the terminal sends identical bytes for
   Option+F and Option+Right. These fallbacks are enabled on macOS by default.
   Use `--mac-option` over SSH from a Mac.
-- Each casty window decodes its stdin stream once, across tab switches. An ambiguous
-  Esc prefix has a single 50 ms deadline for distinguishing a key from a split sequence.
+- Each casty window decodes its stdin stream once, across tab switches. Legacy Esc
+  prefixes have a single 50 ms deadline. With encoded Escape (flag 1 or 8),
+  wait up to 1 s for split Esc and CSI prefixes.
   Pending keystrokes belong to the document, editor, menu or dialog that received them.
   A focus change invalidates the old keystroke while the decoder still consumes the
   complete sequence. A mouse release finishes the original press. Paste stays attached
   to the field or document where it began.
+- Merge wheel deltas only within the same terminal cell, modifier state and age limit.
+  While input is blocked, identical unmodified vertical wheel ticks can
+  merge across up to four plain letter releases. Deliver the releases
+  first, retaining key order. Presses and shortcuts remain barriers.
+  Queue the final throttled hover before a page mouse press.
+  Count clicks at arrival so CDP stalls cannot manufacture double clicks.
+  Request focus events independently of keyboard flags. Terminal blur resets
+  the wheel gesture and cancels drags, including those owned by hidden tabs.
 - OSC 52 clipboard reads allow time for terminal permission prompts without blocking input.
 - Printable ASCII is sent as key events (US-layout virtual key codes) so page
   shortcuts see keydown; other text uses `Input.insertText`
+- Command choices share the address row so they remain visible over Kitty
+  images. Keep the typed text separate from the highlighted command and
+  the history preview. A terminal process retains up to 100 recent HTTP(S)
+  addresses from committed main-frame and same-document navigation. Skip
+  userinfo, strip queries and fragments, and require a path prefix before
+  previewing a path. Completion performs no CDP calls or disk reads.
 - Page search (Alt+S) is append-only editing in the address bar with a drawn
   caret, since frames keep arriving and move the terminal cursor. Each change
   runs `window.find()` from the start of the current match (headless has no
@@ -279,7 +515,16 @@ plausible value (at most two cells).
 - `/pdf` reads `Page.printToPDF` as a stream and counts page objects for the
   status line (CDP reports no page count; headless has no PDF viewer for a
   preview). `/shot` uses `captureBeyondViewport` through the viewport queue,
-  with rendering paused
+  with rendering paused. `/mhtml` writes the complete `Page.captureSnapshot`
+  response to a newly claimed file. Large archives consume memory in one go.
+- `/touch` uses single-touch emulation per page. Scale touch points like
+  mouse coordinates. Cancel a held gesture on tab, focus or geometry changes.
+- `/drop` asks for a target and then a single path. Drag events take CSS
+  pixels directly. Recheck the hit node before drag entry and drop. Navigation,
+  hiding the tab or resizing cancels the prompt. A changing page may reject
+  the drop, and CDP does not atomically bind a drop to a DOM node.
+- `/stop` calls `Page.stopLoading`. On `Inspector.targetCrashed`, discard
+  pending input and offer `/reload`. The existing stream resumes after reload.
 - Esc also calls `exitFullscreen` (headless has no browser UI to do it)
 - The emulated screen equals the viewport (headless default screen is tiny,
   which breaks fullscreen players and looks like headless)
@@ -289,3 +534,21 @@ plausible value (at most two cells).
 ```bash
 casty https://google.com
 ```
+
+## Browser quality references
+
+Start with [TWeb](https://github.com/keyolk/tweb) for tmux visibility,
+input, form controls and performance comparisons. Also check
+[terminal-browser](https://github.com/zenbu-labs/terminal-browser) for
+rendering and terminal integration and [kittybrowser](https://github.com/graiz/kittybrowser)
+for CDP, zoom and color schemes. Record equivalent test conditions and
+unmeasured cases. See [the 2.x plan](docs/quality-2.x.md).
+
+### Background rendering
+
+With `minimizeBackgroundTabs` enabled, only after a successful switch or a
+background open, the terminal asks the host to minimize the inactive page.
+Skip dialogs and shared Chrome windows. The host checks ownership and the
+selected target, and only restores windows it minimized. Restore before
+activation so viewport setup and the first frame use a visible page.
+Unsupported minimize requests leave normal rendering enabled.

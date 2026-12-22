@@ -13,6 +13,56 @@ import { WindowConnection, WindowPage, windowProtocol } from '../lib/window-sess
 import { HintMode } from '../lib/hints.js';
 
 const shell = process.env.CASTY_TEST_HEADLESS_SHELL;
+test('background rendering is isolated per terminal and resumes on activation', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-background-'));
+  const host = fork(new URL('../lib/window-host.js', import.meta.url), [], {
+    execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { ...process.env, HOME: home },
+  });
+  const ended = once(host, 'exit'), peers = [], clients = [];
+  t.after(async () => {
+    if (host.connected) host.disconnect();
+    for (const client of clients) client.close();
+    for (const peer of peers) peer.socket.destroy();
+    await ended;
+    rmSync(home, { recursive: true, force: true });
+  });
+  const [endpoint] = await once(host, 'message');
+  async function window() {
+    const socket = createConnection(endpoint);
+    await once(socket, 'connect');
+    const peer = new WindowConnection(socket);
+    peers.push(peer);
+    const { port } = await peer.request('join', { protocol: windowProtocol, zoom: 1, headlessShellPath: shell });
+    const id = await peer.request('create');
+    const client = new WindowPage(peer, id);
+    clients.push(client);
+    await client.connect(`ws://127.0.0.1:${port}/devtools/page/${id}`);
+    await client.send('Runtime.runIfWaitingForDebugger');
+    await peer.request('activate', { id });
+    const evaluate = async expression => (await client.send('Runtime.evaluate', { expression })).result.value;
+    await evaluate('window.ticks=0; requestAnimationFrame(function step() { window.ticks++; requestAnimationFrame(step) })');
+    return { id, peer, client, evaluate };
+  }
+  const a = await window(), b = await window();
+  await a.peer.request('background', { id: a.id });
+  assert.equal(await a.evaluate('document.hidden'), false);
+  const next = await a.peer.request('create');
+  await a.peer.request('activate', { id: next });
+  assert.equal(await a.evaluate('document.hidden'), false);
+  await assert.rejects(b.peer.request('background', { id: a.id }), /Tab closed/);
+  await a.peer.request('background', { id: a.id });
+  assert.equal(await a.evaluate('document.hidden'), true);
+  assert.equal(await b.evaluate('document.hidden'), false);
+  const before = await a.evaluate('ticks');
+  await a.peer.request('activate', { id: a.id });
+  const restored = await a.evaluate('document.visibilityState');
+  assert.equal(restored, 'visible');
+  const { result } = await a.client.send('Runtime.evaluate', {
+    expression: 'new Promise(resolve => requestAnimationFrame(() => resolve(ticks)))', awaitPromise: true,
+  }, 2000);
+  assert.ok(result.value > before);
+});
+
 test('a failed target close is retried when its window leaves the shared browser', { skip: !shell, timeout: 15000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), 'casty-window-leave-'));
   const source = `
@@ -303,6 +353,8 @@ test('foreground popup handshakes preserve early hint input and restore the term
   // Hold the actual popup connection and the leave acknowledgement independently.
   const source = `
     import { WindowPage, WindowConnection } from './lib/window-session.js';
+    process.stdin.isTTY = true;
+    process.stdin.isRaw = false;
     process.stdin.setRawMode = raw => process.send({ raw });
     const connect = WindowPage.prototype.connect;
     let first = true;
@@ -353,8 +405,14 @@ test('foreground popup handshakes preserve early hint input and restore the term
   cli.on('message', m => messages.push(m));
   cli.stdout.setEncoding('utf8').on('data', bytes => { screen += bytes; });
   cli.stderr.resume();
+  await waitFor(() => screen.includes('\x1b[?u\x1b[c'), 2000, 'keyboard query before DA1');
+  cli.stdin.write('\x1b[6;20;10t\x1b[?0u\x1b[?1;2c');
+  await waitFor(() => screen.includes('\x1b[>31u\x1b[?u\x1b[<u\x1b[c'), 2000, 'probe and restore flags');
+  cli.stdin.write('\x1b[?11u\x1b[?1;2c'); // bunterm supports all keys without associated text.
   await waitFor(() => screen.includes('Ready | casty'), 6000, 'first tab');
-  cli.stdin.write('o');
+  assert.ok(!messages.some(m => m.raw === false), 'late terminal replies must not echo during startup');
+  assert.ok(screen.includes('\x1b[>11u\x1b[?1004h'));
+  cli.stdin.write('\x1b[111u\x1b[111;1:3u');
   await waitFor(() => messages.includes('popup waiting'), 3000, 'foreground popup is connecting');
   cli.stdin.write('\x1bfa');
   await waitFor(() => messages.includes('popup input'), 1000, 'hint keys received before the handshake');
@@ -363,15 +421,18 @@ test('foreground popup handshakes preserve early hint input and restore the term
   const selectedAt = screen.length;
   cli.stdin.write('\x17');
   await waitFor(() => screen.slice(selectedAt).includes('Ready | casty'), 3000, 'popup closed');
-  cli.stdin.write('o');
+  cli.stdin.write('\x1b[111u\x1b[111;1:3u');
   await waitFor(() => messages.filter(m => m === 'popup waiting').length === 2, 3000, 'second popup is connecting');
-  cli.stdin.write('\x11');
+  cli.stdin.write('\x1b[113;5u');
   await waitFor(() => messages.includes('leaving'), 1000, 'Ctrl+Q restores the terminal before the handshake');
   const restored = messages.length;
   cli.send('connect');
   await waitFor(() => messages.filter(m => m === 'connected').length === 3, 2000, 'late popup connection');
   cli.send('leave');
   assert.equal((await exit)[0], 0);
+  assert.equal(screen.split('\x1b[>11u').length, 2);
+  assert.ok(screen.includes('\x1b[?1004l\x1b[<u'));
+  assert.equal(screen.split('\x1b[<u').length, 3);
   assert.ok(messages.some(m => m.raw === false));
   assert.ok(!messages.slice(restored).some(m => m.raw === true));
 });
@@ -395,6 +456,11 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
         setImmediate(() => process.send('read'));
       }
     });
+    const receive = WindowPage.prototype.receiveEvent;
+    WindowPage.prototype.receiveEvent = function(method, params) {
+      receive.call(this, method, params);
+      if (method === 'Page.javascriptDialogClosed') process.send('dismissed');
+    };
     const viewport = WindowPage.prototype.setViewport;
     WindowPage.prototype.setViewport = async function(view) {
       if (holdResize) {
@@ -468,6 +534,48 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   cli.send('resume'); await displayed('! First');
   assert.ok(!screen.includes('Leave this page?'), 'a late confirmation stays on its own tab');
   cli.send({ keys: '\x1b[1;3A' }); await displayed('Leave this page?');
+  cli.send({ keys: '\x03' });
+  await seen('dismissed');
+  cli.send({ keys: 'resumed' });
+  await waitFor(() => messages.some(m => m.text === 'resumed'), 3000, 'input after dismissing the dialog');
+});
+
+test('a tab whose page connection is lost can still be closed', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-lost-page-'));
+  const source = `
+    import { WindowPage } from './lib/window-session.js';
+    process.stdin.setRawMode = () => {};
+    const pages = [], connect = WindowPage.prototype.connect;
+    WindowPage.prototype.connect = function(url) { pages.push(this); return connect.call(this, url); };
+    process.on('message', () => {
+      pages.at(-1).once('close', () => process.send('lost'));
+      pages.at(-1)._ws.terminate();
+    });
+    process.argv.splice(1, 0, 'bin/casty.js');
+    await import('./bin/casty.js');
+  `;
+  const url = 'data:text/html,' + encodeURIComponent('<title>First</title><script>onkeydown = () => { window.open().document.title = "Second"; }</script>');
+  const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', '--headless-shell', shell, url], {
+    env: { ...process.env, HOME: home, TERM_PROGRAM: 'kitty', TMUX: '' }, stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
+  });
+  const exit = once(cli, 'exit');
+  t.after(async () => {
+    if (cli.exitCode === null && cli.signalCode === null) cli.kill();
+    await exit;
+    rmSync(home, { recursive: true, force: true });
+  });
+  let screen = '';
+  cli.stdout.setEncoding('utf8').on('data', bytes => { screen += bytes; });
+  cli.stderr.resume();
+  await waitFor(() => screen.includes('First | casty'), 6000, 'first tab');
+  cli.stdin.write('o');
+  await waitFor(() => screen.includes('Second | casty'), 5000, 'second tab');
+  const lost = once(cli, 'message');
+  cli.send('disconnect');
+  await lost;
+  screen = '';
+  cli.stdin.write('\x17');
+  await waitFor(() => screen.includes('First | casty'), 5000, 'the lost tab closed');
 });
 
 test('a window request that cannot be encoded releases its pending call', async t => {
@@ -549,4 +657,40 @@ test('window messages keep line separators from page text inside one line', asyn
     socket.destroy();
     net.close();
   }
+});
+
+test('SSH inside tmux measures the outer pane offset and keeps keyboard modes local', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-ssh-tmux-'));
+  const source = `
+    process.stdin.isTTY = true;
+    process.stdin.setRawMode = () => {};
+    process.argv.splice(1, 0, 'bin/casty.js');
+    await import('./bin/casty.js');
+  `;
+  const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', '--headless-shell', shell, 'about:blank'], {
+    env: { ...process.env, HOME: home, TMUX: '', ZELLIJ: '', HERDR_PANE_ID: '', TERM_PROGRAM: 'ghostty', SSH_TTY: '/dev/pts/1' },
+  });
+  const exit = once(cli, 'exit');
+  t.after(async () => {
+    if (cli.exitCode === null && cli.signalCode === null) cli.kill();
+    await exit;
+    rmSync(home, { recursive: true, force: true });
+  });
+  let screen = '';
+  cli.stdout.setEncoding('utf8').on('data', bytes => { screen += bytes; });
+  cli.stderr.resume();
+  await waitFor(() => screen.includes('\x1b[>0q'), 3000, 'version query');
+  cli.stdin.write('\x1b]1337;ReportCellSize=18;9;2\x07\x1b[6;18;9t\x1bP>|tmu');
+  cli.stdin.write('x 3.7c\x1b\\\x1b[?1;2;4c');
+  const probe = '\x1bPtmux;\x1b\x1b[6n\x1b\\';
+  await waitFor(() => screen.split(probe).length === 3, 2000, 'two outer cursor reports');
+  assert.equal(screen.split('\x1b[>0q').length, 2, 'only one SSH version query');
+  cli.stdin.write('\x1b[3;37R\x1b[4;38R');
+  await waitFor(() => screen.includes('\x1bPtmux;\x1b\x1b[3;37H\x1b\x1b_Ga=T'), 6000, 'positioned image');
+  assert.ok(screen.includes('\x1b[>4;1m\x1b[?1004h'));
+  assert.ok(!screen.includes('\x1b[?1016h'));
+  assert.ok(!screen.includes('\x1b[>1u') && !screen.includes('\x1b[>31u'));
+  cli.stdin.write('\x1b[?62;c\x11');
+  assert.equal((await exit)[0], 0);
+  assert.ok(screen.includes('\x1b[?1004l\x1b[>4m'));
 });

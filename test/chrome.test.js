@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { claimDirectory, launchChrome } from '../lib/chrome.js';
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, existsSync, rmSync } from 'node:fs';
@@ -79,6 +79,22 @@ test('a repeated claim in the same process preserves its live owner', async t =>
   assert.ok(existsSync(release.path));
   release();
   (await claim())();
+});
+
+test('a claim whose PID now belongs to an unrelated process is stale', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'casty-reused-pid-'));
+  const wait = 'setTimeout(() => {}, 30000)';
+  const other = spawn(process.execPath, ['-e', wait]);
+  const chrome = spawn(process.execPath, ['-e', wait, '--', '--remote-debugging-pipe']);
+  t.after(() => { other.kill(); chrome.kill(); rmSync(dir, { recursive: true, force: true }); });
+  await Promise.all([once(other, 'spawn'), once(chrome, 'spawn')]);
+  const claim = () => claimDirectory(dir, process.pid, () => new Error('busy'));
+  mkdirSync(join(dir, `${chrome.pid}-AbCdEf-active`));
+  await assert.rejects(claim, /busy/);
+  rmSync(join(dir, `${chrome.pid}-AbCdEf-active`), { recursive: true });
+  mkdirSync(join(dir, `${other.pid}-AbCdEf-active`));
+  (await claim())();
+  assert.ok(!existsSync(join(dir, `${other.pid}-AbCdEf-active`)));
 });
 
 test('a competing launch leaves the live profile alone and Chrome exit releases it', { skip: !shell }, async t => {
