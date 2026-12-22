@@ -196,7 +196,7 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 ### タブ
 
-![Reading List、選択中のField Notes、Referenceの3タブ](docs/screenshot-tabs.png)
+<p><img src="docs/screenshot-tabs.png" alt="Reading List、選択中のField Notes、Referenceの3タブ" width="720"></p>
 
 - タブが2つ以上あると画面下にタブバーが出ます。**＋** で新規、**×** か中クリックで閉じます。**‹ / ›** でスクロール。**!** はダイアログの応答待ちです。
 - リンクを**中クリック**または **Ctrl+クリック**で背景タブに開きます。**Shift** を押しながら開くと、そのタブに移動します。

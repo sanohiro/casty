@@ -196,7 +196,7 @@ Mouse side buttons go back and forward. A horizontal swipe or tilt-wheel over th
 
 ### Tabs
 
-![Field Notes selected between Reading List and Reference](docs/screenshot-tabs.png)
+<p><img src="docs/screenshot-tabs.png" alt="Field Notes selected between Reading List and Reference" width="720"></p>
 
 - The tab bar appears with the second tab. Use **+** to open a tab, **×** or middle-click to close it and **‹ / ›** to scroll. **!** marks a pending dialog.
 - Middle-click or Ctrl-click a link to open a background tab. Hold **Shift** to switch to it.
