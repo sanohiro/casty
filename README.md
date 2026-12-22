@@ -31,7 +31,7 @@ In kitty, you can turn and fire at the same time while playing [DOOM in the brow
 
 ## How casty compares to other terminal browsers
 
-The table compares how each browser displays web pages and whether it runs JavaScript.
+Here’s how casty and other TUI browsers display web pages and whether they support JavaScript.
 
 | Browser | Terminal display | JavaScript |
 |---|---|---|

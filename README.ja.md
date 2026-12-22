@@ -31,7 +31,7 @@ kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html)を遊ぶ
 
 ## ほかのターミナルブラウザとの比較
 
-ページの表示方法と JavaScript への対応をブラウザごとにまとめました。
+casty とほかの TUI ブラウザを、ページの表示方法と JavaScript 対応の 2 点で比較します。
 
 | ブラウザ | ターミナルでの表示 | JavaScript |
 |---|---|---|
