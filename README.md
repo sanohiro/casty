@@ -10,17 +10,13 @@ Use your mouse and keyboard on interactive sites, including WebGL apps, in a [te
 
 ![casty running on Ghostty](docs/screenshot-ghostty.png)
 
-https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8
-
-[Watch the demo as an animated GIF](https://raw.githubusercontent.com/sanohiro/casty/main/docs/casty-demo.gif)
-
-<br>
+[▶ Browser demo · 41s](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13s](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf)
 
 ## What's new in casty 2.0
 
-In kitty, you can turn and fire at the same time while playing [DOOM in the browser](https://js-dos.com/games/doom.exe.html).
+<img align="right" width="38%" src="docs/casty-doom.gif" alt="Turning and firing together in DOOM with casty in kitty">
 
-https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf
+In kitty, you can turn and fire at the same time while playing [DOOM in the browser](https://js-dos.com/games/doom.exe.html).
 
 - **[Keyboard](#keybindings)** — On supported terminals, pages can track held keys, simultaneous presses and releases.
 - **[Address bar](#address-bar)** — Complete recent URLs, find commands with `/` and zoom individual tabs with `/zoom`.
@@ -29,7 +25,7 @@ https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf
 
 ![NEW][new] marks features introduced in 2.0.
 
-<br>
+<br clear="right">
 
 ## How casty compares to other terminal browsers
 

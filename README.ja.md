@@ -10,17 +10,13 @@ Kitty graphics protocol 対応の[端末](#環境別の設定)で、JavaScript �
 
 ![Ghostty 上で動作する casty](docs/screenshot-ghostty.png)
 
-https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8
-
-[デモをアニメーション GIF で見る](https://raw.githubusercontent.com/sanohiro/casty/main/docs/casty-demo.gif)
-
-<br>
+[▶ ブラウザ操作 · 41秒](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13秒](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf)
 
 ## casty 2.0 の見どころ
 
-kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html)を遊ぶときも、旋回しながら連射できます。
+<img align="right" width="38%" src="docs/casty-doom.gif" alt="kitty 上の casty で旋回しながら射撃する DOOM">
 
-https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf
+kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html)を遊ぶときも、旋回しながら連射できます。
 
 - **[キーボード](#キーバインド)** — 対応端末では、長押し・同時押し・キーを離した瞬間もページに伝わります。
 - **[アドレスバー](#アドレスバー)** — 最近の URL を補完し、`/` でコマンドを検索。`/zoom` でタブごとに拡大・縮小できます。
@@ -29,7 +25,7 @@ https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf
 
 本文中の ![NEW][new] は 2.0 の新機能を示します。
 
-<br>
+<br clear="right">
 
 ## ほかのターミナルブラウザとの比較
 
