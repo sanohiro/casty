@@ -238,6 +238,8 @@ Open `/b` or `casty://bookmarks` in the address bar and select **Add bookmark**.
 
 ### Google Meet with camera & mic (experimental)
 
+<p><img src="docs/screenshot-meet.png" alt="Google Meet video call in casty running in Ghostty" width="720"></p>
+
 1. Install `ffmpeg` on the casty host. Over SSH, the camera and mic are on the remote host.
 2. Open `casty://settings`, check **Enable camera and microphone for WebRTC** and click **Save changes**.
 3. Close all casty windows and restart casty.
@@ -250,13 +252,6 @@ When both devices are active, `[Mic+Cam]` appears before the URL.
 <p><img src="docs/screenshot-camera-and-microphone-active.png" alt="Camera and microphone indicator" width="780"></p>
 
 Only HTTPS and loopback pages such as localhost can request access. All windows share permissions per origin and device until the last window closes. Background effects are unavailable.
-
-<details>
-<summary>Google Meet screenshot</summary>
-
-![Google Meet on casty](docs/screenshot-meet.png)
-
-</details>
 
 <br>
 

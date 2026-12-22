@@ -238,6 +238,8 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 ### Google Meet でカメラ＆マイク（実験的）
 
+<p><img src="docs/screenshot-meet.png" alt="Ghostty 上の casty で Google Meet のビデオ通話" width="720"></p>
+
 1. casty を動かすマシンに `ffmpeg` をインストールします。SSH では接続先のカメラとマイクを使います。
 2. `casty://settings` で **Enable camera and microphone for WebRTC** をオンにして **Save changes** を押します。
 3. すべての casty ウィンドウを閉じてから起動し直します。
@@ -250,13 +252,6 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 <p><img src="docs/screenshot-camera-and-microphone-active.png" alt="カメラとマイクの使用中の表示" width="780"></p>
 
 HTTPS または localhost などのループバックアドレスが対象です。許可はサイト・機器ごとに全ウィンドウで共有され、最後のウィンドウを閉じると失効します。背景エフェクトは非対応です。
-
-<details>
-<summary>Google Meet の表示例</summary>
-
-![casty で Google Meet](docs/screenshot-meet.png)
-
-</details>
 
 <br>
 
