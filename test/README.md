@@ -1077,3 +1077,8 @@ Use a temporary profile and isolated local test pages for each run.
   the window also restored it. On a visible test page, touchStart and
   touchEnd reached the DOM and a synthetic dragEnter, dragOver, drop
   sequence delivered the selected local file name. No upload was made.
+
+With `minimizeBackgroundTabs` enabled, repeat the Ctrl+T counter test
+and switch back using Alt+Up. On Headless Shell 140 and 159 the callback
+counts were 60, 0 and 60 per second. Both reported hidden in the background.
+Only 159 reported loss of focus. Check visibility rather than focus alone.

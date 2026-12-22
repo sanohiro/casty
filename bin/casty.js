@@ -675,6 +675,10 @@ async function main() {
     tab.view = { width: prepared.cssWidth, height: prepared.cssHeight, zoom: geometry.zoom };
     return prepared;
   }
+  async function minimize(tab) {
+    if (!config.minimizeBackgroundTabs || !tab || !tabs.has(tab.id) || tab.input?.hasDialog) return;
+    await peer.request('background', { id: tab.id }).catch(() => {});
+  }
   async function stopStream() {
     clearTimeout(openingTimer);
     for (const t of delayedTimers) clearTimeout(t);
@@ -746,6 +750,8 @@ async function main() {
       // A paused editor needs a screenshot of the committed viewport.
       // Opening a new URL starts in motion mode to skip a wasted about:blank screenshot.
       await startStream(tab, (!!resize || !!tab.opening) && !tab.paused);
+      // Leave the previous page visible until the new stream succeeds.
+      if (previous !== tab) await minimize(previous);
     } catch (err) {
       await stopped;
       if (previous !== tab && previous?.view && tabs.has(previous.id) && !shuttingDown) {
@@ -858,6 +864,7 @@ async function main() {
         if (!background) await display(tab);
         else {
           await prepare(tab);
+          await minimize(tab);
           if (row !== tabRow()) await display(active, 'layout');
           else drawTabs();
         }

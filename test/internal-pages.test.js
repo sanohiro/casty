@@ -191,6 +191,8 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(await js(adaptive), false);
   await fill('[name=appearance]', 'dark');
   await click('[name=adaptiveResolution]');
+  assert.equal(await js('document.forms.settings.minimizeBackgroundTabs.checked'), false);
+  await click('[name=minimizeBackgroundTabs]');
   await fill('[name=headlessShellPath]', join(dir, 'missing-executable'));
   await click('#save');
   await until(() => js("document.querySelector('#headlessShellPath-error').textContent.includes('executable')"), 'executable error');
@@ -205,6 +207,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(read('config').media, true);
   assert.equal(read('config').appearance, 'dark');
   assert.equal(read('config').adaptiveResolution, true);
+  assert.equal(read('config').minimizeBackgroundTabs, true);
 
   const tabs = async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).filter(tab => tab.type === 'page');
   cli.stdin.write('\x14');

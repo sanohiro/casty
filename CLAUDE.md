@@ -419,3 +419,12 @@ input, form controls and performance comparisons. Also check
 rendering and terminal integration and [kittybrowser](https://github.com/graiz/kittybrowser)
 for CDP, zoom and color schemes. Record equivalent test conditions and
 unmeasured cases. See [the 2.x plan](docs/quality-2.x.md).
+
+### Background rendering
+
+With `minimizeBackgroundTabs` enabled, only after a successful switch or a
+background open, the terminal asks the host to minimize the inactive page.
+Skip dialogs and shared Chrome windows. The host checks ownership and the
+selected target, and only restores windows it minimized. Restore before
+activation so viewport setup and the first frame use a visible page.
+Unsupported minimize requests leave normal rendering enabled.
