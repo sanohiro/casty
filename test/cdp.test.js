@@ -163,3 +163,29 @@ test('medium screencast frames preserve plain and JSON-escaped data', async t =>
     assert.deepEqual((await received)[0], { data, sessionId: 3 });
   }
 });
+
+test('render scale preserves CSS metrics and maps mouse and touch to the current widget', async () => {
+  const client = new CDPClient();
+  const sent = [];
+  client.sendRaw = async (method, params) => { sent.push([method, params]); return {}; };
+  const view = { width: 800, height: 600, zoom: 2, nativeScale: 1.25 };
+  const wheel = { type: 'mouseWheel', x: 100, y: 50, deltaY: 40 };
+  for (const renderScale of [0.5, 1]) {
+    const factor = renderScale * 1.6;
+    const point = { x: 100 * factor, y: 50 * factor };
+    await Promise.all([
+      client.setViewport({ ...view, renderScale }),
+      client.send('Input.dispatchMouseEvent', wheel),
+      client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 100, y: 50 }] }),
+    ]);
+    assert.deepEqual(sent.splice(0), [
+      ['Emulation.setDeviceMetricsOverride', {
+        width: 800, height: 600, deviceScaleFactor: 2, mobile: false, scale: factor,
+        dontSetVisibleSize: true, screenWidth: 800, screenHeight: 600,
+      }],
+      ['Emulation.setVisibleSize', { width: 800 * factor, height: 600 * factor }],
+      ['Input.dispatchMouseEvent', { ...wheel, ...point }],
+      ['Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] }],
+    ]);
+  }
+});

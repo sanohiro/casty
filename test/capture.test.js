@@ -68,7 +68,90 @@ test('idle scroll survives an identical preview and an older capture in flight',
   } finally { stream.cleanup(); }
 });
 
-test('adaptive motion caps only congested high-DPI streams and restores an exact idle frame', async () => {
+function adaptivePngClient() {
+  const client = new EventEmitter(), scales = [], acks = [], frames = [];
+  client.setViewport = async view => { scales.push(view.renderScale); };
+  client.send = async (method, opts) => {
+    if (method === 'Page.screencastFrameAck') acks.push(opts.sessionId);
+    return method === 'Page.captureScreenshot' ? { data: 'exact' } : {};
+  };
+  const view = { width: 1280, height: 784, zoom: 1.125, motion: true, adaptiveResolution: true,
+    onFrame(data, moved) { frames.push([data, moved]); return true; } };
+  let id = 0;
+  function emit(w = 1440, h = 882, size = 180) {
+    const png = Buffer.alloc(size);
+    png.write('89504e470d0a1a0a0000000d49484452', 'hex');
+    png.writeUInt32BE(w, 16);
+    png.writeUInt32BE(h, 20);
+    png.writeUInt32BE(++id, 24);
+    const data = png.toString('base64');
+    client.emit('Page.screencastFrame', { sessionId: id, data });
+    return data;
+  }
+  return { client, view, scales, acks, frames, emit };
+}
+
+test('PNG transitions ignore stale dimensions and restore the original view on idle', async () => {
+  const { client, view, scales, acks, frames, emit } = adaptivePngClient();
+  const stream = await startScreencast(client, view);
+  try {
+    emit(); emit(); emit();
+    await nextTurn();
+    emit();
+    const first = emit(1280, 783, 90), second = emit(1280, 783, 90);
+    assert.deepEqual(acks, [1, 2, 3, 4, 5, 6]);
+    assert.equal(frames.length, 5);
+    assert.deepEqual(frames.slice(-2), [[first, true], [second, false]]);
+    await delay(350);
+    assert.deepEqual(scales, [1 / 1.125, 1]);
+    assert.deepEqual(frames.at(-1), ['exact', true]);
+  } finally { await stopScreencast(client, stream.cleanup); }
+});
+
+test('a failed PNG resize or persistent wrong size falls back to native resolution', async () => {
+  for (const reject of [true, false]) {
+    const { client, view, scales, frames, emit } = adaptivePngClient();
+    if (reject) {
+      const resize = client.setViewport;
+      client.setViewport = async v => {
+        await resize(v);
+        if (v.renderScale !== 1) throw new Error('resize failed');
+      };
+    }
+    const stream = await startScreencast(client, view);
+    try {
+      emit(); emit(); emit();
+      await nextTurn();
+      if (!reject) {
+        emit(); emit(); emit();
+        await nextTurn();
+        await stream.noteMotion();
+      }
+      emit(); emit(); const last = emit();
+      await nextTurn();
+      assert.deepEqual(scales, [1 / 1.125, 1]);
+      assert.equal(frames.at(-1)[0], last);
+    } finally { await stopScreencast(client, stream.cleanup); }
+  }
+});
+
+test('stopping during a PNG resize waits for native geometry before releasing the tab', async () => {
+  const { client, view, scales, emit } = adaptivePngClient();
+  let finish;
+  client.setViewport = async ({ renderScale }) => {
+    scales.push(renderScale);
+    if (renderScale !== 1) await new Promise(resolve => { finish = resolve; });
+  };
+  const stream = await startScreencast(client, view);
+  emit(); emit(); emit();
+  await nextTurn();
+  const stopped = stopScreencast(client, stream.cleanup);
+  finish();
+  await stopped;
+  assert.deepEqual(scales, [1 / 1.125, 1]);
+});
+
+test('adaptive JPEG motion caps only congested high-DPI streams and restores an exact idle frame', async () => {
   const client = new EventEmitter(), starts = [], frames = [];
   client.send = async (method, opts) => {
     if (method === 'Page.startScreencast') starts.push([opts.maxWidth, opts.maxHeight]);
@@ -77,7 +160,7 @@ test('adaptive motion caps only congested high-DPI streams and restores an exact
   let id = 0, congested = false;
   const emit = size => client.emit('Page.screencastFrame', { sessionId: ++id, data: String(id).padStart(size, '0') });
   const stream = await startScreencast(client, {
-    width: 800, height: 600, zoom: 2, motion: true, adaptiveResolution: true,
+    width: 800, height: 600, zoom: 2, motion: true, adaptiveResolution: true, format: 'jpeg',
     onFrame(data, moved) { frames.push([data, moved]); return congested; },
   });
   try {
@@ -110,7 +193,7 @@ test('adaptive recovery skips an ineffective intermediate cap for the rest of th
     return {};
   };
   const stream = await startScreencast(client, { width: 800, height: 600,
-    zoom: 2, adaptiveResolution: true, motion: true, onFrame: () => congested });
+    zoom: 2, format: 'jpeg', adaptiveResolution: true, motion: true, onFrame: () => congested });
   async function emit(size) {
     client.emit('Page.screencastFrame', { sessionId: ++id, data: String(id).padStart(size, '0') });
     await nextTurn();
@@ -135,7 +218,7 @@ test('adaptive motion rejects larger encodings and leaves 1x or disabled streams
       return {};
     };
     const stream = await startScreencast(client, { width: 800, height: 600,
-      zoom, adaptiveResolution, motion: true, onFrame: () => true });
+      zoom, format: 'jpeg', adaptiveResolution, motion: true, onFrame: () => true });
     try {
       for (let i = 0; i < 15; i++) {
         client.emit('Page.screencastFrame', { sessionId: i, data: String(i).padStart(10, '0') });

@@ -691,7 +691,7 @@ async function main() {
   async function startStream(tab, motion) {
     if (paneHidden) return;
     const next = await startScreencast(tab.client, { ...tab.view, format: screenshotFormat, motion,
-      adaptiveResolution: config.adaptiveResolution, displayScale: geometry.zoom,
+      adaptiveResolution: config.adaptiveResolution, displayScale: geometry.zoom, nativeScale: browser.nativeScale,
       playback: screenshotFormat === 'jpeg' || (process.platform === 'linux' && kitty.transport !== 'inline'),
       onFrame(data, moved) {
         if (shuttingDown || active !== tab || (tab.paused && !tab.repaintPaused) || tab.opening) return;
