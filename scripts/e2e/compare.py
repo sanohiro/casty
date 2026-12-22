@@ -18,6 +18,9 @@ commands = {'casty': ['casty'], 'tweb': ['tweb', 'open'],
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--tmux', action='store_true')
 parser.add_argument('--patch', action='store_true')
+parser.add_argument('--large', action='store_true', help='Use a 1440x900 terminal window')
+parser.add_argument('--vary', action='store_true',
+                    help='Vary the green channel on each click to prevent two-frame reuse')
 parser.add_argument('--fine', action='store_true',
                     help='Poll every 1 ms and vary click intervals to avoid locking to a repaint period')
 parser.add_argument('--reps', type=int, default=20)
@@ -27,10 +30,12 @@ if args.reps < 1 or any(name not in commands for name in args.browsers):
     parser.error('Use known browsers and a positive repetition count')
 mux = args.tmux
 size = 'width:32vw;height:48vh;left:10vw;top:8vh' if args.patch else 'inset:0'
+color = ("(n%2 ? 'rgb(255,' : 'rgb(0,') + (n*73%256) + (n%2 ? ',0)' : ',255)')"
+         if args.vary else "n%2?'#f20':'#08f'")
 page = ('''<!doctype html><style>body {margin:0;background:#555}
 #target {position:fixed;background:#08f;''' + size + '''}</style>
 <div id=target>Latency test</div>
-<script>let n=0;onclick=()=>document.querySelector('#target').style.background=++n%2?'#f20':'#08f'</script>''').encode()
+<script>let n=0;onclick=()=>{n++;document.querySelector('#target').style.background=''' + color + '''}</script>''').encode()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -124,7 +129,8 @@ def run(name, url, home):
                 tm('set', '-g', k, v)
         terminal = sp.Popen(['kitty', '--hold', '--config', 'NONE', '--title', title,
                              '-o', 'linux_display_server=x11', '-o', 'remember_window_size=no',
-                             '-o', 'initial_window_width=800', '-o', 'initial_window_height=600',
+                             '-o', 'initial_window_width=' + ('1440' if args.large else '800'),
+                             '-o', 'initial_window_height=' + ('900' if args.large else '600'),
                              *([*tmux, 'attach'] if mux else child)], env=env)
         win = sp.check_output(['xdotool', 'search', '--sync', '--onlyvisible', '--name', title],
                               timeout=8, text=True).splitlines()[0]
@@ -150,7 +156,7 @@ def run(name, url, home):
 with http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     for name in args.browsers or commands:
-        result = dict(browser=name, tmux=mux, patch=args.patch, fine=args.fine)
+        result = dict(browser=name, tmux=mux, patch=args.patch, fine=args.fine, vary=args.vary, large=args.large)
         try:
             with tempfile.TemporaryDirectory() as home:
                 data = run(name, 'http://127.0.0.1:' + str(server.server_port), home)

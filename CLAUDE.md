@@ -260,6 +260,15 @@ Alternate image IDs preserve the old frame until the new frame is transferred.
 The old frame loses only its placement (`d=i`); the next transmit of that id
 replaces its data. Rio lowers its image memory count only on such a
 replacement: freeing with `d=I` made it evict the new frame after ~320 MB.
+For recurring PNG states (e.g. a blinking caret), compare the exact Base64
+against the preceding state as well. Keep one extra frame up to 512 KiB and
+up to two sets of 64 KiB of crop payloads. Expire them after 5 s of idle.
+Only replay crops against the same visible base. An empty set removes the
+overlays. Scroll and forced repaints bypass this shortcut.
+With confirmed shm outside tmux and working DA1 replies, a full image can
+also be placed again using `a=p`. Require an OK with the matching image
+and placement IDs before DA1. On eviction, missing OK or timeout, send the
+latest complete frame and disable placement reuse for that window.
 Slow output retains only the latest pending frame.
 Pack all inline chunks in a single final buffer, including mixed-size crops
 and tmux envelope splits. Keep a single acknowledgement per complete update.

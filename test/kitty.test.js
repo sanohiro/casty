@@ -419,7 +419,8 @@ test('fast file replies skip sustained PNG comparisons until motion settles', as
       await frameOutput(kitty, base);
       for (let i = 1; i <= 6; i++) {
         now += 16;
-        const packet = await frameOutput(kitty, i % 2 ? edit : base);
+        // Vary the edits so the last frame cannot use a cached return.
+        const packet = await frameOutput(kitty, i === 6 ? base : separatedPng(i));
         if (i === 1) assert.match(packet, /z=1/);
         if (i === 6) assert.match(packet, /c=40,r=10;/);
       }
@@ -558,7 +559,9 @@ test('inline updates mix chunked and short crops without losing bytes', async ()
   }
 });
 
-test('inline patches replace each other over one base and retire on reset', async () => {
+test('inline patches replace each other over one base and retire on reset', async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
   for (const tmux of [false, true]) {
     await withKitty({ SSH_CONNECTION: 'remote' }, async kitty => {
       if (tmux) {
@@ -578,9 +581,22 @@ test('inline patches replace each other over one base and retire on reset', asyn
         assert.ok(first.includes(tmux ? '\x1b\x1b[6;12H' : '\x1b[4;7H'));
         assert.ok(first.includes(`i=${id(3)},c=1,r=1,z=1;`));
         assert.ok(first.length < 500);
+        const restore = captureStdout(() => kitty.sendFrame(base));
+        kitty.frameAcknowledged();
+        assert.ok(restore.includes(`a=d,d=i,i=${id(3)},`));
+        assert.ok(!restore.includes('a=T'));
+        assert.equal(captureStdout(() => kitty.sendFrame(change(60))), first);
+        kitty.frameAcknowledged();
         const second = await send(change(390));
         assert.ok(second.includes(`i=${id(4)},c=1,r=1,z=1;`));
         assert.ok(second.includes(`a=d,d=i,i=${id(3)},`));
+        const replay = captureStdout(() => kitty.sendFrame(change(60)));
+        kitty.frameAcknowledged();
+        assert.ok(replay.includes(`i=${id(3)},c=1,r=1,z=1;`));
+        assert.ok(replay.includes(`a=d,d=i,i=${id(4)},`));
+        assert.equal(captureStdout(() => kitty.sendFrame(change(390))), second);
+        kitty.frameAcknowledged();
+        now += 250;
         const restored = await send(base);
         assert.ok(restored.includes(`a=d,d=i,i=${id(4)},`));
         assert.ok(!restored.includes('a=T'));
@@ -1071,6 +1087,95 @@ test('local shm prefers shared memory, then a confirmed file, then inline', {
       } finally { kitty.cleanup(); }
     });
   }
+});
+
+test('a previous shm frame needs a matching placement reply before DA1', {
+  skip: process.platform !== 'linux' || !existsSync('/dev/shm'),
+}, async () => {
+  for (const failure of ['silent', 'evicted', 'stale', 'newer', 'reset', 'scroll']) {
+    await withKitty({ CASTY_TRANSPORT: 'shm' }, kitty => {
+      try {
+        const id = kitty.fileProbeQuery().match(/i=(\d+);/)[1];
+        kitty.checkFileProbeReply(`\x1b_Gi=${id};OK\x1b\\`);
+        kitty.finishTransportProbe();
+        kitty.setDisplaySize(8, 4);
+        const [a, b, c] = [1, 2, 3].map(seed => noisePng(seed));
+        const send = (data, moved) => captureStdout(() => kitty.sendFrame(data, moved));
+        for (const frame of [a, b]) {
+          assert.match(send(frame), /a=T,f=100,t=s/);
+          kitty.frameAcknowledged();
+        }
+        if (failure === 'scroll') {
+          assert.match(send(a, true), /a=T,f=100,t=s/);
+          return;
+        }
+        assert.ok(send(a).includes('a=p,i=1,p=1,C=1,c=8,r=4'));
+        kitty.placementAcknowledged('i=1,p=1;OK');
+        assert.equal(captureStdout(kitty.frameAcknowledged), '');
+        assert.ok(send(b).includes('a=p,i=2,p=2'));
+        if (failure === 'evicted') kitty.placementAcknowledged('i=2,p=2;ENOENT:missing');
+        if (failure === 'stale') kitty.placementAcknowledged('i=1,p=1;OK');
+        if (failure === 'newer') assert.equal(send(c), '');
+        if (failure === 'reset') {
+          kitty.resetFrameCache();
+          assert.equal(captureStdout(kitty.frameAcknowledged), '');
+          assert.match(send(a), /a=T/);
+          return;
+        }
+        const retry = captureStdout(kitty.frameAcknowledged);
+        assert.match(retry, /a=T,f=100,t=s/);
+        const path = Buffer.from(retry.match(/;([^;\x1b]+)\x1b\\/)[1], 'base64').toString();
+        assert.equal(readFileSync('/dev/shm' + path, 'base64'), failure === 'newer' ? c : b);
+        kitty.frameAcknowledged();
+        assert.match(send(a), /a=T/);
+        kitty.frameAcknowledged();
+        assert.match(send(b), /a=T/);
+      } finally { kitty.cleanup(); }
+    });
+  }
+});
+
+test('a split placement OK between pasted bytes restores the image without typing the reply', {
+  skip: process.platform !== 'linux' || !existsSync('/dev/shm'),
+}, () => {
+  const script = String.raw`
+    import assert from 'node:assert/strict';
+    import * as kitty from './lib/kitty.js';
+    import { setInputReceiver } from './lib/terminal-input.js';
+    let pasted = '', writes = '';
+    process.stdin.setRawMode = () => {};
+    process.stdout.write = s => { writes += s; return true; };
+    const input = s => process.stdin.emit('data', s);
+    setInputReceiver({
+      editing: () => false, queryingSize: () => false, destination: () => ({}),
+      key: () => assert.fail('unexpected key'), paste: text => pasted += text, flush() {},
+    }, true);
+    try {
+      const id = kitty.fileProbeQuery().match(/i=(\d+);/)[1];
+      kitty.checkFileProbeReply('\x1b_Gi=' + id + ';OK\x1b\\');
+      kitty.finishTransportProbe();
+      kitty.setDisplaySize(10, 10);
+      const a = 'iVBORw0KGgoAAA', b = 'iVBORw0KGgoBBB';
+      for (const data of [a, b]) {
+        kitty.sendFrame(data);
+        kitty.frameAcknowledged();
+      }
+      kitty.sendFrame(a);
+      assert.ok(kitty.awaitingPlacement());
+      writes = '';
+      input('\x1b[200~left\x1b_Gi=1,');
+      input('p=1;OK\x1b');
+      input('\\\x1b[?1;2cright\x1b[201~');
+      assert.equal(pasted, 'leftright');
+      assert.equal(writes, '');
+      assert.ok(!kitty.awaitingPlacement());
+    } finally { kitty.cleanup(); process.stdin.pause(); }
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, CASTY_TRANSPORT: 'shm', SSH_CLIENT: '', SSH_TTY: '', SSH_CONNECTION: '', TMUX: '' },
+    encoding: 'utf8', timeout: 5000,
+  });
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test('Linux shm probes, sends private one-use names and cleans up unread frames',

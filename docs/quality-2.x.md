@@ -111,3 +111,9 @@ kitty 0.41.1 の黒背景・白背景で [CSI ? 996 n](https://contour-terminal.
 - [Node のイベントループ](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop)、[プロファイリング](https://nodejs.org/learn/getting-started/profiling)、[ワーカーへの転送](https://nodejs.org/api/worker_threads.html) と [ws の圧縮コスト](https://github.com/websockets/ws#websocket-compression) も確認した。差分処理はワーカーに残し、CDP の WebSocket 再圧縮は無効のままにする。入力側では中規模画像も JSON 全体の文字列化を避け、同じフレームを重ねて比較する処理を減らす。
 
 次に調べるのは入力の往復と Chrome 内部の描画待ち時間。押下前にネイティブの選択画面を確認する処理や、ダイアログを開くクリックの解放順を保ちながら改善する。端末側の描画間隔や CPU 消費も別に測る。
+
+### 繰り返し表示と入力遅延
+
+[Chromium のマウス入力処理](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/input_handler.cc#L753-L779) を確認し、押下応答を待たずに解放する実験を行った。単独では中央値が 21.35 ms のままだった。選択画面の事前確認も省くと 20.0 ms になったが、ダイアログやドラッグ時の順序を維持するため両方とも現状を維持する。GPU 無効化、ゼロコピー、差分判定の対象を 8 KiB まで広げる変更にも安定した効果はなかった。
+
+[kitty の画像保持と破棄](https://sw.kovidgoyal.net/kitty/graphics-protocol/#image-persistence-and-storage-quotas) を踏まえ、直前とその一つ前の状態を行き来する場合に画像を再利用する。全画面の再配置には端末からの成功応答を要求する。差分は同じ背景が残っている間だけ再利用する。[計測手順と結果](../test/README.md#returning-to-an-earlier-frame) に毎回異なる画像の対照実験を追加した。次の課題はこの対照実験でも残った Chrome の描画待ちと、端末への書き込みから表示までの遅延。動画やゲームの評価では固有フレーム数と入力遅延を併記する。

@@ -924,3 +924,41 @@ casty mouse diagnostics enabled, the baseline gave 21.5 / 26.7 ms,
 the new sender 21.4 / 28.2 ms and TWeb 18.4 / 19.2 ms. This tiny patch
 test did not establish an end-to-end speedup. It excludes SSH and
 network delay.
+
+### Returning to an earlier frame
+
+Run the same Linux X11 click test with repeated and changing colors. The
+`--vary` control changes green on each click while leaving the red and
+blue detection thresholds unchanged. Use an X screen larger than the
+terminal for `--large`.
+
+```sh
+for args in '' '--vary' '--large'; do
+  xvfb-run -a -s '-screen 0 1600x1000x24' python3 scripts/e2e/compare.py \
+    --fine --patch --reps 40 $args casty tweb
+done
+```
+
+Direct kitty 0.41.1 on Xvfb, Chrome Headless Shell 159, Node 24.18.0.
+Values are click-to-pixel median / P95 in ms after two warm-ups.
+Use the new harness with the baseline entry point at 1f43838.
+
+| Window and stimulus | Clicks | Baseline | With reuse | TWeb 0.1.57 |
+|---|---:|---:|---:|---:|
+| 800×600 alternating | 40 | 21.9 / 22.9 | 19.6 / 20.3 | 17.35 / 18.5 |
+| 800×600 varying | 40 | 22.0 / 22.8 | 22.0 / 23.0 | 17.3 / 17.7 |
+| 1440×900 alternating | 32 | 35.8 / 45.9 | 32.4 / 35.3 | 31.7 / 32.9 |
+
+The small-window runs tested placement reuse. The larger test also needed
+cached crops. Placement reuse alone gave 35.9 / 46.1 ms there.
+In 32-click diagnostics the aggregate process CPU time per click went
+from 56.6 to 54.1 ms at 800×600 and from 143.4 to 135.0 ms at 1440×900.
+These estimates sum user and system ticks in /proc for processes sharing
+the isolated test HOME at both sample boundaries, including kitty and
+Chrome. They exclude Xvfb and short-lived processes. These samples
+do not establish a gain for video, scrolling or other continuously
+changing images.
+
+A 40-click rerun with both optimizations enabled gave 19.95 / 20.9 ms
+for alternating colors and 22.1 / 23.3 ms for varying colors at 800×600.
+At 1440×900 alternating colors gave 31.95 / 33.1 ms.
