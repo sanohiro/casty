@@ -147,7 +147,11 @@ For every transport and format, six changes at most 100 ms apart also
 start or extend motion mode without input. 2 s
 after the last input or burst of changes the 1/4 detection stream returns, and once it runs one
 capture restores the exact frame (its first frame is not skipped: it may
-show a change painted after that capture). A screencast started at the same moment as a
+show a change painted after that capture). Input during a burst also
+schedules a check 250 ms later. If the visible stream has had no input
+or changed frames for 150 ms, return to detection and capture early.
+Chrome can otherwise miss the final paint when a key pauses a video.
+A screencast started at the same moment as a
 navigation never delivers frames, so casty-initiated navigation awaits
 noteMotion() (the stream switch) before navigating.
 Canceling address editing or finishing /shot requests a redraw even in

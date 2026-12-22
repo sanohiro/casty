@@ -1752,3 +1752,36 @@ the character opens the menu. Reapplying it on trusted keypress produced
 Delaying only the key release by 60 ms on Node 22.24.0 produced 0 native
 popups in 40 attempts. These injected delays test event ordering. They
 do not estimate how often this affects interactive use.
+
+### 2.x video pause and stability check
+
+Run kitty 0.41.1 under Xvfb on Linux with Node 24.18.0 and Chrome
+Headless Shell 159.0.8154.59. Use separate displays and profiles for
+each build and transport. Force `CASTY_TRANSPORT=shm` or `inline`
+locally. The four runs overlap and do not include SSH latency.
+
+Loop a muted 960×540, 30 fps H.264 test pattern over local HTTP.
+Every 20 seconds, scroll down and back, enlarge the window from
+1008×648 to 1296×810, open a second tab, switch both ways, close it,
+restore the window size, pause and resume. On pause, change a green
+marker to cyan in the same key handler. Poll the terminal pixels every
+12 ms after xdotool returns. Check the other transitions with color
+markers and sample a video region for motion and stillness.
+
+| Build | Transport | Pause median | p95 | Maximum | Over 1 s |
+|---|---|---:|---:|---:|---:|
+| a23bd01 | shm | 2071 ms | 2096 ms | 2147 ms | 159/180 |
+| a23bd01 | inline | 2057 ms | 2087 ms | 2177 ms | 172/180 |
+| Early pause check | shm | 299 ms | 323 ms | 343 ms | 0/180 |
+| Early pause check | inline | 324 ms | 356 ms | 568 ms | 0/180 |
+
+Each run completed 180 cycles in one hour. All sent updates received
+acknowledgements. In-flight captures sometimes reported `Connection closed`
+when closing the second tab. The original tab always reappeared.
+Chrome stayed at six processes at each paused sample. All runs exited
+cleanly without leftover casty processes, endpoints or shared memory.
+
+With the early check, median CLI private dirty memory at minutes
+10–15, 30–35 and 55–60 was 83.6, 88.6 and 88.1 MiB for shm and
+80.0, 84.1 and 84.9 MiB for inline. Host memory rose by 1.4 and
+1.0 MiB respectively between the first and last windows.

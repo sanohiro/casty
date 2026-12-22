@@ -6,6 +6,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startScreencast, stopScreencast } from '../lib/browser.js';
+import { enableTimers } from '../scripts/mock-timers.mjs';
 import { saveDownload, trackDownloads } from '../lib/downloads.js';
 
 function delayedClient() {
@@ -621,6 +622,43 @@ test('PNG playback starts at native resolution regardless of adaptive resolution
       assert.deepEqual(scales, adaptiveResolution ? [1 / view.zoom] : []);
     } finally { stream.cleanup(); }
   }
+});
+
+test('input that stops playback checks the final paint without interrupting active frames', async t => {
+  enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
+  const { client, captures } = delayedClient();
+  const frames = [];
+  const stream = await startScreencast(client, {
+    width: 800, height: 600, motion: true, onFrame: data => frames.push(data),
+  });
+  const emit = data => client.emit('Page.screencastFrame', { data, sessionId: 1 });
+  const tick = ms => t.mock.timers.tick(ms);
+  try {
+    for (let i = 0; i < 6; i++) {
+      tick(40);
+      emit('frame' + i);
+    }
+    stream.noteMotion();
+    for (let i = 6; i < 14; i++) {
+      tick(40);
+      emit('frame' + i);
+    }
+    assert.equal(stream.motion, true);
+    assert.equal(captures.length, 0);
+
+    stream.noteMotion();
+    tick(20);
+    emit('in flight');
+    tick(200);
+    emit('in flight');
+    tick(30);
+    await nextTurn();
+    assert.equal(stream.motion, false);
+    assert.equal(captures.length, 1);
+    captures[0]({ data: 'paused' });
+    await nextTurn();
+    assert.equal(frames.at(-1), 'paused');
+  } finally { await stream.cleanup(); }
 });
 
 test('sustained JPEG changes enter direct streaming and a paused video returns to capture', async () => {
