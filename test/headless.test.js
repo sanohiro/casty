@@ -101,6 +101,16 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(await client.nativePickerOpen(), false);
     await dispatchKey(client, { key: 'Escape', code: 'Escape', keyCode: 27 });
     await until(() => evaluate('!choice.hasAttribute("data-casty-picker")'), 'picker style is restored');
+    // Chrome can paint between the CDP keydown and character commands.
+    const space = { key: ' ', code: 'Space', keyCode: 32 };
+    await dispatchKey(client, space, 1);
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+    await client.send('Input.dispatchKeyEvent', { type: 'char', key: ' ', code: 'Space', text: ' ' });
+    await dispatchKey(client, space, 3);
+    await until(() => evaluate('choice.matches(":open")'), 'delayed Space opens a select');
+    assert.equal(await client.nativePickerOpen(), false);
+    await dispatchKey(client, { key: 'Escape', code: 'Escape', keyCode: 27 });
+    await until(() => evaluate('!choice.hasAttribute("data-casty-picker")'), 'delayed picker style is restored');
     await dispatchClick(client, ...await evaluate('rect(document.querySelector("button"))'));
     await delay(80);
     assert.equal(await client.nativePickerOpen(), true);

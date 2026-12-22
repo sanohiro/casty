@@ -481,7 +481,8 @@ test('short pixel motion coalesces captures and refreshes the final position', (
     import { EventEmitter } from 'node:events';
     import { setImmediate as turn } from 'node:timers/promises';
     import { mock } from 'node:test';
-    mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+    import { enableTimers } from ${JSON.stringify(new URL('../scripts/mock-timers.mjs', import.meta.url).href)};
+    enableTimers(mock, { apis: ['Date', 'setTimeout'], now: 1000 });
     import { startInputHandling } from ${JSON.stringify(new URL('../lib/input.js', import.meta.url).href)};
     process.stdout.write = () => true;
     process.stdin.setRawMode = () => {};

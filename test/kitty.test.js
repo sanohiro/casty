@@ -1,3 +1,4 @@
+import { enableTimers } from '../scripts/mock-timers.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Worker } from 'node:worker_threads';
@@ -84,7 +85,7 @@ test('sendFrame emits raw inline kitty graphics outside tmux', async () => {
 });
 
 test('a resize holds the display until the first frame, or a timeout without one', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  enableTimers(t.mock, { apis: ['setTimeout'] });
   await withKitty({}, kitty => {
     assert.equal(captureStdout(() => kitty.clearForResize()), '\x1b[?2026h\x1b[1;1H\x1b[J');
     assert.equal(captureStdout(() => kitty.clearForResize()), '\x1b[1;1H\x1b[J');
@@ -1709,7 +1710,7 @@ test('large inline frames in tmux split DCS passthrough envelopes below 1 MiB', 
 });
 
 test('finishTransportProbe releases unused probe artifacts and cleanup clears syncTimer', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  enableTimers(t.mock, { apis: ['setTimeout'] });
   await withKitty({ TMUX: undefined, TERM_PROGRAM: 'ghostty', CASTY_TRANSPORT: 'auto' }, kitty => {
     try {
       const query = kitty.fileProbeQuery();
