@@ -2,7 +2,7 @@
 
 Run a real Chrome browser inside your terminal.
 
-**[Japanese](README.ja.md)** · [Install and run](#installation) · [Keybindings](#keybindings) · [Configuration](#configuration) · [Terminals](#platform-and-terminal-setup) · [Troubleshooting](#troubleshooting)
+**[Japanese](README.ja.md)** · [Installation](#installation) · [Usage](#usage) · [Keybindings](#keybindings) · [Configuration](#configuration) · [Terminals](#platform-and-terminal-setup) · [Troubleshooting](#troubleshooting)
 
 Use your mouse and keyboard on interactive sites, including WebGL apps, in a [terminal with Kitty graphics support](#platform-and-terminal-setup). Browse over SSH without X11 forwarding or VNC.
 
@@ -18,7 +18,7 @@ Use your mouse and keyboard on interactive sites, including WebGL apps, in a [te
 
 ## What's new in casty 2.0
 
-In kitty, we could [turn and fire at the same time](test/README.md#doom) while playing [DOOM in the browser](https://js-dos.com/games/doom.exe.html).
+In kitty, you can turn and fire at the same time while playing [DOOM in the browser](https://js-dos.com/games/doom.exe.html).
 
 - **[Keyboard](#keybindings)** — On supported terminals, pages can track held keys, simultaneous presses and releases.
 - **[Address bar](#address-bar)** — Complete recent URLs, find commands with `/` and zoom individual tabs with `/zoom`.
@@ -29,14 +29,23 @@ In kitty, we could [turn and fire at the same time](test/README.md#doom) while p
 
 <br>
 
+## How casty compares to other terminal browsers
+
+The table compares how each browser displays web pages and whether it runs JavaScript.
+
+| Browser | Terminal display | JavaScript |
+|---|---|---|
+| casty | Chrome rendered with Kitty graphics | Yes |
+| Browsh | Firefox rendered as characters | Yes |
+| w3m / Lynx | Text | No |
+
+<br>
+
 ## Installation
 
 ```bash
 npm install -g @sanohiro/casty
-casty https://google.com
 ```
-
-Run `casty` without a URL to open your home page. The first launch installs Chrome Headless Shell automatically.
 
 <br>
 
@@ -81,6 +90,12 @@ casty --headless-shell /usr/bin/chromium-headless-shell
 <br>
 
 ## Usage
+
+```bash
+casty https://google.com
+```
+
+Run `casty` without a URL to open your home page. The first launch installs Chrome Headless Shell automatically.
 
 Press **Alt+L**, type a URL or search query and press **Enter**. Press **Ctrl+Q** to quit.
 
@@ -232,7 +247,7 @@ When a site asks for a file, type or paste its path in the address bar, or drop 
 
 Open `/b` or `casty://bookmarks` in the address bar and select **Add bookmark**. Bookmarks are stored in `~/.casty/bookmarks.json`.
 
-![Bookmarks page with a search field, saved links, and Edit and Delete buttons](docs/screenshot-bookmarks.png)
+<p><img src="docs/screenshot-bookmarks.png" alt="Bookmarks page with a search field, saved links, and Edit and Delete buttons" width="620"></p>
 
 <br>
 
@@ -305,12 +320,14 @@ SSH always uses `inline` unless casty runs inside Zellij or Herdr on the remote 
 
 ## Platform and terminal setup
 
+If your terminal needs extra setup, follow the links in the **Setup and limitations** column.
+
 | Terminal | Page display verified on | Setup and limitations |
 |---|---|---|
 | Ghostty | macOS, Linux | [If Ctrl+Enter toggles fullscreen](#shiftenter-or-ctrlenter-does-not-work) |
 | kitty | macOS, Linux | [Key mappings for tmux](#tmux) |
-| Rio 0.5 | macOS, Linux, [WSL 2](docs/rio-wsl/README.md) | No extra setup on Windows |
-| WezTerm 20240203 | macOS, Linux, [WSL 2](docs/wezterm-wsl/README.md) | [Update ConPTY](#blank-pages-in-wezterm-on-windows) on Windows. [Keyboard settings](#shiftenter-or-ctrlenter-does-not-work) |
+| Rio 0.5 | macOS, Linux, WSL 2 | No extra setup on Windows |
+| WezTerm 20240203 | macOS, Linux, WSL 2 | [Update ConPTY](#blank-pages-in-wezterm-on-windows) on Windows. [Shift+Enter and Ctrl+Enter settings](#shiftenter-or-ctrlenter-does-not-work) |
 | iTerm2 3.7 | macOS | — |
 | bcon | Linux | Middle-click for a background tab. Ctrl-click copies the URL. |
 
@@ -333,12 +350,12 @@ For `shm` or `file`, install a Linux terminal in the same WSL distribution and l
 
 ### Terminal multiplexers
 
-| Multiplexer | Display | Notes ([tested in kitty](test/README.md#ssh-and-multiplexers)) |
+| Multiplexer | Display | Notes (tested in kitty) |
 |---|:---:|---|
-| [tmux](#tmux) 3.5a, 3.7c | Yes | Enable passthrough. When starting SSH inside tmux, keep that pane active during launch and resize. |
-| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | Yes | Uses local transfers on the SSH host. May increase SSD writes on macOS. |
-| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | Yes | Uses local transfers on the SSH host. |
-| [zmx](https://zmx.sh/) 1.0.2 | Yes | No extra setup |
+| tmux 3.5a, 3.7c | Yes | [Enable passthrough](#tmux). When starting SSH inside tmux, keep that pane active during launch and resize. |
+| Zellij 0.46.1 | Yes | Uses local transfers on the SSH host. May increase SSD writes on macOS. |
+| Herdr 0.9.5 | Yes | Uses local transfers on the SSH host. |
+| zmx 1.0.2 | Yes | No extra setup |
 | GNU Screen 4.9.1 | No | Image passthrough unsupported |
 
 <br>
@@ -437,16 +454,6 @@ keys = [
 
 <br>
 
-## Comparison
-
-| Browser | Terminal display | JavaScript |
-|---|---|---|
-| casty | Chrome rendered with Kitty graphics | Yes |
-| Browsh | Firefox rendered as characters | Yes |
-| w3m / lynx | Text | No |
-
-<br>
-
 ## Troubleshooting
 
 ![NEW][new] Run `casty doctor` in the affected terminal or pane. It checks the terminal and settings without launching the browser. `unconfirmed` means the terminal didn’t confirm support.
@@ -539,7 +546,7 @@ If the duration shows zero, your Headless Shell build may lack H.264 or AAC supp
 
 ### Blank pages in WezTerm on Windows
 
-We [tested this fix](docs/wezterm-wsl/README.md) with WezTerm 20240203 on Windows x64.
+We tested this fix with WezTerm 20240203 on Windows x64.
 
 1. Copy WezTerm to a separate folder.
 2. In the copy, replace `conpty.dll` and `OpenConsole.exe` next to `wezterm-gui.exe` with the x64 files from [Microsoft.Windows.Console.ConPTY 1.25.261109001](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.25.261109001).

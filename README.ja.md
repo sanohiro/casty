@@ -2,7 +2,7 @@
 
 ターミナルで本物の Chrome ブラウザを動かす。
 
-**[English](README.md)** · [インストールと起動](#インストール) · [キーバインド](#キーバインド) · [設定](#設定) · [端末別の設定](#環境別の設定) · [トラブルシューティング](#トラブルシューティング)
+**[English](README.md)** · [インストール](#インストール) · [使い方](#使い方) · [キーバインド](#キーバインド) · [設定](#設定) · [端末別の設定](#環境別の設定) · [トラブルシューティング](#トラブルシューティング)
 
 Kitty graphics protocol 対応の[端末](#環境別の設定)で、JavaScript や WebGL を使うページも操作できます。SSH 先の Web アプリにも X11 転送や VNC は不要です。
 
@@ -18,7 +18,7 @@ Kitty graphics protocol 対応の[端末](#環境別の設定)で、JavaScript �
 
 ## casty 2.0 の見どころ
 
-kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html) を起動し、旋回しながらの連射を[確認しました](test/README.md#doom)。
+kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html)を遊ぶときも、旋回しながら連射できます。
 
 - **[キーボード](#キーバインド)** — 対応端末では、長押し・同時押し・キーを離した瞬間もページに伝わります。
 - **[アドレスバー](#アドレスバー)** — 最近の URL を補完し、`/` でコマンドを検索。`/zoom` でタブごとに拡大・縮小できます。
@@ -29,14 +29,23 @@ kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html) を起�
 
 <br>
 
+## ほかのターミナルブラウザとの比較
+
+ページの表示方法と JavaScript への対応をブラウザごとにまとめました。
+
+| ブラウザ | ターミナルでの表示 | JavaScript |
+|---|---|---|
+| casty | Chrome の画面（Kitty graphics） | ○ |
+| Browsh | Firefox の画面を文字で再現 | ○ |
+| w3m / Lynx | テキスト | × |
+
+<br>
+
 ## インストール
 
 ```bash
 npm install -g @sanohiro/casty
-casty https://google.com
 ```
-
-URL を省略するとホームページが開きます。初回起動時に Chrome Headless Shell を自動でインストールします。
 
 <br>
 
@@ -81,6 +90,12 @@ casty --headless-shell /usr/bin/chromium-headless-shell
 <br>
 
 ## 使い方
+
+```bash
+casty https://google.com
+```
+
+`casty` だけで起動するとホームページが開きます。初回起動時に Chrome Headless Shell を自動でインストールします。
 
 **Alt+L** で URL や検索語を入力し、**Enter** で開きます。終了は **Ctrl+Q** です。
 
@@ -232,7 +247,7 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 `/b` または `casty://bookmarks` で一覧を開き、**Add bookmark** で登録します。保存先は `~/.casty/bookmarks.json` です。
 
-![検索欄、保存したリンク、編集・削除ボタンが並ぶブックマーク画面](docs/screenshot-bookmarks.png)
+<p><img src="docs/screenshot-bookmarks.png" alt="検索欄、保存したリンク、編集・削除ボタンが並ぶブックマーク画面" width="620"></p>
 
 <br>
 
@@ -305,12 +320,14 @@ SSH では `inline` 固定です（接続先の Zellij・Herdr 内を除く）�
 
 ## 環境別の設定
 
-| 端末 | ページ表示を確認した環境 | 設定・注意点 |
+お使いの端末で追加設定が必要な場合は、「設定・注意点」欄のリンクから手順を確認できます。
+
+| 端末名 | ページ表示を確認した環境 | 設定・注意点 |
 |---|---|---|
 | Ghostty | macOS、Linux | [Ctrl+Enter で全画面になる場合](#shiftenterctrlenter-が効かない) |
 | kitty | macOS、Linux | [tmux でのキー設定](#tmux) |
-| Rio 0.5 | macOS、Linux、[WSL 2](docs/rio-wsl/README.ja.md) | Windows 版はそのまま使えます |
-| WezTerm 20240203 | macOS、Linux、[WSL 2](docs/wezterm-wsl/README.ja.md) | Windows 版は [ConPTY の更新](#windows-版-wezterm-でページが表示されない)が必要です。[キー設定](#shiftenterctrlenter-が効かない) |
+| Rio 0.5 | macOS、Linux、WSL 2 | Windows 版はそのまま使えます |
+| WezTerm 20240203 | macOS、Linux、WSL 2 | Windows 版は [ConPTY の更新](#windows-版-wezterm-でページが表示されない)が必要です。[Shift+Enter・Ctrl+Enter の設定](#shiftenterctrlenter-が効かない) |
 | iTerm2 3.7 | macOS | — |
 | bcon | Linux | 背景タブで開くには中クリック。Ctrl+クリックは URL コピー |
 
@@ -333,12 +350,12 @@ Node.js と casty は **WSL 2 内**にインストールします。Windows 版�
 
 ### ターミナルマルチプレクサ
 
-| マルチプレクサ | 表示 | 設定・注意点（[kitty で検証](test/README.md#ssh-and-multiplexers)） |
+| マルチプレクサ | 表示 | 設定・注意点（kitty で検証） |
 |---|:---:|---|
-| [tmux](#tmux) 3.5a、3.7c | ○ | パススルーが必要。tmux 内から SSH する場合、起動時とリサイズ時はそのペインを選択 |
-| [Zellij](https://zellij.dev/documentation/options.html#support_kitty_graphics_protocol) 0.46.1 | ○ | SSH 先でもローカル転送を使用。macOS では SSD への書き込みが増える場合あり |
-| [Herdr](https://herdr.dev/tui/docs/configuration/#kitty-graphics) 0.9.5 | ○ | SSH 先でもローカル転送を使用 |
-| [zmx](https://zmx.sh/) 1.0.2 | ○ | 追加設定なし |
+| tmux 3.5a、3.7c | ○ | [パススルーの設定](#tmux)が必要。tmux 内から SSH する場合、起動時とリサイズ時はそのペインを選択 |
+| Zellij 0.46.1 | ○ | SSH 先でもローカル転送を使用。macOS では SSD への書き込みが増える場合あり |
+| Herdr 0.9.5 | ○ | SSH 先でもローカル転送を使用 |
+| zmx 1.0.2 | ○ | 追加設定なし |
 | GNU Screen 4.9.1 | × | 画像のパススルーに非対応 |
 
 <br>
@@ -437,16 +454,6 @@ keys = [
 
 <br>
 
-## 比較
-
-| ブラウザ | ターミナルでの表示 | JavaScript |
-|---|---|---|
-| casty | Chrome の画面（Kitty graphics） | ○ |
-| Browsh | Firefox の画面を文字で再現 | ○ |
-| w3m / lynx | テキスト | × |
-
-<br>
-
 ## トラブルシューティング
 
 ![NEW][new] まず、問題が起きた端末・ペインで `casty doctor` を実行してください。ブラウザを起動せずに端末や設定を確認できます。`unconfirmed` は端末から確認応答がなかったことを示します。
@@ -539,7 +546,7 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 
 ### Windows 版 WezTerm でページが表示されない
 
-以下は [WezTerm 20240203（Windows x64）で確認した手順](docs/wezterm-wsl/README.ja.md)です。
+WezTerm 20240203（Windows x64）で確認した手順です。
 
 1. WezTerm を別フォルダにコピーします。
 2. コピー先の `wezterm-gui.exe` と同じ場所にある `conpty.dll` と `OpenConsole.exe` を [Microsoft.Windows.Console.ConPTY 1.25.261109001](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.25.261109001) の x64 版に置き換えます。
