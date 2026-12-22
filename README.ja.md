@@ -285,7 +285,7 @@ Mac は Option を文字として送る（Option+L は `¬`）ため、SSH 先�
 
 - SSH 接続では、SSH 先の Zellij または Herdr 内で casty を実行する場合を除き、設定にかかわらず `inline` を使います。[SSH の検証結果](test/README.md#ssh-and-multiplexers)
 - 2.x の `inline`・`file`・`shm` では、負荷を減らせると判断したときに PNG の変更部分だけを送ります。古い表示が残る場合は `CASTY_PARTIAL=0 casty` を試してください。[検証結果](test/README.md#partial-png-updates)
-- `casty://settings` の **Advanced settings → Adaptive resolution (experimental)** で有効にできます。動いている間は文字がぼやけることがあります。起動時に `CASTY_ADAPTIVE_RESOLUTION=1`（有効）または `0`（無効）を指定すると、そのウィンドウだけ保存した設定より優先されます。
+- `casty://settings` の **Advanced settings → Adaptive resolution (experimental)** で有効にできます。ページのレイアウトとズーム倍率は変わりません。動いている間は文字がぼやけることがあります。起動時に `CASTY_ADAPTIVE_RESOLUTION=1`（有効）または `0`（無効）を指定すると、そのウィンドウだけ保存した設定より優先されます。
 - `CASTY_TRANSPORT` は保存した設定より優先されます。方式を直接指定すると、失敗しても別の方式に切り替わりません。
 - 起動できない場合は `CASTY_TRANSPORT=auto casty casty://settings` で設定を戻せます。
 

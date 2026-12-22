@@ -468,6 +468,26 @@ on a high-DPI terminal. Look for `cast-resolution` events. Verify the
 first stationary capture against a native PNG. Keep the CSS viewport,
 devicePixelRatio and click coordinates fixed throughout.
 
+For the PNG surface path, use Linux, kitty under Xvfb, a 1440 × 900 window
+and 9 × 18 cells. Run the moving canvas from `scripts/e2e/compare.py`
+with `--large --pan --fine --reps 20` and adaptation enabled. Compare
+the previous adaptive cap with the new surface at the same DPR of 1.125.
+Count visible changes over three seconds and time clicks to visible feedback.
+
+| Chrome Headless Shell | Median click latency, cap → surface | Visible changes/s, cap → surface |
+|---|---:|---:|
+| 159.0.8154.59 | 100.6–118.6 → 96.9 ms | 44–46 → 53.3 |
+| 140.0.7339.207 | 130.2 → 81.9 ms | 43 → 53.7 |
+
+These are individual local runs (two cap runs on 159). Separately force
+three pending frame replacements during animation and stop on the original
+scene. Both shells produced 1440 × 882 → 1280 × 783 → 1440 × 882 images.
+Widget rounding accounts for the one-pixel height difference from the
+1280 × 784 CSS viewport. Verify no page resize, clicks on the same target
+at (1275, 779) throughout, and byte-identical initial and final PNGs.
+
+### Earlier screencast cap measurements
+
 On Linux with Chrome Headless Shell 159, use an 800 × 600 CSS viewport at
 DPR 2. Pan a 1600 × 1200 canvas by five pixels every 33 ms for 3.05 s.
 Queue inline writes at the stated bandwidth and acknowledge each 10 ms
