@@ -6,6 +6,15 @@ Use Node.js 22 or later. Run `npm install` from the repository root, then run th
 npm test
 ```
 
+Run `python3 scripts/e2e/tty-input.py` on Linux or macOS to simulate slow
+inline output. It sends 512 KiB through a PTY drained by up to 4096 bytes
+every 2 ms, injects input after output starts and checks ordering during
+resize, cleanup and frame replacement. It tests plain and tmux-wrapped bytes
+without a running multiplexer. The time measures stdin delivery to Node,
+excluding Chrome and terminal painting. On Linux x64 with Node 22, 24 and
+26 the original single write took 268–274 ms to admit input. Five sliced
+runs per configuration had a median of 4.4 ms.
+
 For release testing, run the suite on Node.js 22, 24 and 26 with the browser and Kitty checks enabled as described below.
 
 The hover integration tests automatically use an installed casty-managed headless
