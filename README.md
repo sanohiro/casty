@@ -309,12 +309,21 @@ Open `casty://settings` in the address bar and click **Save changes** after edit
 
 ### Image transfer
 
-The default, `auto`, tries shared memory (`shm`), temporary files (`file`), then direct transfer (`inline`).
+This setting controls how casty sends images of the Chrome window to your terminal. **Leave it on Automatic for most setups.**
 
-- **Save a preference** — In `casty://settings`, choose **Advanced settings → Image transfer**, then **Save changes**.
-- **Try direct transfer for one window** — Run `CASTY_TRANSPORT=inline casty`.
+| Mode | When to use it |
+|---|---|
+| Automatic (`auto`) | Let casty choose a supported mode at startup. |
+| Shared memory (`shm`) | Use when casty and your terminal can access the same shared memory. |
+| File (`file`) | Use when your terminal can read casty's temporary files. |
+| Inline (`inline`) | Send images directly to the terminal. Try this if only the address bar appears locally. |
 
-SSH always uses `inline` unless casty runs inside Zellij or Herdr on the remote host.
+To try a mode once, run a command such as `CASTY_TRANSPORT=inline casty`. To keep using it, open `casty://settings`, select the mode under **Advanced settings → Image transfer** and click **Save changes**.
+
+**Over SSH**
+
+- **Direct connection or tmux** — casty always uses **Inline** because your terminal can't read temporary files or shared memory on the remote host.
+- **Zellij or Herdr on the remote host** — The multiplexer receives images on the same machine as casty and forwards them to your terminal. You can leave casty on **Automatic**.
 
 <br>
 
@@ -353,8 +362,8 @@ For `shm` or `file`, install a Linux terminal in the same WSL distribution and l
 | Multiplexer | Display | Notes (tested in kitty) |
 |---|:---:|---|
 | tmux 3.5a, 3.7c | Yes | [Enable passthrough](#tmux). When starting SSH inside tmux, keep that pane active during launch and resize. |
-| Zellij 0.46.1 | Yes | Uses local transfers on the SSH host. May increase SSD writes on macOS. |
-| Herdr 0.9.5 | Yes | Uses local transfers on the SSH host. |
+| Zellij 0.46.1 | Yes | No extra setup. May increase SSD writes on macOS. |
+| Herdr 0.9.5 | Yes | No extra setup |
 | zmx 1.0.2 | Yes | No extra setup |
 | GNU Screen 4.9.1 | No | Image passthrough unsupported |
 

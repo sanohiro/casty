@@ -309,12 +309,21 @@ HTTPS または localhost などのループバックアドレスが対象です
 
 ### 画像転送方式の選択
 
-`auto`（既定）は共有メモリ（`shm`）→ 一時ファイル（`file`）→ 直接転送（`inline`）の順に選びます。
+casty が Chrome の画面を画像として端末に送る方法を選びます。**通常は Automatic（自動）のままで使えます。**
 
-- **保存する** — `casty://settings` → **Advanced settings → Image transfer** → **Save changes**
-- **今回だけ直接転送を試す** — `CASTY_TRANSPORT=inline casty`
+| 方式 | 使い分け |
+|---|---|
+| Automatic（`auto`） | 起動時に端末が対応する方式を自動で選びます。 |
+| Shared memory（`shm`） | casty と端末が同じ共有メモリを使える場合に選べます。 |
+| File（`file`） | 端末が casty の一時ファイルを読める場合に使えます。 |
+| Inline（`inline`） | 画像を端末に直接送ります。ローカルでアドレスバーしか表示されないときに試してください。 |
 
-SSH では `inline` 固定です（接続先の Zellij・Herdr 内を除く）。
+今回だけ試すには `CASTY_TRANSPORT=inline casty` のように指定します。次回以降も使うには、`casty://settings` の **Advanced settings → Image transfer** で方式を選び、**Save changes** を押します。
+
+**SSH で使う場合**
+
+- **直接接続・tmux** — 手元の端末から SSH 先の一時ファイルや共有メモリを読み取れないため、**Inline** 固定です。
+- **SSH 先の Zellij・Herdr** — casty と同じマシンで Zellij や Herdr が画像を受け取り、手元の端末に送ります。casty 側は **Automatic** のままで使えます。
 
 <br>
 
@@ -353,8 +362,8 @@ Node.js と casty は **WSL 2 内**にインストールします。Windows 版�
 | マルチプレクサ | 表示 | 設定・注意点（kitty で検証） |
 |---|:---:|---|
 | tmux 3.5a、3.7c | ○ | [パススルーの設定](#tmux)が必要。tmux 内から SSH する場合、起動時とリサイズ時はそのペインを選択 |
-| Zellij 0.46.1 | ○ | SSH 先でもローカル転送を使用。macOS では SSD への書き込みが増える場合あり |
-| Herdr 0.9.5 | ○ | SSH 先でもローカル転送を使用 |
+| Zellij 0.46.1 | ○ | 追加設定なし。macOS では SSD への書き込みが増える場合あり |
+| Herdr 0.9.5 | ○ | 追加設定なし |
 | zmx 1.0.2 | ○ | 追加設定なし |
 | GNU Screen 4.9.1 | × | 画像のパススルーに非対応 |
 
