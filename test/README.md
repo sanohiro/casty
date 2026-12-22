@@ -77,6 +77,14 @@ timings, and frame transmission. Keyboard input and page contents are not
 recorded. Reproduce the problem, including font-size changes, then quit with
 Ctrl+Q before inspecting the log. Tracing is disabled by default.
 
+Add `CASTY_TRACE_PERFORMANCE=1` to the command above to sample Chrome's
+Performance domain about once per second on the active stream. Compare
+`page-performance` events with `frame-sent` and `frame-ack`. Duration
+fields are interval deltas in milliseconds and may overlap. Heap bytes
+and DOM node counts are snapshots. Counter resets start a new baseline.
+The sampler stops on stream cleanup or unsupported CDP commands.
+Leave this off for normal timing runs.
+
 To save diagnostics in a shared checkout, create a log directory and select it
 with `CASTY_TRACE_DIR`:
 
