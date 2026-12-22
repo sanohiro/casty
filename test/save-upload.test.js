@@ -95,7 +95,7 @@ test('the address bar turns /pdf and /shot into commands', async () => {
   const write = process.stdout.write;
   process.stdout.write = () => true;
   try {
-    for (const [input, expected] of [['/pdf', { command: 'pdf' }], [' /shot ', { command: 'shot' }], ['/pdfx', null]]) {
+    for (const [input, expected] of [['/pdf', { command: 'pdf' }], [' /shot ', { command: 'shot' }], ['/mhtml', { command: 'mhtml' }], ['/pdfx', null]]) {
       const bar = new UrlBar();
       const done = bar.startEditing();
       bar.insertText(input);

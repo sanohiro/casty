@@ -17,7 +17,7 @@ import { HintMode } from '../lib/hints.js';
 import { printableKey, dispatchKey, startInputHandling } from '../lib/input.js';
 import { observeHorizontalWheel } from '../lib/swipe.js';
 import { pageIcon } from '../lib/tabbar.js';
-import { savePdf, saveShot } from '../lib/save-page.js';
+import { saveMhtml, savePdf, saveShot } from '../lib/save-page.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
@@ -535,6 +535,10 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     const loaded = once(client, 'Page.loadEventFired');
     await client.send('Page.navigate', { url: 'data:text/html,<title>a/b: c?</title><body style="margin:0"><div style="height:3000px">' + '<p>line</p>'.repeat(200) });
     await loaded;
+    const archive = await saveMhtml(client, { dir });
+    assert.equal(archive.name, 'a_b_ c_.mhtml');
+    assert.match(await readFile(join(dir, archive.name), 'utf8'), /Content-Type: multipart\/related/i);
+    assert.equal((await saveMhtml(client, { dir })).name, 'a_b_ c_ (1).mhtml');
     const pdf = await savePdf(client, { dir });
     assert.equal(pdf.name, 'a_b_ c_.pdf');
     assert.ok(pdf.pages > 1);

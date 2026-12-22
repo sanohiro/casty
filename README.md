@@ -201,7 +201,7 @@ Files are saved to `~/Downloads`. An existing file is never replaced: the new on
 
 ### Saving a page
 
-Type `/pdf` or `/shot` in the address bar to save the whole page to `~/Downloads` as a PDF or a PNG image, named after the page title. The PDF uses the page's print layout. Parts that a page loads only when scrolled into view may be missing.
+Type `/pdf` or `/shot` in the address bar to save the whole page to `~/Downloads` as a PDF or a PNG image, named after the page title. The PDF uses the page's print layout. Parts that a page loads only when scrolled into view may be missing. Use `/mhtml` to save a single-file archive of the page and its loaded resources. The archive can contain private page content.
 
 ### Uploads
 
