@@ -82,6 +82,7 @@ with tempfile.TemporaryDirectory() as tmp:
         '--continue-step': 'base stream step',
         '--front-tight': 'base proof tight',
         '--front': 'base lazySeed hint proof',
+        '--eval-hybrid': 'base evalDensity rgbAuto evalHybrid',
         '--eval-rgb': 'base rgbAlways rgbDetect rgbAuto',
         '--eval-chrome': 'base evalDensity',
         '--eval-large': 'base evalDensity evalLarge',
@@ -126,7 +127,7 @@ with tempfile.TemporaryDirectory() as tmp:
     patches.update(alwaysWhole=[],givenText=[],givenBytes=[])
     patches.update(eager=[], grace=[], reuseCrop=[], probeCrop=[], two=[], slots=[], cachedSlots=[])
     patches.update(history=['png', 'history'], sliced=['prefix'], window=['predict'])
-    evaluation=bool(options & {'--eval-chrome','--evaluation','--eval-large','--eval-cost'})
+    evaluation=bool(options & {'--eval-hybrid','--eval-chrome','--evaluation','--eval-large','--eval-cost'})
     continuation = evaluation or bool(options & {'--continue','--continue-step','--continue-refine','--continue-density'})
     for variant in variants:
         work = pathlib.Path(tmp) / variant
@@ -156,9 +157,11 @@ with tempfile.TemporaryDirectory() as tmp:
             from arm_block import install
             install(work,variant)
             patches[variant]=[]
-        if '--eval-rgb' in options and variant!='base':
+        use_rgb = ('--eval-rgb' in options and variant!='base' or
+                   '--eval-hybrid' in options and variant in ('rgbAuto','evalHybrid'))
+        if use_rgb:
             patches[variant]=[]
-        if continuation and variant!='base':
+        if continuation and variant not in ('base','rgbAuto','evalHybrid'):
             from continue_lab import install
             # 'refine' already selects a different indexed decoder in this harness.
             assert variant not in full | raw | motion | restart | codecs
@@ -219,9 +222,16 @@ with tempfile.TemporaryDirectory() as tmp:
         if variant in full and not options & (retry_groups | {'--png-index','--crop-plan','--arm-index','--arm-return'}):
             from whole_sender import install
             install(work, 'indexed' if variant in precision or variant in ('visible','twin') else variant, edit)
-        if '--eval-rgb' in options and variant!='base':
+        if use_rgb:
             from evaluation_rgb import build
-            build(work,variant,edit)
+            build(work,'rgbAuto' if variant=='evalHybrid' else variant,edit)
+            if variant=='evalHybrid':
+                from evaluation import build
+                build(work,'evalDensity',True)
+                # Choose before reading the prefix. A requested RGB output
+                # needs the entire candidate, so skip the early exit.
+                edit(work/'lib/png-patch.js',
+                     ("pair(pendingSeed,data,'density',","pair(pendingSeed,data,useRGB?'bulk':'density',"))
         if variant in ('afterMotion','directMotion'):
             from rgb_motion import install
             install(work/'lib/kitty.js',variant,edit)
@@ -258,7 +268,7 @@ with tempfile.TemporaryDirectory() as tmp:
                  ('  retained += size;', '  retained += size; globalThis.peak = Math.max(globalThis.peak, retained);'),
                  ('    if (hit) {', '    if (hit) { globalThis.reused++;'))
         worker = work/'lib/png-patch.js'
-        continuing = continuation and variant!='base'
+        continuing = continuation and variant not in ('base','rgbAuto')
         call = 'decode(data,ready?.frame,ready)' if evaluation else 'decode(data,ready?.frame)'
         edit(worker, ("import { parentPort }", "import { parentPort, workerData }"),
              (f'    frame = {call};',f'    workerData[0]++; frame = {call};') if continuing else
@@ -404,7 +414,7 @@ function rememberFrame(data, patches) {
             env['KITTY_PIXELS'] = '1'
     if replay:
         if '--lockstep' in options:
-            assert '--pixels' in options and options & {'--eval-rgb','--evaluation','--eval-large','--eval-cost','--eval-crops','--continue-density','--continue-refine','--continue-step','--continue','--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
+            assert '--pixels' in options and options & {'--eval-hybrid','--eval-rgb','--evaluation','--eval-large','--eval-cost','--eval-crops','--continue-density','--continue-refine','--continue-step','--continue','--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
             env['LOCKSTEP']='1'
         if '--timeline' in options:
             assert '--parser' in options and '--decode' in options
@@ -494,7 +504,7 @@ function rememberFrame(data, patches) {
             else:
                 label = name+'-lean' if '--tracking' in options and 'LEAN' in env else name
                 row=json.loads(result)
-                if continuation and name!='base':
+                if continuation and name not in ('base','rgbAuto'):
                     for scene in row.values():
                         scene['inflateUs']=None
                 print(json.dumps(dict(run=i+1, variant=label, **row)), flush=True)

@@ -37,14 +37,20 @@ for binary in "$@"; do
     done
   done
   node scripts/v8/evaluation-pressure.mjs "$lab/test" io busy >> "$out/pressure$v.jsonl"
+  for path in kit/base "$lab"/{evalBulk,evalDensity};do
+    node scripts/v8/evaluation-reset.mjs "$lab/test" "$path" >> "$out/reset$v.jsonl"
+  done
   if test "${INCLUDE_CONTROLS:-0}" = 1; then
     WORKER_ONLY=1 bash scripts/v8/evaluation-controls.sh "$lab"
     cp "$lab/controls$v/"*.jsonl "$out/"
     mv "$out/tty.jsonl" "$out/tty$v.jsonl"
   fi
-  if test "$(node -p process.arch)" = arm64; then
+  if [[ $(node -p process.arch) =~ ^(arm64|x64)$ ]]; then
     ln -s allRows "$lab/test/pan"
-    python3 -B scripts/v8/front-code.py "$lab" density evalDensity
+    # Preserve the portable timings if a platform has no disassembler.
+    if ! python3 -B scripts/v8/front-code.py "$lab" density evalDensity; then
+      echo "Incomplete generated code for Node $v" > "$lab/code$v/incomplete.txt"
+    fi
     unlink "$lab/test/pan"
     mv "$lab/code$v" "$out/"
   fi

@@ -8,6 +8,7 @@ import sys
 
 lab=Path(sys.argv[1]).resolve()
 version=subprocess.check_output(['node','-p','process.versions.node.split(".")[0]'],text=True).strip()
+x64=subprocess.check_output(['node','-p','process.arch'],text=True).strip()=='x64'
 out=lab/f'code{version}'
 out.mkdir()
 variants=['tight','byte'] if len(sys.argv)==2 else sys.argv[2:]
@@ -26,10 +27,14 @@ for variant in variants:
             # Keep the relative offsets and opcodes only. Absolute addresses
             # and object references vary with the process and are not evidence.
             ops=re.findall(r'^0x[0-9a-f]+\s+([0-9a-f]+)\s+[0-9a-f]{8}\s+(\w+)',body,re.M)
+            if x64:
+                # x64 instructions have variable-length encodings. Preserve
+                # the disassembler's mnemonic, including width suffixes.
+                ops=re.findall(r'^0x[0-9a-f]+\s+([0-9a-f]+)\s+[0-9a-f]+\s+(\w+)',body,re.M)
             assert ops
             blocks.append(dict(tier=re.search(r'kind = (\w+)',body)[1],
                                size=int(re.search(r'Instructions \(size = (\d+)',body)[1]),
-                               loads=sum(op=='ldrb' for _,op in ops)))
+                               loads=None if x64 else sum(op=='ldrb' for _,op in ops)))
             (out/f'{variant}-{tier}.txt').write_text(''.join(f'{i} {op}\n' for i,op in ops))
         trace=[line for line in log.splitlines() if target in line and line.startswith('[')]
         events=[re.sub('0x[0-9a-f]+','<address>',s.split(' - took')[0]) for s in trace]

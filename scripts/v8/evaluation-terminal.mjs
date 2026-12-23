@@ -25,7 +25,8 @@ const server=createServer((req,res)=>{
         image.data[i]=r>>>24; image.data[i+1]=r>>>16&255;
         image.data[i+2]=r>>>8&255; image.data[i+3]=255;
       }
-      ctx.putImageData(image,0,0);
+      // Leave a static band to keep the PNG within the transfer cap.
+      ctx.putImageData(image,0,0,0,0,960,${process.env.FULL_NOISE ? 540 : 355});
     }
     ctx.fillStyle=n%2?'#00ff00':'#ff0000';
     ctx.fillRect(425,215,110,110);
@@ -41,13 +42,15 @@ server.listen(0,'127.0.0.1');
 await once(server,'listening');
 let session;
 try {
-  session=await launch({terminal:'kitty',cols:128,rows:41,fontSize:9,
+  session=await launch({terminal:'kitty',cols:128,rows:41,fontSize:Number(process.env.FONT_SIZE || 8),
     url:'http://127.0.0.1:'+server.address().port+'/',
     env:{CASTY_TRANSPORT:process.argv[3],CASTY_ADAPTIVE_RESOLUTION:'0'}});
   await sleep(450);
   const observations=[];
-  const click='\x1b[<0;40;14M\x1b[<0;40;14m';
-  for(const input of [click,'a',click,'b',click,'c','d','e']){
+  assert.equal(session.info.transport,process.argv[3]);
+  const click=session.mouse(0,.4,.4)+session.mouse(0,.4,.4,true);
+  const wheel=session.mouse(65,.4,.4);
+  for(const input of [click,'a',click,'b',wheel,'c','d','e']){
     const count=marks.length;
     const from=Date.now();
     session.input(input);
@@ -69,7 +72,7 @@ try {
   }
   assert.equal(marks.length,8);
   console.log(JSON.stringify({info:session.info,observations,
-    routes:session.log().split('\n').filter(s=>s.startsWith('eval-route ')).map(s=>s.split(' ')[1])}));
+    routes:session.log().split('\n').filter(s=>s.startsWith('eval-route ')).map(s=>s.slice(11))}));
 } finally {
   server.close();
   if(session) await session.quit();
