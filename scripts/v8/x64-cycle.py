@@ -39,6 +39,13 @@ with TemporaryDirectory() as tmp:
         for i, frame in enumerate(order):
             (inputs / name / f'{i}.png').symlink_to(kit / 'cadence' / source / f'{frame}.png')
     (out / 'inputs.json').write_text(json.dumps(scenes) + '\n')
+    if '--long' in sys.argv:
+        (inputs / 'cycle2').rename(inputs / 'cycleTwo')
+        with (out / 'long.jsonl').open('w') as log:
+            subprocess.run([sys.executable, Path(__file__).with_name('live.py'), inputs, '6',
+                '--replay', '--decode', '--parser', '--shm', '--cycle-crops', '--timeline', '--parser-spans'],
+                env=dict(os.environ, HZ='30', REPEATS='4', SCENES='cycleTwo'), stdout=log, check=True)
+        sys.exit(0)
     if '--paced' in sys.argv:
         # replay.mjs interprets a numeric suffix as a frame period.
         for n, word in [(2, 'Two'), (3, 'Three'), (4, 'Four')]:
@@ -47,7 +54,7 @@ with TemporaryDirectory() as tmp:
             with (out / f'replay{hz}.jsonl').open('w') as log:
                 subprocess.run([sys.executable, Path(__file__).with_name('live.py'), inputs, str(rounds),
                     '--replay', '--decode', '--parser', '--shm', '--cycle-crops', *flags],
-                    env=dict(os.environ, HZ=str(hz), SCENES='cycleTwo,cycleThree,switch,cadenceFull'),
+                    env=dict(os.environ, HZ=str(hz), REPEATS='1', SCENES='cycleTwo,cycleThree,switch,cadenceFull'),
                     stdout=log, check=True)
         sys.exit(0)
     target = 'predict.jsonl' if predict else 'cycles.jsonl'

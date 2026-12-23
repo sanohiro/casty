@@ -512,3 +512,12 @@ for v in (24,26):
                 scenes = [val for key,val in row.items() if key not in ('run','variant')]
                 assert len(scenes) == 4 and all(len(d['ready']) == d['outputs'] == 24 for d in scenes)
 print('Checked x64 block, cache, cold Worker and parser replay records')
+
+for v in (24,26):
+    rows = records(cross/f'ryzen-long/long{v}.jsonl')
+    assert len(rows) == 18
+    for method in ('base','reuseCrop','two'):
+        series = [row['cycleTwo'] for row in rows if row['variant'] == method]
+        assert len(series) == 6
+        assert all(len(s['ready']) == len(s['events']) == s['outputs'] == 96 for s in series)
+print('Checked 96-frame replay rotations')
