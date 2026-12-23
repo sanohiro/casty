@@ -1,0 +1,82 @@
+{
+  "blocks": [
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 7928,
+      "inline": [
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 14880,
+      "inline": [
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn",
+        "equals"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 15096,
+      "inline": [
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn",
+        "equals"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 17784,
+      "inline": [
+        "fill",
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn",
+        "equals"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 11212,
+      "inline": []
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 13444,
+      "inline": [
+        "fill",
+        "broadChange",
+        "_fill"
+      ]
+    },
+    {
+      "name": "crop",
+      "tier": "TURBOFAN_JS",
+      "bytes": 8712,
+      "inline": [
+        "copy",
+        "syncBufferWrapper",
+        "copyImpl",
+        "_copyActual",
+        "writeUInt32BE",
+        "copyBytes"
+      ]
+    }
+  ],
+  "deopts": []
+}

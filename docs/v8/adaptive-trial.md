@@ -39,4 +39,4 @@ We ran two 24 Hz rotations including articles, ads, feeds, games and videos. The
 
 Unequal output counts and two rotations leave small differences unresolved. We reran both rotations of the seven additional scenes on 24 after an interruption. In separate profiles with the stationary photo, compression samples fell from [229](data/adaptive-trial/trial24/base.jsonl) to [17](data/adaptive-trial/trial24/trial.jsonl) on 24 and from [243](data/adaptive-trial/trial26/base.jsonl) to [12](data/adaptive-trial/trial26/trial.jsonl) on 26. Inflation still accounted for 549/690 and 452/586 trial samples. Sample counts alone cannot establish elapsed time.
 
-Next, isolate the receiver with identical payloads and timing. Repeat this combined trial on x64 separately from the previous single-policy runs.
+Next, isolate the receiver with identical payloads and timing. The [Intel x64 replication](adaptive-x64.md) covers this combined trial separately from earlier single-policy runs.
