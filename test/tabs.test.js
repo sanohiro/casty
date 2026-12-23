@@ -106,7 +106,7 @@ function playback(output) {
       // Track base placements. The center of a focus-ring patch is not
       // the center of the page, and a patch cannot keep the base alive.
       if (fields.a === 'T') {
-        image = fields.f === '100' && fields.z !== '1' ? fields.i : null;
+        image = fields.f === '100' && (!fields.z || fields.z === '0') ? fields.i : null;
         data = '';
       }
       if (!image) continue;
@@ -200,7 +200,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   mkdirSync(join(home, '.casty'));
   writeFileSync(join(home, '.casty/config.json'), JSON.stringify({ homeUrl: base + '/slow', language: 'fr-FR' }));
   const cli = spawn(process.execPath, ['--input-type=module', '-e',
-    "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
+    "const {observeHtmlChrome}=await import('./test/html-ui-observer.mjs'); observeHtmlChrome(); process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
     '--', '--no-mac-option', '--headless-shell', shell, base + '/one'], {
     env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline' }, stdio: 'pipe',
   });
@@ -301,12 +301,12 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
     const prefix = `\x1b[<${button};${col};${row}`;
     cli.stdin.write(prefix + 'M' + prefix + 'm');
   };
-  mouse(0, 6, 8);
+  mouse(0, 6, 11);
   await waitFor(() => events().at(-1) === colors.two, 4000, 'new form tab');
   const one = { id: 1, title: 'one' }, two = { id: 2, title: 'two' };
   const tabs = new Map([[1, one], [2, two]]);
   const layout = layoutTabs(tabs, two, 80);
-  const tabIcons = () => new Map(Array.from(output.matchAll(/f=32,[^;]*?i=(\d+),c=2,r=1;([A-Za-z0-9+/=]+)/g),
+  const tabIcons = () => new Map(Array.from(output.matchAll(/data-icon-id="(\d+)" data-rgba="([A-Za-z0-9+/=]+)"/g),
     match => [Number(match[1]), match[2]]));
   const [site, missing] = [...layout.images].filter(([, image]) => image.cells === 2);
   await waitFor(() => Buffer.from(tabIcons().get(site[0]) || '', 'base64')
@@ -334,11 +334,11 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   cli.stdin.write('i');
   await waitFor(() => tabIcons().get(site[0]) === missing[1].art.data, 4000, 'changed icon falls back to globe');
   const beforeLostRelease = visits.filter(v => v === '/answer?up=one').length;
-  cli.stdin.write('\x1b[<0;40;10M\x1b[1;3B');
+  cli.stdin.write('\x1b[<0;40;13M\x1b[1;3B');
   await waitFor(() => events().at(-1) === colors.two, 4000, 'select reloaded tab');
   cli.stdin.write('\x1b[<35;6;3M'); // Button released outside the terminal.
   await waitFor(() => visits.filter(v => v === '/answer?up=one').length > beforeLostRelease, 3000, 'Chrome received the lost release');
-  mouse(0, layout.hits[0].start + 1, 24);
+  mouse(0, layout.hits[0].start + 1, 1);
   await waitFor(() => events().at(-1) === colors.one, 4000, 'first tab click after a lost release');
   cli.stdin.write('\x1b[1;3B');
   await waitFor(() => events().at(-1) === colors.two, 4000, 'return to second tab');
@@ -365,7 +365,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   cli.stdin.write('c');
   const canceled = visits.length;
   for (const [button, event] of [[16, 'click'], [1, 'auxclick']]) {
-    mouse(button, 6, 3);
+    mouse(button, 6, 6);
     await waitFor(() => visits.includes('/answer?' + event), 4000, 'page canceled ' + event);
   }
   cli.stdin.write('c');
@@ -374,35 +374,35 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   await waitFor(() => visits.slice(canceled).includes('/answer?key=one'), 4000, 'original tab retains focus');
   assert.ok(!visits.slice(canceled).includes('/loaded?two'));
 
-  mouse(20, 6, 3);
+  mouse(20, 6, 6);
   await waitFor(() => events().at(-1) === colors.two, 4000, 'Ctrl+Shift-click selects the new tab');
   cli.stdin.write('\x17');
   await waitFor(() => events().at(-1) === colors.one, 4000, 'return to the source link');
   const mark = visits.length;
-  mouse(16, 6, 3);
+  mouse(16, 6, 6);
   await waitFor(() => visits.slice(mark).includes('/loaded?two'), 4000, 'background link');
   assert.equal(events().at(-1), colors.one);
   assert.equal(titles().at(-1), '更新 済 | casty');
-  cli.stdin.write('m\x1b[<0;6;3M');
+  cli.stdin.write('m\x1b[<0;6;6M');
   await waitFor(() => output.includes('Release on another tab?'), 4000, 'dialog on mousedown');
   const switchAt = output.length;
   cli.stdin.write('\x1b[1;3B');
   await waitFor(() => output.slice(switchAt).includes(base + '/two'), 4000, 'switch with button held');
   const held = visits.length;
-  cli.stdin.write('\x1b[<0;6;3mv');
+  cli.stdin.write('\x1b[<0;6;6mv');
   const returnToDialog = output.length;
   cli.stdin.write('\x1b[1;3A');
-  const hints = await waitFor(() => output.slice(returnToDialog).match(/(\[Enter\] \[Esc\])  Release on another tab\?/),
-    4000, 'return to dialog');
-  mouse(0, hints[1].indexOf('Esc') + 1, 1);
+  await waitFor(() => output.slice(returnToDialog).includes('Release on another tab?') &&
+    output.slice(returnToDialog).includes('Cancel · Esc'), 4000, 'return to graphical dialog');
+  mouse(0, 20, 19);
   await waitFor(() => visits.slice(held).includes('/answer?up=one'), 4000, 'release reaches the original page');
   assert.ok(visits.includes('/answer?press=false'));
   assert.ok(!visits.slice(held).includes('/answer?up=two'));
 
   const second = layout.hits[1];
   const beforeSelect = output.length;
-  mouse(0, second.start + 1, 24);
-  await waitFor(() => events().at(-1) === colors.two, 4000, 'select via bottom row');
+  mouse(0, second.start + 1, 1);
+  await waitFor(() => events().at(-1) === colors.two, 4000, 'select via graphical top strip');
   await waitFor(() => output.slice(beforeSelect).includes('二枚目'), 4000, 'selected tab title');
   assert.equal(titles().at(-1), '二枚目 | casty');
   cli.stdin.write('v');
@@ -412,7 +412,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   cli.stdin.write('\x1b[1;3A');
   await waitFor(() => events().at(-1) === colors.one, 4000, 'select clean tab');
   const closeAt = output.length;
-  mouse(1, second.start + 1, 24);
+  mouse(1, second.start + 1, 1);
   await waitFor(() => output.slice(closeAt).includes('Leave this page?'), 4000, 'background close focuses the unsaved-changes dialog');
   cli.stdin.write('\x1b');
   await waitFor(() => output.slice(closeAt).lastIndexOf(base + '/two') > output.slice(closeAt).lastIndexOf('Leave this page?'), 4000, 'cancel close');
@@ -420,7 +420,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   cli.stdin.write('v');
   await waitFor(() => visits.slice(stayed).includes('/answer?key=two'), 4000, 'Escape keeps the edited tab');
   const retryAt = output.length;
-  mouse(0, second.close, 24);
+  mouse(0, second.close, 1);
   await waitFor(() => output.slice(retryAt).includes('Leave this page?'), 4000, 'close via × asks Chrome');
   cli.stdin.write('\r');
   await waitFor(() => events().at(-1) === colors.one, 4000, 'confirmed tab closes');

@@ -1,5 +1,7 @@
 # casty
 
+> **Experimental fork:** this branch uses an [HTML-rendered browser chrome](docs/html-chrome.md) with top tabs, graphical toolbar and dialogs. The underlying browser is based on Sanohiro's Casty 2.0.1.
+
 Run a real Chrome browser inside your terminal.
 
 **[Japanese](README.ja.md)** · [Installation](#installation) · [Usage](#usage) · [Keybindings](#keybindings) · [Configuration](#configuration) · [Terminals](#platform-and-terminal-setup) · [Troubleshooting](#troubleshooting)

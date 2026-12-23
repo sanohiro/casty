@@ -396,7 +396,8 @@ async function main() {
     { enableMouse, disableMouse: resetMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling },
     { internalAddress },
     { connectWindow, WindowPage },
-    { TabBar, nextTabMetadata, pageIcon, windowTitle },
+    { nextTabMetadata, pageIcon, windowTitle },
+    { HtmlChrome, chromeRows },
     { loadKeyBindings },
     { mouseTraceFile, traceMouse },
   ] = await Promise.all([
@@ -407,6 +408,7 @@ async function main() {
     import('../lib/pages/validation.js'),
     import('../lib/window-session.js'),
     import('../lib/tabbar.js'),
+    import('../lib/html-chrome.js'),
     import('../lib/keys.js'),
     import('../lib/trace.js'),
   ]);
@@ -434,7 +436,7 @@ async function main() {
   const requestedUrl = toURL(options.url?.trim() || config.homeUrl);
   if (!requestedUrl) diagnostic('casty: Bookmark not found. Opening bookmarks.');
   const url = requestedUrl || 'casty://bookmarks';
-  const strip = new TabBar();
+  const strip = new HtmlChrome(peer, browser, () => geometry, err => diagnostic('casty: HTML chrome:', err.message));
   const releaseOwners = new Map();
   let mediaActivity = '';
   function setActivity(kinds) {
@@ -508,7 +510,7 @@ async function main() {
     });
     return transition;
   }
-  const tabRow = () => tabs.size > 1 && geometry.rows >= 3 ? geometry.rows : 0;
+  const tabRow = () => 1;
   function zoomTab(tab, value) {
     return changeView(async () => {
       if (tab !== active) return;
@@ -534,7 +536,7 @@ async function main() {
   }
   function viewport(tab = active) {
     const zoom = geometry.zoom * ((tab?.percent ?? 100) / 100);
-    const rows = Math.max(1, geometry.rows - 1 - Number(!!tabRow()));
+    const rows = Math.max(1, geometry.rows - chromeRows(geometry.rows));
     const pixels = rows * geometry.cellHeight;
     return { rows, pixels, zoom, width: Math.max(1, Math.round(geometry.width / zoom)),
       height: Math.max(1, Math.round(pixels / zoom)) };
@@ -661,7 +663,7 @@ async function main() {
         return redraw ? stream?.redraw() : stream?.forceCapture();
       },
       () => tab === active && stream?.noteMotion(),
-      { keyboardFlags, macOption, lineScroll: config.scrollStep === 'line' || (config.scrollStep === 'auto' && macOption), pages, initiallyActive: tab === active, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
+      { htmlChrome: strip, keyboardFlags, macOption, lineScroll: config.scrollStep === 'line' || (config.scrollStep === 'auto' && macOption), pages, initiallyActive: tab === active, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
         zoom: value => zoomTab(tab, value),
         dialogChanged: () => drawTabs(),
         hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
@@ -776,7 +778,7 @@ async function main() {
       if (previous !== tab) await peer.request('activate', { id: tab.id });
       await stopped;
       if (shuttingDown) return;
-      setDisplaySize(geometry.cols, rows, !previous || resize === 'terminal');
+      setDisplaySize(geometry.cols, rows, !previous || resize === 'terminal', chromeRows(geometry.rows));
       if (!previous) clearScreen();
       else if (resize === 'terminal') clearForResize();
       else resetFrameCache();
@@ -936,6 +938,7 @@ async function main() {
   peer.on('close', () => { void shutdown('browser connection closed'); });
   let firstTab;
   try {
+    await strip.start();
     firstTab = { id: await peer.request('create'), url: 'about:blank' };
     await prepare(firstTab);
   } catch (err) { if (shuttingDown) return; throw err; }
@@ -954,7 +957,7 @@ async function main() {
     process.stdout.write('\x1b[?1004l');
     if (keyboardFlags) process.stdout.write('\x1b[<u');
     else if (tmuxKeys) process.stdout.write('\x1b[>4m');
-    strip.draw(tabs, active, geometry.cols, 0);
+    strip.close();
     clearScreen();
   };
   if (keyboardFlags) process.stdout.write(`\x1b[>${keyboardFlags}u`);
@@ -1048,7 +1051,7 @@ async function main() {
       catch (error) {
         if (shuttingDown) return;
         geometry = previous;
-        setDisplaySize(previous.cols, viewport().rows);
+        setDisplaySize(previous.cols, viewport().rows, true, chromeRows(previous.rows));
         active?.input?.updateCellSize(previous.cellWidth, previous.cellHeight, previousView?.zoom ?? previous.zoom);
         active?.input?.render();
         drawTabs(true);

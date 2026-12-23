@@ -1,7 +1,7 @@
 {
-  "name": "@sanohiro/casty",
-  "version": "2.0.1",
-  "description": "TTY web browser using raw CDP and Kitty graphics protocol",
+  "name": "@vroby65/casty",
+  "version": "2.0.1-html.1",
+  "description": "Experimental Casty fork with an HTML-rendered browser chrome",
   "main": "bin/casty.js",
   "bin": {
     "casty": "bin/casty.js"
@@ -34,9 +34,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sanohiro/casty.git"
+    "url": "git+https://github.com/vroby65/casty.git"
   },
-  "homepage": "https://github.com/sanohiro/casty",
+  "homepage": "https://github.com/vroby65/casty",
   "author": "Hironobu Sano",
   "license": "MIT",
   "type": "module",

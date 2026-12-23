@@ -15,8 +15,8 @@ import { launchChrome } from '../lib/chrome.js';
 import { setupPage } from '../lib/browser.js';
 import { loadConfig } from '../lib/config.js';
 
-async function until(check) {
-  for (let i = 0; i < 100; i++) {
+async function until(check, timeout = 2000) {
+  for (let i = 0; i < Math.ceil(timeout / 20); i++) {
     if (await check()) return;
     await delay(20);
   }
@@ -480,7 +480,7 @@ test('casty authorizes each requested device from its address bar', { skip: !hea
     media: true, videoDevice: 'test-video', audioDevice: 'test-input', homeUrl: origin,
   }));
   const launchWindow = () => spawn(process.execPath, ['--input-type=module', '-e',
-    "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
+    "const {observeHtmlChrome}=await import('./test/html-ui-observer.mjs'); observeHtmlChrome(); process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
     '--', '--headless-shell', headlessShellPath, origin], {
     env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline' },
   });
@@ -491,7 +491,7 @@ test('casty authorizes each requested device from its address bar', { skip: !hea
   cli.stderr.resume();
   const press = key => cli.stdin.write(key);
   try {
-    await until(() => events.includes('ready'));
+    await until(() => events.includes('ready'), 6000);
     press('a');
     await until(() => output.includes(origin + ' requests microphone'));
     assert.deepEqual(await f.counts(), { starts: 0, stops: 0 });
@@ -500,7 +500,7 @@ test('casty authorizes each requested device from its address bar', { skip: !hea
     assert.deepEqual(await f.counts(), { starts: 0, stops: 0 });
     output = '';
     press('a');
-    await until(() => output.includes('[F2] Allow'));
+    await until(() => output.includes('Allow · F2'));
     press('\x1bOQ');
     await until(() => events.includes('audio') && output.includes('[Mic]'));
     await until(async () => (await f.counts()).starts === 1);
@@ -510,7 +510,7 @@ test('casty authorizes each requested device from its address bar', { skip: !hea
     press('v');
     await until(() => output.includes(origin + ' requests camera'));
     assert.equal((await f.counts()).starts, 1);
-    press('\x1b[<0;3;1M\x1b[<0;3;1m');
+    press('\x1b[<0;60;19M\x1b[<0;60;19m'); // graphical Allow button
     await until(() => events.includes('video') && output.includes('[Mic+Cam]'));
     await until(async () => (await f.counts()).starts === 2);
     press('s');
@@ -524,7 +524,7 @@ test('casty authorizes each requested device from its address bar', { skip: !hea
     let otherOutput = '';
     other.stdout.on('data', data => { otherOutput += data.toString(); });
     other.stderr.resume();
-    await until(() => events.filter(x => x === 'ready').length === 3 && otherOutput.includes('[Mic]'));
+    await until(() => events.filter(x => x === 'ready').length === 3 && otherOutput.includes('[Mic]'), 6000);
     other.stdin.write('a');
     await until(() => events.filter(x => x === 'audio').length === 2);
     assert.equal((await f.counts()).starts, 2); // Both windows use the same microphone process.

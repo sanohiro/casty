@@ -24,7 +24,7 @@ async function until(fn, label) {
 
 function launchCLI(home, url, ssh = false) {
   return spawn(process.execPath, ['--input-type=module', '-e',
-    "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
+    "const {observeHtmlChrome}=await import('./test/html-ui-observer.mjs'); observeHtmlChrome(); process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
     '--', '--headless-shell', shell, url], {
     env: { ...process.env, HOME: home, TMUX: '', ZELLIJ: '', HERDR_PANE_ID: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline',
       SSH_TTY: '', SSH_CLIENT: '', SSH_CONNECTION: ssh ? '192.0.2.1 54321 192.0.2.2 22' : '' }, stdio: 'pipe',
@@ -209,7 +209,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(read('config').adaptiveResolution, false);
   assert.equal(read('config').minimizeBackgroundTabs, true);
 
-  const tabs = async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).filter(tab => tab.type === 'page');
+  const tabs = async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).filter(tab => tab.type === 'page' && tab.title !== 'Casty local chrome');
   cli.stdin.write('\x14');
   await until(async () => (await tabs()).some(tab => tab.id !== target.id && tab.url.endsWith('/bookmarks')), 'new tab with saved home');
   cli.stdin.write('\x17');

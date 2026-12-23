@@ -259,7 +259,7 @@ test('concurrent terminal windows share storage and own their tabs until the las
   assert.equal(right.title, 'right | casty');
   key(left, '\x17'); await title(left, 'left');
 
-  const click = '\x1b[<1;6;3M\x1b[<1;6;3m';
+  const click = '\x1b[<1;6;6M\x1b[<1;6;6m'; // four graphical header rows
   key(left, 'g'); key(right, 'j');
   await Promise.all([event('left', 'armed-g'), event('right', 'armed-j')]);
   key(left, click); await event('left', 'dialog-open');
@@ -441,6 +441,15 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   const home = mkdtempSync(join(tmpdir(), 'casty-view-input-'));
   const source = `
     import { WindowPage, WindowConnection } from './lib/window-session.js';
+    import { HtmlChrome } from './lib/html-chrome.js';
+    // Graphical chrome sends PNGs rather than ANSI labels. Observe the
+    // renderer's committed state instead of looking for words in PNG data.
+    const paint = HtmlChrome.prototype.paint;
+    HtmlChrome.prototype.paint = async function() {
+      const ui = { active:this.state.active, tabs:this.state.tabs, bar:this.state.bar };
+      await paint.call(this);
+      if (process.connected) process.send({ ui });
+    };
     process.stdin.setRawMode = () => {};
     let holdResize, failActivate, holdClose, unblock;
     process.on('message', msg => {
@@ -522,7 +531,9 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   cli.send({ keys: '\x03o' }); await displayed('Second | casty');
   cli.send({ keys: '\x1b[1;3Aqueued', failActivate: true }); await seen('activating');
   cli.send({ keys: '\x1b[200~private\x1b[201~' });
-  cli.send('resume'); await displayed('Tab switch failed');
+  const failedAt = messages.length;
+  cli.send('resume');
+  await waitFor(() => messages.slice(failedAt).some(m => m.ui?.bar?.status === 'Tab switch failed'), 5000, 'graphical tab switch failure');
   screen = '';
   cli.send({ keys: '\x1b[1;3A' }); await displayed('First | casty');
   cli.send({ keys: 'fresh' });
@@ -531,9 +542,13 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   screen = '';
   cli.send({ keys: '\x17', holdClose: true }); await seen('closing');
   cli.send({ keys: '\x1b[1;3B' }); await displayed('Second | casty');
-  cli.send('resume'); await displayed('! First');
-  assert.ok(!screen.includes('Leave this page?'), 'a late confirmation stays on its own tab');
-  cli.send({ keys: '\x1b[1;3A' }); await displayed('Leave this page?');
+  const hiddenAt = messages.length;
+  cli.send('resume');
+  const pending = await waitFor(() => messages.slice(hiddenAt).find(m => m.ui?.tabs?.some(tab => tab.title === 'First' && tab.dialog)), 5000, 'background dialog indicator');
+  assert.ok(!pending.ui.bar?.dialog, 'a late confirmation stays on its own tab');
+  const selectedAt = messages.length;
+  cli.send({ keys: '\x1b[1;3A' });
+  await waitFor(() => messages.slice(selectedAt).some(m => m.ui?.bar?.dialog?.message === 'Leave this page? Unsaved changes may be lost.'), 5000, 'graphical beforeunload modal');
   cli.send({ keys: '\x03' });
   await seen('dismissed');
   cli.send({ keys: 'resumed' });
@@ -686,7 +701,7 @@ test('SSH inside tmux measures the outer pane offset and keeps keyboard modes lo
   await waitFor(() => screen.split(probe).length === 3, 2000, 'two outer cursor reports');
   assert.equal(screen.split('\x1b[>0q').length, 2, 'only one SSH version query');
   cli.stdin.write('\x1b[3;37R\x1b[4;38R');
-  await waitFor(() => screen.includes('\x1bPtmux;\x1b\x1b[3;37H\x1b\x1b_Ga=T'), 6000, 'positioned image');
+  await waitFor(() => screen.includes('\x1bPtmux;\x1b\x1b[6;37H\x1b\x1b_Ga=T'), 6000, 'positioned image');
   assert.ok(screen.includes('\x1b[>4;1m\x1b[?1004h'));
   assert.ok(!screen.includes('\x1b[?1016h'));
   assert.ok(!screen.includes('\x1b[>1u') && !screen.includes('\x1b[>31u'));
