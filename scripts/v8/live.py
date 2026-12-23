@@ -76,6 +76,10 @@ with tempfile.TemporaryDirectory() as tmp:
         '--first-rgb': 'borrow firstRGB firstHold',
         '--first-area': 'borrow firstClean firstArea',
         '--first-seed': 'borrow firstArea firstSeed',
+        '--continue': 'base stream bulk',
+        '--continue-density': 'base resumeRefine density',
+        '--continue-refine': 'base step resumeRefine',
+        '--continue-step': 'base stream step',
         '--front-tight': 'base proof tight',
         '--front': 'base lazySeed hint proof',
         '--retention': 'base fourCrops combinedCrops',
@@ -116,6 +120,7 @@ with tempfile.TemporaryDirectory() as tmp:
     patches.update(alwaysWhole=[],givenText=[],givenBytes=[])
     patches.update(eager=[], grace=[], reuseCrop=[], probeCrop=[], two=[], slots=[], cachedSlots=[])
     patches.update(history=['png', 'history'], sliced=['prefix'], window=['predict'])
+    continuation = bool(options & {'--continue','--continue-step','--continue-refine','--continue-density'})
     for variant in variants:
         work = pathlib.Path(tmp) / variant
         work.mkdir()
@@ -143,6 +148,12 @@ with tempfile.TemporaryDirectory() as tmp:
         if options & {'--arm-block','--arm-wide'} and variant!='base':
             from arm_block import install
             install(work,variant)
+            patches[variant]=[]
+        if continuation and variant!='base':
+            from continue_lab import install
+            # 'refine' already selects a different indexed decoder in this harness.
+            assert variant not in full | raw | motion | restart | codecs
+            install(work,'refine' if variant=='resumeRefine' else variant,True)
             patches[variant]=[]
         if options & {'--front','--front-tight'} and variant != 'base':
             from front_lab import install
@@ -231,11 +242,17 @@ with tempfile.TemporaryDirectory() as tmp:
                  ('  retained += size;', '  retained += size; globalThis.peak = Math.max(globalThis.peak, retained);'),
                  ('    if (hit) {', '    if (hit) { globalThis.reused++;'))
         worker = work/'lib/png-patch.js'
+        continuing = continuation and variant!='base'
         edit(worker, ("import { parentPort }", "import { parentPort, workerData }"),
+             ('    frame = decode(data,ready?.frame);','    workerData[0]++; frame = decode(data,ready?.frame);') if continuing else
              ('    frame = decode(data);', '    workerData[0]++; frame = decode(data);') if not options & {'--prefix-area','--carry-area','--reset-area'} or variant=='base'
              else ('    frame = decode(data,eligible?ratio:1);', '    workerData[0]++; frame = decode(data,eligible?ratio:1);'),
              ('    delta = deltas.fill(0);', '    workerData[1]++; delta = deltas.fill(0);'))
-        if replay or options & {'--live-cycles', '--stream'}:
+        if continuing:
+            # Full streams also pass through validated. Do not charge two
+            # overlapping wall times as CPU. Use process.cpuUsage for totals.
+            edit(worker, ('  if (pixels.length !== size)', '  workerData[4]++; if (pixels.length !== size)'))
+        elif replay or options & {'--live-cycles', '--stream'}:
             edit(worker, ('  const pixels = inflateSync(', '  const start = performance.now(); const pixels = inflateSync('),
                  ('  if (pixels.length !== size)', '  workerData[4]++; workerData[5] += Math.round(1000 * (performance.now() - start)); if (pixels.length !== size)'))
         if variant in ('png', 'history'):
@@ -368,7 +385,7 @@ function rememberFrame(data, patches) {
             env['KITTY_PIXELS'] = '1'
     if replay:
         if '--lockstep' in options:
-            assert '--pixels' in options and options & {'--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
+            assert '--pixels' in options and options & {'--continue-density','--continue-refine','--continue-step','--continue','--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
             env['LOCKSTEP']='1'
         if '--timeline' in options:
             assert '--parser' in options and '--decode' in options
@@ -457,4 +474,8 @@ function rememberFrame(data, patches) {
                         print(name, line.replace(tmp, '<lab>'))
             else:
                 label = name+'-lean' if '--tracking' in options and 'LEAN' in env else name
-                print(json.dumps(dict(run=i+1, variant=label, **json.loads(result))), flush=True)
+                row=json.loads(result)
+                if continuation and name!='base':
+                    for scene in row.values():
+                        scene['inflateUs']=None
+                print(json.dumps(dict(run=i+1, variant=label, **row)), flush=True)

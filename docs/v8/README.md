@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md) · [Reproduce the experiments](../../test/README.md#replaying-the-v8-experiments) · [Measuring the receiving terminal](receiver.md) · [Offline comparison](explorer.html#en) · [Reading V8’s ARM64 output](arm64.md)
 
-[Adaptive trial and decision](adaptive-trial.md) · [Receiver CPU and exact frame reuse](retention.md) · [Stop inflating unique frames early](front.md)
+[Adaptive trial and decision](adaptive-trial.md) · [Receiver CPU and exact frame reuse](retention.md) · [Stop inflating unique frames early](front.md) · [Resume PNG inflation](continue.md)
 
 [Recommendations and techniques to try in other Node.js code](recommendations.md) · [Intel follow-up and decision criteria](plan.md) · [Replaying the x64 candidates on M1](return.md)
 

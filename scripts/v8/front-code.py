@@ -10,15 +10,17 @@ lab=Path(sys.argv[1]).resolve()
 version=subprocess.check_output(['node','-p','process.versions.node.split(".")[0]'],text=True).strip()
 out=lab/f'code{version}'
 out.mkdir()
-for variant in ['tight','byte']:
+variants=['tight','byte'] if len(sys.argv)==2 else sys.argv[2:]
+for variant in variants:
+    target='lowerBound' if variant in ('step','word','wide','refine') else 'exceedsQuarter'
     for tier,flags in [('normal',[]),('early',['--no-maglev','--no-concurrent-recompilation',
                                               '--invocation-count-for-turbofan=100'])]:
         log=subprocess.check_output(['node',*flags,'--trace-opt','--trace-deopt','--print-opt-code',
-            '--print-opt-code-filter=exceedsQuarter','scripts/v8/front-worker.mjs',lab/'test',lab/variant],
+            '--print-opt-code-filter='+target,'scripts/v8/front-worker.mjs',lab/'test',lab/variant],
             text=True,env=dict(os.environ,SCENES='pan,allRows,topOnly'))
         blocks=[]
         for obj in log.split('--- Optimized code ---')[1:]:
-            if not re.search(r'^name = exceedsQuarter$',obj,re.M):
+            if not re.search(r'^name = '+target+r'$',obj,re.M):
                 continue
             body=obj.split('Source positions:')[0].split('constant pool begin')[0]
             # Keep the relative offsets and opcodes only. Absolute addresses
@@ -29,6 +31,6 @@ for variant in ['tight','byte']:
                                size=int(re.search(r'Instructions \(size = (\d+)',body)[1]),
                                loads=sum(op=='ldrb' for _,op in ops)))
             (out/f'{variant}-{tier}.txt').write_text(''.join(f'{i} {op}\n' for i,op in ops))
-        trace=[line for line in log.splitlines() if 'exceedsQuarter' in line and line.startswith('[')]
+        trace=[line for line in log.splitlines() if target in line and line.startswith('[')]
         events=[re.sub('0x[0-9a-f]+','<address>',s.split(' - took')[0]) for s in trace]
         (out/f'{variant}-{tier}.json').write_text(json.dumps(dict(blocks=blocks,events=events),indent=2)+'\n')

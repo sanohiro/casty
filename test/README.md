@@ -324,6 +324,103 @@ second. To use a kit directly, replace `kit/` in the commands above
 with the path to that directory. The research branches include
 the field notes, archived runs and experiment sources.
 
+### Continue an inconclusive PNG prefix
+
+[Findings](../docs/v8/continue.md). Use the fixed b077496 Worker and the
+same installations and fixtures as in the next section. Prepare one fresh
+directory per machine. Only the portable steps need to run on a machine
+without the original Chrome captures. Run the Node commands with Node 24.1.0
+and 26.15.1 separately. Keep the system idle for timing. The pool controls
+modify one test process only.
+
+```sh
+lab=$(mktemp -d)
+python3 -B scripts/v8/continue_lab.py "$lab"
+python3 -B scripts/v8/front-fixtures.py --portable "$lab/portable"
+python3 -B scripts/v8/continue-fixtures.py "$lab/portable"
+
+# Repeat from here for each Node version, keeping the same fixtures.
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/continue-check.mjs "$lab/portable" "$lab" > "$lab/check-portable$v.jsonl"
+PAIR_CPU=1 SCENES=allRows,topOnly node scripts/v8/front-worker.mjs "$lab/portable" kit/base \
+  "$lab"/{tight,stream,step,bulk} > "$lab/portable$v.jsonl"
+PAIR_CPU=1 SCENES=after4,after7,after9,after14,after36 node scripts/v8/front-worker.mjs "$lab/portable" \
+  kit/base "$lab"/{refine,density} > "$lab/onset$v.jsonl"
+python3 -B scripts/v8/continue-report.py "$lab"
+```
+
+For a full run, create the eight-scene test directory and pairs.jsonl
+as in [Prefix rejection](#prefix-rejection-without-repeated-frames).
+The five-scene subset below is a follow-up selected after the pair audit.
+Use the same PNGs on both versions. Run the following setup once.
+
+```sh
+mkdir "$lab/five" "$lab/mix" "$lab/late"
+ln -s "$bench/edge/edgeTwin" "$bench"/frames/{gallery,embedded} "$lab/late/"
+ln -s "$bench"/frames/{feed,film,hud} "$bench/harbor/harborOverlay" "$lab/test/topOnly" "$lab/five/"
+ln -s "$lab/test"/* "$lab/five"/{feed,harborOverlay} "$lab/mix/"
+```
+
+Repeat for each Node binary. Timed comparisons rotate Worker order over
+eight measured rounds after two warmups. The optional CPU measurements use
+process CPU, including the libuv pool. Run profiling separately. The normal
+and early compiler settings are the same as the prefix test.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/continue-check.mjs "$lab/test" "$lab" > "$lab/check$v.jsonl"
+node scripts/v8/continue-audit.mjs "$lab/pairs.jsonl" "$bench" > "$lab/audit$v.jsonl"
+node scripts/v8/continue-audit.mjs "$lab/pairs.jsonl" "$bench" "$lab/step" > "$lab/stages$v.jsonl"
+node scripts/v8/continue-audit.mjs "$lab/pairs.jsonl" "$bench" "$lab/refine" refine > "$lab/verify$v.jsonl"
+SCENES=pan,topOnly,film,hud,ad,harborLane node scripts/v8/front-worker.mjs "$lab/test" kit/base \
+  "$lab"/{tight,serial,gated,stream,bulk} > "$lab/worker$v.jsonl"
+for n in 1 4; do
+  UV_THREADPOOL_SIZE=$n PAIR_CPU=1 SCENES=pan,topOnly,hud node scripts/v8/front-worker.mjs \
+    "$lab/test" kit/base "$lab"/{stream,bulk} > "$lab/pool$v-$n.jsonl"
+done
+PAIR_CPU=1 SCENES=pan,film,topOnly,harborLane node scripts/v8/front-worker.mjs "$lab/test" \
+  "$lab"/{stream,word,step,wide} > "$lab/step$v.jsonl"
+PAIR_CPU=1 SCENES=film,feed,harborOverlay,hud,topOnly node scripts/v8/front-worker.mjs "$lab/five" \
+  "$lab"/{stream,step,refine} > "$lab/refine$v.jsonl"
+node scripts/v8/continue-sweep.mjs "$lab/pairs.jsonl" "$bench" "$lab" > "$lab/sweep$v.jsonl"
+node scripts/v8/continue-audit.mjs "$lab/pairs.jsonl" "$bench" "$lab/density" density > "$lab/density$v.jsonl"
+PAIR_CPU=1 SCENES=film,feed,harborOverlay,hud,topOnly,pan node scripts/v8/front-worker.mjs "$lab/mix" \
+  "$lab"/{refine,density} > "$lab/cuts$v.jsonl"
+PAIR_CPU=1 SCENES=gallery,edgeTwin,embedded node scripts/v8/front-worker.mjs "$lab/late" \
+  kit/base "$lab"/{refine,density} > "$lab/late$v.jsonl"
+python3 -B scripts/v8/front-code.py "$lab" stream step refine
+for mode in base stream step; do
+  worker="$lab/$mode/lib/png-patch.js"
+  if [ "$mode" = base ]; then worker="$PWD/kit/base/lib/png-patch.js"; fi
+  SCENES=pan,topOnly PROFILE_FRONT=1 PROFILE_WORKER="$worker" node scripts/v8/profile-scenes.mjs \
+    "$lab/test" "$lab/prof$v-$mode" > "$lab/prof$v-$mode.jsonl"
+done
+```
+
+For the headless terminal replay use the macOS prerequisites below.
+
+```sh
+export KITTY_BIN=/Applications/kitty.app/Contents/MacOS/kitty
+for setname in test five mix late; do
+  flag=--continue; timing=live; check=pixels
+  if [ "$setname" = five ]; then flag=--continue-step; timing=five; check=checked; fi
+  if [ "$setname" = mix ]; then flag=--continue-refine; timing=mix; check=exact; fi
+  if [ "$setname" = late ]; then flag=--continue-density; timing=tail; check=tailcheck; fi
+  HZ=24 python3 -B scripts/v8/live.py "$lab/$setname" 3 --replay --decode --parser --shm \
+    "$flag" --timeline --parser-spans > "$lab/$timing$v.jsonl"
+  HZ=60 python3 -B scripts/v8/live.py "$lab/$setname" 1 --replay --decode --parser --shm \
+    "$flag" --pixels --lockstep > "$lab/$check$v.jsonl"
+done
+python3 -B scripts/v8/continue-report.py "$lab"
+python3 -B scripts/v8/continue-report.py docs/v8/data/continue
+```
+
+A completed stream counts once. For early returns, probes and hits count
+the partial streams and their output bytes. The streaming rows have null
+inflateUs because simultaneous operations overlap. Decode timestamps in
+these rows cover final validation after the asynchronous reads. Compare
+post-to-return times or ready times instead.
+
 ### Prefix rejection without repeated frames
 
 Run from the research/v8-adaptive checkout. The [results](../docs/v8/front.md)
