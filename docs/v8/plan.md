@@ -1,5 +1,7 @@
 # Checking the M1 results on Intel
 
+[Next eight studies and handoff](next.md) · [Detailed experiment design in Japanese](design.ja.md)
+
 [日本語](plan.ja.md) · [Recommendations](recommendations.md) · [Experiments](README.md) · [Run on another machine](../../test/README.md#portable-arm64-and-x64-comparison)
 
 **Aim for one readable JS implementation that performs well on both ARM64 and Intel x64.** This work uses casty 2.0.1 (`b077496`). Adoption is open. The next question is whether the direction of each M1 result holds with identical code and inputs on Intel. The [follow-up on an Intel Mac VM](x64.md) includes profiles and generated code. Dedicated hardware remains untested.

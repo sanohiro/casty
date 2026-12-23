@@ -1,5 +1,7 @@
 # M1 の結果を Intel で確かめる
 
+[次の8件の研究計画と引き継ぎ](next.ja.md) · [実験設計と検証条件](design.ja.md)
+
 [x64 の追試結果](x64.ja.md)
 
 [English](plan.md) · [おすすめと根拠](recommendations.ja.md) · [調査全体](README.ja.md) · [別マシンでの実行手順](../../test/README.md#portable-arm64-and-x64-comparison)
