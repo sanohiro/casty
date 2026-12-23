@@ -7,6 +7,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from crop_cache import older_crop
+
 kit = Path(__file__).resolve().parents[2] / 'kit'
 out = Path(sys.argv[1]).resolve()
 out.mkdir()
@@ -15,11 +17,11 @@ with TemporaryDirectory() as tmp:
     lab = Path(tmp)
     shutil.copy(kit / 'package.json', lab)
     workers = [kit / 'base', kit / 'reuseCrop']
-    for mode in ('two', 'largeOnly'):
+    predict = '--predict' in sys.argv
+    for mode in ('two', 'predictTwo' if predict else 'largeOnly'):
         dest = lab / mode
         shutil.copytree(kit / 'reuseCrop', dest)
         path = dest / 'lib/png-patch.js'
-        from crop_cache import older_crop
         older_crop(path, mode)
         workers.append(dest)
     subprocess.run([node, Path(__file__).with_name('x64-check.mjs'), *workers], check=True)
@@ -48,6 +50,20 @@ with TemporaryDirectory() as tmp:
                     env=dict(os.environ, HZ=str(hz), SCENES='cycleTwo,cycleThree,switch,cadenceFull'),
                     stdout=log, check=True)
         sys.exit(0)
-    with (out / 'cycles.jsonl').open('w') as log:
+    target = 'predict.jsonl' if predict else 'cycles.jsonl'
+    if predict:
+        # Count retained payload after each frame separately from timed runs.
+        for root in workers[2:]:
+            path = root / 'lib/png-patch.js'
+            src = path.read_text()
+            src = src.replace('  const transfer =', '''  const stats = {held:older.reduce((n,c) => n + (c?.raw ? c.raw.length+c.png.length : 0),0), hits};
+  hits = 0;
+  const transfer =''').replace('{ patch, buffer:', '{ stats, patch, buffer:')
+            src = 'let hits = 0;\n' + src.replace('return copyCrop(second.png);', 'hits++; return copyCrop(second.png);')
+            (root / 'lib/counted.js').write_text(src)
+        with (out / 'held.jsonl').open('w') as log:
+            subprocess.run([node, Path(__file__).with_name('x64-held.mjs'), inputs, *workers[2:]],
+                           stdout=log, check=True)
+    with (out / target).open('w') as log:
         subprocess.run([node, 'roundtrip.mjs', inputs, *workers], cwd=kit, stdout=log,
                        env=dict(os.environ, SCENES=','.join(scenes), BATCH_FRAMES='24'), check=True)

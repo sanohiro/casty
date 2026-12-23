@@ -46,7 +46,8 @@ with TemporaryDirectory() as tmp:
         records[mode] = dict(deopts=deopts, sizes=sizes)
     if '--cold' in sys.argv:
         with (out / 'cold.jsonl').open('w') as log:
-            subprocess.run([node, Path(__file__).with_name('x64-cold.mjs'), kit/'base',
+            flags = ['--no-maglev'] if '--no-maglev' in sys.argv else []
+            subprocess.run([node, *flags, Path(__file__).with_name('x64-cold.mjs'), kit/'base',
                             *(lab/m for m in modes)], stdout=log, check=True)
         sys.exit(0)
     (out / 'trace.json').write_text(json.dumps(records, indent=2) + '\n')

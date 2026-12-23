@@ -76,3 +76,15 @@ for folder in map(Path, sys.argv[1:]):
             pair(row['scene'] + ' single→two', single, two)
             pair(row['scene'] + ' single→large', single, large)
             pair(row['scene'] + ' base→large', base, large)
+    if (folder / 'predict.jsonl').exists():
+        for line in (folder / 'predict.jsonl').read_text().splitlines():
+            row = json.loads(line)
+            base, single, two, predict = row['samples']
+            pair(row['scene'] + ' two→predict', two, predict)
+            pair(row['scene'] + ' single→predict', single, predict)
+        for line in (folder / 'held.jsonl').read_text().splitlines():
+            row = json.loads(line)
+            for name, records in zip(('two', 'predict'), zip(*row['stats']), strict=True):
+                sizes = [r['held'] for r in records]
+                print(row['scene'], name, 'hits', sum(r['hits'] for r in records),
+                      'mean/peak bytes', round(sum(sizes)/len(sizes)), max(sizes))

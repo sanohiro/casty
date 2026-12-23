@@ -34,7 +34,6 @@ function crop(base,'''),
   }'''))
 
 
-
 def older_crop(path, mode, instrument=False):
     src = path.read_text()
     src = src.replace('const recentCrops = [];', 'const recentCrops = [], older = [];')
@@ -51,6 +50,13 @@ def older_crop(path, mode, instrument=False):
         return copyCrop(second.png);
       }''')
     assert src.count('second.raw') == 1
+    if mode == 'predictTwo':
+        # Keep a sample in place of an older crop until recurrence is plausible.
+        src = src.replace('      older[slot] = old;', '''      const mid = size >>> 1;
+      const repeat = second?.raw ? second.raw.length === size &&
+        second.raw.readUInt32LE(mid) === raw.readUInt32LE(mid) :
+        second?.sample === raw.readUInt32LE(mid);
+      older[slot] = !old || repeat ? old : {sample:old.raw.readUInt32LE(old.raw.length >>> 1)};''')
     if instrument:
         src = src.replace('return copyCrop(second.png);', 'workerData[3]++; return copyCrop(second.png);')
     path.write_text(src)

@@ -447,11 +447,12 @@ manifest=read(cross/'SHA256SUMS')
 kit=hashlib.sha256(manifest.encode()).hexdigest()
 assert len({line.split('  ')[1] for line in manifest.splitlines() if line.endswith('.png')})==96
 for v in [24,26]:
-    for name,translated in [('m1',False),('rosetta',True)]:
+    for name in ('m1','rosetta','intel-vm','amd-vm','epyc-vm'):
+        translated = name == 'rosetta'
         folder=cross/f'{name}-{v}'
         info=json.loads(read(folder/'environment.json'))
         assert info['kit']==kit and info['translated']==translated
-        assert info['node'].startswith(f'v{v}.') and info['arch']==('x64' if translated else 'arm64')
+        assert info['node'].startswith(f'v{v}.') and info['arch']==('arm64' if name == 'm1' else 'x64')
         for fn in ['packedFlag','packedDispatch']:
             assert read(folder/f'{fn}.txt').startswith(fn+' TurboFan '+info['arch'])
         if translated:
@@ -477,3 +478,37 @@ for v in [24,26]:
             assert sum(y<x for x,y in zip(a,b))==row['wins']
             assert abs(median(100*(y/x-1) for x,y in zip(a,b))-row['delta'])<1e-9
 print('Checked portable kit results and separate translated listings')
+
+for v in (24,26):
+    for cpu in ('intel','amd'):
+        block = cross/f'{cpu}-block-{v}'
+        rows = records(block/'blocks.jsonl')
+        assert len(rows) == 144
+        for fn in ('aligned','carry','four','carryFour'):
+            assert read(block/f'{fn}.txt').startswith('Instructions (size = ')
+            for size in (32,512,4096):
+                assert [r['run'] for r in rows if r['fn']==fn and r['n']==size] == list(range(1,13))
+        assert len(records(block/'workers.jsonl')) == 4
+    for mode,filename,n,m in [('cycle','cycles',6,4),('predict','predict',6,4),
+                              ('cache','cache',5,5),('overflow','times',2,5)]:
+        rows = records(cross/f'amd-{mode}-{v}'/f'{filename}.jsonl')
+        assert len(rows) == len({r['scene'] for r in rows}) == n
+        assert all(len(r['samples']) == m and all(len(a)==8 and min(a)>0 for a in r['samples']) for r in rows)
+    for mode in ('cold','repeat','nomaglev'):
+        cold = records(cross/f'amd-{mode}-{v}/cold.jsonl')
+        assert len(cold) == len({(r['run'],r['index']) for r in cold}) == 60
+        assert all(len(r['ms']) == 6 and r['ms'] == sorted(r['ms']) for r in cold)
+    held = records(cross/f'amd-predict-{v}/held.jsonl')
+    assert len(held) == 6 and all(len(row['stats']) == 23 for row in held)
+    for row in held:
+        assert all(len(pair) == 2 and all(s['held'] >= 0 and s['hits'] >= 0 for s in pair)
+                   for pair in row['stats'])
+    for folder,check,pace in [('ryzen-parser',f'check{v}',f'paced{v}'),
+                              (f'amd-paced-{v}','replay12','replay30')]:
+        for stem,count in [(check,3),(pace,18)]:
+            rows = records(cross/folder/f'{stem}.jsonl')
+            assert len(rows) == count
+            for row in rows:
+                scenes = [val for key,val in row.items() if key not in ('run','variant')]
+                assert len(scenes) == 4 and all(len(d['ready']) == d['outputs'] == 24 for d in scenes)
+print('Checked x64 block, cache, cold Worker and parser replay records')
