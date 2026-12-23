@@ -324,6 +324,42 @@ second. To use a kit directly, replace `kit/` in the commands above
 with the path to that directory. The research branches include
 the field notes, archived runs and experiment sources.
 
+### Replaying the x64 candidates on M1
+
+The M1 follow-up used the scripts from [PR #101](https://github.com/sanohiro/casty/pull/101)
+in a separate worktree. Run from the ARM research checkout with its
+dependencies installed, native Node on PATH and kitty 0.45.0 on macOS.
+The Python reports using strict zip need Python 3.10 or later. Use a new
+output folder for each run. Repeat the loop with Node 24.1.0 and 26.15.1
+in turn, keeping PATH and the explicit Node binary in sync.
+
+```sh
+git fetch origin pull/101/head
+lab=$(mktemp -d)
+git worktree add --detach "$lab/src" 84a750260002b21faedb576f0b9c5845ed565007
+ln -s "$PWD/node_modules" "$lab/src/node_modules"
+export KITTY_BIN=/Applications/kitty.app/Contents/MacOS/kitty
+# Repeat from here for the second Node build.
+v=$(node -p 'process.versions.node.split(".")[0]')
+for mode in predict cold block overflow long; do
+  case "$mode" in
+    predict|long) driver=cycle; set -- "--$mode" ;;
+    cold) driver=overflow; set -- --cold ;;
+    *) driver=$mode; set -- ;;
+  esac
+  python3 -B "$lab/src/scripts/v8/x64-$driver.py" "$lab/m1-$mode-$v" "$(command -v node)" "$@"
+done
+python3 "$lab/src/scripts/v8/x64-report.py" "$lab"/m1-*-"$v"
+python3 scripts/v8/recurrence-report.py "$lab/m1-long-$v/long.jsonl"
+```
+
+The long replay repeats 24 inputs four times at 30 Hz without manually
+resetting the cache. It compares base, reuseCrop and two. The predictive
+policy is only in the forced Worker experiment. Percentiles use nearest
+rank for p95 and median for p50 among completed replies. Also report
+output counts and the subset of matched runs with all 96 replies. The
+subset can be biased and supplements the full results.
+
 ### Live Chrome comparison
 
 Run from the repository root after installing dependencies. Use a managed
