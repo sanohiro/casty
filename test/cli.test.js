@@ -198,6 +198,7 @@ test('redirected doctor skips terminal probes, browser launch and installation',
   const missing = run();
   assert.equal(missing.status, 1);
   assert.match(missing.stdout, /Not installed/);
+  assert.doesNotMatch(missing.stdout, /Installed Chrome/);
   assert.match(missing.stdout, /Terminal probes +Skipped/);
   assert.doesNotMatch(missing.stdout, /\x1b/);
   assert.ok(!existsSync(join(home, '.casty')));
@@ -205,8 +206,17 @@ test('redirected doctor skips terminal probes, browser launch and installation',
   writeFileSync(shell, '#!/bin/sh\ntouch "$HOME/launched"\n', { mode: 0o755 });
   const external = run('--headless-shell', shell);
   assert.ok(external.stdout.includes(shell));
+  assert.doesNotMatch(external.stdout, /Installed Chrome/);
   assert.ok(!existsSync(join(home, 'launched')));
   assert.match(run('--headless-shell', shell + '-missing').stdout, /not executable/);
+
+  const dir = join(home, '.casty', 'browsers', 'chromium_headless_shell-1208', 'chrome-linux');
+  mkdirSync(dir, { recursive: true });
+  const managed = join(dir, 'headless_shell');
+  writeFileSync(managed, '#!/bin/sh\n[ "$1" = --version ] || exit 1\necho "Chromium 145.0.7632.0"\n', { mode: 0o755 });
+  assert.match(run().stdout, /Installed Chrome +145\.0\.7632\.0\n/);
+  writeFileSync(managed, '#!/bin/sh\nexit 1\n');
+  assert.match(run().stdout, /Installed Chrome +unknown\n/);
 });
 
 test('doctor checks inline graphics independently from SSH selection and reports keyboard events', t => {

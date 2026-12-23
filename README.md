@@ -482,7 +482,7 @@ keys = [
 
 ## Troubleshooting
 
-![NEW][new] Run `casty doctor` in the affected terminal or pane. It checks the terminal and settings without launching the browser. `unconfirmed` means the terminal didn’t confirm support.
+![NEW][new] Run `casty doctor` in the affected terminal or pane. It checks the terminal and settings and shows the installed Chrome version for managed downloads. A running session may still use an older version. `unconfirmed` means the terminal didn’t confirm support.
 
 <br>
 
@@ -549,6 +549,12 @@ Only for trusted sessions, set `allow_kitty_remote = true` under `[security]` in
 | tmux sends plain Enter | Reattach using the [command for your terminal](#tmux). |
 | WezTerm sends plain Enter outside tmux | Add `enable_kitty_keyboard = true` to the configuration table in `~/.wezterm.lua` and restart casty. |
 | Ctrl+Enter toggles fullscreen in Ghostty | Add `keybind = ctrl+enter=unbind` to your [Ghostty configuration](https://ghostty.org/docs/config). This disables the shortcut for other applications too. |
+
+<br>
+
+### A page’s Copy button does nothing
+
+Text copy buttons and **Alt+C** need a terminal that allows OSC 52 writes. For buttons inside embedded frames, select the text and press **Alt+C**.
 
 <br>
 

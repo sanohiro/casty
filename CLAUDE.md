@@ -229,7 +229,9 @@ the same palette. If the terminal reports no scheme, tabs retain the light
 palette. Fixed appearance skips both queries and notifications.
 
 `casty doctor` reuses startup probes and executable discovery without
-connecting to the browser host or running the installer. If neither file
+connecting to the browser host or running the installer. Only managed
+downloads are probed with `--version`. The result describes the selected
+executable on disk, which can differ from the running browser. If neither file
 nor shm is confirmed, query one inline pixel after remote tmux detection.
 Only a successful reply confirms graphics. Redirecting stdin or stdout
 skips terminal probes. The command exits with status 1 for skipped probes,
@@ -494,6 +496,10 @@ when a narrower PTY leaves extra space.
   Count clicks at arrival so CDP stalls cannot manufacture double clicks.
   Request focus events independently of keyboard flags. Terminal blur resets
   the wheel gesture and cancels drags, including those owned by hidden tabs.
+- A trusted main-frame click allows one text copy within 500 ms via
+  `writeText` or a trusted `copy` event. Collect it asynchronously after
+  activation, discard late results on focus changes and send OSC 52.
+  Page scripts have no access to terminal clipboard reads.
 - OSC 52 clipboard reads allow time for terminal permission prompts without blocking input.
 - Printable ASCII is sent as key events (US-layout virtual key codes) so page
   shortcuts see keydown; other text uses `Input.insertText`

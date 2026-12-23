@@ -493,6 +493,63 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { await stopScreencast(client, capture.cleanup); }
   });
 
+  await t.test('page copy buttons transfer text once per trusted click to the active terminal', async () => {
+    await navigate();
+    process.stdin.setRawMode ??= () => {};
+    const write = process.stdout.write;
+    const copies = [];
+    process.stdout.write = (chunk, ...rest) => {
+      const match = String(chunk).match(/\x1b\]52;c;([a-zA-Z0-9+/=]+)\x07/);
+      if (match) copies.push(Buffer.from(match[1], 'base64').toString());
+      return !!match || String(chunk).startsWith('\x1b') || write.call(process.stdout, chunk, ...rest);
+    };
+    const bar = startInputHandling(client, 10, 20, 1, {}, () => {}, () => {}, undefined, { initiallyActive: true });
+    const click = () => {
+      bar.receive('\x1b[<0;20;9M');
+      bar.receive('\x1b[<0;20;9m');
+    };
+    const expectCopy = async text => {
+      for (let i = 0; i < 100 && !copies.length; i++) await delay(10);
+      assert.deepEqual(copies.splice(0), [text]);
+    };
+    try {
+      await evaluate(`target.onclick = () => navigator.clipboard.writeText('日本語').catch(() => {});
+        target.click(); true`);
+      assert.equal(await client.takePageCopy(), undefined);
+      click();
+      await expectCopy('日本語');
+      assert.equal(await client.takePageCopy(), undefined);
+      await evaluate('target.focus()');
+      for (const key of ['\r', ' ']) {
+        bar.receive(key);
+        await expectCopy('日本語');
+      }
+      await evaluate(`target.onclick = () => {
+        const field = document.createElement('textarea');
+        field.value = 'legacy'; document.body.append(field); field.select();
+        document.execCommand('copy'); field.remove();
+      }; true`);
+      click();
+      await expectCopy('legacy');
+      await evaluate(`document.oncopy = e => {e.preventDefault(); e.clipboardData.setData('text/plain', 'custom')}; true`);
+      click();
+      await expectCopy('custom');
+      await evaluate(`target.onclick = () => setTimeout(() => navigator.clipboard.writeText('later'), 80); true`);
+      click();
+      await expectCopy('later');
+      await evaluate('clicks = []');
+      click();
+      for (let i = 0; i < 100 && !await evaluate('clicks.length'); i++) await delay(5);
+      bar.setActive(false);
+      await delay(150);
+      assert.deepEqual(copies, []);
+    } finally {
+      bar.setActive(false);
+      process.stdin.pause();
+      process.stdout.write = write;
+    }
+  });
+
   await t.test('clicks see the final hover and canceled pointer capture releases without clicking', async () => {
     await navigate();
     await evaluate('window.points=[]; onmousemove=e=>points.push(["move",e.clientX]); onmousedown=e=>points.push(["down",e.clientX]); onmouseup=()=>points.push(["up"])');
