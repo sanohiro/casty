@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md) · [Reproduce the experiments](../../test/README.md#replaying-the-v8-experiments) · [Measuring the receiving terminal](receiver.md) · [Offline comparison](explorer.html#en) · [Reading V8’s ARM64 output](arm64.md)
 
-[Recommendations and techniques to try in other Node.js code](recommendations.md) · [Intel follow-up and decision criteria](plan.md)
+[Recommendations and techniques to try in other Node.js code](recommendations.md) · [Intel follow-up and decision criteria](plan.md) · [Replaying the x64 candidates on M1](return.md)
 
 Chrome renders the page. casty sends it to a terminal. When a cursor moves,
 the terminal can receive a tiny crop, yet casty may still have to inflate
