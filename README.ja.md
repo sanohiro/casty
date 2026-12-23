@@ -1,6 +1,6 @@
 # casty
 
-> **実験的なフォーク:** このブランチは Casty 2.0.1 をベースにした [HTML レンダリングのブラウザー UI](docs/html-chrome.md) を使用します。
+> **HTML UI の提案:** [HTML レンダリングのブラウザー UI](docs/html-chrome.md) に上部タブ、ツールバー、右側メニュー、ブックマーク、ダイアログを備えています。
 
 ターミナルで本物の Chrome ブラウザを動かす。
 
@@ -10,7 +10,7 @@ Kitty graphics protocol 対応の[端末](#環境別の設定)で、JavaScript �
 
 🚀 **casty 2.0** なら、ターミナルで DOOM が遊べます！ [見どころを見る →](#casty-20-の見どころ)
 
-![Ghostty 上で動作する casty](docs/screenshot-ghostty.png)
+![Kitilix 上で動作する Casty HTML](docs/html-chrome-tabs.png)
 
 [▶ ブラウザ操作 · 41秒](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13秒](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf)
 
@@ -162,9 +162,9 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 候補はこのウィンドウで開いた URL から選びます。認証情報付きの URL は除外し、クエリとフラグメントは取り除きます。
 
-アドレスバーを右クリックすると、戻る・進む・再読み込み・ホームを選べます。
+ツールバーで戻る・進む・再読み込み・ホームを選べます。**☆** でブックマーク、右側の **☰** でメニューを開きます。アドレスバーの右クリックでもメニューを開けます。
 
-<p><img src="docs/screenshot-address-menu.png" alt="アドレスバーの右クリックメニュー" width="780"></p>
+<p><img src="docs/html-chrome-menu.png" alt="右側の HTML メニュー" width="780"></p>
 
 <br>
 
@@ -215,9 +215,9 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 ### タブ
 
-<p><img src="docs/screenshot-tabs.png" alt="Reading List、選択中のField Notes、Referenceの3タブ" width="720"></p>
+<p><img src="docs/html-chrome-tabs.png" alt="上部のグラフィカルなタブ" width="720"></p>
 
-- タブが2つ以上あると画面下にタブバーが出ます。**＋** で新規、**×** か中クリックで閉じます。**‹ / ›** でスクロール。**!** はダイアログの応答待ちです。
+- タブが1つでも画面上部にタブバーが表示されます。**＋** で新規、**×** か中クリックで閉じます。**‹ / ›** でスクロール。**!** はダイアログの応答待ちです。
 - リンクを**中クリック**または **Ctrl+クリック**で背景タブに開きます。**Shift** を押しながら開くと、そのタブに移動します。
 - 端末ごとにタブは独立し、Chrome とサイトデータは共有します。
 
@@ -225,7 +225,7 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 ### ダイアログとプルダウン
 
-アドレスバーのボタンまたは下のキーで操作します。長いメッセージは **← / →** でスクロールします。
+中央の HTML ダイアログのボタンまたは下のキーで操作します。長いメッセージは **← / →** でスクロールします。
 
 | ダイアログ | Enter | Esc |
 |------------|-------|-----|
