@@ -48,3 +48,10 @@ for folder in map(Path, sys.argv[1:]):
             pair(row['scene'] + ' aligned→carry', aligned, carry)
             pair(row['scene'] + ' four→carryFour', four, trial)
             pair(row['scene'] + ' base→carryFour', base, trial)
+    if (folder / 'cache.jsonl').exists():
+        modes = json.loads((folder / 'modes.json').read_text())
+        for line in (folder / 'cache.jsonl').read_text().splitlines():
+            row = json.loads(line)
+            for name, trial in zip(modes, row['samples'], strict=True):
+                if name != 'reuseCrop':
+                    pair(row['scene'] + ' reuse→' + name, row['samples'][1], trial)

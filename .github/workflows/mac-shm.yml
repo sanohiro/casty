@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Identify Intel guest and run experiments
+      - name: Check Intel Worker code and cache ownership
         run: |
           mkdir results
           sysctl machdep.cpu.brand_string hw.logicalcpu kern.hv_vmm_present > results/cpu.txt
@@ -23,8 +23,9 @@ jobs:
             mkdir "$dir"
             (cd "$dir" && npm pack --silent "node-darwin-x64@$version" | xargs -n1 tar xzf)
             node_bin="$dir/package/bin/node"
-            "$node_bin" kit/cross.mjs --native "results/intel-vm-${version%%.*}"
-            python3 -B scripts/v8/x64-block.py "results/intel-block-${version%%.*}" "$node_bin"
+            "$node_bin" -p 'JSON.stringify({arch:process.arch,versions:process.versions,cpu:require("os").cpus()[0].model,os:require("os").release()})' > "results/node-${version%%.*}.json"
+            python3 -B scripts/v8/x64-cache.py "results/intel-cache-${version%%.*}" "$node_bin"
+            python3 -B scripts/v8/x64-block.py "results/intel-worker-${version%%.*}" "$node_bin" --worker
           done
       - uses: actions/upload-artifact@v4
         if: always()

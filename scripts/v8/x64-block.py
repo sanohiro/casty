@@ -1,6 +1,7 @@
 """Compare two equivalent byte accumulators in isolated and Worker calls."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import os
 import re
 import shutil
@@ -66,6 +67,51 @@ with TemporaryDirectory() as tmp:
     assert 'fn(a,b' not in harness
     script = lab / 'bench.mjs'
     script.write_text(code + harness)
+    if '--worker' in sys.argv:
+        # Exercise all byte tails and nonzero start offsets outside timing.
+        test = lab / 'check.mjs'
+        test.write_text(code + """
+const a = new Uint8Array(552), b = new Uint8Array(552);
+for (let i=0; i<a.length; i++) {
+  a[i] = [0,255,1,254,128,0,255][i%7];
+  b[i] = [255,0,254,1,128][i%5];
+}
+for (const fn of [aligned,carry,four,carryFour]) {
+  const bytes = new Uint8Array(536).fill(255), ref = bytes.slice();
+  for (let n=0; n<=512; n++) {
+    const start = n%13, left = n%17;
+    fn(new DataView(b.buffer),new DataView(a.buffer),new DataView(bytes.buffer),start,left,left+n);
+    for (let i=left; i<left+n; i++) ref[i] += a[start+i]-b[start+i];
+    assert.deepEqual(bytes,ref);
+  }
+}
+""")
+        run(test)
+        records = {}
+        for name in variants:
+            trace = run('--print-opt-code', '--trace-deopt', 'roundtrip.mjs',
+                        'cadence', 'base', lab / name, BATCH_FRAMES='24',
+                        SCENES='cadenceFull,cadenceStill')
+            events = []
+            for block in trace.split('--- Raw source ---'):
+                if '--- Optimized code ---' not in block:
+                    continue
+                source, body = block.split('--- Optimized code ---', 1)
+                if f'name = {name}\n' in body:
+                    fn = name
+                elif 'name = compare\n' in body and 'slowFull' in source:
+                    fn = 'compare'
+                else:
+                    continue
+                events.append(dict(fn=fn, tier=re.search(r'kind = (\w+)', body)[1],
+                    size=int(re.search(r'Instructions \(size = (\d+)', body)[1]),
+                    inline=f'<SharedFunctionInfo {name}>' in body.split('Inlined functions')[-1].split('Deoptimization Input Data')[0]))
+            if any(e['fn'] == name and e['tier'] == 'TURBOFAN_JS' for e in events):
+                listing(trace, name)
+            reasons = re.findall(r'bailout .*?reason: ([^)]+).*?JSFunction (' + name + r'|compare) ', trace)
+            records[name] = dict(code=events, deopts=reasons)
+        (out / 'callers.json').write_text(json.dumps(records, indent=2) + '\n')
+        sys.exit(0)
     with (out / 'blocks.jsonl').open('w') as log:
         for n in ['32', '512', '4096']:
             log.write(run(script, n))
