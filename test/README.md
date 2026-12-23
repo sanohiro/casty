@@ -324,6 +324,82 @@ second. To use a kit directly, replace `kit/` in the commands above
 with the path to that directory. The research branches include
 the field notes, archived runs and experiment sources.
 
+### Evaluate the eight studies
+
+[Observations](../docs/v8/evaluation.md) and [Intel handoff](../docs/v8/evaluation.ja.md).
+Use a full checkout including b077496. Use Bash with absolute paths in
+NODE24 and NODE26 for 24.1.0 and 26.15.1. Record VM status, CPU constraints,
+Node, V8 and zlib. Run on an otherwise idle machine. The native x64 entry
+point runs the portable controls together and can include the optional
+replay suite in the same invocation. Python 3.9+, shasum, git, tar and a
+working PTY are required. No npm install is needed for the portable steps.
+
+```bash
+lab=$(mktemp -d)
+# Choose one entry point. On Intel the output directory must be new.
+if [[ $("$NODE24" -p process.arch) == x64 ]]; then
+  bash scripts/v8/evaluation-intel.sh "$lab/pair" "$NODE24" "$NODE26"
+else
+  INCLUDE_CONTROLS=1 bash scripts/v8/evaluation-portable.sh "$lab/pair" "$NODE24" "$NODE26"
+fi
+```
+
+The portable script records PNG hashes, profiles, process CPU, elapsed
+time, a single-thread pool, concurrent file reads, Worker retirement,
+generated code, crop retention and inline writes. Check for empty compiler
+blocks or an incomplete marker before using disassembly. The M1 retention
+and PTY controls were collected separately in controls24 and controls26.
+The portable revision file predates the additional reset runs at f697d49.
+
+For optional replay, install the pinned packages, ffmpeg with libvpx,
+Chrome Headless Shell and kitty with its parser test helpers. Export
+CASTY_TEST_HEADLESS_SHELL and KITTY_BIN as absolute executable paths.
+The M1 run used Chrome 159.0.8154.112. On Intel set WITH_REPLAY=1 **before**
+the command above to include the following replay, extra, pixels and
+hybrid groups. Only compare matching hashes as identical fixtures.
+Keep generated pictures, browser profiles and window captures local.
+
+```bash
+# For manual reproduction, create the corpus once and use both runtimes.
+bash scripts/v8/evaluation-scenes.sh "$lab/corpus"
+for binary in "$NODE24" "$NODE26"; do
+  export PATH="$(dirname "$binary"):$PATH"
+  bash scripts/v8/evaluation-replay.sh "$lab"
+  bash scripts/v8/evaluation-extra.sh "$lab"
+  bash scripts/v8/evaluation-pixels.sh "$lab"
+  bash scripts/v8/evaluation-hybrid.sh "$lab"
+  bash scripts/v8/evaluation-controls.sh "$lab"
+done
+```
+
+On macOS with a graphical session, the next commands launch private
+kitty windows and inject clicks, keys and wheel input into their PTYs.
+Use the local managed shell and the default kitty installation. The
+optional CHECK_WINDOW=1 reads only the test window. Use a separate run for
+this check. It adds capture time and needs screen capture access.
+
+```bash
+for binary in "$NODE24" "$NODE26"; do
+  export PATH="$(dirname "$binary"):$PATH"
+  v=$(node -p 'process.versions.node.split(".")[0]')
+  ROUNDS=3 python3 -B scripts/v8/evaluation-terminal.py "$lab/terminal$v"
+  FULL_NOISE=1 PAIR_ONLY=1 ROUNDS=2 python3 -B scripts/v8/evaluation-terminal.py "$lab/noise$v"
+done
+
+# Verify the checked-in data, without launching a browser or terminal.
+o=docs/v8/data/evaluation/m1
+python3 -B scripts/v8/evaluation-check.py
+python3 -B scripts/v8/evaluation-report.py "$o"/{broad,costs,long,FHD,RETINA,oracle,rgb,file,planned,hybrid}{24,26}.jsonl
+python3 -B scripts/v8/evaluation-report.py "$o"/pair/{portable,onset,compare,single}{24,26}.jsonl
+python3 -B scripts/v8/check-data.py
+```
+
+Read the paired deltas in command order from evaluation-portable.sh.
+Each ordinary replay reports the median of per-run means of scene p95s.
+The one-frame threshold uses only posted frames with replies. Compare lost
+replies and the output counts separately. Keep Chrome process CPU, parser
+CPU, and observed terminal writes separate.
+
 ### Continue an inconclusive PNG prefix
 
 [Findings](../docs/v8/continue.md). Use the fixed b077496 Worker and the

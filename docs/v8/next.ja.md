@@ -1,6 +1,6 @@
 # casty の高速化研究をどこで終えるか
 
-[実験設計](design.ja.md) · [English overview](next.md) · [これまでの結果](continue.ja.md) · [研究ノート](README.ja.md)
+[8件の進捗と結果](evaluation.ja.md) · [実験設計](design.ja.md) · [English overview](next.md) · [これまでの結果](continue.ja.md) · [研究ノート](README.ja.md)
 
 **今回のゴールは、同じ JavaScript を ARM64 と Intel x64 で使ったときに、利用者の待ち時間か CPU 負荷を再現性よく減らせる変更を絞ること。** S 3件、A 3件、B 2件のすべてを調べる。採用がゼロでも、効く条件と効かない理由が特定できれば完了とする。ここに書く実験は計画段階。採用・公開リリースは別判断とする。
 
