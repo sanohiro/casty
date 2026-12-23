@@ -76,6 +76,7 @@ with tempfile.TemporaryDirectory() as tmp:
         '--first-rgb': 'borrow firstRGB firstHold',
         '--first-area': 'borrow firstClean firstArea',
         '--first-seed': 'borrow firstArea firstSeed',
+        '--adaptive-crops': 'base adaptiveCrops',
         '--cycle-crops': 'base reuseCrop two',
         '--cache-crops': 'base reuseCrop probeCrop',
         '--slots': 'base slots cachedSlots',
@@ -140,6 +141,12 @@ with tempfile.TemporaryDirectory() as tmp:
             from arm_block import install
             install(work,variant)
             patches[variant]=[]
+        if variant == 'adaptiveCrops':
+            patches[variant] = []
+            for module in ('kitty.js', 'png-patch.js'):
+                (work/'lib'/module).write_bytes((root/'lib'/module).read_bytes())
+            edit(work/'lib/png-patch.js', ('if (saved) return copyBytes(saved);',
+                'if (saved) { workerData[3]++; return copyBytes(saved); }'))
         for patch in patches.get(variant, [variant]):
             subprocess.run(['git', 'apply', here/(patch+'.patch')], cwd=work, check=True)
         if '--independent' in options:
@@ -347,7 +354,7 @@ function rememberFrame(data, patches) {
             env['KITTY_PIXELS'] = '1'
     if replay:
         if '--lockstep' in options:
-            assert '--pixels' in options and options & {'--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
+            assert '--pixels' in options and options & {'--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
             env['LOCKSTEP']='1'
         if '--timeline' in options:
             assert '--parser' in options and '--decode' in options

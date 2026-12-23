@@ -324,6 +324,71 @@ second. To use a kit directly, replace `kit/` in the commands above
 with the path to that directory. The research branches include
 the field notes, archived runs and experiment sources.
 
+### Adaptive crop trial
+
+Use the research/v8-adaptive checkout, from its root. The frozen kit and
+the trial share the same fixtures. Use Python 3 and Node 24.1.0 or 26.15.1. Run each Node build separately. Both
+of the following commands work without Chrome, kitty or npm installation.
+Use a fresh output directory. The reference build is b077496.
+
+```sh
+lab=$(mktemp -d)
+v=$(node -p 'process.versions.node.split(".")[0]')
+python3 -B scripts/v8/adaptive-trial.py "$lab/worker$v" --worker-only
+python3 -B scripts/v8/adaptive-trial-report.py "$lab/worker$v"
+```
+
+Worker samples are base, one saved entry per slot, then the current
+adaptive implementation. Each of eight rotations checks all returned
+patches against the baseline, after two warmups. The separate guard
+check covers one-pixel edits off the probe, base replacement and discard.
+The six sequences use the input order from the M1 replay of PR #101.
+
+For the complete comparison on macOS, install the pinned dependencies
+including optional bindings. Use kitty 0.45.0. The first command below
+repeats the Worker trial, checks reconstructed pixels in lockstep and
+measures normal scheduling at 30 Hz with shared memory for four rotations.
+The two additional corpora use [the 14 scenes](#screen-change-replay)
+and [seven further scenes](#crop-compression-and-cdp-clips)
+in `$bench/frames` and `$bench/holdout`. Capture these only once, as in
+the earlier study. Skip the loop if only the fixed kit is available.
+
+```sh
+export KITTY_BIN=/Applications/kitty.app/Contents/MacOS/kitty
+python3 -B scripts/v8/adaptive-trial.py "$lab/trial$v"
+for setname in frames holdout; do
+  HZ=24 python3 -B scripts/v8/live.py "$bench/$setname" 2 --replay --decode --parser --shm \
+    --adaptive-crops --timeline --parser-spans > "$lab/trial$v/$setname.jsonl"
+done
+python3 -B scripts/v8/adaptive-trial-report.py "$lab/trial$v"
+for mode in base trial; do
+  worker="$PWD/lib/png-patch.js"
+  if [ "$mode" = base ]; then worker="$PWD/kit/base/lib/png-patch.js"; fi
+  SCENES=cadenceStill,cadenceFull PROFILE_WORKER="$worker" node scripts/v8/profile-scenes.mjs \
+    kit/cadence "$lab/trial$v/$mode" > "$lab/trial$v/$mode.jsonl"
+done
+```
+
+For each rotation sum resource use and average per-scene median and
+nearest-rank p95 reply times. Report medians across rotations. Hits count
+individual crops. The adaptive runner copies the checked-out kitty.js and
+png-patch.js into the baseline archive, so repeat it at the measured commit.
+Data for other replay policies still comes from the original archive.
+
+The synchronous TTY buffer is used only on inline transfers. Isolate it
+with partial frames disabled and compare output hashes. The ownership
+check simulates an interrupted write, pending output and an asynchronous
+fallback. Run setup once and repeat the last two commands per Node build.
+
+```sh
+mkdir "$lab/base"
+git archive b077496 lib package.json | tar -x -C "$lab/base"
+cp -R "$lab/base" "$lab/inline"
+cp lib/kitty.js "$lab/inline/lib/"
+node scripts/v8/inline-ownership.mjs .
+python3 scripts/v8/tty-test.py "$lab/base" "$lab/inline" --rounds 4 > "$lab/tty$v.jsonl"
+```
+
 ### Replaying the x64 candidates on M1
 
 The M1 follow-up used the scripts from [PR #101](https://github.com/sanohiro/casty/pull/101)

@@ -228,6 +228,36 @@ function noisePng(seed, width = 64, height = 32, edit) {
   ]).toString('base64');
 }
 
+test('local crop history verifies bytes outside the sample after transfers and resets', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  const stride = 640 * 3 + 1;
+  try {
+    for (const seed of [42, 43]) {
+      worker.postMessage({ discard: true, seed: noisePng(seed, 640, 360) });
+      let marker = 0;
+      for (const value of [1, 2, 1, 2, 1, 3, 4, 5, 6, 7, 7, 7]) {
+        const data = noisePng(seed, 640, 360, pixels => {
+          pixels[stride * 20 + 1] = ++marker;
+          for (let y = 180; y < 240; y++) {
+            const start = y * stride + 1 + 300;
+            pixels.fill(99, start, start + 360);
+          }
+          // The central sample never changes. Only this corner distinguishes crops.
+          pixels[180 * stride + 301] = value;
+        });
+        worker.postMessage({ data, cols: 64, rows: 18, local: true });
+        const [parts] = await once(worker, 'message');
+        assert.equal(parts.length, 2);
+        const photo = parts.find(p => p.row === 9);
+        const image = decodePng(Buffer.from(photo.data));
+        assert.deepEqual(image.px(0, 0), [value, 99, 99]);
+        assert.deepEqual(image.px(119, 59), [99, 99, 99]);
+        photo.data.fill(0);
+      }
+    }
+  } finally { await worker.terminate(); }
+});
+
 test('a failed PNG seed cannot reply on behalf of the next comparison', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   try {

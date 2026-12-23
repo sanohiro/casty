@@ -154,6 +154,22 @@ Customizable via `~/.casty/keys.json`.
 
 ## Technical Notes
 
+### Adaptive trial on research/v8-adaptive
+
+This branch tests two independent paths. For file/shm with multiple
+crops, each slot may retain two exact filtered crops of 16–256 KiB each
+and their encoded PNGs. A central word matching two observations ago
+allows retention of the previous entry. Check width and every raw byte
+after reconstructing the top row. Never transfer the cached backing store.
+Four consecutive misses release both entries. Retry on the eighth eligible
+observation or earlier on a matching sample. Reset on a new base, discard
+or decode failure. This saves compression only. It still inflates the input.
+
+For inline TTY output, keep at most one backing store up to 8 MiB after
+all synchronous writes succeed. Remove it from the spare slot when packing.
+Async fallback never returns it. Expiry and reset drop the spare.
+See [trial procedures](test/README.md#adaptive-crop-trial).
+
 ### Hybrid Frame Capture
 
 Screencast (1/4 resolution) is used as a change-detection trigger while idle.
