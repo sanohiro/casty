@@ -344,6 +344,34 @@ patches against the baseline, after two warmups. The separate guard
 check covers one-pixel edits off the probe, base replacement and discard.
 The six sequences use the input order from the M1 replay of PR #101.
 
+For the [x64 replication](../docs/v8/adaptive-x64.ja.md), repeat the
+worker-only run in a fresh directory and keep the first run separate.
+Run the following commands after timing with the same Node on PATH.
+The profiles use the fixed still and moving scenes. The code inspection
+uses the six ordered sequences in an isolated trial Worker. The decision
+log uses a separate instrumented copy and checks the patches again.
+
+```sh
+python3 -B scripts/v8/adaptive-trial.py "$lab/repeat$v" --worker-only
+python3 -B scripts/v8/adaptive-trial-report.py "$lab/repeat$v"
+for mode in base trial; do
+  worker="$PWD/lib/png-patch.js"
+  if [ "$mode" = base ]; then worker="$PWD/kit/base/lib/png-patch.js"; fi
+  SCENES=cadenceStill,cadenceFull PROFILE_WORKER="$worker" node scripts/v8/profile-scenes.mjs \
+    kit/cadence "$lab/worker$v/$mode" > "$lab/worker$v/$mode.jsonl"
+done
+python3 -B scripts/v8/adaptive-code.py "$lab/worker$v/code"
+node scripts/v8/adaptive-events.mjs > "$lab/events$v.jsonl"
+python3 -B scripts/v8/adaptive-cross.py "docs/v8/data/adaptive-trial/trial$v" "$lab/worker$v" "$lab/repeat$v"
+```
+
+The normal listings use the default compiler thresholds. The early
+listings disable Maglev and concurrent recompilation and lower the
+TurboFan invocation threshold to 100. This makes small helpers easier
+to inspect. Keep both runs out of timing. Each JSON file records code
+objects in compilation order. Each text listing shows the last recorded
+version of that function with absolute addresses removed.
+
 For the complete comparison on macOS, install the pinned dependencies
 including optional bindings. Use kitty 0.45.0. The first command below
 repeats the Worker trial, checks reconstructed pixels in lockstep and
