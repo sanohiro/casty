@@ -1,0 +1,310 @@
+{
+  "aligned": {
+    "code": [
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 7824,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 15640,
+        "inline": false
+      },
+      {
+        "fn": "aligned",
+        "tier": "TURBOFAN_JS",
+        "size": 1420,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 23856,
+        "inline": true
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 19944,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 23920,
+        "inline": true
+      }
+    ],
+    "deopts": [
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "overflow",
+        "aligned"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "aligned"
+      ],
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ]
+    ]
+  },
+  "carry": {
+    "code": [
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 10800,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 13688,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 16064,
+        "inline": false
+      },
+      {
+        "fn": "carry",
+        "tier": "TURBOFAN_JS",
+        "size": 1424,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 23808,
+        "inline": true
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 13760,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 20288,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 23872,
+        "inline": true
+      }
+    ],
+    "deopts": [
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong call target",
+        "compare"
+      ],
+      [
+        "wrong call target",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "carry"
+      ],
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ]
+    ]
+  },
+  "four": {
+    "code": [
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 8936,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 15640,
+        "inline": false
+      },
+      {
+        "fn": "four",
+        "tier": "TURBOFAN_JS",
+        "size": 2592,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 23416,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 13760,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 20288,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 23544,
+        "inline": false
+      }
+    ],
+    "deopts": [
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "overflow",
+        "four"
+      ],
+      [
+        "overflow",
+        "four"
+      ],
+      [
+        "overflow",
+        "four"
+      ],
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ]
+    ]
+  },
+  "carryFour": {
+    "code": [
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 7824,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 15640,
+        "inline": false
+      },
+      {
+        "fn": "carryFour",
+        "tier": "TURBOFAN_JS",
+        "size": 2460,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 23416,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 13760,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 20288,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 23544,
+        "inline": false
+      }
+    ],
+    "deopts": [
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "carryFour"
+      ],
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ]
+    ]
+  }
+}

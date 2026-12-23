@@ -1,0 +1,1210 @@
+{
+  "aligned": {
+    "code": [
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 11960,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 17552,
+        "inline": false
+      },
+      {
+        "fn": "aligned",
+        "tier": "TURBOFAN_JS",
+        "size": 1396,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 20264,
+        "inline": true
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 17712,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 15984,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 20328,
+        "inline": true
+      }
+    ],
+    "deopts": [
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "overflow",
+        "aligned"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "aligned"
+      ],
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ]
+    ]
+  },
+  "carry": {
+    "code": [
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 7928,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 14584,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 17552,
+        "inline": false
+      },
+      {
+        "fn": "carry",
+        "tier": "TURBOFAN_JS",
+        "size": 672,
+        "inline": false
+      },
+      {
+        "fn": "carry",
+        "tier": "TURBOFAN_JS",
+        "size": 728,
+        "inline": false
+      },
+      {
+        "fn": "carry",
+        "tier": "TURBOFAN_JS",
+        "size": 1396,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 20256,
+        "inline": true
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 20320,
+        "inline": true
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 13284,
+        "inline": false
+      }
+    ],
+    "deopts": [
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong call target",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "carry"
+      ],
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ]
+    ]
+  },
+  "four": {
+    "code": [
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 7928,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 14872,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 17552,
+        "inline": false
+      },
+      {
+        "fn": "four",
+        "tier": "TURBOFAN_JS",
+        "size": 2776,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 19848,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 19912,
+        "inline": false
+      }
+    ],
+    "deopts": [
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong call target",
+        "compare"
+      ],
+      [
+        "overflow",
+        "four"
+      ],
+      [
+        "overflow",
+        "four"
+      ],
+      [
+        "overflow",
+        "four"
+      ],
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ]
+    ]
+  },
+  "carryFour": {
+    "code": [
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 7928,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 14584,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 17552,
+        "inline": false
+      },
+      {
+        "fn": "carryFour",
+        "tier": "TURBOFAN_JS",
+        "size": 2648,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 19848,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 19912,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 10964,
+        "inline": false
+      },
+      {
+        "fn": "compare",
+        "tier": "TURBOFAN_JS",
+        "size": 13284,
+        "inline": false
+      }
+    ],
+    "deopts": [
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong call target",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "carryFour"
+      ],
+      [
+        "Insufficient type feedback for compare operation",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "wrong map",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "Insufficient type feedback for generic named access",
+        "compare"
+      ],
+      [
+        "prepare for on stack replacement (OSR",
+        "compare"
+      ]
+    ]
+  }
+}

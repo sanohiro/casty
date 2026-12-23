@@ -76,6 +76,7 @@ with tempfile.TemporaryDirectory() as tmp:
         '--first-rgb': 'borrow firstRGB firstHold',
         '--first-area': 'borrow firstClean firstArea',
         '--first-seed': 'borrow firstArea firstSeed',
+        '--cycle-crops': 'base reuseCrop two',
         '--cache-crops': 'base reuseCrop probeCrop',
         '--slots': 'base slots cachedSlots',
         '--visible': 'indexed visible',
@@ -109,7 +110,7 @@ with tempfile.TemporaryDirectory() as tmp:
     codecs = {'rle', 'huffman'}
     patches = {name: [] for name in motion | full | raw | restart | codecs | {'base'}}
     patches.update(alwaysWhole=[],givenText=[],givenBytes=[])
-    patches.update(eager=[], grace=[], reuseCrop=[], probeCrop=[], slots=[], cachedSlots=[])
+    patches.update(eager=[], grace=[], reuseCrop=[], probeCrop=[], two=[], slots=[], cachedSlots=[])
     patches.update(history=['png', 'history'], sliced=['prefix'], window=['predict'])
     for variant in variants:
         work = pathlib.Path(tmp) / variant
@@ -276,9 +277,12 @@ function rememberFrame(data, patches) {
                  ('function recoverPlacement() {','function recoverPlacement() { visibleCrops=null;'),
                  ('export function resetFrameCache() {','export function resetFrameCache() { visibleCrops=null;'),
                  ('else frameExpiry = setTimeout(() => {','else frameExpiry = setTimeout(() => { visibleCrops=null;'))
-        if variant in ('reuseCrop','probeCrop','cachedSlots'):
+        if variant in ('reuseCrop','probeCrop','cachedSlots','two'):
             from crop_cache import install
             install(worker,variant,edit)
+            if variant == 'two':
+                from crop_cache import older_crop
+                older_crop(worker, variant, instrument=True)
         if variant in codecs | restart:
             from restart import build
             build(work, variant)

@@ -55,3 +55,24 @@ for folder in map(Path, sys.argv[1:]):
             for name, trial in zip(modes, row['samples'], strict=True):
                 if name != 'reuseCrop':
                     pair(row['scene'] + ' reuse→' + name, row['samples'][1], trial)
+    if (folder / 'times.jsonl').exists():
+        for line in (folder / 'times.jsonl').read_text().splitlines():
+            row = json.loads(line)
+            for i, name in enumerate(['base', 'four', 'signed', 'wrap', 'shift']):
+                if i != 1:
+                    pair(row['scene'] + ' four→' + name, row['samples'][1], row['samples'][i])
+    if (folder / 'cold.jsonl').exists():
+        rows = [json.loads(line) for line in (folder / 'cold.jsonl').read_text().splitlines()]
+        for count in (1, 6):
+            def cold(i):
+                return [r['ms'][count-1] for r in rows if r['index'] == i]
+            for i, name in enumerate(['base', 'four', 'signed', 'wrap', 'shift']):
+                if i != 1:
+                    pair(f'{count} four→{name}', cold(1), cold(i))
+    if (folder / 'cycles.jsonl').exists():
+        for line in (folder / 'cycles.jsonl').read_text().splitlines():
+            row = json.loads(line)
+            base, single, two, large = row['samples']
+            pair(row['scene'] + ' single→two', single, two)
+            pair(row['scene'] + ' single→large', single, large)
+            pair(row['scene'] + ' base→large', base, large)
