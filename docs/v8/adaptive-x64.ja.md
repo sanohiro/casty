@@ -142,3 +142,14 @@ crop のインライン一覧に writeU_Int32BE、[Neoverse 26](data/adaptive-tr
 対象の切り抜きにつき 1 回であり、命令数から Worker の速度差を説明するのは難しい。
 次に切り分けるなら、同じ版と入力で標本読み出しだけを変え、通常の最適化設定で
 実際に通った呼び出し経路と往復時間を比べたい。
+
+## 実行記録と制約
+
+最初の Actions 実行は Intel ジョブが成功し、補助の macOS ARM64 ジョブは
+指定した Node パッケージに対象版がなく失敗したため、全体は失敗表示になった。
+[パッケージ名を修正した再試行](https://github.com/sanohiro/casty/actions/runs/51387203606)は
+Linux ARM64 の採取完了後も待機中だったため実行前に取り消した。
+Apple Silicon での新規測定は含まない。Intel の各版で
+[24](data/adaptive-trial/intel/check24.json)・[26](data/adaptive-trial/intel/check26.json)
+とも別途 36 枚の検査を通過した。ローカルでの `test/kitty.test.js` は両版とも
+77 件成功、ネイティブ kitty の 2 件はスキップ。inline の所有権テストも両版で成功した。
