@@ -1,35 +1,28 @@
-name: ARM64 Worker code
+name: macOS shared memory
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  code:
-    if: github.ref == 'refs/heads/research/v8-adaptive-x64'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', 'latest']
+    runs-on: macos-15
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Capture real Worker code
-        run: |
-          mkdir results
-          lscpu > results/cpu.txt
-          (cd kit && sha256sum -c --quiet SHA256SUMS)
-          for version in 24.1.0 26.15.1; do
-            dir="$RUNNER_TEMP/$version"
-            mkdir "$dir"
-            (cd "$dir" && npm pack --silent "node-linux-arm64@$version" | xargs -n1 tar xzf)
-            export PATH="$dir/package/bin:$PATH"
-            test "$(node -p process.arch)" = arm64
-            test "$(node -p process.versions.node)" = "$version"
-            v=${version%%.*}
-            node -p 'JSON.stringify({arch:process.arch,node:process.version,v8:process.versions.v8,zlib:process.versions.zlib,cpu:require("os").cpus()[0].model,os:require("os").release()})' > results/node$v.json
-            node scripts/v8/adaptive-events.mjs > results/events$v.jsonl
-            python3 -B scripts/v8/adaptive-code.py "results/code$v"
-          done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v6
         with:
-          name: arm-code
-          path: results
+          node-version: ${{ matrix.node }}
+          check-latest: true
+          package-manager-cache: false
+      - run: npm install --ignore-scripts --include=optional
+      - run: node --test test/cdp.test.js test/mac-shm.test.js test/kitty.test.js
+        env:
+          CASTY_TEST_MAC_SHM: '1'
