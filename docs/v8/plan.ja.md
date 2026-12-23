@@ -1,5 +1,7 @@
 # M1 の結果を Intel で確かめる
 
+[x64 の追試結果](x64.ja.md)
+
 [English](plan.md) · [おすすめと根拠](recommendations.ja.md) · [調査全体](README.ja.md) · [別マシンでの実行手順](../../test/README.md#portable-arm64-and-x64-comparison)
 
 **目標は、ARM64 と Intel x64 の両方で速い、読みやすい一つの JS 実装。** casty 2.0.1（`b077496`）の調査段階で、本体への採用は未決定。Intel で新しく調べたいのは、M1 で見つけた改善の方向が、同じ入力と同じソースでも保たれるか。新しい Intel 実機の結果はまだない。

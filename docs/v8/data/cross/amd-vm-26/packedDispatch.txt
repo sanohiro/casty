@@ -1,0 +1,416 @@
+packedDispatch TurboFan x64
+Instructions (size = 1904)
+    0  push rbp
+    1  REX.W movq rbp,rsp
+    4  push rsi
+    5  push rdi
+    6  push rax
+    7  REX.W subq rsp,0x40
+    b  REX.W movq [rbp-0x20],rsi
+    f  REX.W cmpq rsp,[r13-0x60] (external value (StackGuard::address_of_jslimit()))
+   13  jna <address>  <+0x544>
+   19  REX.W movq rdx,[rbp+0x38]
+   1d  testb rdx,0x1
+   20  jz <address>  <+0x59c>
+   26  REX.W cmpq [r13+0x250] (root (false_value)),rdx
+   2d  jz <address>  <+0x2d9>
+   33  REX.W cmpq [r13+0x248] (root (true_value)),rdx
+   3a  jz <address>  <+0x85>
+   40  REX.W cmpq [r13+0x258] (root (empty_string)),rdx
+   47  jz <address>  <+0x2d9>
+   4d  REX.W cmpq [r13+0x240] (root (null_value)),rdx
+   54  jz <address>  <+0x2d9>
+   5a  REX.W cmpq [r13+0x230] (root (undefined_value)),rdx
+   61  jz <address>  <+0x2d9>
+   67  REX.W movq rcx,[rdx-0x1]
+   6b  REX.W cmpq [r13+0x2d0] (root (heap_number_map)),rcx
+   72  jz <address>  <+0x584>
+   78  REX.W cmpq [r13+0x3b0] (root (bigint_map)),rcx
+   7f  jz <address>  <+0x572>
+   85  REX.W movq rcx,<address>
+   8f  REX.W movq rcx,[rcx+0x2f]
+   93  REX.W movq rdi,<address>
+   9d  REX.W cmpq rdi,rcx
+   a0  jnz <address>  <+0x723>
+   a6  REX.W movq rdi,[rbp+0x30]
+   aa  testb rdi,0x1
+   ae  jnz <address>  <+0x6e3>
+   b4  REX.W testq rdi,rdi
+   b7  jle <address>  <+0x2b8>
+   bd  REX.W movq r8,[rbp+0x18]
+   c1  testb r8,0x1
+   c5  jz <address>  <+0x727>
+   cb  REX.W movq rcx,<address>
+   d5  REX.W cmpq [r8-0x1],rcx
+   d9  jnz <address>  <+0x72b>
+   df  REX.W movq r9,[r8+0x37]
+   e3  REX.W subq r9,0x3
+   e7  xorl r12,r12
+   ea  REX.W testq r9,r9
+   ed  REX.W cmovgq r12,r9
+   f1  REX.W testq r12,r12
+   f4  jna <address>  <+0x72f>
+   fa  REX.W movq r9,[r8+0x3f]
+   fe  movl r15,[r9]
+  101  REX.W movq r14,[rbp+0x20]
+  105  testb r14,0x1
+  109  jz <address>  <+0x733>
+  10f  REX.W cmpq [r14-0x1],rcx
+  113  jnz <address>  <+0x737>
+  119  REX.W movq rax,[r14+0x37]
+  11d  REX.W subq rax,0x3
+  121  xorl rbx,rbx
+  123  REX.W testq rax,rax
+  126  REX.W cmovgq rbx,rax
+  12a  REX.W testq rbx,rbx
+  12d  jna <address>  <+0x73b>
+  133  REX.W movq rax,[r14+0x3f]
+  137  movl rsi,[rax]
+  139  REX.W movq rdx,[rbp+0x28]
+  13d  testb rdx,0x1
+  140  jz <address>  <+0x73f>
+  146  REX.W cmpq [rdx-0x1],rcx
+  14a  jnz <address>  <+0x743>
+  150  REX.W movq rcx,[rdx+0x37]
+  154  REX.W subq rcx,0x3
+  158  xorl r11,r11
+  15b  REX.W testq rcx,rcx
+  15e  REX.W cmovgq r11,rcx
+  162  REX.W testq r11,r11
+  165  jna <address>  <+0x747>
+  16b  REX.W movq rcx,[rdx+0x3f]
+  16f  movl rdx,[rcx]
+  171  movl r14,r15
+  174  andl r14,0xff00ff00
+  17b  andl r15,0xff00ff
+  182  movl r8,rdx
+  185  andl r8,0xff00ff00
+  18c  addl r14,0x10000
+  193  andl rdx,0xff00ff
+  199  addl r15,0x100
+  1a0  movl rdi,rsi
+  1a2  andl rdi,0xff00ff00
+  1a8  addl r8,r14
+  1ab  andl rsi,0xff00ff
+  1b1  addl rdx,r15
+  1b4  subl r8,rdi
+  1b7  subl rdx,rsi
+  1b9  andl r8,0xff00ff00
+  1c0  andl rdx,0xff00ff
+  1c6  orl r8,rdx
+  1c9  movl [rcx],r8
+  1cc  REX.W movq [rbp-0x38],r9
+  1d0  cmpb [r13-0x4f] (external value (StackGuard::address_of_interrupt_request(StackGuard::InterruptLevel::kNoH
+  1d5  jnz <address>  <+0x5aa>
+  1db  movl rdx,0x4
+  1e0  jmp <address>  <+0x207>
+  1e5  nop
+  1ee  nop
+  1f7  nop
+  200  REX.W movq rdx,rdi
+  203  REX.W movq r9,[rbp-0x38]
+  207  REX.W movq rdi,[rbp+0x30]
+  20b  REX.W sarq rdi,32
+  20f  cmpl rdx,rdi
+  211  jge <address>  <+0x2b8>
+  217  REX.W cmpq rdx,r12
+  21a  jnc <address>  <+0x74b>
+  220  movl rdi,[r9+rdx*1]
+  224  REX.W cmpq rdx,rbx
+  227  jnc <address>  <+0x74f>
+  22d  movl r8,[rax+rdx*1]
+  231  REX.W cmpq rdx,r11
+  234  jnc <address>  <+0x753>
+  23a  movl r15,[rcx+rdx*1]
+  23e  movl r14,rdi
+  241  andl r14,0xff00ff00
+  248  andl rdi,0xff00ff
+  24e  movl rsi,r15
+  251  andl rsi,0xff00ff00
+  257  addl r14,0x10000
+  25e  andl r15,0xff00ff
+  265  addl rdi,0x100
+  26b  movl r9,r8
+  26e  andl r9,0xff00ff00
+  275  addl r14,rsi
+  278  andl r8,0xff00ff
+  27f  addl rdi,r15
+  282  subl r14,r9
+  285  subl rdi,r8
+  288  andl r14,0xff00ff00
+  28f  andl rdi,0xff00ff
+  295  orl r14,rdi
+  298  movl [rcx+rdx*1],r14
+  29c  REX.W movq rdi,rdx
+  29f  addl rdi,0x4
+  2a2  jo <address>  <+0x71f>
+  2a8  cmpb [r13-0x4f] (external value (StackGuard::address_of_interrupt_request(StackGuard::InterruptLevel::kNoH
+  2ad  jz <address>  <+0x200>
+  2b3  jmp <address>  <+0x5fc>
+  2b8  REX.W movq rax,[r13+0x230] (root (undefined_value))
+  2bf  REX.W movq rcx,[rbp-0x18]
+  2c3  REX.W movq rsp,rbp
+  2c6  pop rbp
+  2c7  REX.W cmpq rcx,0x6
+  2cb  jg <address>  <+0x2d0>
+  2cd  ret 0x30
+  2d0  pop r10
+  2d2  REX.W leaq rsp,[rsp+rcx*8]
+  2d6  push r10
+  2d8  retl
+  2d9  REX.W movq rcx,<address>
+  2e3  REX.W movq rcx,[rcx+0x27]
+  2e7  REX.W movq rdi,<address>
+  2f1  REX.W cmpq rdi,rcx
+  2f4  jnz <address>  <+0x757>
+  2fa  testb [rbp+0x30],0x1
+  2fe  jnz <address>  <+0x71b>
+  304  REX.W cmpq [rbp+0x30],0x0
+  309  jle <address>  <+0x538>
+  30f  testb [rbp+0x18],0x1
+  313  jz <address>  <+0x717>
+  319  REX.W movq rcx,<address>
+  323  REX.W movq rdi,[rbp+0x18]
+  327  REX.W cmpq [rdi-0x1],rcx
+  32b  jnz <address>  <+0x713>
+  331  REX.W movq r8,[rdi+0x37]
+  335  REX.W subq r8,0x3
+  339  xorl r11,r11
+  33c  REX.W testq r8,r8
+  33f  REX.W cmovgq r11,r8
+  343  REX.W testq r11,r11
+  346  jna <address>  <+0x70f>
+  34c  REX.W movq r8,[rdi+0x3f]
+  350  movl r9,[r8]
+  353  bswapl r9
+  356  testb [rbp+0x20],0x1
+  35a  jz <address>  <+0x70b>
+  360  REX.W movq r12,[rbp+0x20]
+  364  REX.W cmpq [r12-0x1],rcx
+  369  jnz <address>  <+0x707>
+  36f  REX.W movq r15,[r12+0x37]
+  374  REX.W subq r15,0x3
+  378  xorl r14,r14
+  37b  REX.W testq r15,r15
+  37e  REX.W cmovgq r14,r15
+  382  REX.W testq r14,r14
+  385  jna <address>  <+0x703>
+  38b  REX.W movq r15,[r12+0x3f]
+  390  movl rax,[r15]
+  393  bswapl rax
+  395  testb [rbp+0x28],0x1
+  399  jz <address>  <+0x6ff>
+  39f  REX.W movq rbx,[rbp+0x28]
+  3a3  REX.W cmpq [rbx-0x1],rcx
+  3a7  jnz <address>  <+0x6fb>
+  3ad  REX.W movq rcx,[rbx+0x37]
+  3b1  REX.W subq rcx,0x3
+  3b5  xorl rsi,rsi
+  3b7  REX.W testq rcx,rcx
+  3ba  REX.W cmovgq rsi,rcx
+  3be  REX.W testq rsi,rsi
+  3c1  jna <address>  <+0x6f7>
+  3c7  REX.W movq rcx,[rbx+0x3f]
+  3cb  movl rdi,[rcx]
+  3cd  bswapl rdi
+  3cf  movl r12,r9
+  3d2  andl r12,0xff00ff00
+  3d9  andl r9,0xff00ff
+  3e0  movl rbx,rdi
+  3e2  andl rbx,0xff00ff00
+  3e8  addl r12,0x10000
+  3ef  andl rdi,0xff00ff
+  3f5  addl r9,0x100
+  3fc  REX.W movq [rbp-0x38],rsi
+  400  movl rsi,rax
+  402  andl rsi,0xff00ff00
+  408  addl r12,rbx
+  40b  and rax,0xff00ff
+  410  addl rdi,r9
+  413  subl r12,rsi
+  416  subl rdi,rax
+  418  andl r12,0xff00ff00
+  41f  andl rdi,0xff00ff
+  425  orl r12,rdi
+  428  bswapl r12
+  42b  movl [rcx],r12
+  42e  cmpb [r13-0x4f] (external value (StackGuard::address_of_interrupt_request(StackGuard::InterruptLevel::kNoH
+  433  jnz <address>  <+0x64c>
+  439  movl rdi,0x4
+  43e  jmp <address>  <+0x483>
+  443  nop
+  44c  nop
+  455  nop
+  45e  nop
+  467  nop
+  470  nop
+  479  nop
+  480  REX.W movq rdi,rdx
+  483  REX.W movq r9,[rbp+0x30]
+  487  REX.W sarq r9,32
+  48b  cmpl rdi,r9
+  48e  jge <address>  <+0x538>
+  494  REX.W cmpq rdi,r11
+  497  jnc <address>  <+0x6f3>
+  49d  movl r9,[r8+rdi*1]
+  4a1  bswapl r9
+  4a4  REX.W cmpq rdi,r14
+  4a7  jnc <address>  <+0x6ef>
+  4ad  movl r12,[r15+rdi*1]
+  4b1  bswapl r12
+  4b4  REX.W cmpq rdi,[rbp-0x38]
+  4b8  jnc <address>  <+0x6eb>
+  4be  movl rax,[rcx+rdi*1]
+  4c1  bswapl rax
+  4c3  movl rbx,r9
+  4c6  andl rbx,0xff00ff00
+  4cc  andl r9,0xff00ff
+  4d3  movl rsi,rax
+  4d5  andl rsi,0xff00ff00
+  4db  addl rbx,0x10000
+  4e1  and rax,0xff00ff
+  4e6  addl r9,0x100
+  4ed  movl rdx,r12
+  4f0  andl rdx,0xff00ff00
+  4f6  addl rbx,rsi
+  4f8  andl r12,0xff00ff
+  4ff  addl r9,rax
+  502  subl rbx,rdx
+  504  subl r9,r12
+  507  andl rbx,0xff00ff00
+  50d  andl r9,0xff00ff
+  514  orl rbx,r9
+  517  bswapl rbx
+  519  movl [rcx+rdi*1],rbx
+  51c  REX.W movq rdx,rdi
+  51f  addl rdx,0x4
+  522  jo <address>  <+0x6e7>
+  528  cmpb [r13-0x4f] (external value (StackGuard::address_of_interrupt_request(StackGuard::InterruptLevel::kNoH
+  52d  jz <address>  <+0x480>
+  533  jmp <address>  <+0x695>
+  538  REX.W movq rax,[r13+0x230] (root (undefined_value))
+  53f  jmp <address>  <+0x2bf>
+  544  REX.W movq rdx,<address>
+  54e  push rdx
+  54f  REX.W movq rsi,<address>
+  559  REX.W movq rbx,<address>
+  563  movl rax,0x1
+  568  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+  56d  jmp <address>  <+0x19>
+  572  testl [rdx+0x7],0x7ffffffe
+  579  jnz <address>  <+0x85>
+  57f  jmp <address>  <+0x2d9>
+  584  vmovsd xmm0,[rdx+0x7]
+  589  vxorpd xmm1,xmm1,xmm1
+  58d  vucomisd xmm1,xmm0
+  591  jnz <address>  <+0x85>
+  597  jmp <address>  <+0x2d9>
+  59c  REX.W testq rdx,rdx
+  59f  jz <address>  <+0x2d9>
+  5a5  jmp <address>  <+0x85>
+  5aa  REX.W movq [rbp-0x58],rcx
+  5ae  REX.W movq [rbp-0x50],r11
+  5b2  REX.W movq [rbp-0x48],rax
+  5b6  REX.W movq [rbp-0x40],rbx
+  5ba  REX.W movq [rbp-0x30],r12
+  5be  REX.W movq rsi,<address>
+  5c8  xorl rax,rax
+  5ca  REX.W movq rbx,<address>
+  5d4  REX.W movq rdx,rax
+  5d7  REX.W movq rdi,rbx
+  5da  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+  5df  REX.W movq rcx,[rbp-0x58]
+  5e3  REX.W movq r11,[rbp-0x50]
+  5e7  REX.W movq rax,[rbp-0x48]
+  5eb  REX.W movq rbx,[rbp-0x40]
+  5ef  REX.W movq r9,[rbp-0x38]
+  5f3  REX.W movq r12,[rbp-0x30]
+  5f7  jmp <address>  <+0x1db>
+  5fc  REX.W movq [rbp-0x28],rdi
+  600  REX.W movq [rbp-0x58],rcx
+  604  REX.W movq [rbp-0x50],r11
+  608  REX.W movq [rbp-0x48],rax
+  60c  REX.W movq [rbp-0x40],rbx
+  610  REX.W movq [rbp-0x30],r12
+  614  REX.W movq rdx,[rip+0xffffffb1]
+  61b  REX.W movq rsi,<address>
+  625  xorl rax,rax
+  627  REX.W movq rbx,rdx
+  62a  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+  62f  REX.W movq rdi,[rbp-0x28]
+  633  REX.W movq rcx,[rbp-0x58]
+  637  REX.W movq r11,[rbp-0x50]
+  63b  REX.W movq rax,[rbp-0x48]
+  63f  REX.W movq rbx,[rbp-0x40]
+  643  REX.W movq r12,[rbp-0x30]
+  647  jmp <address>  <+0x200>
+  64c  REX.W movq [rbp-0x30],rcx
+  650  REX.W movq [rbp-0x40],r15
+  654  REX.W movq [rbp-0x48],r14
+  658  REX.W movq [rbp-0x50],r8
+  65c  REX.W movq [rbp-0x58],r11
+  660  REX.W movq rbx,[rip+0xffffff65]
+  667  xorl rax,rax
+  669  REX.W movq rsi,<address>
+  673  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+  678  REX.W movq rdx,[rbp+0x38]
+  67c  REX.W movq rcx,[rbp-0x30]
+  680  REX.W movq r15,[rbp-0x40]
+  684  REX.W movq r14,[rbp-0x48]
+  688  REX.W movq r8,[rbp-0x50]
+  68c  REX.W movq r11,[rbp-0x58]
+  690  jmp <address>  <+0x439>
+  695  REX.W movq [rbp-0x28],rdx
+  699  REX.W movq [rbp-0x30],rcx
+  69d  REX.W movq [rbp-0x40],r15
+  6a1  REX.W movq [rbp-0x48],r14
+  6a5  REX.W movq [rbp-0x50],r8
+  6a9  REX.W movq [rbp-0x58],r11
+  6ad  REX.W movq rbx,[rip+0xffffff18]
+  6b4  xorl rax,rax
+  6b6  REX.W movq rsi,<address>
+  6c0  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+  6c5  REX.W movq rdx,[rbp-0x28]
+  6c9  REX.W movq rcx,[rbp-0x30]
+  6cd  REX.W movq r15,[rbp-0x40]
+  6d1  REX.W movq r14,[rbp-0x48]
+  6d5  REX.W movq r8,[rbp-0x50]
+  6d9  REX.W movq r11,[rbp-0x58]
+  6dd  jmp <address>  <+0x480>
+  6e2  nop
+  6e3  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  6e7  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  6eb  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  6ef  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  6f3  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  6f7  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  6fb  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  6ff  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  703  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  707  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  70b  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  70f  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  713  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  717  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  71b  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  71f  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  723  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  727  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  72b  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  72f  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  733  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  737  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  73b  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  73f  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  743  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  747  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  74b  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  74f  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  753  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  757  call [r13-0x28] (external value (IsolateData::builtin_tier0_entry_table_))
+  75b  call [r13-0x20]
+  75f  call [r13-0x20]
+  763  call [r13-0x20]
+  767  call [r13-0x20]
+  76b  call [r13-0x20]
+  76f  nop

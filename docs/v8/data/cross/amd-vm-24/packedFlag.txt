@@ -1,0 +1,307 @@
+packedFlag TurboFan x64
+Instructions (size = 1316)
+    0  push rbp
+    1  REX.W movq rbp,rsp
+    4  push rsi
+    5  push rdi
+    6  push rax
+    7  REX.W subq rsp,0x48
+    b  REX.W movq [rbp-0x20],rsi
+    f  REX.W cmpq rsp,[r13-0x60] (external value (StackGuard::address_of_jslimit()))
+   13  jna <address>  <+0x3a9>
+   19  REX.W movq rdx,[rbp+0x30]
+   1d  testb rdx,0x1
+   20  jnz <address>  <+0x514>
+   26  REX.W testq rdx,rdx
+   29  jg <address>  <+0x50>
+   2f  REX.W movq rax,[r13+0x220] (root (undefined_value))
+   36  REX.W movq rcx,[rbp-0x18]
+   3a  REX.W movq rsp,rbp
+   3d  pop rbp
+   3e  REX.W cmpq rcx,0x6
+   42  jg <address>  <+0x47>
+   44  ret 0x30
+   47  pop r10
+   49  REX.W leaq rsp,[rsp+rcx*8]
+   4d  push r10
+   4f  retl
+   50  REX.W movq rcx,[rbp+0x18]
+   54  testb rcx,0x1
+   57  jz <address>  <+0x4e0>
+   5d  REX.W movq rdi,<address>
+   67  REX.W cmpq [rcx-0x1],rdi
+   6b  jnz <address>  <+0x510>
+   71  REX.W movq r8,[rcx+0x37]
+   75  REX.W subq r8,0x3
+   79  REX.W movq [rbp-0x60],r8
+   7d  REX.W testq r8,r8
+   80  jg <address>  <+0x8e>
+   86  xorl r11,r11
+   89  jmp <address>  <+0x91>
+   8e  REX.W movq r11,r8
+   91  REX.W testq r11,r11
+   94  jna <address>  <+0x50c>
+   9a  REX.W movq r11,[rcx+0x3f]
+   9e  xorl r9,r9
+   a1  REX.W movq r12,[rbp+0x38]
+   a5  testb r12,0x1
+   a9  jz <address>  <+0x436>
+   af  REX.W cmpq [r13+0x240] (root (false_value)),r12
+   b6  jz <address>  <+0x149>
+   bc  REX.W cmpq [r13+0x238] (root (true_value)),r12
+   c3  jz <address>  <+0x13b>
+   c9  REX.W cmpq [r13+0x248] (root (empty_string)),r12
+   d0  jz <address>  <+0x131>
+   d6  REX.W cmpq [r13+0x230] (root (null_value)),r12
+   dd  jz <address>  <+0x127>
+   e3  REX.W cmpq [r13+0x220] (root (undefined_value)),r12
+   ea  jz <address>  <+0x11d>
+   f0  REX.W movq r15,[r12-0x1]
+   f5  REX.W cmpq [r13+0x2c8] (root (heap_number_map)),r15
+   fc  jz <address>  <+0x40c>
+  102  REX.W cmpq [r13+0x358] (root (bigint_map)),r15
+  109  jz <address>  <+0x3d7>
+  10f  movl r15,[r11]
+  112  movl r14,0x1
+  118  jmp <address>  <+0x154>
+  11d  movl r15,[r11]
+  120  xorl rax,rax
+  122  jmp <address>  <+0x14e>
+  127  movl r15,[r11]
+  12a  xorl rax,rax
+  12c  jmp <address>  <+0x14e>
+  131  movl r15,[r11]
+  134  xorl rax,rax
+  136  jmp <address>  <+0x14e>
+  13b  movl r15,[r11]
+  13e  movl r14,0x1
+  144  jmp <address>  <+0x154>
+  149  movl r15,[r11]
+  14c  xorl rax,rax
+  14e  bswapl r15
+  151  movl r14,rax
+  154  REX.W movq rax,[rbp+0x20]
+  158  test al,0x1
+  15a  jz <address>  <+0x508>
+  160  REX.W cmpq [rax-0x1],rdi
+  164  jnz <address>  <+0x504>
+  16a  REX.W movq rbx,[rax+0x37]
+  16e  REX.W subq rbx,0x3
+  172  REX.W testq rbx,rbx
+  175  jg <address>  <+0x183>
+  17b  REX.W movq rsi,r9
+  17e  jmp <address>  <+0x186>
+  183  REX.W movq rsi,rbx
+  186  REX.W testq rsi,rsi
+  189  jna <address>  <+0x500>
+  18f  REX.W movq rsi,[rax+0x3f]
+  193  movl rdx,[rsi]
+  195  REX.W movq [rbp-0x48],rsi
+  199  testl r14,r14
+  19c  jnz <address>  <+0x1a4>
+  1a2  bswapl rdx
+  1a4  REX.W movq rcx,[rbp+0x28]
+  1a8  testb rcx,0x1
+  1ab  jz <address>  <+0x4fc>
+  1b1  REX.W cmpq [rcx-0x1],rdi
+  1b5  jnz <address>  <+0x4f8>
+  1bb  REX.W movq rdi,[rcx+0x37]
+  1bf  REX.W subq rdi,0x3
+  1c3  REX.W movq [rbp-0x40],rdi
+  1c7  REX.W testq rdi,rdi
+  1ca  jg <address>  <+0x1d9>
+  1d0  REX.W movq [rbp-0x28],r9
+  1d4  jmp <address>  <+0x1dd>
+  1d9  REX.W movq [rbp-0x28],rdi
+  1dd  REX.W cmpq [rbp-0x28],0x0
+  1e2  jna <address>  <+0x4f4>
+  1e8  REX.W movq r12,[rcx+0x3f]
+  1ec  movl rcx,[r12]
+  1f0  testl r14,r14
+  1f3  jnz <address>  <+0x1fb>
+  1f9  bswapl rcx
+  1fb  movl rax,r15
+  1fe  and rax,0xff00ff00
+  203  andl r15,0xff00ff
+  20a  movl rdi,rcx
+  20c  andl rdi,0xff00ff00
+  212  add rax,0x10000
+  217  andl rcx,0xff00ff
+  21d  addl r15,0x100
+  224  movl rsi,rdx
+  226  andl rsi,0xff00ff00
+  22c  addl rdi,rax
+  22e  andl rdx,0xff00ff
+  234  addl rcx,r15
+  237  subl rdi,rsi
+  239  subl rcx,rdx
+  23b  andl rdi,0xff00ff00
+  241  andl rcx,0xff00ff
+  247  orl rdi,rcx
+  249  testl r14,r14
+  24c  jnz <address>  <+0x254>
+  252  bswapl rdi
+  254  movl [r12],rdi
+  258  cmpb [r13-0x4f] (external value (StackGuard::address_of_interrupt_request(StackGuard::InterruptLevel::kNoH
+  25d  jnz <address>  <+0x44d>
+  263  movl rdx,0x4
+  268  jmp <address>  <+0x283>
+  26d  nop
+  276  nop
+  27f  nop
+  280  REX.W movq rdx,rcx
+  283  REX.W movq rdi,[rbp+0x30]
+  287  REX.W sarq rdi, 32
+  28b  REX.W movq rcx,[rbp-0x48]
+  28f  cmpl rdx,rdi
+  291  jge <address>  <+0x39d>
+  297  REX.W cmpq [rbp-0x60],0x0
+  29c  jg <address>  <+0x2aa>
+  2a2  REX.W movq rdi,r9
+  2a5  jmp <address>  <+0x2ae>
+  2aa  REX.W movq rdi,[rbp-0x60]
+  2ae  REX.W cmpq rdx,rdi
+  2b1  jnc <address>  <+0x4f0>
+  2b7  movl rdi,[r11+rdx*1]
+  2bb  testl r14,r14
+  2be  jnz <address>  <+0x2c6>
+  2c4  bswapl rdi
+  2c6  REX.W testq rbx,rbx
+  2c9  jg <address>  <+0x2d7>
+  2cf  REX.W movq r15,r9
+  2d2  jmp <address>  <+0x2da>
+  2d7  REX.W movq r15,rbx
+  2da  REX.W cmpq rdx,r15
+  2dd  jnc <address>  <+0x4ec>
+  2e3  movl r15,[rcx+rdx*1]
+  2e7  testl r14,r14
+  2ea  jnz <address>  <+0x2f3>
+  2f0  bswapl r15
+  2f3  REX.W cmpq [rbp-0x40],0x0
+  2f8  jg <address>  <+0x306>
+  2fe  REX.W movq rax,r9
+  301  jmp <address>  <+0x30a>
+  306  REX.W movq rax,[rbp-0x40]
+  30a  REX.W cmpq rdx,rax
+  30d  jnc <address>  <+0x4e8>
+  313  movl rax,[r12+rdx*1]
+  317  testl r14,r14
+  31a  jnz <address>  <+0x322>
+  320  bswapl rax
+  322  movl rsi,rdi
+  324  andl rsi,0xff00ff00
+  32a  andl rdi,0xff00ff
+  330  movl rcx,rax
+  332  andl rcx,0xff00ff00
+  338  addl rsi,0x10000
+  33e  and rax,0xff00ff
+  343  addl rdi,0x100
+  349  movl r8,r15
+  34c  andl r8,0xff00ff00
+  353  addl rcx,rsi
+  355  andl r15,0xff00ff
+  35c  addl rdi,rax
+  35e  subl rcx,r8
+  361  subl rdi,r15
+  364  andl rcx,0xff00ff00
+  36a  andl rdi,0xff00ff
+  370  orl rcx,rdi
+  372  testl r14,r14
+  375  jnz <address>  <+0x37d>
+  37b  bswapl rcx
+  37d  movl [r12+rdx*1],rcx
+  381  REX.W movq rcx,rdx
+  384  addl rcx,0x4
+  387  jo <address>  <+0x4e4>
+  38d  cmpb [r13-0x4f] (external value (StackGuard::address_of_interrupt_request(StackGuard::InterruptLevel::kNoH
+  392  jz <address>  <+0x280>
+  398  jmp <address>  <+0x497>
+  39d  REX.W movq rax,[r13+0x220] (root (undefined_value))
+  3a4  jmp <address>  <+0x36>
+  3a9  REX.W movq rdx,<address>
+  3b3  push rdx
+  3b4  REX.W movq rbx,0x1a80b10
+  3be  movl rax,0x1
+  3c3  REX.W movq rsi,<address>
+  3cd  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+  3d2  jmp <address>  <+0x19>
+  3d7  movl r15,[r12+0x7]
+  3dc  andl r15,0x7ffffffe
+  3e3  xorl r14,r14
+  3e6  testl r15,r15
+  3e9  setnzl r14l
+  3ed  movl rax,[r11]
+  3f0  testl r15,r15
+  3f3  jnz <address>  <+0x404>
+  3f9  movl r15,rax
+  3fc  REX.W movq rax,r14
+  3ff  jmp <address>  <+0x14e>
+  404  movl r15,rax
+  407  jmp <address>  <+0x154>
+  40c  vmovsd xmm0,[r12+0x7]
+  413  vxorpd xmm1,xmm1,xmm1
+  417  xorl r14,r14
+  41a  vucomisd xmm1,xmm0
+  41e  setnzl r14l
+  422  movl r15,[r11]
+  425  testl r14,r14
+  428  jnz <address>  <+0x154>
+  42e  REX.W movq rax,r14
+  431  jmp <address>  <+0x14e>
+  436  xorl r14,r14
+  439  REX.W testq r12,r12
+  43c  setnzl r14l
+  440  movl r15,[r11]
+  443  REX.W testq r12,r12
+  446  jz <address>  <+0x42e>
+  448  jmp <address>  <+0x154>
+  44d  REX.W movq rdx,0x1a80960
+  457  REX.W movq rsi,<address>
+  461  REX.W movq [rbp-0x30],r12
+  465  REX.W movq [rbp-0x38],r14
+  469  REX.W movq [rbp-0x50],rbx
+  46d  REX.W movq [rbp-0x58],r11
+  471  xorl rax,rax
+  473  REX.W movq rbx,rdx
+  476  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+  47b  REX.W movq r12,[rbp-0x30]
+  47f  movl r14,[rbp-0x38]
+  483  xorl r9,r9
+  486  REX.W movq rbx,[rbp-0x50]
+  48a  REX.W movq r11,[rbp-0x58]
+  48e  REX.W movq r8,[rbp-0x60]
+  492  jmp <address>  <+0x263>
+  497  REX.W movq [rbp-0x28],rcx
+  49b  REX.W movq [rbp-0x30],r12
+  49f  REX.W movq [rbp-0x38],r14
+  4a3  REX.W movq [rbp-0x50],rbx
+  4a7  REX.W movq [rbp-0x58],r11
+  4ab  REX.W movq rbx,[rip+0xffffff9d]
+  4b2  xorl rax,rax
+  4b4  REX.W movq rsi,<address>
+  4be  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+  4c3  REX.W movq rcx,[rbp-0x28]
+  4c7  REX.W movq r12,[rbp-0x30]
+  4cb  movl r14,[rbp-0x38]
+  4cf  xorl r9,r9
+  4d2  REX.W movq rbx,[rbp-0x50]
+  4d6  REX.W movq r11,[rbp-0x58]
+  4da  jmp <address>  <+0x280>
+  4df  nop
+  4e0  call [r13-0x28]
+  4e4  call [r13-0x28]
+  4e8  call [r13-0x28]
+  4ec  call [r13-0x28]
+  4f0  call [r13-0x28]
+  4f4  call [r13-0x28]
+  4f8  call [r13-0x28]
+  4fc  call [r13-0x28]
+  500  call [r13-0x28]
+  504  call [r13-0x28]
+  508  call [r13-0x28]
+  50c  call [r13-0x28]
+  510  call [r13-0x28]
+  514  call [r13-0x28]
+  518  call [r13-0x20]
+  51c  call [r13-0x20]
+  520  call [r13-0x20]
