@@ -1,0 +1,3 @@
+{"scene":"film","count":0,"samples":1963,"other":58,"idle":15,"inflate":1836,"compare":54}
+{"scene":"hud","count":69,"samples":1817,"other":34,"inflate":1691,"compare":44,"idle":17,"deflate":31}
+{"scene":"pan","count":0,"samples":1737,"other":29,"inflate":1685,"idle":23}
