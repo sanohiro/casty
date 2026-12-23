@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chromeRows, toolbarActionAt, modalRect, modalAction, chromeDocument } from '../lib/html-chrome.js';
+import { chromeRows, toolbarActionAt, modalRect, modalAction, menuLayout, menuAction, chromeDocument } from '../lib/html-chrome.js';
 import { cellToPixel, pixelToViewport } from '../lib/input.js';
 import { layoutTabs } from '../lib/tabbar.js';
 
@@ -41,4 +41,25 @@ test('HTML is escaped and has no script/network access; native prompt remains ed
   assert.ok(!html.includes('<script>'));
   assert.ok(html.includes('Cancel · Esc'));
   assert.ok(html.includes('OK · Enter'));
+});
+
+
+test('right toolbar menu and bookmarks reserve distinct hit targets',()=>{
+  assert.equal(toolbarActionAt(94,100),'bookmarks');
+  assert.equal(toolbarActionAt(92,100),'url_bar');
+  assert.equal(toolbarActionAt(17,20),'menu');
+  assert.equal(toolbarActionAt(14,20),'bookmarks');
+  const items = [{action:'bookmarks',label:'Bookmarks'}, {action:'settings',label:'Settings'}];
+  const layout = menuLayout(g,items,0);
+  assert.equal(layout.rect.col,71);
+  assert.equal(menuAction(layout,100,5),'bookmarks');
+  assert.equal(menuAction(layout,100,7),'settings');
+  assert.equal(menuAction(layout,70,5),null);
+  const tiny=menuLayout({...g,rows:6},Array.from({length:11},(_,i)=>({action:String(i)})),10);
+  assert.equal(menuAction(tiny,100,6),'10');
+  const html=chromeDocument(g,{bar:{mode:'menu',menu:items,menuIndex:1}});
+  assert.ok(html.includes('class="popup"'));
+  assert.ok(html.includes('title="Bookmarks"'));
+  assert.ok(html.includes('title="Menu"'));
+  assert.ok(html.includes('>Settings</div>'));
 });

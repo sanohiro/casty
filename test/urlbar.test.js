@@ -67,6 +67,22 @@ test('address menu hit targets follow its one-row layout and Escape restores the
   });
 });
 
+test('graphic menu keyboard selection reaches bookmarks and settings', () => {
+  withBar(40,LONG_URL,({bar})=>{
+    bar.graphicRenderer=()=>{};
+    bar.setMenu(0);
+    assert.equal(bar.menuKey('\r'),'bookmarks');
+    bar.menuKey('\x1b[B');
+    assert.equal(bar.menuKey('\r'),'bookmark_add');
+    bar.menuKey('\x1b[B');
+    assert.equal(bar.menuKey('\r'),'settings');
+    bar.menuKey('\x1b[A');
+    assert.equal(bar.menuKey('\r'),'bookmark_add');
+    bar.menuKey('\x1b');
+    assert.equal(bar.menuIndex,-1);
+  });
+});
+
 test('dialog paging preserves wide text, fits the row, and resets for the next dialog', () => {
   withBar(58, LONG_URL, ({ bar, draw }) => {
     bar.cancelEditing();

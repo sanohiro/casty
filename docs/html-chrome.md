@@ -10,7 +10,10 @@ web content and JavaScript dialogs.
 ![HTML browser chrome with an editable native prompt in Kitilix](html-chrome-demo.png)
 
 - Top tab strip with close/new/select controls.
-- Graphical Back, Forward, Reload, Home, address editing and menu.
+- Graphical Back, Forward, Reload, Home and address editing.
+- Star button opens the bookmark manager; the right-hand drop-down menu
+  includes Add bookmark, Settings, navigation, Find and Zoom. Use arrow keys
+  and Enter or click a visible entry; Escape dismisses it.
 - Local HTML modal for native alert, confirm, prompt, beforeunload and Casty's
   intercepted upload/media dialogs; keyboard actions still work.
 - Separate terminal image placements for the browser chrome and site frames.
@@ -21,6 +24,10 @@ web content and JavaScript dialogs.
   not by the remote page or by an exposed bridge.
 - The upstream text-based layout helpers remain for hit testing and unit
   coverage. Normal execution of this branch draws only the HTML chrome.
+
+![Right-hand menu](html-chrome-menu.png)
+
+![Bookmark manager](html-chrome-bookmarks.png)
 
 ## Run from the checkout
 
@@ -51,7 +58,7 @@ scripts/e2e/html-chrome-x11.sh
 
 The smoke test checks the top tabs, editing and mouse confirmation/cancellation
 of a prefilled prompt, switching tabs through their visible strip, address
-editing, Back, resizing and page hit testing. It does not establish a general
+editing, Back, adding/listing bookmarks, the Settings menu, resizing and page hit testing. It does not establish a general
 performance win or certify remote tmux, bcon, macOS, or every browser feature.
 The UI is captured separately when its state changes rather than with every
 web frame. More advanced graphical widgets and long-dialog layout can be

@@ -1,6 +1,6 @@
 {
   "name": "@vroby65/casty",
-  "version": "2.0.1-html.1",
+  "version": "2.0.1-html.2",
   "description": "Experimental Casty fork with an HTML-rendered browser chrome",
   "main": "bin/casty.js",
   "bin": {

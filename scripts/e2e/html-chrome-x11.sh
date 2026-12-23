@@ -47,7 +47,7 @@ wait_for() {
   local name=$1 word=$2
   for i in {1..20}; do
     snap "$name"
-    if tesseract "$d/$name.png" stdout 2>/dev/null | grep -qi -- "$word"; then return; fi
+    if tesseract "$d/$name.png" stdout --psm 11 2>/dev/null | grep -qi -- "$word"; then return; fi
     sleep .25
   done
   echo "Missing $word in $name"; tail -40 "$d/casty.log"; return 1
@@ -94,6 +94,33 @@ wait_for typed_address SECONDPAGE
 xdotool mousemove --window "$w" 27 132 click 1
 wait_for history_back FIRSTPAGE
 echo 'Graphical address editing and Back button'
+# Menu opens below the right-hand toolbar, not over the address field.
+xdotool mousemove --window "$w" 1074 132 click 1
+wait_for right_menu Bookmarks
+wait_for right_menu Settings
+click_word bookmark_add Add 140
+for i in {1..30}; do
+  [[ -s "$d/home/.casty/bookmarks.json" ]] && break
+  sleep .1
+done
+python3 - "$d/home/.casty/bookmarks.json" <<'PYTEST'
+import json,sys
+data=json.load(open(sys.argv[1]))
+assert any(b['name']=='FIRSTTAB' and b['url'].startswith('http://127.0.0.1:') for b in data)
+PYTEST
+xdotool mousemove --window "$w" 1034 132 click 1
+wait_for bookmarks_page 'Search bookmarks'
+wait_for bookmarks_page IRSTTAB
+xdotool mousemove --window "$w" 27 132 click 1
+wait_for after_bookmarks FIRSTPAGE
+xdotool mousemove --window "$w" 1074 132 click 1
+wait_for menu_settings Settings
+click_word open_settings Settings 140
+wait_for settings_page 'Search URL prefix'
+xdotool mousemove --window "$w" 27 132 click 1
+wait_for after_settings FIRSTPAGE
+echo 'Right menu, add/list bookmarks and Settings verified'
+
 xdotool windowsize "$w" 900 600
 wait_for resized FIRSTPAGE
 click_word resize_prompt PROMPTTEST
