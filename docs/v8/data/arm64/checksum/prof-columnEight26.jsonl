@@ -1,0 +1,9 @@
+{"scene":"ad","count":69,"samples":341,"other":66,"inflate":164,"compare":34,"index":54,"restart":14,"idle":5,"deflate":4,"checksumSelf":23}
+{"scene":"ads","count":69,"samples":571,"other":18,"inflate":235,"compare":69,"deflate":212,"index":15,"restart":9,"idle":13,"checksumSelf":5}
+{"scene":"sprite","count":69,"samples":107,"other":9,"inflate":60,"compare":29,"idle":4,"deflate":5,"checksumSelf":0}
+{"scene":"bottomvideo","count":69,"samples":869,"other":54,"inflate":225,"compare":115,"deflate":389,"index":70,"restart":7,"idle":9,"checksumSelf":10}
+{"scene":"mini","count":69,"samples":804,"other":19,"inflate":288,"compare":81,"deflate":381,"index":11,"idle":7,"restart":17,"checksumSelf":3}
+{"scene":"topvideo","count":69,"samples":857,"other":19,"inflate":363,"compare":79,"deflate":390,"idle":6,"checksumSelf":0}
+{"scene":"tile160","count":69,"samples":323,"other":23,"inflate":260,"compare":25,"idle":9,"deflate":6,"checksumSelf":0}
+{"scene":"tile340","count":69,"samples":272,"other":31,"inflate":163,"index":34,"restart":13,"idle":4,"compare":21,"deflate":6,"checksumSelf":10}
+{"scene":"tile580","count":69,"samples":163,"other":10,"inflate":96,"compare":20,"index":18,"restart":9,"deflate":4,"idle":6,"checksumSelf":3}

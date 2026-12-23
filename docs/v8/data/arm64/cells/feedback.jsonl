@@ -1,0 +1,12 @@
+{"node": 24, "mode": "cells", "prelude": "hit", "compiles": 2, "deopts": [{"reason": "Insufficient type feedback for unary operation", "offset": 530, "op": "Inc"}]}
+{"node": 24, "mode": "cells", "prelude": "mixed", "compiles": 1, "deopts": []}
+{"node": 24, "mode": "walk", "prelude": "hit", "compiles": 2, "deopts": [{"reason": "Insufficient type feedback for unary operation", "offset": 546, "op": "Inc"}]}
+{"node": 24, "mode": "walk", "prelude": "mixed", "compiles": 1, "deopts": []}
+{"node": 24, "mode": "short", "prelude": "hit", "compiles": 2, "deopts": [{"reason": "Insufficient type feedback for unary operation", "offset": 574, "op": "Inc"}]}
+{"node": 24, "mode": "short", "prelude": "mixed", "compiles": 1, "deopts": []}
+{"node": 26, "mode": "cells", "prelude": "hit", "compiles": 2, "deopts": [{"reason": "Insufficient type feedback for unary operation", "offset": 540, "op": "Inc"}]}
+{"node": 26, "mode": "cells", "prelude": "mixed", "compiles": 1, "deopts": []}
+{"node": 26, "mode": "walk", "prelude": "hit", "compiles": 2, "deopts": [{"reason": "Insufficient type feedback for unary operation", "offset": 559, "op": "Inc"}]}
+{"node": 26, "mode": "walk", "prelude": "mixed", "compiles": 1, "deopts": []}
+{"node": 26, "mode": "short", "prelude": "hit", "compiles": 2, "deopts": [{"reason": "Insufficient type feedback for unary operation", "offset": 588, "op": "Inc"}]}
+{"node": 26, "mode": "short", "prelude": "mixed", "compiles": 1, "deopts": []}

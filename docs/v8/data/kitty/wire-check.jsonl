@@ -1,0 +1,7 @@
+{"scene":"densityHorizontal","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"zip":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":16}
+{"scene":"densityVertical","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"zip":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":16}
+{"scene":"densityTiles","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"zip":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":16}
+{"scene":"densityText3","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"zip":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":16}
+{"scene":"densityText24","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"zip":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":16}
+{"scene":"densityPhoto128","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"zip":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":16}
+{"scene":"densityPhoto512","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"zip":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":16}

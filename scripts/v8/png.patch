@@ -1,0 +1,41 @@
+diff --git a/lib/png-patch.js b/lib/png-patch.js
+index 5ac4431..1891ce0 100644
+--- a/lib/png-patch.js
++++ b/lib/png-patch.js
+@@ -234,6 +234,28 @@ function mergeBands(bands) {
+   return [span(0, first, true), span(first, second, true), span(second, bands.length, true)];
+ }
+
++// A dense video can miss all the edge probes. On an aligned local grid,
++// prove the crop exceeds a quarter of the frame before summing Up deltas.
++function denseCenter(old, pixels, width, height, stride, ch) {
++  const x = width >> 2, y = height >> 2;
++  if (!x || !y || ch < 1) return false;
++  function changed(col, row) {
++    const p = row * stride + 1 + col * 3;
++    return old[p] !== pixels[p] || old[p + 1] !== pixels[p + 1] || old[p + 2] !== pixels[p + 2];
++  }
++  // Five points span strictly over half the width. No gap between them
++  // can reach the quarter-width threshold in splitAt.
++  for (let i = 0; i <= 4; i++) {
++    if (!changed(x + Math.floor((width - 2 * x) * i / 4), y)) return false;
++  }
++  // Fewer than two unchanged cell rows between probes keeps them in one
++  // band. Even if its last row cancels, at least half the height remains.
++  for (let row = y + 2 * ch; row < height - y; row += 2 * ch) {
++    if (!changed(width >> 1, row)) return false;
++  }
++  return changed(width >> 1, height - y);
++}
++
+ function compare(base, frame, cols, rows, local, budget, slowFull) {
+   if (!base || !frame || base.filter !== frame.filter || base.width !== frame.width || base.height !== frame.height) return;
+   const { pixels, width, height, stride } = frame;
+@@ -246,6 +268,7 @@ function compare(base, frame, cols, rows, local, budget, slowFull) {
+   // filtered rows can only separate patches when all differences cancel.
+   let delta;
+   if (frame.filter === 2 && ch !== height) {
++    if (local && cw !== width && denseCenter(old, pixels, width, height, stride, ch)) return;
+     if (deltas?.length !== stride - 1) {
+       deltas = Buffer.allocUnsafe(stride - 1);
+       zeros = Buffer.alloc(stride - 1);

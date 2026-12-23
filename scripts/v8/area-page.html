@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>casty · PNG / V8</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f4ef;color:#172630;font:15px/1.55 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:26px}
+header,nav,.title,.legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.title{justify-content:space-between}
+header{font:600 13px ui-monospace,monospace;letter-spacing:.06em}
+button,select{font:inherit;color:inherit;border-radius:7px;background:white;border:1px solid #bdccca;padding:7px 10px;cursor:pointer}
+h1{text-wrap:balance;font-size:clamp(24px,4vw,36px);letter-spacing:-.04em;line-height:1.25;margin:30px 0 8px}
+h2{font-size:19px;letter-spacing:-.025em;margin:16px 0 6px}
+p{margin:6px 0 14px;color:#43515a}
+nav{background:#e8e9e2;padding:16px;border-radius:10px}
+label{display:grid;gap:4px;font-size:14px;max-width:100%}
+select{min-width:0}
+.legend{font-size:13px;color:#33454b}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px}
+.full{background:#176965}
+.partial{background:repeating-linear-gradient(115deg,#ca742a,#ca742a 4px,#ebac68 4px,#ebac68 7px)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+article{padding:16px;background:white;border-radius:10px;border:1px solid #d8dcd7}
+article b{font-size:16px}
+article p{font-size:13px;min-height:2.9em;margin:4px 0}
+.track{display:flex;height:13px;margin:8px 0;background:#edf0ef;border-radius:3px;overflow:hidden}
+strong{font-size:21px;font-variant-numeric:tabular-nums}
+small{font-size:13px;color:#485961}
+ul{padding:0;margin:10px 0;list-style:none}
+li{display:grid;grid-template-columns:minmax(110px,1fr) 2fr 88px;align-items:center;gap:8px}
+li span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+a{color:#086864}
+footer{font-size:13px;padding-top:12px;border-top:1px solid #cdd5d4}
+@media(max-width:650px){main{padding:14px}.grid{grid-template-columns:1fr}article p{min-height:0}nav{gap:10px}li{font-size:13px;grid-template-columns:100px 1fr 73px}}
+</style>
+<main>
+<header>casty / PNG · ARM64<button id="lang"></button></header>
+<h1></h1><p id="lead"></p>
+<nav></nav>
+<div class="title"><h2 id="pace"></h2><div class="legend"></div></div>
+<div class="grid"></div>
+<p id="note"></p>
+<h2 id="force"></h2><ul></ul>
+<p id="cost"></p>
+<footer></footer>
+</main>
+<script>
+const data=__DATA__;
+const $=s=>document.querySelector(s);
+const hash=location.hash.slice(1).split('/');
+const scenes={pan:'横移動',film:'映画',gallery:'ギャラリー',embedded:'埋め込み動画',pause:'動画停止',feed:'フィード',ad:'広告',sprite:'スプライト'};
+let ja=hash[0]!=='en',v=hash[1]==='26'?'26':'24',scene=Object.hasOwn(scenes,hash[2])?hash[2]:'pan';
+let study=hash[3]==='carry'?'carry':'area',run=['1','2','3','4'].includes(hash[4])?hash[4]:'1';
+const tr=(a,b)=>ja?a:b;
+let pendingLink;
+function show(){
+ document.documentElement.lang=tr('ja','en');
+ $('#lang').textContent=tr('English','日本語');
+ $('h1').textContent=tr('全展開を減らすと、読む量も減るか','Do fewer full inflations mean fewer bytes?');
+ $('#lead').textContent=tr('同じ24枚を再生。棒はWorkerが展開したバイト数を画面数に換算したもの。1画面は2,765,520バイト。','Replay 24 frames. Bars show the bytes inflated by the Worker in units of 2,765,520 bytes per screen.');
+ function field(id,title,values,value){
+  return '<label>'+title+'<select id="'+id+'">'+Object.entries(values).map(([key,name])=>'<option value="'+key+'"'+(key===value?' selected':'')+'>'+name+'</option>').join('')+'</select></label>';
+ }
+ $('nav').innerHTML=field('node','Node',{'24':'24.1.0','26':'26.15.1'},v)+
+ field('scene',tr('場面','Scene'),Object.fromEntries(Object.entries(scenes).map(([k,n])=>[k,tr(n,k)])),scene)+
+ field('study',tr('比較する実験','Experiment'),{area:tr('開始条件','When to start'),carry:tr('再試行時の予測','Retry prediction')},study)+
+ field('run',tr('試行','Run'),{1:'1',2:'2',3:'3',4:'4'},run);
+ $('#node').onchange=e=>{v=e.target.value;show()};
+ $('#scene').onchange=e=>{scene=e.target.value;show()};
+ $('#study').onchange=e=>{study=e.target.value;show()};
+ $('#run').onchange=e=>{run=e.target.value;show()};
+ const row=data[study+v][scene];
+ const names={
+ base:tr('現行','Current'),areaFull:tr('面積判定のみ','Area test only'),areaNext:tr('成功後に途中展開','Prefix after success'),
+ areaFirst:tr('初回から80%','Start at 80%'),areaCarry:tr('次の候補に予測を使う','Predict candidate'),areaPair:tr('基準と候補に予測を使う','Predict both images')};
+ const keys=Object.keys(row.methods);
+ const max=Math.max(...keys.map(k=>row.methods[k][run][2]/2765520),1);
+ $('#pace').textContent=tr('24 Hz再生 · kittyパーサー','24 Hz replay · kitty parser');
+ $('.legend').innerHTML='<span><i class="full"></i>'+tr('全展開','Full')+'</span><span><i class="partial"></i>'+tr('途中展開','Partial')+'</span>';
+ const bar=(a,b,m)=>'<div class="track"><div class="full" style="width:'+a/m*100+'%"></div><div class="partial" style="width:'+b/m*100+'%"></div></div>';
+ $('.grid').innerHTML=keys.map(k=>{
+  const [full,part,bytes,out,crops,cpu,parser]=row.methods[k][run],screens=bytes/2765520;
+  return '<article><div class="title"><b>'+names[k]+'</b><strong>'+screens.toFixed(2)+'</strong></div>'+bar(full,Math.max(0,screens-full),max)+
+    '<p>'+tr('全展開 '+full+'回 ＋ 途中 '+part+'回','Full '+full+' + partial '+part)+'<br>'+tr('出力 '+out+'枚、うち差分 '+crops+'枚',out+' outputs including '+crops+' patches')+'</p><small>'+
+    tr('送信側','Sender')+' '+cpu.toFixed(1)+' ms · kitty '+parser.toFixed(1)+' ms</small></article>';
+ }).join('');
+ $('#note').textContent=tr('棒の目盛りは表示中の4方式で共通。全面送信の後は比較を休むため、次の判定で前回の予測を使えるとは限らない。CPU時間は1試行の値。','Bar scale is shared within the four cards. Backoff after full sends can prevent reuse of a prediction. CPU times are for one run.');
+ $('#force').textContent=tr('比較を毎回実行した場合 · Worker往復','Forced comparison · Worker round trip');
+ const labels=tr(['現行','面積判定','成功後80%','成功後に可変'],['Current','Area test','Then 80%','Then adaptive']);
+ $('ul').innerHTML=row.worker.map((n,i)=>'<li><span>'+labels[i]+'</span>'+bar(n,0,Math.max(...row.worker))+'<span>'+n.toFixed(3)+' ms</span></li>').join('');
+ $('#cost').textContent=tr('下段は別実験。比較を省かず、1回あたりの時間を8組の中央値で表示。可変版は前回必要だった行数に90行を加えて次の読み取り量を予測する。','Separate experiment below the cards. Median per-comparison time over eight batches with no backoff. Adaptive uses the previous required row count plus 90 rows.');
+ $('footer').innerHTML='<a href="arm64.html#'+tr('ja','en')+'/7/cells/walk/'+v+'/'+v+'/ldrb">'+tr('ARM64命令を比較','Compare ARM64 instructions')+'</a> · <a href="data/arm64/cells/'+study+'-paced'+v+'.jsonl">'+tr('再生データ','Replay data')+'</a> · <a href="data/arm64/cells/actual'+v+'.jsonl">'+tr('Workerデータ','Worker data')+'</a>';
+ const link=document.createElement('a');
+ link.id='permalink';
+ link.href='#'+[tr('ja','en'),v,scene,study,run].join('/');
+ link.textContent=tr('この表示へのリンク','Link to this view');
+ $('footer').append(' · ',link);
+ clearTimeout(pendingLink);
+ pendingLink=setTimeout(()=>history.replaceState(null,'',link.hash),120);
+}
+$('#lang').onclick=()=>{ja=!ja;show()};
+show();
+</script>
+</html>

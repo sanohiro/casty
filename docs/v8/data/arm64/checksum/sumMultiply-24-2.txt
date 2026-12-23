@@ -1,0 +1,64 @@
+ 598 f2b000e4 movk x4, #0x8007, lsl #16
+ 59c 9ba47c64 umull x4, w3, w4
+ 5a0 d36ffc84 lsr x4, x4, #47
+ 5a4 d29ffe26 movz x6, #0xfff1
+ 5a8 1b067c84 mul w4, w4, w6
+ 5ac 4b040067 sub w7, w3, w4
+ 5b0 6b04007f cmp w3, w4
+ 5b4 54002680 b.eq #+0x4d0
+ 5b8 4b0703e3 neg w3, w7
+ 5bc aa0603e4 mov x4, x6
+ 5c0 37f800ef tbnz w15, #31, #+0x1c
+ 5c4 928ff1c6 movn x6, #0x7f8e
+ 5c8 f2b000e6 movk x6, #0x8007, lsl #16
+ 5cc 9ba67de6 umull x6, w15, w6
+ 5d0 d36ffcc6 lsr x6, x6, #47
+ 5d4 1b04bcc4 msub w4, w6, w4, w15
+ 5d8 1400000b b #+0x2c
+ 5dc 4b0f03e6 neg w6, w15
+ 5e0 928ff1c7 movn x7, #0x7f8e
+ 5e4 f2b000e7 movk x7, #0x8007, lsl #16
+ 5e8 9ba77cc7 umull x7, w6, w7
+ 5ec d36ffce7 lsr x7, x7, #47
+ 5f0 1b047ce4 mul w4, w7, w4
+ 5f4 4b0400c7 sub w7, w6, w4
+ 5f8 6b0400df cmp w6, w4
+ 5fc 54002460 b.eq #+0x48c
+ 600 4b0703e4 neg w4, w7
+ 604 38531346 ldurb w6, [x26, #-207]
+ 608 34ffd1c6 cbz w6, #-0x5c8
+ 60c 140000a7 b #+0x29c
+ 610 f94043e3 ldr x3, [sp, #128]
+ 614 1e620060 scvtf d0, w3
+ 618 f9404be0 ldr x0, [sp, #144]
+ 61c 1e620001 scvtf d1, w0
+ 620 d2e81e10 movz x16, #0x40f0000000000000
+ 624 9e670202 fmov d2, x16
+ 628 1e620800 fmul d0, d0, d2
+ 62c 1e612800 fadd d0, d0, d1
+ 630 1e780002 fcvtzs w2, d0
+ 634 1e620041 scvtf d1, w2
+ 638 1e612000 fcmp d0, d1
+ 63c 540002e0 b.eq #+0x5c
+ 640 f85d0342 ldur x2, [x26, #-48]
+ 644 f85d8343 ldur x3, [x26, #-40]
+ 648 91004044 add x4, x2, #0x10 (16)
+ 64c eb03009f cmp x4, x3
+ 650 540014a2 b.hs #+0x294
+ 654 91004043 add x3, x2, #0x10 (16)
+ 658 f81d0343 stur x3, [x26, #-48]
+ 65c 91000442 add x2, x2, #0x1 (1)
+ 660 f9412743 ldr x3, [x26, #584]
+ 664 f81ff043 stur x3, [x2, #-1]
+ 668 fc007040 stur d0, [x2, #7]
+ 66c aa0203e0 mov x0, x2
+ 670 f85e83a3 ldur x3, [fp, #-24]
+ 674 910003bf mov sp, fp
+ 678 a8c17bfd ldp fp, lr, [sp], #16
+ 67c f100087f cmp x3, #0x2 (2)
+ 680 5400004a b.ge #+0x8
+ 684 d2800043 movz x3, #0x2
+ 688 91000470 add x16, x3, #0x1 (1)
+ 68c 927ffa10 and x16, x16, #0xfffffffffffffffe
+ 690 8b306fff add sp, sp, x16, lsl #3
+ 694 d65f03c0 ret

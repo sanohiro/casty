@@ -1,0 +1,17 @@
+{"fn": "columns8", "compilation": 1, "size": 2764, "b.vs": 67, "b.hs": 26, "ldrb": 21, "mul": 2, "fmul": 0, "str": 51}
+{"fn": "columns8", "compilation": 2, "size": 2868, "b.vs": 66, "b.hs": 27, "ldrb": 21, "mul": 2, "fmul": 1, "str": 52}
+{"fn": "columns8Int", "compilation": 1, "size": 2620, "b.vs": 51, "b.hs": 26, "ldrb": 21, "mul": 2, "fmul": 0, "str": 51}
+{"fn": "columns8Int", "compilation": 2, "size": 2724, "b.vs": 50, "b.hs": 27, "ldrb": 21, "mul": 2, "fmul": 1, "str": 52}
+{"fn": "columns16Int", "compilation": 1, "size": 3892, "b.vs": 83, "b.hs": 42, "ldrb": 37, "mul": 2, "fmul": 0, "str": 85}
+{"fn": "columns16Int", "compilation": 2, "size": 3988, "b.vs": 82, "b.hs": 43, "ldrb": 37, "mul": 2, "fmul": 1, "str": 86}
+{"fn": "grouped", "compilation": 1, "size": 1488, "b.vs": 27, "b.hs": 14, "ldrb": 9, "mul": 2, "fmul": 0, "str": 24}
+{"fn": "grouped", "compilation": 2, "size": 1584, "b.vs": 26, "b.hs": 15, "ldrb": 9, "mul": 2, "fmul": 1, "str": 25}
+{"fn": "sumMultiply", "compilation": 1, "size": 2620, "b.vs": 51, "b.hs": 26, "ldrb": 21, "mul": 2, "fmul": 0, "str": 51}
+{"fn": "sumMultiply", "compilation": 2, "size": 2724, "b.vs": 50, "b.hs": 27, "ldrb": 21, "mul": 2, "fmul": 1, "str": 52}
+{"fn": "sumMultiplyIndex", "compilation": 1, "size": 2576, "b.vs": 36, "b.hs": 21, "ldrb": 21, "mul": 2, "fmul": 0, "str": 50}
+{"fn": "sumMultiplyIndex", "compilation": 2, "size": 2680, "b.vs": 35, "b.hs": 22, "ldrb": 21, "mul": 2, "fmul": 1, "str": 51}
+{"fn": "sumUnsigned", "compilation": 1, "size": 2608, "b.vs": 50, "b.hs": 26, "ldrb": 21, "mul": 2, "fmul": 0, "str": 51}
+{"fn": "sumUnsigned", "compilation": 2, "size": 2700, "b.vs": 50, "b.hs": 27, "ldrb": 21, "mul": 2, "fmul": 0, "str": 52}
+{"fn": "sumSigned", "compilation": 1, "size": 2596, "b.vs": 50, "b.hs": 26, "ldrb": 21, "mul": 2, "fmul": 0, "str": 51}
+{"fn": "sumOffset", "compilation": 1, "size": 2740, "b.vs": 51, "b.hs": 27, "ldrb": 21, "mul": 2, "fmul": 0, "str": 52}
+{"fn": "sumDouble", "compilation": 1, "size": 2740, "b.vs": 50, "b.hs": 27, "ldrb": 21, "mul": 2, "fmul": 2, "str": 52}

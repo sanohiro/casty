@@ -1,0 +1,9 @@
+{"version": "original", "deopt_sites": ["344:29", "340:23", "238:31", "79:17"]}
+{"version": "shape", "deopt_sites": ["344:29", "79:39"]}
+{"samples": 3879, "counts": {"other": 321, "zlib_decode": 2742, "(garbage collector)": 29, "postMessage": 80, "(idle)": 408, "compareOffset": 197, "zlib_crop": 102}}
+{"run": 1, "variant": "original", "frames": 1980, "firstPNG": 193620, "p50": 1.8077989999997044, "p95": 3.545477000000119}
+{"run": 1, "variant": "shape", "frames": 1980, "firstPNG": 193620, "p50": 1.810051000000385, "p95": 2.9239809999999125}
+{"run": 2, "variant": "shape", "frames": 1980, "firstPNG": 193620, "p50": 1.7089310000001205, "p95": 2.677261000000044}
+{"run": 2, "variant": "original", "frames": 1980, "firstPNG": 193620, "p50": 1.725130000000263, "p95": 2.8382109999997738}
+{"run": 3, "variant": "original", "frames": 1980, "firstPNG": 193620, "p50": 1.7567079999998896, "p95": 2.773322999999891}
+{"run": 3, "variant": "shape", "frames": 1980, "firstPNG": 193620, "p50": 1.6859499999998206, "p95": 2.477273999999966}

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>casty · V8 / ARM64</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f4ef;color:#172630;font:15px/1.55 system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:25px}
+header,nav,.row,.metrics{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;font:600 13px ui-monospace,monospace;letter-spacing:.06em}
+header span{color:#007469}
+h1{font-size:clamp(23px,3vw,34px);letter-spacing:-.04em;margin:22px 0 5px}
+p{margin:6px 0 16px;color:#43515a}
+button,select,a{font:inherit;color:inherit;border-radius:6px}
+select,button{background:white;border:1px solid #cdd5d4;padding:7px 10px;cursor:pointer}
+button[aria-pressed=true]{background:#194943;color:#fff;border-color:#194943}
+nav button{font-weight:550}
+nav{padding-bottom:15px;border-bottom:1px solid #d8dcd7}
+.row{margin:16px 0}
+.row label{display:flex;align-items:center;gap:7px}
+#focus{font:14px ui-monospace,monospace}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+article{min-width:0;border-radius:10px;overflow:hidden;background:#fff;border:1px solid #d8dcd7}
+article>div{padding:14px}
+article .row{margin:0;padding:13px 14px 0}
+article .row select:last-child{flex:1;min-width:0}
+.metrics{justify-content:space-between;font-variant-numeric:tabular-nums}
+small{color:#52636a;font-size:12px}
+strong{font-size:21px;display:block;letter-spacing:-.02em}
+strong.hit{color:#007469}
+pre{font:13px/1.65 ui-monospace,Menlo,monospace;overflow:auto;height:303px;background:#12242d;color:#e6edf0;margin:0;padding:10px 0}
+code{display:block;min-width:max-content;padding:0 13px}
+code b{font-weight:normal;color:#94aeba}
+code.match{background:#20554d;color:#a2ffda}
+code.match b{color:#bfdfd6}
+footer{margin-top:15px;font-size:13px;color:#475963}
+a{color:#126860;text-underline-offset:3px}
+@media(max-width:760px){section{grid-template-columns:minmax(0,1fr)}main{padding:14px}pre{height:236px;font-size:12px}nav{gap:6px}button,select{padding:6px 8px}strong{font-size:18px}}
+</style>
+<main>
+<header><div>casty <span>/</span> V8 <span>/</span> ARM64</div><button id="lang"></button></header>
+<h1></h1><p id="intro"></p>
+<nav></nav>
+<div class="row"><label><span id="what"></span><select id="focus"></select></label><label><input type="checkbox" id="only"><span id="filter"></span></label><button id="versions"></button></div>
+<section><article></article><article></article></section>
+<footer></footer>
+</main>
+<script>
+const data=__DATA__;
+const $=s=>document.querySelector(s);
+const groups=[
+ ['dense little bias aligned double','dense','aligned','rev'],
+ ['separateLoop matchMask lowBits uintIndex tableMask tableOnly','separateLoop','tableMask','sxtw'],
+ ['tableMask arrayReturn earlyReturn slotReturn','tableMask','slotReturn','stur'],
+ ['packedBE packedLE packedFlag packedDispatch','packedFlag','packedDispatch','cbnz'],
+ ['scanBytes scanView','scanBytes','scanView','ldrh'],
+ ['MaglevBytes MaglevView TurboFanBytes TurboFanView','MaglevView','TurboFanView','blr'],
+ ['sumMultiply1 sumMultiply2 sumUnsigned1 sumUnsigned2 sumSigned1 sumOffset1','sumMultiply1','sumMultiply2','fmul'],
+ ['cells walk short','cells','walk','ldrb'],
+ ['firstHit1 firstHit2 firstMixed advanceHit addHit','firstHit1','firstHit2','ldrb'],
+ ['normal noUnroll noPeel neither','normal','noUnroll','ldrb']
+];
+const ops=['rev','lsr','sxtw','ldrh','b.hs','b.lt','b.vs','stur','tbnz','ret','cbnz','orr','blr','ldrb','fmul','sbfiz'];
+const hash=location.hash.slice(1).split('/');
+let ja=hash[0]!=='en',g=[0,1,2,3,4,5,6,7,8,9].includes(+hash[1])?+hash[1]:0;
+let selected=[groups[g][1],groups[g][2]],nodes=['26','26'],op=groups[g][3];
+for(let i=0;i<2;i++){
+ if(groups[g][0].split(' ').includes(hash[i+2]))selected[i]=hash[i+2];
+ if(['24','26'].includes(hash[i+4]))nodes[i]=hash[i+4];
+}
+if(ops.includes(hash[6]))op=hash[6];
+const tr=(a,b)=>ja?a:b;
+function choices(list,val){return list.map(s=>'<option '+(val===s?'selected':'')+'>'+s+'</option>').join('')}
+function render(){
+ document.documentElement.lang=ja?'ja':'en';
+ $('#lang').textContent=tr('English','日本語');
+ const tabs=tr(['バイト順','添字の範囲','戻り値','分岐の位置','一括検索','最適化段階','再コンパイル','面積の下限','最初の入力','ループ展開'],['Byte order','Index range','Return value','Branch placement','Batched search','Compiler tiers','Recompilation','Area bound','First inputs','Loop unrolling']);
+ $('h1').textContent=tr('JavaScript を変えると、どの命令が変わるか','Which instructions change when the JavaScript changes?');
+ $('#intro').textContent=tr([
+ '各バイトを独立に加減算。読み書きの順序をそろえると、反転命令 rev は残るか。',
+ '16ビットの表を引く。符号拡張 sxtw と条件分岐 b.lt を順に比べてみよう。',
+ 'ループの出口を比較。結果の格納先を変えると、どんな書き込みが残るか。',
+ 'バイト順をどこで判定するか。反復部分の cbnz を比べる。右には分岐先の両ループを収録。',
+ '2バイトの読み込みを ldrh にまとめられるか。時間は最大15区間の判定全体。',
+ '先頭77命令を比較。getUint16 の呼び出し（blr）と ldrh に注目。時間は各段階を上限にした6回分。',
+ '戻る直前の64命令。末尾1は初回、2は再コンパイル後。乗算が sbfiz から fmul に変わる。',
+ '各セルを Buffer.compare で調べた場合と、差が見つかるまで JS で読む場合。フィードの判定1回の時間。',
+ '先頭で戻り続けた場合（firstHit1）と、初めて末尾を読んだ後の再コンパイル（firstHit2）。firstMixed は最初から両経路を通る。',
+ '同じJSの walk を比較。noUnroll は自動展開、noPeel は初回の反復の分離、neither は両方を無効にした。'
+ ],[
+ 'Each byte is independent. Do the rev instructions survive a change in byte order?',
+ 'Compare sxtw and b.lt before each 16-bit table lookup.',
+ 'Inspect the loop exit. Which stores survive a change of result representation?',
+ 'Compare cbnz inside the loops. The dispatcher includes both specialized loops.',
+ 'Can ldrh replace two byte loads? Time covers the entire decision over up to 15 windows.',
+ 'Compare the first 77 instructions. Look for the getUint16 call (blr) and ldrh. Times cover six calls under each tier cap.',
+ 'Last 64 instructions through ret. Suffix 1 is the initial compilation, 2 the next. Compare sbfiz with fmul.',
+ 'Compare Buffer.compare per cell with a JS loop stopping at the first mismatch. Time is per feed decision.',
+ 'Always returning at index zero (firstHit1) and recompilation after a late match (firstHit2). firstMixed exercises both paths early.',
+ 'Same walk source. Disable automatic unrolling (noUnroll), loop peeling (noPeel) or both (neither).'
+ ])[g];
+ $('nav').innerHTML=tabs.map((t,i)=>'<button aria-pressed="'+(i===g)+'">'+t+'</button>').join('');
+ document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{
+   g=i;selected=groups[i].slice(1,3);op=groups[i][3];render();
+ });
+ $('#focus').innerHTML=choices(ops,op);
+ $('#what').textContent=tr('命令','Instruction');
+ $('#filter').textContent=tr('一致した行だけ','Matching lines only');
+ $('#versions').textContent=tr('左の方式を 24 / 26 で比較','Compare left method on 24 / 26');
+ document.querySelectorAll('article').forEach((el,i)=>{
+   const key=selected[i]+'-'+nodes[i],d=data[key];
+   const match=line=>line.trim().split(/\s+/)[2]===op;
+   const count=d.code.filter(match).length;
+   const ms=g===2&&d.returnTime?d.returnTime:d.time;
+   el.innerHTML='<div class="row">Node <select aria-label="Node '+(i+1)+'">'+choices(['24','26'],nodes[i])+
+     '</select><select aria-label="JS '+(i+1)+'">'+choices(groups[g][0].split(' '),selected[i])+'</select></div>'+
+     '<div class="metrics"><span><small>'+op+'</small><strong class="hit">'+count+'</strong></span><span><small>'+
+     ((g===4||g===5||g>=8)?tr('掲載分','Listed size'):tr('コード長','Code size'))+'</small><strong>'+d.size+' B</strong></span><span><small>'+
+     (g===0?'512 KiB':g===3?'64 MiB + 512 B':g===8?tr('掲載命令数','Listed ops'):g===7||g===9?tr('フィード','Feed'):g===6?tr('全体 b.vs','All b.vs'):g===5?tr('判定6回','6 decisions'):g===4?tr('判定','Decision'):tr('映画の全索引','Film index'))+'</small><strong>'+(g===6||g===8?ms:ms.toFixed(g>=4?2:3)+(g>=4?' µs':' ms'))+'</strong></span></div>'+
+     '<pre tabindex="0"></pre>';
+   const [v,m]=el.querySelectorAll('select');
+   v.onchange=()=>{nodes[i]=v.value;render()};
+   m.onchange=()=>{selected[i]=m.value;render()};
+   const pre=el.querySelector('pre');
+   const anchor=g===4?'ldrb ':g===3?'ldr w':g===0?'ldr w':g===1?'ldrh ':'ret';
+   const target=g===7&&selected[i]==='cells'?d.code.findIndex((line,j)=>j>460&&line.includes('blr ')):
+      d.code.findIndex(line=>line.includes(anchor));
+   let at=0;
+   for(const [j,line] of d.code.entries()){
+     const hit=match(line);
+     if($('#only').checked&&!hit)continue;
+     const code=document.createElement('code'),b=document.createElement('b');
+     b.textContent=line.slice(0,16);
+     code.append(b,line.slice(16));if(hit)code.className='match';
+     pre.append(code);
+     if(j===target)at=pre.children.length-1;
+   }
+   if(!pre.children.length)pre.textContent=tr('  該当する命令なし','  No matching instructions');
+   if(!$('#only').checked){
+     const first=pre.querySelector('.match');
+     if(first)at=Array.prototype.indexOf.call(pre.children,first);
+     pre.scrollTop=Math.max(0,at-4)*parseFloat(getComputedStyle(pre).lineHeight);
+   }
+ });
+ $('footer').textContent=g===9?tr('Apple M1 ・ 8プロセスの中央値。フラグはプロセス全体に効くため、1か所の変更だけの時間とは限らない。','Apple M1 · Median of eight processes. The flags affect the entire process, so other code may contribute.'):g===8?tr('Apple M1 ・ TurboFan。advanceHit は分岐前に添字を進め、addHit は i++ を i = i + 1 に変更。','Apple M1 · TurboFan. advanceHit increments before branching. addHit replaces i++ with i = i + 1.'):g===7?tr('Apple M1 ・ 最後のTurboFanコード。フィードの時間は通常設定の別計測。','Apple M1 · Last TurboFan compilation. Feed timings from a separate default run.'):g===6?tr('Apple M1 ・ TurboFan。左の命令数は抜粋内、コード長と b.vs は関数全体。','Apple M1 · TurboFan. Selected opcode count covers the excerpt. Code size and b.vs cover the function.'):g===5?tr('Apple M1 ・ 時間は8プロセスの中央値。指定は最適化の上限。掲載コードは別実行で OSR を無効にして採取。','Apple M1 · Median of eight processes. The cap limits optimization across the process. Separate disassembly with OSR off.'):g>=3?tr('Apple M1 ・ 命令数は掲載範囲の静的な出現数。逆アセンブル時のみ OSR を無効化。時間は通常設定で測定。','Apple M1 · Static counts in the excerpt. OSR disabled only for disassembly. Timed with default settings.'):tr('Apple M1 ・ TurboFan 単体試験。命令数は静的な出現数。時間は別プロセスで測った中央値。初回試験は他の再生と並行。','Apple M1 · Isolated TurboFan code. Static counts and separately timed medians. Initial measurements overlapped another replay.');
+ const a=document.createElement('a');a.href=ja?'arm64.ja.md':'arm64.md';a.textContent=tr('方式・測定条件・Workerでの結果','Methods, conditions and Worker results');
+ const sampling=document.createElement('a');
+ sampling.href='sampling.html#'+(ja?'ja':'en')+'/26/bottomvideo/500';
+ sampling.textContent=tr('サンプル数と時間を比較','Compare samples with elapsed time');
+ const area=document.createElement('a');
+ area.href='area.html#'+(ja?'ja':'en')+'/'+nodes[0]+'/feed/area/1';
+ area.textContent=tr('全展開と途中展開を比較','Compare full and partial inflation');
+ $('footer').append(' ',a,' · ',sampling,' · ',area);
+ history.replaceState(null,'','#'+[ja?'ja':'en',g,...selected,...nodes,op].join('/'));
+}
+$('#focus').onchange=e=>{op=e.target.value;render()};
+$('#only').onchange=render;
+$('#versions').onclick=()=>{selected[1]=selected[0];nodes=['24','26'];render()};
+$('#lang').onclick=()=>{ja=!ja;render()};
+render();
+</script>
+</html>

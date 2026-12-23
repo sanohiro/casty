@@ -1,0 +1,14 @@
+{"scene":"ad","count":69,"samples":563,"other":30,"inflate":469,"compare":42,"idle":17,"deflate":5}
+{"scene":"ads","count":69,"samples":940,"other":24,"inflate":568,"compare":87,"deflate":241,"idle":20}
+{"scene":"animation","count":66,"samples":394,"other":11,"inflate":71,"compare":234,"deflate":72,"idle":6}
+{"scene":"article","count":69,"samples":548,"other":20,"inflate":465,"deflate":25,"compare":32,"idle":6}
+{"scene":"embedded","count":0,"samples":1808,"other":33,"inflate":1272,"compare":485,"idle":18}
+{"scene":"feed","count":33,"samples":1694,"other":28,"inflate":862,"compare":377,"idle":12,"deflate":415}
+{"scene":"film","count":0,"samples":1922,"other":32,"inflate":1842,"idle":15,"compare":33}
+{"scene":"gallery","count":0,"samples":2127,"other":43,"inflate":1791,"compare":277,"idle":16}
+{"scene":"hud","count":69,"samples":1808,"other":27,"inflate":1688,"compare":49,"idle":19,"deflate":25}
+{"scene":"pan","count":0,"samples":1927,"other":49,"inflate":1858,"idle":16,"compare":4}
+{"scene":"pause","count":36,"samples":1572,"other":30,"inflate":1278,"compare":246,"idle":14,"deflate":4}
+{"scene":"platform","count":0,"samples":269,"other":10,"inflate":58,"compare":188,"idle":13}
+{"scene":"scroll","count":0,"samples":911,"other":25,"inflate":346,"compare":533,"idle":7}
+{"scene":"sprite","count":69,"samples":113,"other":14,"inflate":61,"compare":30,"idle":3,"deflate":5}

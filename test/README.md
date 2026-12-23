@@ -151,6 +151,2443 @@ CASTY_TRACE_MOUSE=1 CASTY_TRACE_DIR="$PWD/.local-logs" ./bin/casty https://githu
 The stderr log and `casty-mouse-*.jsonl` trace are both saved in `.local-logs/`,
 which is ignored by Git. Standard output remains attached to the terminal.
 
+## Profiling JavaScript
+
+Pick a repeatable action such as scrolling a fixed page, blinking a caret
+or holding keys during animation. Record the revision, OS, CPU, Node and
+V8 versions, terminal, transport, viewport, DPR and workload. From the
+repository root, run the window in a graphics-capable terminal and quit
+with Ctrl+Q after repeating the action.
+
+```sh
+profiles=$(mktemp -d)
+echo "$profiles"
+node -p '[process.version, process.versions.v8, process.platform, process.arch]'
+node --cpu-prof --cpu-prof-dir="$profiles" bin/casty.js about:blank
+```
+
+Open the `.cpuprofile` files in DevTools Performance. Identify the process and thread before interpreting samples. A window
+profile may omit the PNG worker. See the separate worker replay below. The detached browser host and Chrome
+need separate measurements. Samples in a synchronous write can include
+blocked time. Check process CPU time alongside elapsed time.
+
+For allocation questions repeat with `--heap-prof --heap-prof-dir="$profiles"`
+in place of the CPU flags. Track RSS and external Buffer memory too.
+Use `--trace-opt --trace-deopt` on a standalone replay with captured output
+when a hot function warrants it. Trace output can corrupt a terminal stream.
+
+Compare without profiling flags. Warm up, alternate baseline and candidate
+order over several fresh processes and report the median and variability.
+Check output equivalence and input ordering. Compare small and full updates,
+CPU per frame, retained memory and p95 input latency as applicable. Confirm
+user-visible claims in a real terminal. Record regressions and untested paths.
+
+### Replaying the V8 experiments
+
+[Field notes](../docs/v8/README.md) · [日本語](../docs/v8/README.ja.md)
+
+From the repository root with Python 3 and Node 24, use two temporary
+copies of the measured revision. The inline patch is experimental.
+
+```sh
+lab=$(mktemp -d)
+mkdir "$lab/base"
+git archive b0774960215e2ded4a014acd49fe7033bfb70cd4 | tar -x -C "$lab/base"
+cp -R "$lab/base" "$lab/trial"
+git -C "$lab/trial" apply "$PWD/scripts/v8/inline.patch"
+python3 scripts/v8/tty-test.py "$lab/base" "$lab/trial" > "$lab/tty.jsonl"
+python3 scripts/v8/worker-study.py "$lab/base" "$lab/study" > "$lab/worker.jsonl"
+```
+
+Append `--no-profile` to the worker command on Node versions without
+`Worker.startCpuProfile` (including 24.1.0). The study traces both object
+layouts separately, then times three alternating pairs without tracing.
+Each uses 37 cursor positions, six reseeds and 1,980 updates, excluding
+the first 100 from timing. The Linux worker profile used Node 24.24.0.
+
+The PTY reader checks output hashes. After 16 warmups each process sends
+400 frames near 256 KiB and 200 near 1 MiB in separate runs. The sender
+simulates acknowledgements after writing. Compare medians across runs,
+excluding the slow-reader check. CPU is user plus system time per frame.
+The M1 used macOS 27.2.1 and Node 24.1.0 with five pairs. Linux x64 used
+a Xeon Platinum 8573C and Node 24.24.0 with eight pairs, pinning the
+reader and sender separately. Choose available CPU IDs on Linux.
+
+```sh
+CASTY_BENCH_CPU=1 taskset -c 0 python3 scripts/v8/tty-test.py "$lab/base" "$lab/trial" --rounds 8
+```
+
+Use the same temporary baseline for the M1 input and image experiments.
+The history variant adds a gate to the central probe. Only the last
+completed area check updates the gate. Seeding resets it.
+
+```sh
+for variant in input png history; do cp -R "$lab/base" "$lab/$variant"; done
+git -C "$lab/input" apply "$PWD/scripts/v8/input.patch"
+git -C "$lab/png" apply "$PWD/scripts/v8/png.patch"
+git -C "$lab/history" apply "$PWD/scripts/v8/png.patch" "$PWD/scripts/v8/history.patch"
+node scripts/v8/input-compare.mjs "$lab/base" "$lab/input" 10
+node scripts/v8/differential.mjs "$lab/base" "$lab/png"
+for run in 1 2 3 4 5; do
+  node scripts/v8/compare-center.mjs "$lab/base" "$lab/png"
+  node scripts/v8/compare-center.mjs "$lab/base" "$lab/png" --reverse
+done
+node scripts/v8/compare-center.mjs "$lab/base" "$lab/png" "$lab/history"
+```
+
+Fixed scenes use 1920 × 1080 Up PNGs on a 160 × 45 grid. Mixed runs
+cycle through seven images each of 1280 × 720 and 4 × 24 changes.
+After one warmup, rotate worker order over six rounds. Report the median
+of 24-frame means, checking identical patch output across all three workers.
+
+### Portable ARM64 and x64 comparison
+
+[Research plan](../docs/v8/plan.md) · [日本語](../docs/v8/plan.ja.md)
+
+**On the destination**, start at the root of the GitHub research checkout.
+Use `research/v8-x64` on Intel and `research/v8-arm64` on Apple Silicon.
+The [kit](../kit/README.md) is already tracked in both branches.
+Only Node is required. Verify the physical CPU and use a native build.
+The driver rejects detected macOS Rosetta timing runs. VM and emulator
+identification on other platforms is left to the operator. Use separate
+result directories and leave NODE_OPTIONS unset. Run one job at a time.
+
+```sh
+node -p '[require("os").cpus()[0].model,process.arch,process.version,process.versions.v8]'
+# First use x64 Node 24.1.0 on Intel.
+node kit/cross.mjs --native docs/v8/data/cross/intel-24
+node kit/cross.mjs --compare docs/v8/data/cross/m1-24 docs/v8/data/cross/intel-24
+# Switch PATH to x64 Node 26.15.1 on the same host.
+node kit/cross.mjs --native docs/v8/data/cross/intel-26
+node kit/cross.mjs --compare docs/v8/data/cross/m1-26 docs/v8/data/cross/intel-26
+```
+
+**Return results through GitHub.** Use new suffixes for reruns. Add the
+CPU, virtualization status, baseline commit, observations, regressions and
+next questions to the PR. Review the generated files for personal paths
+before publishing. For the two initial Intel runs, from the x64 branch:
+
+```sh
+git add docs/v8/data/cross/intel-24 docs/v8/data/cross/intel-26
+git diff --cached --stat
+git commit -m "Record native Intel x64 V8 comparisons on Node 24 and 26"
+git push origin research/v8-x64
+gh pr create --base research/v8 --head research/v8-x64
+```
+
+The GitHub web UI can open the same PR. After integration, merge
+`origin/research/v8` into the other working branch before its next run.
+Keep the output folders with the matching SHA256SUMS. The driver verifies
+the kit and refuses to combine different manifest identifiers. If a Node
+build differs, record it as a separate condition. Check zlib too. Compare
+baseline and trial medians in ms alongside the median paired percent
+change (negative means faster) and the count of faster pairs. Repeat the
+whole run in fresh directories to check small effects or order sensitivity.
+
+The dispatch test rotates four implementations over 12 rounds per size.
+Each batch covers 64 MiB plus one block with alternating byte order. The
+report pairs packedFlag with packedDispatch. Worker timing sends a seed
+and 23 candidates from each 24-frame scene, divides batch time by 23 and
+checks patches for deep equality. Two warmups precede eight rotations of
+base, reuseCrop and probeCrop. The four scenes change the photo once, every
+sixth, every second and every frame while moving another marker continuously.
+These are forced comparisons. Follow with [paced parser replay](#two-ads-updating-at-different-rates)
+and [real terminal checks](#end-to-end-check-in-a-real-terminal-macos) for display claims.
+
+Separate profile runs clone input buffers and visit scenes in directory
+name order. The timer transfers ownership and uses the order above.
+Use profiles to locate work, not to break down the timed batches.
+Listings disable OSR only during code inspection. The feedback example
+records deoptimizations in first after early-only or mixed hits.
+Use `node kit/cross.mjs --code-only inspection` for translated builds.
+This saves code and deopt reasons and produces no timing table.
+
+**To rebuild the kit**, start at the repository root with Python 3,
+installed casty dependencies, the Git object for b077496, a headless
+shell and the [MDN clip and checksum](#screen-change-replay).
+Use a fresh shell with CASTY_TEST_HEADLESS_SHELL set as in
+[Live Chrome comparison](#live-chrome-comparison). Reuse the original
+`$bench/cadence` if available. Only capture once for both machines.
+
+```sh
+# Skip capture when reusing the original inputs.
+CADENCE=1 node scripts/v8/scenes.mjs "$bench/cadence" "$bench/flower.webm"
+python3 scripts/v8/portable-crops.py "$bench/cadence" "$bench/kit"
+diff -u docs/v8/data/cross/SHA256SUMS "$bench/kit/SHA256SUMS"
+```
+
+The kit contains 96 PNGs rendered on a canvas using a still from the
+CC0 flower clip, worker sources, Node scripts and the license. No browser
+profile is needed. If regenerated PNGs or sources differ, make a new
+reference run on the first machine and transfer the same kit to the
+second. To use a kit directly, replace `kit/` in the commands above
+with the path to that directory. The research branches include
+the field notes, archived runs and experiment sources.
+
+### Live Chrome comparison
+
+Run from the repository root after installing dependencies. Use a managed
+Headless Shell path, Python 3 and FFmpeg with libvpx. The runner extracts
+the pinned revision to a temporary directory, applies only the PNG variants
+and counts worker events with shared counters. It rotates execution order
+and launches a fresh Chrome process per run with a temporary profile per
+variant. No current browsing data or interactive terminal is required.
+
+```sh
+export CASTY_TEST_HEADLESS_SHELL="$HOME/.casty/browsers/chrome-headless-shell-159.0.8154.112/chrome-headless-shell"
+clips=$(mktemp -d)
+ffmpeg -f lavfi -i 'mandelbrot=size=1280x720:rate=24' -t 4 -pix_fmt yuv420p \
+  -c:v libvpx -deadline realtime -cpu-used 6 -b:v 3M "$clips/clip.webm"
+python3 scripts/v8/live.py "$clips/clip.webm" 3 > "$clips/live.jsonl"
+ffmpeg -f lavfi -i 'testsrc2=size=1280x720:rate=24,noise=alls=50:allf=t+u' \
+  -t 4 -pix_fmt yuv420p -c:v libvpx -deadline realtime -cpu-used 6 -b:v 16M "$clips/noise.webm"
+python3 scripts/v8/live.py "$clips/noise.webm" 1 --control
+```
+
+Use 1920 × 1080 at DPR 1 with 160 × 45 cells. Chrome plays a centered
+1280 × 720 VP8 clip. After 350 ms of warmup per scene, measure three
+seconds of playback, 40 letters 70 ms apart and 40 wheel reports 45 ms
+apart. Include a further 180 ms per scene. Keep deduplication, backoff
+and file writes active. Suppress terminal commands and simulate a reply
+after 12 ms. CPU includes Node and its worker, excluding Chrome.
+
+For typing the page encodes the text length in the first pixel. After
+timing, read that marker from the source PNG associated with each output.
+Measure from input injection to the first output incorporating the letter.
+This excludes terminal decoding and display. The marker adds a second
+changed region. The control checks whether a noisy video can trigger the
+probe. It does not compare performance across variants.
+
+### Screen change replay
+
+Capture once with the shell selected above. The [MDN flower clip](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm)
+used here has SHA-256 `c6f8a348953395598a9a73b9bab1676436410797bce9f398f4be1531d6e76dda`.
+The replay needs approximately 200 MiB for captured frames.
+
+```sh
+bench=$(mktemp -d)
+curl -fL https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm -o "$bench/flower.webm"
+mkdir "$bench/frames"
+node scripts/v8/scenes.mjs "$bench/frames" "$bench/flower.webm"
+python3 scripts/v8/live.py "$bench/frames" 3 --replay > "$bench/replay.jsonl"
+node scripts/v8/check-scenes.mjs "$bench/frames" "$lab/base"
+node scripts/v8/check-scenes.mjs "$bench/frames" "$lab/png"
+```
+
+The last two commands use the temporary checkouts from the V8 replay above.
+They force every pair through a worker separately from timing. Reconstruct
+each patch result from the current full base, compare RGB bytes with the
+source frame, and check returned buffers for full updates.
+
+Each sequence uses 24 Chrome screenshots at 1280 × 720. The sender
+receives them at 24 Hz on a 128 × 40 grid with simulated 12 ms file
+acknowledgements. Reset the frame cache between sequences. Mark only root
+scroll frames as moved. The feed simulates a scrolling inner region.
+The two pause phases last 12 frames each. The animation repeats each
+position twice and the article moves its underline every fourth frame.
+
+The baseline is b077496. The png variant adds the central probe.
+The adaptive variant independently modifies file transport. After a
+full reply taking at least 5 ms, try smaller PNGs (8 KiB of Base64
+instead of 32 KiB). During backoff after a failed comparison, look at
+64 characters at each quarter boundary. A new match can trigger one
+early exact comparison. These are compressed stream offsets, not screen
+coordinates. Neither change bypasses the exact comparison.
+
+Each record includes output count, first patch index (zero-based, −1
+if absent), patch count, worker counters, process CPU time in ms and
+frame arrival to output times in ms. Multiply bytes by 0.75 for approximate
+PNG payload excluding protocol overhead. Check output counts alongside
+bytes since frames can be skipped. The sender measures neither Chrome
+capture nor terminal decoding. Results include startup costs and apply
+to this pacing, fixture, viewport and transport only.
+
+M1, Node 24.1.0, Headless Shell 159.0.8154.112. Each cell reports
+**PNG KiB / sender CPU ms / patch count**, medians of three runs.
+[Raw records](../docs/v8/data/m1-scenes.jsonl) include output counts.
+Both worker implementations passed 322 offline checks each, including
+160 reconstructed patch results each. This checks the images separately
+from scheduling. In particular, the adaptive gallery run sometimes
+sent fewer frames, so its lower total does not imply better compression.
+
+| Scene | Baseline | Central probe | Adaptive |
+|---|---:|---:|---:|
+| film | 24017 / 140 / 0 | 24017 / 159 / 0 | 24017 / 154 / 0 |
+| embedded | 19207 / 133 / 0 | 19207 / 133 / 0 | 19207 / 137 / 0 |
+| pause | 15072 / 156 / 5 | 16668 / 141 / 3 | 14263 / 172 / 6 |
+| animation | 265 / 158 / 5 | 265 / 155 / 5 | 265 / 171 / 5 |
+| platform | 518 / 41 / 0 | 518 / 44 / 0 | 518 / 65 / 0 |
+| sprite | 519 / 40 / 0 | 519 / 41 / 0 | 28 / 99 / 23 |
+| pan | 21876 / 126 / 0 | 21876 / 132 / 0 | 21876 / 130 / 0 |
+| hud | 10949 / 187 / 12 | 16373 / 186 / 6 | 16373 / 184 / 6 |
+| gallery | 23737 / 146 / 0 | 23737 / 146 / 0 | 22747 / 186 / 0 |
+| article | 431 / 68 / 5 | 431 / 72 / 5 | 431 / 67 / 5 |
+| scroll | 7672 / 49 / 0 | 7672 / 54 / 0 | 7672 / 51 / 0 |
+| feed | 13844 / 144 / 3 | 13844 / 148 / 3 | 13844 / 173 / 3 |
+| ad | 423 / 240 / 23 | 423 / 260 / 23 | 423 / 260 / 23 |
+| ads | 5807 / 276 / 13 | 1733 / 392 / 23 | 3770 / 345 / 18 |
+
+Film and embedded play live-action footage full screen and in an article.
+Pause switches from embedded video to a moving rectangle. Platform and
+sprite use the same flat art with and without background motion. Pan
+moves a photo, HUD adds two moving elements to a fixed photo, and gallery
+pans only the inset. Feed scrolls then holds with video playing. Ad and
+ads vary one or two independent regions alongside static text.
+
+### V8 profiles and retry experiments
+
+Use the frames from the screen change replay above. Run the CPU profile
+separately. An inspector session inside the worker enables the CPU profiler
+with a requested sampling interval of 250 µs. For each scene, warm up once
+then run three passes through all 23 candidates with a new seed per pass.
+Even duplicates and scroll frames go to the worker here. Classify V8 stacks
+containing processChunkSync by decode or crop before grouping the remaining
+compare, idle and other samples. The [M1 profiles](../docs/v8/data/worker-m1/)
+replace the checkout path with /casty. The profile totals include idle time.
+
+```sh
+node scripts/v8/profile-scenes.mjs "$bench/frames" "$bench/profiles" > "$bench/profile.jsonl"
+python3 scripts/v8/report.py "$bench/profile.jsonl"
+python3 scripts/v8/live.py "$bench/frames" 3 --replay --retry > "$bench/retry.jsonl"
+export SCENES=film,pan,embedded,hud,pause,feed,gallery
+HZ=30 python3 scripts/v8/live.py "$bench/frames" 3 --replay --bounded > "$bench/bounded.jsonl"
+HZ=18 ACK_MS=22 python3 scripts/v8/live.py "$bench/frames" 3 --replay --bounded > "$bench/bounded18.jsonl"
+SCENES=film,embedded,pause,pan REPEATS=4 python3 scripts/v8/live.py "$bench/frames" 2 --replay --bounded > "$bench/long.jsonl"
+unset SCENES
+python3 scripts/v8/report.py "$bench/retry.jsonl"
+```
+
+Replay defaults to 24 Hz and 12 ms per simulated acknowledgement. The
+retry variant can defer the first retry by up to 500 ms. It rechecks early
+on newly matching compressed spans or three successive PNG length changes
+below 0.1%. Early keeps the original deadline. Bounded uses only the spans
+to trigger an early check and two small length changes to cancel a deferral.
+All three use the existing exact comparison for patches. Counts include
+seed inflations. inflateUs sums elapsed time around inflateSync, including
+allocation and any scheduling delay. CPU is measured separately. First is
+the zero-based index of the first patch, or −1 for no patch. Compare runs
+individually when some runs have no patches.
+
+For the isolated Up loop, extract clean copies of b077496. Use the same
+commands with both Node 24.1.0 and 26.15.1 on PATH. The first loop compares
+four-byte arithmetic, manual unrolling and an index change. The second
+compares two variants that retain the scalar loop under 128 bytes. Hybrid
+skips equal words. Dense always adds them.
+
+```sh
+for v in base word lanes plain hybrid dense; do
+  mkdir "$bench/$v"
+  git archive b077496 lib package.json | tar -x -C "$bench/$v"
+  if [ "$v" != base ]; then git -C "$bench/$v" apply "$PWD/scripts/v8/$v.patch"; fi
+done
+node scripts/v8/compare-loop.mjs "$bench/frames" "$bench/base" "$bench/word" "$bench/lanes" "$bench/plain" > "$bench/loops.jsonl"
+node scripts/v8/compare-loop.mjs "$bench/frames" "$bench/base" "$bench/hybrid" "$bench/dense" > "$bench/hybrid.jsonl"
+node scripts/v8/roundtrip.mjs "$bench/frames" "$bench/base" "$bench/hybrid" "$bench/dense" > "$bench/roundtrip.jsonl"
+python3 scripts/v8/report.py "$bench/roundtrip.jsonl"
+for v in hybrid dense; do
+  node scripts/v8/differential.mjs "$bench/base" "$bench/$v"
+  node scripts/v8/check-scenes.mjs "$bench/frames" "$bench/$v"
+done
+```
+
+The loop reuses eight decoded frames. Measure seven comparisons against
+the first, rotating variant order across four warmups and twelve batches.
+The round trip includes a new seed, seven transferred images, inflation,
+comparison, any crop compression and replies. Use two warmups and eight
+batches. Each timing is the mean per candidate. Both harnesses check patch
+equality outside the timer. Counts of faster batches are paired by batch
+index, not independent process launches. The optional up-test.patch adds
+wide cancellation cases to test/kitty.test.js in a full checkout.
+
+Use the same checkouts to isolate the branch skipping equal 32-bit
+words and to compare real scheduling against the dense worker.
+
+```sh
+node scripts/v8/block-density.mjs "$bench/dense" "$bench/hybrid" > "$bench/density.jsonl"
+node --trace-opt --trace-deopt --trace-file-names scripts/v8/roundtrip.mjs "$bench/frames" "$bench/base" "$bench/hybrid" "$bench/dense" > "$bench/v8.log"
+SCENES=animation,embedded,feed,ad,ads,platform python3 scripts/v8/live.py "$bench/frames" 4 --replay --dense > "$bench/dense-paced.jsonl"
+SCENES=animation,embedded REPEATS=4 python3 scripts/v8/live.py "$bench/frames" 3 --replay --dense > "$bench/dense-long.jsonl"
+SCENES=animation,embedded python3 scripts/v8/live.py "$bench/frames" 1 --replay --dense --jit > "$bench/jit.log"
+```
+
+Density tests use 1,024 blocks of 512 bytes. In each word flip all four
+bytes with the specified probability. Check the resulting sums against
+scalar arithmetic. Alternate order for eight warmups and twelve timed
+batches. Trace runs are separate from timing. The M1 measurements use
+Node 24.1.0 unless the file name ends in 26 (Node 26.15.1). With dense
+and up-test applied to a temporary checkout, both versions passed 66
+tests in test/kitty.test.js with 13 skips each. The two final worker
+prototypes each matched the baseline in 10,000 differential cases and
+passed all 322 offline scene checks including 160 reconstructed crops.
+
+### Exact PNG recurrence and precomputed worker inputs
+
+Use the 1280 × 720 scene directory and headless shell above. Run from the
+repository root. The harness extracts b077496 into temporary directories.
+All six cache variants use file transport and check the complete PNG
+against the current full image or a previous candidate for that base.
+A short tag alone never authorizes a hit. The 4 MiB budget counts keys
+and crop payloads. It excludes metadata, transient copies and the sender's
+existing caches. These experiments do not enable a feature in casty.
+
+```sh
+python3 scripts/v8/live.py . 3 --live-cycles > "$bench/livecycles.jsonl"
+python3 scripts/v8/live.py . 3 --live-cycles --gate --mixed > "$bench/mixed.jsonl"
+python3 scripts/v8/live.py . 3 --live-cycles --mixed --window > "$bench/window.jsonl"
+python3 scripts/v8/live.py "$bench/frames" 1 --replay --check-cache --window > "$bench/window-check.jsonl"
+# Use Node 26.15.1 for this run, then return to 24.1.0.
+python3 scripts/v8/live.py . 3 --live-cycles --gate > "$bench/gate26.jsonl"
+ACK_MS=22 python3 scripts/v8/live.py "$bench/frames" 3 --replay --cycles > "$bench/cycles.jsonl"
+ACK_MS=22 SCENES=ad3,ad6,ad8,ad12,ad24,ads3,hud4 python3 scripts/v8/live.py "$bench/frames" 3 --replay --prefix > "$bench/prefix.jsonl"
+ACK_MS=22 SCENES=ad8,ad12,ad24,hud4 python3 scripts/v8/live.py "$bench/frames" 3 --replay --binary > "$bench/binary.jsonl"
+python3 scripts/v8/live.py "$bench/frames" 1 --replay --check-cache > "$bench/verified.jsonl"
+python3 scripts/v8/live.py "$bench/frames" 3 --memory > "$bench/memory.jsonl"
+PROFILE_DIR="$bench/cpu" ACK_MS=22 SCENES=ad4,ad8,ad12,ad24,hud4 python3 scripts/v8/live.py "$bench/frames" 1 --replay --prefix --profile > "$bench/profile-cycles.jsonl"
+python3 scripts/v8/inflate-bound.py "$bench/frames" > "$bench/oracle.jsonl"
+python3 scripts/v8/report.py "$bench/oracle.jsonl"
+```
+
+[Raw runs and main-thread profiles](../docs/v8/data/cycles/). Local paths in
+the profiles are shortened. Inspect Worker profiles separately. The live
+page advances every 80 ms for 2.6 s with simulated 12 ms replies. Mixed
+cases increment an independent label every 4, 8 or 16 steps. Replay reads
+fresh strings for 24 inputs at 24 Hz. The numeric suffix gives the period.
+Report medians across three rotating runs and compare output counts and
+bytes before interpreting CPU time. CPU includes Node's Worker and excludes
+Chrome and the terminal. PNG KiB estimates use 0.75 times Base64 length.
+
+- `recent` stores eight whole strings at most. `admit` waits for a repeated
+  signature before storing a non-base image.
+- `prefix` pins the base and shares its matching 64 Ki-character blocks
+  with up to 15 other keys. `predict` waits for a repeated tag after three
+  entries. `binary` stores compressed bytes with 48 KiB prefix blocks.
+- `--window` runs a separate predict variant with four initial entries and
+  eight admissions after an exact hit. Compare counts across these separate
+  runs. Their CPU samples were not interleaved with the baseline.
+- `--check-cache` interprets Kitty file and deletion commands and checks
+  the composited RGB buffer after each send, including scroll and resize.
+- `--memory` isolates keys without crops. It compares heapUsed + external
+  before and after clearing them, with three GC turns per reading. Only
+  this test enables explicit GC. The sliced control keeps substring views.
+- `inflate-bound.py` measures the original Worker, copied pre-inflated rows,
+  borrowed rows, a precomputed output plan, then borrowed rows plus the plan.
+  Repeat with Node 26 for oracle26. Eight images occupy 21.1 MiB of filtered
+  scanlines per preloaded Worker. Each batch times one seed and seven forced
+  comparisons divided by seven. Discard two warmups and rotate eight batches.
+  Compare every returned crop and byte against the other modes. The plan
+  uses baseline cell rectangles and full-frame decisions from warmup.
+  PNG parsing, input transfers and crop encoding remain timed. Preparation
+  and any cost to get such information from Chrome are excluded.
+
+### Restarting PNG inflation at a shared block boundary
+
+Use the same shell, flower clip and 14-scene corpus as above. The test uses
+trusted fixture PNGs only. Run with Node 24.1.0 and repeat the Worker comparison
+under 26.15.1. [Raw samples and V8 profiles](../docs/v8/data/restart/).
+
+```sh
+node --test scripts/v8/restart-test.mjs
+node scripts/v8/check-restart.mjs "$bench/frames"
+python3 scripts/v8/restart.py "$bench/restart"
+r="$bench/restart"
+node scripts/v8/check-scenes.mjs "$bench/frames" "$r/restart"
+BATCH_FRAMES=24 SCENES=ad,ads,gallery,embedded,film,hud node scripts/v8/roundtrip.mjs "$bench/frames" "$r/base" "$r/restart" "$r/late" > "$bench/restart24.jsonl"
+SCENES=ad,ads,gallery PROFILE_WORKER="$r/restart/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/frames" "$bench/profiles-restart" > "$bench/resprof.jsonl"
+mkdir "$bench/tiles"
+TILES=1 node scripts/v8/scenes.mjs "$bench/tiles" "$bench/flower.webm"
+node scripts/v8/check-restart.mjs "$bench/tiles"
+node scripts/v8/check-scenes.mjs "$bench/tiles" "$r/deferred"
+BATCH_FRAMES=24 SCENES=tile40,tile160,tile250,tile340,tile460,tile580 node scripts/v8/roundtrip.mjs "$bench/tiles" "$r/base" "$r/restart" "$r/gate" "$r/probe" > "$bench/tiles.jsonl"
+BATCH_FRAMES=24 SCENES=ad,ads,gallery,embedded node scripts/v8/roundtrip.mjs "$bench/frames" "$r/base" "$r/deferred" "$r/lazy" > "$bench/lazy-worker.jsonl"
+for mode in --restart '--restart --select' --deferred --lazy; do
+  hz=24
+  if [ "$mode" = --lazy ]; then hz=18; fi
+  HZ=$hz ACK_MS=22 SCENES=ad,ads,gallery,embedded python3 scripts/v8/live.py "$bench/frames" 3 --replay $mode
+done
+python3 scripts/v8/report.py "$bench/tiles.jsonl"
+```
+
+The first IDAT stream is indexed only after full inflation succeeds. The
+experiment reads DEFLATE symbols to count output bytes at block boundaries.
+A restart requires an exact comparison through the last shared compressed
+byte. It uses up to 32 KiB of previously decoded bytes as a dictionary.
+An empty dynamic block preserves bit alignment for later stored blocks.
+The test constructs a zlib header and derives the remaining Adler-32 from
+the full checksum and known prefix. Tests include all eight alignments,
+stored and compressed blocks, a changed early byte and corrupted trailers.
+The JS indexer assumes a valid stream and has no production resource policy.
+
+The tile suffix gives the first moving row. Forced tests include one seed
+and 23 comparisons divided by 23, two warmups and eight rotating batches.
+Check all returned patch bytes. Restart uses 64 KiB prefix steps and late
+uses 192 KiB. Gate first requires a successful patch and checks four bytes
+one quarter into the shorter stream. Probe pays for detection without
+building the index. Deferred prepares the index after posting the first
+qualifying crop below the top quarter. Lazy retains the original seed
+string and only extracts IDAT after a successful crop.
+
+Paced files in command order are respace, select, deferred and lazy.
+Inflation count includes suffix calls. In deferred and lazy, hits counts
+suffix calls. The timed decode interval includes inline index work and
+copies. Deferred work after posting is reflected in process CPU. Compare
+outputs and payloads within each run before interpreting timing differences.
+The 18 Hz run is a separate workload. No terminal timings were measured.
+
+### Crop compression and CDP clips
+
+Use the full scene corpus and Chrome shell above. [Raw results](../docs/v8/data/codecs/).
+The codec tests use each original crop's filtered scanlines. Codec order
+rotates for nine measured batches after two warmups. Report the median
+microseconds per crop and total compressed body bytes relative to level 1.
+Each body is verified by inflating it. The adaptive trial samples at most
+127 positions in crops of at least 64 KiB. If 32 sampled byte pairs match
+their neighbors three bytes earlier it keeps the default encoder.
+This rule never determines image equality.
+
+```sh
+mkdir "$bench/holdout" "$bench/cliptest"
+CROPS=1 node scripts/v8/scenes.mjs "$bench/holdout" "$bench/flower.webm"
+node scripts/v8/crop-codecs.mjs "$bench/frames" > "$bench/codecs24.jsonl"
+AUTO=1 node scripts/v8/crop-codecs.mjs "$bench/frames" > "$bench/auto24.jsonl"
+setlist=mini,topvideo,bottomvideo,ticker,spectrum,reader,texture
+SCENES=$setlist node scripts/v8/crop-codecs.mjs "$bench/holdout" > "$bench/crop-new.jsonl"
+AUTO=1 SCENES=$setlist node scripts/v8/crop-codecs.mjs "$bench/holdout" > "$bench/auto-new.jsonl"
+r="$bench/restart"
+python3 scripts/v8/restart.py "$r"
+for v in rle huffman combined; do
+  node scripts/v8/check-scenes.mjs "$bench/holdout" "$r/$v"
+done
+setlist=mini,topvideo,bottomvideo,ticker,spectrum,texture
+CHECK_RGB=1 SCENES=$setlist node scripts/v8/roundtrip.mjs "$bench/holdout" "$r/base" "$r/rle" "$r/huffman" "$r/combined" > "$bench/codec-worker.jsonl"
+CHECK_RGB=1 SCENES=ads,ad,animation,hud node scripts/v8/roundtrip.mjs "$bench/frames" "$r/base" "$r/rle" "$r/huffman" "$r/combined" > "$bench/codec-control.jsonl"
+HZ=18 ACK_MS=22 SCENES=$setlist python3 scripts/v8/live.py "$bench/holdout" 3 --replay --codec > "$bench/codec-paced.jsonl"
+CLIPS=1 node scripts/v8/scenes.mjs "$bench/cliptest" "$bench/flower.webm" > "$bench/clips.jsonl"
+CLIPS=1 PARALLEL_CLIPS=1 node scripts/v8/scenes.mjs "$bench/cliptest" "$bench/flower.webm" > "$bench/parallel-clips.jsonl"
+```
+
+Repeat the original nine-codec sweep under Node 26 for codecs26. Some
+initial crop-new measurements overlapped another capture experiment.
+Use the separate adaptive, Worker and paced trials to check the direction.
+Worker order is baseline, adaptive RLE, adaptive Huffman-only, and adaptive
+Huffman-only plus lazy restart. Decode crops after timing to compare RGB
+and placement. Check the number of patches, outputs and bytes for each
+paced run. A cheaper patch can change backoff and increase total work.
+
+The clip test holds a canvas still between updates. Alternate screenshot
+order, starting a new capture for each plan. Compare RGB reconstructed
+over the original frame with the full screenshot. Parallel submits both
+requests together. Elapsed capture time includes CDP delivery. It excludes
+verification and the cost of discovering rectangles. A live moving page
+may change between calls. The single crop for ticker deliberately ignores
+the second update as a negative control.
+
+### Detecting transitions and measuring receiver work
+
+The [motion experiments](../docs/v8/data/motion/) compare three file
+policies. Base uses the normal backoff. Quiet and bitmatch defer a new
+comparison for up to 1.5 s after a failed crop on a large frame. Quiet
+allows an early comparison after two size deltas under 0.025%. Bitmatch
+also requires an exact 16-byte span around 35%, 50% or 20% of the Base64
+input after decoding a small neighborhood and checking eight bit offsets.
+A miss sends the full image. No visual update is discarded on this evidence.
+The standalone search timer tests two positions. The policy can try three.
+A new scene pans a photo for 12 frames then animates a small marker near
+the top (score) or bottom (settle).
+
+```sh
+mkdir "$bench/transitions" "$bench/motion"
+TRANSITIONS=1 node scripts/v8/scenes.mjs "$bench/transitions" "$bench/flower.webm"
+node scripts/v8/probe-study.mjs "$bench/frames" "$bench/holdout" > "$bench/motion.jsonl"
+node scripts/v8/probe-study.mjs "$bench/transitions" > "$bench/transitions.jsonl"
+for scene in film embedded pan gallery pause feed hud; do
+  ln -s "$bench/frames/$scene" "$bench/motion/$scene"
+done
+for scene in score settle; do
+  ln -s "$bench/transitions/$scene" "$bench/motion/$scene"
+done
+HZ=18 ACK_MS=28 python3 scripts/v8/live.py "$bench/motion" 3 --replay --motion > "$bench/motion-fixed.jsonl"
+```
+
+The [receiver experiments](../docs/v8/data/kitty/) use kitty 0.45.0 on
+macOS. The following commands depend on its bundled Python modules.
+Use a private temporary directory and synthetic fixtures. Only the local
+lab generates and reads the manifests. For each forced plan we preload
+the files and time the PNG decoder in eight rotating batches after two
+warmups. Verify the composited RGBA frame for every crop plan first.
+
+```sh
+export KITTY_BIN=/Applications/kitty.app/Contents/MacOS/kitty
+export PNG_PLANS="$bench/plans"
+r="$bench/restart"
+SCENES=ad,ads,animation,hud,pause,film node scripts/v8/export-crops.mjs "$bench/frames" "$r" "$PNG_PLANS"
+SCENES=mini,topvideo,bottomvideo,ticker,spectrum,texture,reader node scripts/v8/export-crops.mjs "$bench/holdout" "$r" "$PNG_PLANS"
+SCENES=settle,score node scripts/v8/export-crops.mjs "$bench/transitions" "$r" "$PNG_PLANS"
+"$KITTY_BIN" +runpy 'import runpy; runpy.run_path("scripts/v8/kitty-decode.py")' > "$bench/kitty-decode.jsonl"
+HZ=18 SCENES=film,pause,score,settle,pan python3 scripts/v8/live.py "$bench/motion" 3 --replay --motion --decode > "$bench/receiver-motion.jsonl"
+HZ=18 SCENES=mini,topvideo,bottomvideo,ticker python3 scripts/v8/live.py "$bench/holdout" 4 --replay --receiver > "$bench/receiver-clips.jsonl"
+```
+
+Paced tests use a new kitty subprocess and acknowledge each update after
+reading and decoding its files. With `--parser`, feed casty's original VT
+commands to a headless kitty test screen instead. With `--pixels`, read
+back each transmitted image from the graphics manager, convert RGB to
+opaque RGBA, track placements and deletions and compare every reconstructed
+frame with the input. This extra validation is excluded from timed runs.
+A test screen does not measure GPU upload, compositing, display or input lag.
+
+```sh
+HZ=10 SCENES=ad python3 scripts/v8/live.py "$bench/frames" 1 --replay --raw --decode --parser --pixels > "$bench/parser-check.jsonl"
+HZ=10 SCENES=mini,texture,ticker python3 scripts/v8/live.py "$bench/holdout" 1 --replay --raw --decode --parser --pixels > "$bench/parser-checked.jsonl"
+HZ=18 SCENES=mini,texture,ticker,reader python3 scripts/v8/live.py "$bench/holdout" 4 --replay --raw --decode --parser > "$bench/parser-raw.jsonl"
+HZ=18 SCENES=ad,ads,hud python3 scripts/v8/live.py "$bench/frames" 4 --replay --raw --decode --parser > "$bench/parser-control.jsonl"
+python3 scripts/v8/report.py "$bench/parser-raw.jsonl"
+```
+
+Raw variants retain PNG for the full base. Tiny permits 32 KiB of RGB per
+update. Stored uses level 0 PNG and rgb uses Kitty format 24, each capped
+at 256 KiB of raw color and 75% of the existing crop budget. File mode only.
+The control run overlapped another benchmark. Treat its CPU times as exploratory.
+Use payload size for the KiB column with raw data. The estimate can include
+up to two bytes of Base64 padding per image. CPU totals add Node process CPU
+and receiver CPU inside the file/decoder or parser call, excluding the control
+pipe at the receiver. p50 and p95 run from submission to receipt of the
+decoder or parser reply. The report takes medians of per-run values. A
+single frame can change p95 in short samples. Compare within a run group
+because simulation and receiver modes use different timing instrumentation.
+
+### RGB representation, startup and whole-frame controls
+
+Reuse the preceding fixture directories and KITTY_BIN. [Raw data](../docs/v8/data/kitty/).
+The choose variant checks 128 positions in candidate scanlines, avoiding
+raw transfer for small crops and repeated horizontal patterns. Direct
+reconstructs the selected RGB crops without packing intermediate PNG rows.
+These runs compare baseline, raw, choose and direct. The checks read back
+kitty's stored pixels before the next frame.
+
+```sh
+setlist=mini,ticker,texture,spectrum
+HZ=10 SCENES=$setlist python3 scripts/v8/live.py "$bench/holdout" 1 --replay --choose --decode --parser --pixels > "$bench/choose-check.jsonl"
+HZ=24 SCENES=$setlist python3 scripts/v8/live.py "$bench/holdout" 4 --replay --choose --decode --parser > "$bench/choose.jsonl"
+setlist=film,pan,pause,score,settle,hud
+HZ=18 SCENES=$setlist python3 scripts/v8/live.py "$bench/motion" 3 --replay --cold --decode --parser > "$bench/cold-clean.jsonl"
+HZ=18 REPEATS=4 SCENES=film,score python3 scripts/v8/live.py "$bench/motion" 3 --replay --cold --decode --parser > "$bench/parser-long.jsonl"
+HZ=18 SCENES=film,pan,score,hud,pause python3 scripts/v8/live.py "$bench/motion" 3 --replay --first-use --independent --decode --parser > "$bench/independent-fixed.jsonl"
+```
+
+Delayed and cold wait up to 750 and 1500 ms respectively to create a Worker
+on a large local stream (at least 768 KiB Base64). A small size delta plus
+a matching bit span or four consecutive small deltas can trigger it early.
+A cache reset can keep a live Worker. The long test repeats 24 inputs four
+times, resetting the frame cache between film and score. In the independent
+test each scene starts without a Worker. Warm creates the Worker immediately
+but delays sending a seed. It can send the prior base with the first comparison.
+
+The isolated full-frame control uses alternate image IDs, local files and
+one reply at a time. It bypasses scheduling and crop selection. The PNG
+case sends the original image. Bytes and words inflate in a Worker, then
+restore Up-filtered RGB by adding either one or four bytes at a time,
+keeping carries out of neighboring channels. Output is 24-bit opaque RGB.
+These experiments assume 1280 × 720 Chrome PNGs with None or Up filters
+and a little-endian host. Each of six timed batches follows two warmups,
+rotating the order of three modes. Times are per frame, averaged over
+eight images in a batch. Repeat with Node 26.15.1 and optionally WHOLE_SHM=1
+on macOS with the existing optional Koffi package. Only the shared memory
+transport needs the native binding. The codec uses JS and Node built-ins.
+
+```sh
+setlist=film,pan,ad,animation
+SCENES=$setlist KITTY_PIXELS=1 node scripts/v8/whole.mjs "$bench/frames" > "$bench/whole-checked.jsonl"
+SCENES=$setlist node scripts/v8/whole.mjs "$bench/frames" > "$bench/whole24.jsonl"
+SCENES=$setlist WHOLE_SHM=1 KITTY_PIXELS=1 node scripts/v8/whole.mjs "$bench/frames" > "$bench/shm-checked.jsonl"
+SCENES=$setlist WHOLE_SHM=1 node scripts/v8/whole.mjs "$bench/frames" > "$bench/shm24.jsonl"
+node scripts/v8/profile-whole.mjs "$bench/frames" "$bench/whole-profiles" > "$bench/whole-loop.jsonl"
+node --trace-opt --trace-deopt --trace-file-names scripts/v8/profile-whole.mjs "$bench/frames" > "$bench/whole-jit.log"
+```
+
+### Full-frame queue, transport and live input
+
+Run the reconstruction microbenchmark with both Node versions. It checks
+against bytewise reconstruction before warming up for four batches and
+timing 12 rotating batches of eight images. The paths in order are the
+original word loop, indirect row function, indirect row function with
+a seven-bit mask and the inline loop with that mask.
+
+```sh
+node scripts/v8/expand-study.mjs "$bench/frames" > "$bench/expand24.jsonl"
+node --trace-opt --trace-deopt --trace-file-names scripts/v8/expand-study.mjs "$bench/frames" > "$bench/expand-jit.log"
+mkdir -p "$bench/full"
+for s in film pan ad ads hud; do ln -s "$bench/frames/$s" "$bench/full/$s"; done
+for s in mini ticker; do ln -s "$bench/holdout/$s" "$bench/full/$s"; done
+ln -s "$bench/transitions/score" "$bench/full/score"
+for transport in file shm; do
+  extra=""
+  list=film,pan,ad,ads,hud,score,mini,ticker
+  if test "$transport" = shm; then
+    extra=--shm
+    list=film,pan,ad,score,mini,ticker
+  fi
+  opts="--full-rgb --decode --parser $extra"
+  HZ=9 SCENES=film,score,mini python3 scripts/v8/live.py "$bench/full" 1 --replay $opts --pixels > "$bench/$transport-check.jsonl"
+  HZ=24 SCENES=$list python3 scripts/v8/live.py "$bench/full" 3 --replay $opts > "$bench/$transport-paced.jsonl"
+  HZ=50 SCENES=film,pan,score,mini python3 scripts/v8/live.py "$bench/full" 3 --replay $opts > "$bench/${transport}50.jsonl"
+  python3 scripts/v8/live.py "$bench/flower.webm" 3 --stream $opts > "$bench/stream-$transport.jsonl"
+done
+```
+
+Published file-check, file-paced and file50 results use the names full-check,
+full24 and full50. Use an absolute bench path. The shm test simulates an
+OK for the initial transport probe only. The sender subsequently writes
+POSIX shared memory and kitty consumes the commands. Skip this case without
+the optional macOS binding. Pixel checks read back the images and composite
+the visible placements separately from the timing runs. Allow up to 900 ms
+for the final replay reply. Reject runs missing the last frame or a reply.
+
+Fullrgb and mixedrgb bypass fast output and cooldown for local PNGs with
+256 KiB to under 2 MiB of Base64. An eligible comparison miss with a
+transferred input and width divisible by four can send RGB even outside
+that range. Fullrgb leaves crop encoding alone. Mixedrgb uses the direct
+RGB crop variant. The larger payload affects both latency and backoff.
+
+Stream starts a fresh headless shell per variant and plays the local clip
+at 1280 × 720 then 480 × 270, with a 600 ms settling period per size.
+Each 2.7 s measurement injects 12 CDP pointer moves 200 ms apart.
+A 12 × 12 marker encodes the pointer position in its red channel. After
+the timed window read the first pixel of each submitted source PNG and
+match it to the timestamp of the parser reply. Input latency ends at
+the first reply covering that move or a later one. This includes browser
+capture and scheduling but excludes physical input, GPU and display.
+The per-frame reply metric starts at the casty callback. Count callbacks
+and outputs separately. CPU excludes Chrome. Background activity, clip
+phase and pointer timing can vary across runs. Use replay for identical inputs.
+
+### RGB scheduling and video area
+
+Keep the kitty executable and shell selection above. Run these tests
+serially. As before, --pixels is a separate correctness pass. Report
+per-run medians across rotating variant order. The first film starts
+with a new Worker. The other scenes can inherit a running Worker.
+
+```sh
+for hz in 10 60 90; do
+  extra=""
+  rounds=4
+  if test "$hz" = 10; then extra=--pixels; rounds=1; fi
+  SCENES=film,pan,score,mini HZ=$hz python3 scripts/v8/live.py "$bench/full" "$rounds" --replay --pool --decode --parser --shm $extra > "$bench/pool$hz.jsonl"
+done
+for hz in 60 90 120; do
+  SCENES=film,score,mini HZ=$hz REPEATS=2 python3 scripts/v8/live.py "$bench/full" 4 --replay --budget --decode --parser --shm > "$bench/budget$hz.jsonl"
+done
+SCENES=mini,medium python3 scripts/v8/live.py "$bench/flower.webm" 1 --stream --area --decode --parser --shm --pixels > "$bench/area-verified.jsonl"
+SCENES=film,mini,medium python3 scripts/v8/live.py "$bench/flower.webm" 4 --stream --area --decode --parser --shm --stagger > "$bench/area-stagger.jsonl"
+PANELS=1 node scripts/v8/scenes.mjs "$bench/panels" "$bench/flower.webm"
+HZ=12 python3 scripts/v8/live.py "$bench/panels" 1 --replay --panels --decode --parser --shm --pixels > "$bench/panels-check.jsonl"
+HZ=30 python3 scripts/v8/live.py "$bench/panels" 4 --replay --panels --decode --parser --shm > "$bench/panels.jsonl"
+```
+
+Packed inlines the seven-bit addition. Recycled adds one reusable output
+buffer for consecutive full RGB frames. Patient adds a minimum of 22 ms
+before a newer frame can cancel a comparison. The budget trial counts
+these cancellations over 48 frames. Rolling starts at 22 ms, then uses
+half the previous allowance plus the latest elapsed comparison time,
+bounded to 6–40 ms. Wait uses an 80 ms minimum. All keep the existing
+deadline if it is longer and allow immediate cancellation on movement.
+No timer delays a completed frame.
+
+Stagger schedules move i at 197i + (23i mod 37) ms, starting at i = 1.
+Capture measures from dispatch to the callback for the source image
+that carried the first acknowledged change. The medium clip is 640 × 342.
+Wide and wider allow 512 and 768 KiB of raw crop data respectively and
+charge a quarter of RGB bytes to the compressed crop budget. This changes
+both the byte cap and relative cost from mixedrgb. The two wider settings
+differ only in their cap.
+
+Panels holds source frames constant across variants. It includes a 640 × 360
+video at a cell boundary, a one-pixel diagonal offset and a distant blinking
+pixel. Half and threequarters allow up to 50% and 75% of the screen
+respectively with a dense crop, a sufficient byte budget and caps of
+1,350 and 2,025 KiB. Other changes still use the original area test.
+Use report.py with the resulting JSONL files. The display grid has
+10 × 18 px cells, so a diagonal offset adds both a row and a column.
+
+### Auditing the classifier and the timing harness
+
+```sh
+node scripts/v8/panel-probe.mjs "$bench/panels" > "$bench/panel-probe.jsonl"
+setlist=panelOffset,panelLarge,panelWide,panelExact,panelBadge
+SCENES=$setlist HZ=12 python3 scripts/v8/live.py "$bench/panels" 1 --replay --relative --decode --parser --shm --pixels > "$bench/relative-check.jsonl"
+SCENES=$setlist HZ=30 python3 scripts/v8/live.py "$bench/panels" 4 --replay --relative --decode --parser --shm > "$bench/relative.jsonl"
+SCENES=mini,medium python3 scripts/v8/live.py "$bench/flower.webm" 2 --stream --area --decode --parser --shm --pixels --stagger --lean > "$bench/area-repeat.jsonl"
+opts="--stream --full-rgb --tracking --decode --parser --shm --stagger"
+SCENES=film PROFILE_DIR="$bench/tracking-profiles" python3 scripts/v8/live.py "$bench/flower.webm" 2 $opts --profile > "$bench/tracking-profile.jsonl"
+python3 scripts/v8/tracking.py "$bench/tracking-profiles" > "$bench/tracking-samples.jsonl"
+SCENES=film python3 scripts/v8/live.py "$bench/flower.webm" 8 $opts > "$bench/tracking.jsonl"
+setlist=animation,platform,article,ad,film
+SCENES=$setlist ZIP_RGB=1 WHOLE_SHM=1 KITTY_PIXELS=1 node scripts/v8/whole.mjs "$bench/frames" > "$bench/zip-check.jsonl"
+SCENES=$setlist ZIP_RGB=1 WHOLE_SHM=1 node scripts/v8/whole.mjs "$bench/frames" > "$bench/zip.jsonl"
+```
+
+Panel-probe repeats the two-channel horizontal test on known cell bounds,
+counting matches among 128 samples of the filtered rows. Ratios are RGB
+area in bytes divided by 90% of the PNG size. Relaxed raises the cutoff
+from 32 to 64. Relative removes the density requirement above the original
+area limit on the tested 720p inputs where a miss sends RGB anyway.
+Lanesrgb adds four bytes at once with a byte tail and a scalar first row.
+
+Tracking compares the original Map plus sliced prefixes with an eight-entry
+list plus copied prefixes. Run order alternates baseline and fullrgb.
+The lean harness runs in the middle two of each four rounds. Heap delta
+is the change in used JS heap over the measurement interval, including
+collection effects. Main-isolate profiles cover startup through shutdown.
+The sampling pass runs separately from timings. Keep unredacted profiles
+local. The summary counts stacks below the stream callback, self samples
+and GC, with absent keys meaning zero. ZIP_RGB compares original PNG,
+raw words, zlib level 1 and level 1 with Z_RLE. The latter two send
+RGB with o=z. Each timed variant gets eight batches after two warmups.
+
+### Resolution and selection before inflation
+
+```sh
+setlist=film,mini,ad,animation
+RETINA=1 node scripts/v8/scenes.mjs "$bench/retina" "$bench/flower.webm"
+RETINA=1 SCENES=$setlist WHOLE_SHM=1 KITTY_PIXELS=1 node scripts/v8/whole.mjs "$bench/retina" > "$bench/retina-check.jsonl"
+RETINA=1 SCENES=$setlist WHOLE_SHM=1 node scripts/v8/whole.mjs "$bench/retina" > "$bench/retina-raw.jsonl"
+HZ=4 SCENES=$setlist python3 scripts/v8/live.py "$bench/retina" 1 --replay --retina --decode --parser --shm --pixels > "$bench/retina-verified.jsonl"
+HZ=15 SCENES=$setlist python3 scripts/v8/live.py "$bench/retina" 4 --replay --retina --decode --parser --shm > "$bench/retina-paced.jsonl"
+DENSITY=1 node scripts/v8/scenes.mjs "$bench/density" "$bench/flower.webm"
+setlist=$(ls -1 "$bench/density" | grep '^density' | paste -sd, -)
+DENSITY=1 SCENES=$setlist WHOLE_SHM=1 KITTY_PIXELS=1 node scripts/v8/whole.mjs "$bench/density" > "$bench/density-checked.jsonl"
+DENSITY=1 SCENES=$setlist WHOLE_SHM=1 node scripts/v8/whole.mjs "$bench/density" > "$bench/size-gates.jsonl"
+SCENES=panelOffset,panelWide,panelLarge PROFILE_DIR="$bench/panel-v24" python3 scripts/v8/live.py "$bench/panels" 1 --relative --panel-profiles > "$bench/panel-v24.jsonl"
+for resolution in frames retina; do
+  (
+    if test "$resolution" = frames; then export SCENES=animation,sprite,platform,ad
+    else export RETINA=1 SCENES=animation,ad
+    fi
+    HZ=6 python3 scripts/v8/live.py "$bench/$resolution" 1 --replay --sparse --decode --parser --shm --pixels > "$bench/sparse-$resolution-check.jsonl"
+    HZ=24 python3 scripts/v8/live.py "$bench/$resolution" 4 --replay --sparse --decode --parser --shm > "$bench/sparse-$resolution.jsonl"
+  )
+done
+```
+
+Retina sets a device scale of two and a matching canvas backing store,
+keeping 1280 × 720 CSS pixels and using 20 × 36 device pixels per cell.
+Large lets the Worker return full RGB for string inputs over the original
+2 MiB decoded input cap, bypasses cooldown up to 12 MiB Base64, permits
+1 MiB of RGB crops and charges one third of raw crop bytes to the budget.
+Handoff also raises the decoded input cap to 9 MiB. Thin requires at
+least 256 KiB of Base64 for a full RGB miss. Screen requires an estimated
+0.1 compressed bytes per device pixel. Animation repeats every frame
+twice, giving 12 distinct changes per 24 inputs.
+
+Density renders eight frames per scene with a moving marker. Gate64 and
+gate160 select level 1 RGB below 64 and 160 KiB of estimated PNG bytes
+respectively and send the original above. The measured loop includes the
+length test. The two other modes always send PNG or compressed RGB.
+Repeat panel profiles with Node 26 and a fresh output directory. The
+summary gives relative first and lanesrgb second, with three forced
+passes over the 23 candidates per scene after a warmup.
+
+Run `python3 scripts/v8/explorer.py` to refresh the offline table after
+updating the stored measurements. Run `node scripts/v8/check-explorer.mjs`
+to exercise both languages and widths 360 and 1024. An optional output
+path saves the initial desktop view. Open docs/v8/explorer.html locally.
+Its measurements are embedded, and its links use the repository layout.
+
+### Inline bytes and prefix selection
+
+```sh
+setlist=densityHorizontal,densityVertical,densityTiles,densityText3,densityText24,densityPhoto128,densityPhoto512
+SCENES=$setlist WIRE_RGB=1 KITTY_PIXELS=1 node scripts/v8/whole.mjs "$bench/density" > "$bench/wire-check.jsonl"
+SCENES=$setlist WIRE_RGB=1 node scripts/v8/whole.mjs "$bench/density" > "$bench/wire.jsonl"
+UNSEEN=1 node scripts/v8/scenes.mjs "$bench/unseen" "$bench/flower.webm"
+for dir in density unseen; do
+  setlist=$(ls -1 "$bench/$dir" | grep '^density' | paste -sd, -)
+  node scripts/v8/prefix-study.mjs "$bench/$dir" > "$bench/$dir-prefix.jsonl"
+  SCENES=$setlist WHOLE_SHM=1 ZIP_PROBE=1 KITTY_PIXELS=1 node scripts/v8/whole.mjs "$bench/$dir" > "$bench/$dir-probe-checked.jsonl"
+  SCENES=$setlist WHOLE_SHM=1 ZIP_PROBE=1 node scripts/v8/whole.mjs "$bench/$dir" > "$bench/$dir-probe.jsonl"
+  python3 scripts/v8/report.py "$bench/$dir-probe.jsonl" --sum
+done
+for resolution in frames retina; do
+  (
+    if test "$resolution" = frames; then export SCENES=animation,platform,sprite,ad,film
+    else export RETINA=1 SCENES=animation,ad
+    fi
+    HZ=7 python3 scripts/v8/live.py "$bench/$resolution" 1 --replay --compress --decode --parser --shm --pixels > "$bench/compress-$resolution-check.jsonl"
+    HZ=24 python3 scripts/v8/live.py "$bench/$resolution" 4 --replay --compress --decode --parser --shm > "$bench/compress-$resolution.jsonl"
+  )
+done
+```
+
+WIRE_RGB passes 4,096-character inline chunks to the same parser screen
+through the test process pipe. Bytes include Base64 and Kitty commands.
+Timing includes the JSON pipe envelope. There is no real PTY, tmux, SSH,
+network or production pacing in this control.
+
+The lab probe expects the first IDAT payload at byte 41. It uses Z_SYNC_FLUSH
+on up to 2 KiB of the compressed stream and limits output to 1 MiB. Ignore
+the first row and inspect up to 1,024 nonzero triples on filtered rows.
+Record exact channel equality, near equality (sum of absolute adjacent
+channel deltas modulo 256 at most three) and horizontal repetition.
+Fewer than 256 samples, an unexpected header, decoding failure or an input
+of at least 320 KiB selects PNG. Under 64 KiB select compressed RGB for
+less than 50% or at least 99% repetition. Otherwise require at least 20%
+near equality and under 20% repetition. The final compressed RGB path
+inflates from scratch. The test pays for the partial inflate even on a miss.
+The thresholds came from the first 13 scenes. The second set changes
+position, color, text, photo content and order. The sum weights each scene
+equally, adding median batch times per frame and mean bytes per frame.
+
+Compact and strict test a different approach in the queue. After a failed
+crop with original PNG size below 160 KiB, compress the reconstructed RGB
+at level 1. Accept at most 1.5 times the original size for compact and
+one times for strict. Both allow comparisons through cooldown from 8 KiB
+Base64 and keep the thin fallback for larger PNGs.
+
+### Input-thread sampling and comparison cooldown
+
+```sh
+node scripts/v8/base64-study.mjs "$bench" > "$bench/base64-v24.jsonl"
+for hz in 15 30; do
+  HZ=$hz RETINA=1 SCENES=film python3 scripts/v8/live.py "$bench/retina" 4 --replay --pulse --decode --parser --shm > "$bench/pulse$hz.jsonl"
+done
+SCENES=animation,platform,sprite HZ=9 python3 scripts/v8/live.py "$bench/frames" 1 --replay --ablation --decode --parser --shm --pixels > "$bench/ablation-check.jsonl"
+SCENES=animation,platform,sprite HZ=24 python3 scripts/v8/live.py "$bench/frames" 4 --replay --ablation --decode --parser --shm > "$bench/ablation.jsonl"
+SCENES=animation,platform HZ=30 REPEATS=4 python3 scripts/v8/live.py "$bench/frames" 4 --replay --ablation --decode --parser --shm > "$bench/ablation-long.jsonl"
+```
+
+With Node 26.15.1 on PATH, also run the following.
+
+```sh
+node scripts/v8/base64-study.mjs "$bench" > "$bench/base64-v26.jsonl"
+SCENES=film RETINA=1 HZ=4 python3 scripts/v8/live.py "$bench/retina" 1 --replay --typed --decode --parser --shm --pixels > "$bench/typed-check.jsonl"
+for hz in 15 30; do
+  HZ=$hz RETINA=1 SCENES=film python3 scripts/v8/live.py "$bench/retina" 3 --replay --typed --decode --parser --shm > "$bench/typed$hz.jsonl"
+done
+```
+
+The Base64 study builds Latin-1 strings from the data field of a Buffer,
+checks decoded bytes, warms up four times and rotates modes for 12 batches.
+The input-thread runs measure synchronous sendFrame duration and the actual
+gap between callbacks on a 2 ms interval through the final drain. Compare
+timer gaps with the same runtime and workload. A sendFrame call can queue
+work and return immediately. The timer also sees work outside sendFrame.
+Node 26's typed variant uses setFromBase64 on the reusable Buffer.
+No variant changes runtime dependencies.
+
+Eager changes comparison scheduling alone for local images smaller than
+256 KiB Base64. Grace does this only after a successful small-frame
+comparison and allows two misses. A 250 ms gap clears it. Compact tests
+the broader policy with RGB recompression. Repeating the frames four
+times deliberately revisits earlier positions. Count distinct outputs
+because animation duplicates every other input.
+
+### Previous compression results
+
+Create six sequences that switch scenes halfway through an eight-frame
+batch. Use the same numbered frame from each source. Run with Node 24.
+
+```sh
+mkdir -p "$bench/changes"
+for entry in textToPhoto:Text24:Photo512 photoToText:Photo512:Text24 turn:Horizontal:Vertical invert:Vertical:Horizontal recolor:GlyphTop:GlyphColor gray:Mono:GlyphBottom; do
+  name=${entry%%:*}
+  pair=${entry#*:}
+  mkdir -p "$bench/changes/$name"
+  for i in 0 1 2 3 4 5 6 7; do
+    part=${pair%%:*}
+    if test "$i" -ge 4; then part=${pair#*:}; fi
+    src="$bench/density/density$part"
+    if ! test -d "$src"; then src="$bench/unseen/density$part"; fi
+    ln -s "$src/$i.png" "$bench/changes/$name/$i.png"
+  done
+done
+for dir in changes unseen density; do
+  setlist=$(ls -1 "$bench/$dir" | grep -v '^profile$' | paste -sd, -)
+  SCENES=$setlist FEEDBACK=1 WHOLE_SHM=1 KITTY_PIXELS=1 node scripts/v8/whole.mjs "$bench/$dir" > "$bench/$dir-feedback-check.jsonl"
+  SCENES=$setlist FEEDBACK=1 WHOLE_SHM=1 node scripts/v8/whole.mjs "$bench/$dir" > "$bench/$dir-feedback.jsonl"
+done
+```
+
+The feedback trials start fresh per batch. Try level 1 RGB only below
+320 KiB. When the result exceeds the estimated original size, send PNG
+and skip the next three attempts (seven for conservative). A size change
+over 10% compared with that miss permits another attempt. Charge the
+failed conversion and the fallback Base64 decode to the sender.
+
+### Reusing prefix work, moving the viewport and combining variants
+
+```sh
+for hz in 24 30 45; do
+  RETINA=1 HZ=$hz SCENES=film python3 scripts/v8/live.py "$bench/retina" 4 --replay --deadline --decode --parser --shm > "$bench/deadline$hz.jsonl"
+done
+r="$bench/reuse-build"
+python3 scripts/v8/restart.py "$r"
+node scripts/v8/check-reuse.mjs "$bench/tiles" "$r/skip" > "$bench/reuse-check.jsonl"
+for dir in frames tiles holdout; do node scripts/v8/check-scenes.mjs "$bench/$dir" "$r/skip"; done
+BATCH_FRAMES=24 SCENES=tile40,tile250,tile340,tile580 node scripts/v8/roundtrip.mjs "$bench/tiles" "$r/base" "$r/lazy" "$r/reuse" "$r/skip" > "$bench/reuse-tiles24.jsonl"
+BATCH_FRAMES=24 SCENES=ad,ads,gallery,film node scripts/v8/roundtrip.mjs "$bench/frames" "$r/base" "$r/lazy" "$r/reuse" "$r/skip" > "$bench/reuse-scenes24.jsonl"
+HZ=24 SCENES=ad,ads,gallery,film python3 scripts/v8/live.py "$bench/frames" 4 --replay --partial-reuse --decode --parser --shm > "$bench/reuse-paced.jsonl"
+```
+
+Repeat both roundtrip runs on Node 26.15.1. Reuse keeps a buffer with
+the verified prefix and replaces only the suffix. When the restart point
+moves forward, restore the intervening bytes from the base first. Skip
+also starts comparison at the preceding 16-row boundary. The suffix
+still uses a fresh zlib allocation. Compare byte-for-byte with the
+baseline Worker. check-reuse alternates prefix lengths and compares the
+result with full inflation.
+
+Deadline uses the same transfer path as handoff. The three variants
+give the Worker at least 22, 50 and 80 ms respectively before canceling
+a comparison on arrival of a newer image. The normal viewport movement
+rule is unchanged.
+
+```sh
+SCENES=scrollArticle,scrollPhoto WHEEL_HZ=8 python3 scripts/v8/live.py "$bench/flower.webm" 1 --stream --scroll-rgb --decode --parser --lean --shm --pixels > "$bench/scroll-verified.jsonl"
+SCENES=scrollArticle,scrollPhoto WHEEL_HZ=24 python3 scripts/v8/live.py "$bench/flower.webm" 4 --stream --scroll-rgb --decode --parser --lean --shm > "$bench/scroll-live.jsonl"
+SCENES=scroll,pan,feed HZ=9 python3 scripts/v8/live.py "$bench/frames" 1 --scroll-rgb --replay --decode --parser --shm --pixels > "$bench/moved-verified.jsonl"
+SCENES=scroll,pan,feed HZ=30 python3 scripts/v8/live.py "$bench/frames" 4 --scroll-rgb --replay --decode --parser --shm > "$bench/moved-replay.jsonl"
+for dir in frames holdout; do
+  HZ=12 python3 scripts/v8/live.py "$bench/$dir" 1 --replay --blend --decode --parser --shm --pixels > "$bench/blend-$dir-check.jsonl"
+  HZ=24 python3 scripts/v8/live.py "$bench/$dir" 3 --replay --blend --decode --parser --shm > "$bench/blend-$dir.jsonl"
+done
+python3 scripts/v8/suite.py "$bench/blend-frames.jsonl" "$bench/blend-holdout.jsonl" > "$bench/blend.json"
+```
+
+The live wheel test paints a 3,600 px document, dispatches 24 wheel
+events of 100 CSS pixels and checks the final scroll offset. A fixed
+marker encodes scrollY on scroll events. The input metric includes the
+wait for that marker to update. Replay flags movement after the first
+frame for scroll and pan, and for the first 12 transitions in feed.
+These are synthetic metadata flags applied equally to all variants.
+ViewportOnly allows full RGB on movement and keeps the direct crop
+experiment when stationary. Viewport permits full RGB in both cases.
+Both bypass pixel comparison on moved frames.
+
+Blend combines direct RGB crops, the large input path with a 256 KiB
+Base64 minimum for full RGB, seven-bit addition, full RGB on movement
+and the small-image grace rule. It waits at least 22 ms before canceling
+comparisons, or 50 ms when the pending comparison exceeds 2 MiB Base64.
+Indexed adds the skip variant. Suite sums CPU, bytes and counts per run
+across disjoint scene sets, averages per-scene response percentiles with
+equal weights and takes a median across complete rotations. Wins count
+strict improvements over the baseline in the same rotation. A lower
+frame count can reduce CPU and payload. Inspect outputs with those metrics.
+
+### Separating marker paints, payload limits and small crop costs
+
+Use the same local kitty parser setup and Chrome clip as above. Prepaint
+a four-pixel stripe on the scrolling canvas. Each 100 px band encodes
+its offset in the red channel. This removes the extra paint from the
+fixed marker's scroll handler. Decode the first pixel after the run.
+An input completes at the first parser reply covering that offset or
+a later one. Count all 24 inputs even when one frame covers several
+events. The 8 Hz readback run checks pixels separately.
+
+```sh
+for hz in 8 24 45; do
+  rounds=4
+  flag=
+  case $hz in
+    8) name=verified; flag=--pixels; rounds=1 ;;
+    24) name=live ;;
+    45) name=stress ;;
+  esac
+  SCENES=scrollArticle,scrollPhoto WHEEL_HZ=$hz python3 scripts/v8/live.py "$bench/flower.webm" "$rounds" --stream --scroll-rgb --stripe --decode --parser --lean --shm $flag > "$bench/stripe-$name.jsonl"
+done
+(
+  export SCENES=scroll,pan,feed,film,embedded,ad,ads,article
+  HZ=12 python3 scripts/v8/live.py "$bench/frames" 1 --ratio --replay --decode --parser --shm --pixels > "$bench/ratio-check.jsonl"
+  HZ=30 python3 scripts/v8/live.py "$bench/frames" 4 --ratio --replay --decode --parser --shm > "$bench/ratio-paced.jsonl"
+)
+SCENES=scrollArticle,scrollPhoto WHEEL_HZ=24 python3 scripts/v8/live.py "$bench/flower.webm" 4 --ratio --stripe --stream --decode --parser --lean --shm > "$bench/ratio-live.jsonl"
+(
+  export SCENES=sprite,hud,article,ad
+  HZ=12 python3 scripts/v8/live.py "$bench/frames" 1 --small-crop --replay --decode --parser --shm --pixels > "$bench/micro-check.jsonl"
+  SCENES=sprite HZ=24 REPEATS=3 python3 scripts/v8/live.py "$bench/frames" 4 --small-crop --replay --decode --parser --shm > "$bench/micro-alone.jsonl"
+  HZ=60 REPEATS=3 python3 scripts/v8/live.py "$bench/frames" 4 --small-crop --replay --decode --parser --shm > "$bench/micro-paced.jsonl"
+)
+```
+
+Cap4 and cap6 read the dimensions from 32 Base64 characters before
+scheduling full RGB. They allow at most four or six times the estimated
+PNG bytes for that image. Normal stationary crop attempts remain eligible.
+The limit does not cap cumulative traffic or the size of a crop.
+Micro permits RGB below the density test for crops up to 16 KiB.
+MicroZip tries PNG level 0 for small crops when their combined raw
+size fits three quarters of the crop budget. Compare the isolated
+sprite to a run with a warmed Worker and three other scenes.
+
+### Index construction and profiles
+
+```sh
+r="$bench/index-build"
+python3 scripts/v8/restart.py "$r"
+node scripts/v8/check-reuse.mjs "$bench/tiles" "$r/fastIndex" > "$bench/index-check.jsonl"
+for dir in frames holdout tiles; do node scripts/v8/check-scenes.mjs "$bench/$dir" "$r/fastIndex"; done
+for variant in base lazy reuse skip; do
+  SCENES=ad,ads,film PROFILE_WORKER="$r/$variant/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/frames" "$bench/prof-$variant" > "$bench/reuse-prof-$variant.jsonl"
+done
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/index-study.mjs "$bench/frames" "$bench/tiles" "$bench/holdout" > "$bench/index-$v.jsonl"
+BATCH_FRAMES=24 SCENES=ad,ads,gallery node scripts/v8/roundtrip.mjs "$bench/frames" "$r/base" "$r/skip" "$r/fastIndex" > "$bench/index-worker$v.jsonl"
+SCENES=ad,ads,film PROFILE_WORKER="$r/fastIndex/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/frames" "$bench/prof-index$v" > "$bench/index-prof$v.jsonl"
+```
+
+Repeat the last four commands on Node 26. Index-study compares every
+block offset and output length against the original implementation before
+timing full index builds. Both receive the same validated zlib bytes.
+The Worker builds only a prefix, after a successful crop. Profile
+samples count the deepest category selected in profile-scenes.mjs.
+The inflate timer in replay also includes restart preparation inside
+deferred(), but excludes prepare() after comparison.
+
+### Reusing the previous image and checking the prefix sum
+
+```sh
+node scripts/v8/check-rows.mjs
+(
+  export SCENES=scroll,pan,feed,film,ad
+  HZ=12 python3 scripts/v8/live.py "$bench/frames" 1 --borrow --replay --decode --parser --shm --pixels > "$bench/borrow-check.jsonl"
+  HZ=30 python3 scripts/v8/live.py "$bench/frames" 6 --borrow --replay --decode --parser --shm > "$bench/borrow-paced.jsonl"
+)
+SCENES=film RETINA=1 HZ=24 python3 scripts/v8/live.py "$bench/retina" 6 --borrow --replay --decode --parser --shm > "$bench/borrow-retina.jsonl"
+```
+
+Borrow writes RGB into the previous base's disposable zlib allocation
+on a full update. Keep the current filtered pixels as the next base.
+The transferred view excludes the extra filter bytes. View uses a
+DataView for both input and output and a scalar tail. Check-rows
+covers odd widths and unaligned slices separately. The replay uses
+aligned widths. Here hits counts reused buffers.
+
+```sh
+r="$bench/sum-build"
+python3 scripts/v8/restart.py "$r"
+for dir in frames holdout tiles; do node scripts/v8/check-scenes.mjs "$bench/$dir" "$r/both"; done
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/check-sums.mjs "$bench" > "$bench/sums-$v.jsonl"
+BATCH_FRAMES=24 SCENES=ad,ads,gallery node scripts/v8/roundtrip.mjs "$bench/frames" "$r/skip" "$r/grouped" "$r/shorter" "$r/both" > "$bench/sums-worker$v.jsonl"
+BATCH_FRAMES=24 SCENES=tile250,tile580 node scripts/v8/roundtrip.mjs "$bench/tiles" "$r/skip" "$r/grouped" "$r/shorter" "$r/both" > "$bench/sums-tiles$v.jsonl"
+for name in skip both; do
+  SUM_SAMPLES=1 SCENES=ad,ads PROFILE_WORKER="$r/$name/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/frames" "$bench/prof-$name$v" > "$bench/sums-prof-$name$v.jsonl"
+done
+node scripts/v8/header-study.mjs "$bench" > "$bench/header$v.jsonl"
+(
+  export SCENES=ad,ads,sprite,hud,film BATCH_FRAMES=24
+  node --trace-opt --trace-deopt --trace-file-names scripts/v8/roundtrip.mjs "$bench/frames" "$r/base" "$r/skip" "$r/both" "$r/stable" > "$bench/shape$v.log" 2>&1
+  python3 scripts/v8/jit-summary.py < "$bench/shape$v.log" > "$bench/shape-jit$v.jsonl"
+  node scripts/v8/roundtrip.mjs "$bench/frames" "$r/base" "$r/skip" "$r/both" "$r/stable" > "$bench/shape-worker$v.jsonl"
+)
+```
+
+Repeat from the version assignment for each Node version. Grouped
+accumulates Adler-32 four bytes at a time with a 2048-byte modulus
+interval. Shorter derives the prefix sum from the complete validated
+zlib trailer and the suffix when that reads fewer bytes. Both adds
+the alternate block parser. Stable initializes optional fields on the
+decoded image and block entries. Separate traced runs from timings.
+ChecksumSelf counts leaf samples independently of stack categories.
+
+Header-study compares allocation, a reusable Buffer, a cached short key
+and direct Base64 character lookup. Input dimensions stay fixed or
+switch every one or eight images. Each batch repeats 16 inputs 4096
+times. This measures the hot decision in ns. The direct variant assumes
+valid PNG Base64 with each dimension no larger than 16384.
+
+### Transition and delay diagnostics
+
+```sh
+for name in cut settle; do
+  flag=
+  if [ "$name" = settle ]; then flag=--settle; fi
+  HZ=12 python3 scripts/v8/live.py "$bench" 1 --cut $flag --replay --decode --parser --shm --pixels > "$bench/$name-check.jsonl"
+  HZ=24 python3 scripts/v8/live.py "$bench" 4 --cut $flag --replay --decode --parser --shm > "$bench/$name-paced.jsonl"
+done
+(
+  for dir in frames holdout; do
+    if [ "$dir" = frames ]; then export SCENES=ad,ads,animation,film,sprite; else export SCENES=spectrum,bottomvideo,topvideo; fi
+    HZ=24 REPEATS=2 python3 scripts/v8/live.py "$bench/$dir" 3 --replay --blend --timeline --decode --parser --shm > "$bench/timeline-$dir.jsonl"
+  done
+)
+python3 scripts/v8/stages.py "$bench/timeline-frames.jsonl" "$bench/timeline-holdout.jsonl" > "$bench/stages.jsonl"
+```
+
+Cut plays eight film frames before switching to frames 8–23 of the
+target scene. Settle uses the first eight nonzero scroll positions in
+reverse and marks movement through arrival at the new scene. Both
+splice captured PNGs synthetically. Retain copies IDAT after a full
+update of at least 192 KiB Base64. Learn waits for a lower crop and
+uses that candidate's compressed stream only through an exact match
+of the filtered prefix against the visible base. Neither uses the new
+checksum shortcut. Hits counts successful restarts.
+
+Timeline adds per-input timestamps in microseconds relative to the scene
+start. It records Worker events in shared memory and GC intervals on
+both threads. Stages ignores unsent inputs and incomplete or ambiguous
+sequences. It counts the largest elapsed interval on replies taking at
+least 33,333 µs. Worker handoff includes Base64 conversion and the wait
+to start work. Decode includes zlib and scanline checks. Compare includes
+crop generation or full RGB conversion. Receiver includes parser CPU
+and scheduling. GC intervals can overlap these stages and must not be
+added to them. Keep these diagnostics separate from uninstrumented runs.
+
+### Row alignment, accumulator bounds and receiver waits
+
+```sh
+SCENES=scroll,film HZ=12 python3 scripts/v8/live.py "$bench/frames" 1 --strips --replay --decode --parser --shm --pixels > "$bench/strips-check.jsonl"
+SCENES=scroll,film HZ=30 python3 scripts/v8/live.py "$bench/frames" 6 --strips --replay --decode --parser --shm > "$bench/strips-paced.jsonl"
+SCENES=film RETINA=1 HZ=24 python3 scripts/v8/live.py "$bench/retina" 6 --strips --replay --decode --parser --shm > "$bench/strips-retina.jsonl"
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/odd-study.mjs "$bench" > "$bench/odd$v.jsonl"
+node scripts/v8/sum-loop.mjs "$bench/tiles" > "$bench/loop$v.jsonl"
+node --trace-opt --trace-deopt --trace-file-names scripts/v8/sum-loop.mjs "$bench/tiles" > "$bench/loop$v.log" 2>&1
+python3 scripts/v8/jit-summary.py < "$bench/loop$v.log" > "$bench/loop-jit$v.jsonl"
+```
+
+Repeat the versioned commands on both Node versions. Split handles
+uniform None separately and picks typed output or DataView by alignment.
+Strip restores four dependent rows with a single previous-row read.
+Odd-study trims zero to three pixels from the right of already inflated
+film frames. Compare with the corresponding RGB columns. The order is
+view, split, strip and aligning stores within each row. Time only the
+restore loop with a reusable destination. Sum-loop uses six separate
+functions with fixed modulus intervals and compares all results to the
+scalar implementation, including a worst-case all-255 input.
+
+```sh
+SCENES=ads,animation,film HZ=24 REPEATS=3 python3 scripts/v8/live.py "$bench/frames" 3 --replay --blend --timeline --parser-spans --decode --parser --shm > "$bench/timeline-parser.jsonl"
+python3 scripts/v8/stages.py "$bench/timeline-parser.jsonl" > "$bench/stages-parser.jsonl"
+python3 scripts/v8/explorer.py
+python3 scripts/v8/check-data.py
+node scripts/v8/check-explorer.mjs "$bench/trace.png"
+```
+
+Parser spans time the call to parse_bytes with a monotonic clock in
+the receiver process. The remaining output-to-reply interval includes
+both directions of IPC, scheduling and the harness. Regenerate the
+offline page after copying complete, path-free runs into the data
+directory. Check-data recomputes summaries from saved data without
+launching Chrome. Check-explorer tests the linked slow frame, both
+languages, the scene overview, frame slider and comparison controls
+at 360 and 1024 CSS pixels.
+
+### Restart admission and warmup controls
+
+```sh
+HZ=12 python3 scripts/v8/live.py "$bench" 1 --recover --settle --replay --decode --parser --shm --pixels > "$bench/recover-check.jsonl"
+HZ=24 python3 scripts/v8/live.py "$bench" 4 --recover --settle --replay --decode --parser --shm > "$bench/recover-paced.jsonl"
+HZ=60 python3 scripts/v8/live.py "$bench" 1 --recover --settle --replay --decode --parser --shm --pixels --lockstep > "$bench/recover-lockstep.jsonl"
+HZ=60 python3 scripts/v8/live.py "$bench" 1 --cut --replay --decode --parser --shm --pixels --lockstep > "$bench/cut-lockstep.jsonl"
+```
+
+Recover replaces the continuous-film control with video near the middle.
+Lower limits candidate-based indexing to crops starting in the lower
+half. VideoCrop requires a single RGB crop below the first quarter.
+It has no access to the scene name. Lockstep waits up to two seconds
+for the parser to check each distinct input before sending the next one.
+Use these runs solely for correctness. Timing and the backoff state
+can differ from the paced results.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+BOUNDS=1 node scripts/v8/sum-loop.mjs "$bench/tiles" > "$bench/bounds$v.jsonl"
+BOUNDS=1 REVERSE=1 node scripts/v8/sum-loop.mjs "$bench/tiles" > "$bench/bounds-reverse$v.jsonl"
+BOUNDS=1 node --trace-opt --trace-deopt --trace-deopt-verbose --trace-file-names --print-bytecode --print-bytecode-filter=scalar4096 scripts/v8/sum-loop.mjs "$bench/tiles" > "$bench/bounds$v.log" 2>&1
+python3 scripts/v8/jit-summary.py < "$bench/bounds$v.log" > "$bench/bounds-jit$v.jsonl"
+BATCH_FRAMES=24 SCENES=ad,ads,sprite node --trace-deopt --trace-deopt-verbose --trace-file-names scripts/v8/roundtrip.mjs "$bench/frames" "$bench/sum-build/stable" > "$bench/verbose$v.log" 2>&1
+SCENES=film RETINA=1 HZ=15 REPEATS=3 python3 scripts/v8/live.py "$bench/retina" 3 --replay --strips --timeline --parser-spans --decode --parser --shm > "$bench/striptime$v.jsonl"
+```
+
+Run the above on both versions before summarizing with
+`python3 scripts/v8/warmup.py "$bench/striptime24.jsonl" "$bench/striptime26.jsonl" > "$bench/warmup.jsonl"`.
+Each pass uses the same 24 inputs. Reply time includes all sent frames.
+Stage medians use complete comparisons only. Summarize each pass
+within one process first, then take medians over three rotations.
+The bounds test changes only the interval and input order. Trace offsets
+are specific to the generated function and V8 version. Do not publish
+raw JIT logs containing local paths.
+
+### Rechecking V8 feedback and the first reply
+
+Use both Node 24 and 26, setting `v` to the major version in each shell.
+Build the comparison workers once with
+`python3 scripts/v8/restart.py "$bench/objects"`. The extra control in
+`repeat.py` is a second Worker from the same stable code. Run all six
+orders before comparing paired results.
+
+```sh
+r="$bench/objects"
+BATCH_FRAMES=24 SCENES=ad,ads,sprite node --trace-opt --trace-deopt --trace-deopt-verbose --trace-file-names scripts/v8/roundtrip.mjs "$bench/frames" "$r/stable" "$r/objects" > "$bench/objects$v.log" 2>&1
+python3 scripts/v8/jit-summary.py < "$bench/objects$v.log" > "$bench/objects-jit$v.jsonl"
+BATCH_FRAMES=24 SCENES=ad,ads,sprite node scripts/v8/roundtrip.mjs "$bench/frames" "$r/stable" "$r/objects" > "$bench/objects-worker$v.jsonl"
+python3 scripts/v8/repeat.py "$bench/frames" "$r" > "$bench/repeat$v.jsonl"
+python3 scripts/v8/repeat.py "$bench/repeat$v.jsonl"
+SCENES=film RETINA=1 HZ=24 REPEATS=3 python3 scripts/v8/live.py "$bench/retina" 3 --replay --strips --timeline --parser-spans --decode --parser --shm > "$bench/stripload$v.jsonl"
+```
+
+After both runs, use
+`python3 scripts/v8/warmup.py "$bench/stripload24.jsonl" "$bench/stripload26.jsonl" > "$bench/warmload.jsonl"`.
+
+On Node 24, capture the intermediate 1920 × 1080 resolution using
+15 × 27 pixel cells. The first-reply experiments use the earliest
+recorded reply relative to the scheduled start of each scene, even if
+input zero was displaced. Each run starts a new Node and kitty process.
+The multi-scene tests also stop the Worker between scenes while retaining
+the visible terminal image and its overlays. File names are sorted by the
+replay driver before filtering by SCENES. Keep REPEATS unset.
+
+```sh
+unset FHD RETINA REPEATS
+FHD=1 node scripts/v8/scenes.mjs "$bench/fhd" "$bench/flower.webm"
+first_replay() {
+  python3 scripts/v8/live.py "$bench/$1" "$2" --replay --decode --parser --shm "${@:3}"
+}
+for dir in frames retina; do
+  if [ "$dir" = retina ]; then export RETINA=1; fi
+  HZ=10 SCENES=film first_replay "$dir" 1 --first-rgb --pixels > "$bench/first-$dir-check.jsonl"
+  HZ=24 SCENES=film first_replay "$dir" 6 --first-rgb --timeline --parser-spans > "$bench/first-$dir.jsonl"
+done
+for hz in 30 45; do
+  HZ=$hz SCENES=film first_replay retina 6 --first-rgb --timeline --parser-spans > "$bench/first-$hz.jsonl"
+done
+for dir in retina fhd frames; do
+  unset FHD RETINA
+  case "$dir" in
+    retina) export RETINA=1 SCENES=ad,mini,animation; name=mix-retina ;;
+    fhd) export FHD=1 SCENES=ad,mini,animation,film; name=fhd ;;
+    frames) export SCENES=ad,animation,gallery,feed; name=low ;;
+  esac
+  if [ "$dir" = fhd ]; then
+    HZ=10 first_replay "$dir" 1 --independent --first-rgb --pixels > "$bench/first-fhd-check.jsonl"
+  fi
+  HZ=24 first_replay "$dir" 6 --independent --first-rgb --timeline --parser-spans > "$bench/first-$name.jsonl"
+  if [ "$dir" = frames ]; then export SCENES=ad,animation,film,feed
+  else export SCENES=ad,animation,film,mini; fi
+  HZ=8 first_replay "$dir" 1 --independent --first-area --pixels > "$bench/start-$dir-check.jsonl"
+  HZ=24 first_replay "$dir" 6 --independent --first-area --timeline --parser-spans > "$bench/start-$dir.jsonl"
+done
+unset FHD RETINA SCENES
+```
+
+The original first-frame variants require no visible overlays and
+256 KiB to under 12 MiB of Base64. `firstHold` extends the first comparison
+floor to 110 ms. `firstClean` also allows replacing overlays.
+`firstArea` checks 24 header bytes for at least 1.6 million pixels,
+keeps the existing comparison eligibility and upper size bound, and uses
+a 55 ms initial floor. It can also process a small PNG if the image is
+large enough. Check the first event for a Worker post before attributing
+time changes to a different first-frame encoding.
+
+The original clock attached a late Worker reply to the newest matching
+string, even if that string repeated a pending input. The current driver
+keeps the prepared input ID. To audit old files only, run
+`python3 scripts/v8/repair-trace.py OLD.jsonl "$bench/retina/animation"`
+with the matching resolution. It checks the identical PNG pair before
+moving the completion and saves the old clock. New runs need no correction.
+
+### First-frame feedback and total PNG work
+
+Use Node 24. Only use these counts for the fixtures with an exact
+128 × 40 grid. Worker bytes include the filter byte on each row.
+Receiver area is inferred from PNG placement in cells. Images retained
+on screen, deletions and RGB transfers contribute zero PNG cells.
+`volume.py` normalizes each side before adding, with no CPU weighting.
+Keep capture and replay dimensions in sync and unset SCENES, RETINA,
+FHD and REPEATS before starting.
+
+```sh
+for dir in retina fhd; do
+  unset FHD RETINA
+  if [ "$dir" = retina ]; then export RETINA=1; else export FHD=1; fi
+  SCENES=animation HZ=8 first_replay "$dir" 1 --independent --first-seed --pixels > "$bench/seed-$dir-check.jsonl"
+  SCENES=animation HZ=24 first_replay "$dir" 6 --independent --first-seed --timeline --parser-spans > "$bench/seed-$dir.jsonl"
+  python3 scripts/v8/startup.py "$bench/seed-$dir.jsonl"
+done
+unset FHD RETINA
+for dir in frames holdout; do
+  HZ=24 first_replay "$dir" 1 --blend --count-images --timeline --parser-spans > "$bench/count-$dir.jsonl"
+done
+python3 scripts/v8/volume.py "$bench/count-frames.jsonl" "$bench/count-holdout.jsonl"
+node scripts/v8/suffix-study.mjs "$bench/frames" "$bench/holdout" "$bench/tiles" "$bench/retina" > "$bench/suffix-study.jsonl"
+SHIFTED=1 node scripts/v8/suffix-study.mjs "$bench/frames" "$bench/holdout" "$bench/tiles" "$bench/retina" > "$bench/suffix-shifted.jsonl"
+```
+
+The suffix study reports one array per distinct pair. Columns give
+matching complete filtered rows in bytes, bytes after a shared block
+coordinate with an unchanged 32 KiB dictionary, bytes also aligned to
+the same bit offset, then bytes with a matching compressed suffix.
+SHIFTED adds a fifth column for differently aligned compressed suffixes
+without stored blocks. Fixed compares with input zero. Adjacent compares
+with the preceding input. These bounds require fully decoded images.
+
+### Worker copy, checksum interval and header costs
+
+Build the Workers outside the tree with
+`python3 scripts/v8/restart.py "$bench/placement"`. Run the following
+on Node 24 and 26. The four columns in roundtrip files follow the order
+of the arguments. Each candidate must return byte-identical patches.
+`in-place.mjs` is appended to the generated restart module so it shares
+the existing dictionary checksum, padding and fallback routines.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+r="$bench/placement"
+node scripts/v8/header-study.mjs "$bench" > "$bench/header$v.jsonl"
+node scripts/v8/check-in-place.mjs "$bench/frames" "$r" > "$bench/place-check$v.jsonl"
+for dir in frames holdout; do
+  if [ "$dir" = frames ]; then export SCENES=ad,ads,sprite; else export SCENES=bottomvideo,mini,topvideo; fi
+  BATCH_FRAMES=24 node scripts/v8/roundtrip.mjs "$bench/$dir" "$r/stable" "$r/inPlace" "$r/checkedRows" "$r/interval" > "$bench/place-$dir$v.jsonl"
+  python3 scripts/v8/report.py "$bench/place-$dir$v.jsonl"
+done
+unset SCENES
+for name in stable inPlace checkedRows interval; do
+  SUM_SAMPLES=1 SCENES=ad,ads PROFILE_WORKER="$r/$name/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/frames" "$bench/place-prof-$name$v" > "$bench/place-prof-$name$v.jsonl"
+done
+BATCH_FRAMES=24 SCENES=ad,ads,sprite node --trace-opt --trace-deopt --trace-file-names scripts/v8/roundtrip.mjs "$bench/frames" "$r/stable" "$r/inPlace" "$r/checkedRows" "$r/interval" > "$bench/place$v.log" 2>&1
+python3 scripts/v8/jit-summary.py < "$bench/place$v.log" > "$bench/place-jit$v.jsonl"
+```
+
+### Two ads updating at different rates
+
+One colored marker moves continuously. A second photo changes once,
+every six inputs, every two inputs or every input. All variants use
+the same stored Chrome PNGs. A separate set changes one corner pixel,
+moves the crop, removes it or adds a third crop. Lockstep verifies every
+input after reconstructing the screen, including retained placements.
+Use fresh capture directories. Source the first_replay function above.
+
+```sh
+CADENCE=1 node scripts/v8/scenes.mjs "$bench/cadence" "$bench/flower.webm"
+GUARDS=1 node scripts/v8/scenes.mjs "$bench/guards" "$bench/flower.webm"
+for group in cache-crops slots visible; do
+  HZ=60 first_replay guards 1 "--$group" --pixels --lockstep > "$bench/guards-$group.jsonl"
+done
+HZ=12 first_replay cadence 1 --cache-crops --pixels > "$bench/cadence-check.jsonl"
+HZ=30 first_replay cadence 6 --cache-crops --timeline --parser-spans > "$bench/cadence-paced.jsonl"
+HZ=12 first_replay cadence 1 --slots --pixels > "$bench/slots-check.jsonl"
+HZ=30 first_replay cadence 6 --slots --timeline --parser-spans --count-images > "$bench/slots-paced.jsonl"
+HZ=10 first_replay cadence 1 --visible --pixels > "$bench/visible-check.jsonl"
+for dir in cadence frames holdout; do
+  HZ=24 first_replay "$dir" 4 --visible --timeline --parser-spans --count-images > "$bench/visible-$dir.jsonl"
+done
+python3 scripts/v8/crop_cache.py "$bench/crop-build"
+```
+
+For the [recommendations](../docs/v8/recommendations.md), repeat both
+`--cache-crops` cadence commands on Node 26 with the same captures, saving
+`cadence-check26.jsonl` and `cadence-paced26.jsonl` separately. Summarize
+the saved results one Node version at a time. Compare `base` and `reuseCrop`
+under `methods`, including per-scene paired wins and output counts.
+
+```sh
+for suffix in '' 26; do
+  python3 scripts/v8/suite.py "docs/v8/data/kitty/cadence-paced$suffix.jsonl"
+done
+```
+
+Repeat the forced Worker measurements on both Node versions.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+r="$bench/crop-build"
+SCENES=cadenceStill,cadenceSlow,cadenceHalf,cadenceFull BATCH_FRAMES=24 node scripts/v8/roundtrip.mjs "$bench/cadence" "$r/base" "$r/reuseCrop" "$r/probeCrop" > "$bench/crop-worker$v.jsonl"
+for mode in base reuseCrop; do
+  PROFILE_WORKER="$r/$mode/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/cadence" "$bench/crop-$mode$v" > "$bench/crop-prof-$mode$v.jsonl"
+done
+```
+
+### Negative controls and restart precision
+
+Use the Node 24 first_replay function above with SCENES, REPEATS, FHD
+and RETINA unset. The duplicate control is built with exactly the same
+instrumentation as indexed. Use the same process for the two passes in
+each control and a separate process per method and rotation.
+
+```sh
+python3 scripts/v8/suite.py "$bench/visible-frames.jsonl" "$bench/visible-holdout.jsonl" > "$bench/visible.json"
+for scene in film texture; do
+  if [ "$scene" = film ]; then dir=frames; else dir=holdout; fi
+  SCENES=$scene HZ=24 REPEATS=2 first_replay "$dir" 6 --slot-control --count-images --timeline --parser-spans > "$bench/control-$scene.jsonl"
+done
+for dir in retina fhd; do
+  unset FHD RETINA
+  if [ "$dir" = retina ]; then export RETINA=1; else export FHD=1; fi
+  SCENES=ad,mini HZ=8 first_replay "$dir" 1 --initial-index --independent --pixels > "$bench/initial-$dir-check.jsonl"
+  SCENES=ad,mini HZ=24 first_replay "$dir" 4 --initial-index --independent --count-images --timeline --parser-spans > "$bench/initial-$dir.jsonl"
+  python3 scripts/v8/startup.py "$bench/initial-$dir.jsonl"
+done
+unset FHD RETINA
+node scripts/v8/index-window.mjs "$bench/frames" "$bench/holdout" "$bench/tiles" "$bench/retina" "$bench/fhd" > "$bench/index-window.jsonl"
+for dir in retina holdout; do
+  if [ "$dir" = retina ]; then export RETINA=1 SCENES=ad,mini
+  else unset RETINA; export SCENES=bottomvideo,mini,reader,texture; fi
+  HZ=8 first_replay "$dir" 1 --index-window --independent --pixels > "$bench/range-$dir-check.jsonl"
+  HZ=24 first_replay "$dir" 4 --index-window --independent --count-images --timeline --parser-spans > "$bench/range-$dir.jsonl"
+done
+unset SCENES
+HZ=60 first_replay holdout 1 --precise --pixels --lockstep > "$bench/precise-check.jsonl"
+for dir in holdout frames; do
+  HZ=24 first_replay "$dir" 3 --precise --count-images --timeline --parser-spans > "$bench/precise-$dir.jsonl"
+done
+python3 scripts/v8/suite.py "$bench/precise-frames.jsonl" "$bench/precise-holdout.jsonl" > "$bench/precise.json"
+python3 scripts/v8/volume.py "$bench/precise-frames.jsonl" "$bench/precise-holdout.jsonl"
+```
+
+The index-window study reads previously verified fixtures and checks
+the best bit-level restart against a full decode. Its offline plot models
+an index made with the first qualifying candidate, then reused on later
+matches with a byte comparison. The simulator stores block endpoints in
+compressed bytes rounded up and corresponding output bytes. In the paced
+test, a string seed can defer index construction to the second comparison.
+The normal patch and retry policies also affect realized savings.
+
+Build again with `python3 scripts/v8/restart.py "$bench/index-build"`.
+Repeat on Node 24 and 26 with no competing performance runs.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+r="$bench/index-build"
+export SCENES=bottomvideo,mini,reader,texture
+BATCH_FRAMES=24 node scripts/v8/roundtrip.mjs "$bench/holdout" "$r/skip" "$r/precise" "$r/fastPrecise" > "$bench/window-worker$v.jsonl"
+for name in skip precise fastPrecise; do
+  SUM_SAMPLES=1 PROFILE_WORKER="$r/$name/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/holdout" "$bench/window-$name$v" > "$bench/window-prof-$name$v.jsonl"
+done
+unset SCENES
+```
+
+### Extending a restart index as changes move
+
+Use the same clip, scene directories and Bash function `first_replay`
+as above. Repeat the 21-scene precision comparison under Node 26.
+
+```sh
+unset SCENES RETINA FHD REPEATS
+for dir in holdout frames; do
+  HZ=24 first_replay "$dir" 3 --precise --count-images --timeline --parser-spans > "$bench/precision26-$dir.jsonl"
+done
+python3 scripts/v8/suite.py "$bench/precision26-frames.jsonl" "$bench/precision26-holdout.jsonl" > "$bench/precision26.json"
+```
+
+Run on Node 24. Use a fresh temporary directory for generated Workers.
+The extra endpoint tests include mutations at the final indexed bit.
+Check the restored bytes and visible output separately from paced runs.
+The fixed-base audit skips the display policy and counts prepared checksums
+used at least once, restarts using them and first uses without preparation.
+
+```sh
+r="$bench/moving"
+python3 scripts/v8/restart.py "$r"
+node scripts/v8/check-overrun.mjs "$r" "$bench/frames" "$bench/holdout" "$bench/tiles" "$bench/retina" "$bench/fhd" > "$bench/overrun-proof.jsonl"
+for dir in holdout frames; do
+  if [ "$dir" = holdout ]; then export SCENES=bottomvideo,mini,reader,texture; else export SCENES=ad,ads; fi
+  HZ=60 first_replay "$dir" 1 --overrun --pixels --lockstep > "$bench/overrun-$dir-check.jsonl"
+  HZ=24 first_replay "$dir" 5 --overrun --count-images --timeline --parser-spans > "$bench/overrun-$dir.jsonl"
+done
+unset SCENES
+SWEEP=1 node scripts/v8/scenes.mjs "$bench/sweep" "$bench/flower.webm"
+node scripts/v8/check-growing.mjs "$r" "$bench/sweep" > "$bench/grow-paths.jsonl"
+node scripts/v8/check-growing.mjs "$r" "$bench/sweep" --audit > "$bench/direction-usage.jsonl"
+for pair in grow:grow-index now:grow-now near:nearby after:after-sum confirmed:confirmed direction:direction; do
+  name=${pair%:*}
+  mode=--${pair#*:}
+  file=$name-check
+  if [ "$name" = near ]; then file=near-pixels; fi
+  HZ=60 first_replay sweep 1 "$mode" --pixels --lockstep > "$bench/$file.jsonl"
+  case $name in
+    grow|now|near) HZ=30 first_replay sweep 4 "$mode" --count-images --timeline --parser-spans > "$bench/$name-paced.jsonl" ;;
+    confirmed) for hz in 90 30; do
+      HZ=$hz first_replay sweep 4 "$mode" --count-images --timeline --parser-spans > "$bench/confirmed$hz.jsonl"
+    done ;;
+    direction) SCENES=sweepHop,sweepUp,sweepFixed HZ=30 first_replay sweep 5 "$mode" --count-images --timeline --parser-spans > "$bench/direction30.jsonl" ;;
+  esac
+done
+```
+
+Repeat on Node 24 and 26. Reuse the generated trees and inputs.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+HZ=30 first_replay sweep 5 --after-sum --count-images --timeline --parser-spans > "$bench/after$v.jsonl"
+node scripts/v8/check-nearby.mjs "$r" "$bench/sweep" > "$bench/near-check$v.jsonl"
+export SCENES=sweepDown,sweepUp,sweepHop,sweepFlash,sweepFixed
+for name in grow now near; do
+  case $name in
+    grow) methods="fastOverrun endProbe growIndex growProbe" ;;
+    now) methods="fastOverrun growIndex growNow growSum" ;;
+    near) methods="fastOverrun nearFixed growNow nearby" ;;
+  esac
+  trees=()
+  for method in $methods; do trees+=("$r/$method"); done
+  BATCH_FRAMES=24 node scripts/v8/roundtrip.mjs "$bench/sweep" "${trees[@]}" > "$bench/$name-worker$v.jsonl"
+done
+export SCENES=sweepDown,sweepUp,sweepHop
+for name in fastOverrun growIndex growNow nearby; do
+  case $name in
+    fastOverrun|growIndex) group=grow; prefix=moving ;;
+    *) group=near; prefix=near ;;
+  esac
+  SUM_SAMPLES=1 PROFILE_WORKER="$r/$name/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/sweep" "$bench/$prefix-$name$v" > "$bench/$group-prof-$name$v.jsonl"
+done
+unset SCENES
+```
+
+Separate the first four inputs by original event number, including
+dropped events. The late handoff statistic measures post to Worker entry.
+For live runs start each scene in a new Chrome. The canvas loads the
+static PNG once and draws the marker on trusted pointer moves. Match
+complete output strings against the original fixtures after the clock
+stops. The capture and input clocks start when the command is sent.
+Each input is credited to the first displayed state at or beyond it.
+
+```sh
+python3 scripts/v8/steady.py "$bench/confirmed90.jsonl"
+for scene in sweepDown sweepUp sweepFixed; do
+  SCENES=$scene WHEEL_HZ=24 python3 scripts/v8/live.py "$bench/sweep" 4 --stream --moving --lean --decode --parser --shm > "$bench/live-$scene.jsonl"
+  python3 scripts/v8/report.py "$bench/live-$scene.jsonl"
+done
+```
+
+### Reading multiple DEFLATE fields from one word
+
+Rebuild `$r` with restart.py. Repeat under Node 24 and 26. The index
+benchmark checks every block against the original parser and resumes
+halfway through multi-block streams. Fixtures include unaligned views,
+stored blocks and fixed and dynamic codes. Time only the first frame of
+each selected scene, rotating the first method over 15 measured rounds.
+These full-stream times deliberately include data past the change.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+inputs=("$bench/frames" "$bench/holdout" "$bench/sweep" "$bench/tiles" "$bench/retina" "$bench/fhd")
+node scripts/v8/check-loop.mjs "$r" "${inputs[@]}" > "$bench/index-loop$v.jsonl"
+PAIR=1 node scripts/v8/check-loop.mjs "$r" "${inputs[@]}" > "$bench/pair-index$v.jsonl"
+for name in afterSum splitLoop packedLoop; do
+  SUM_SAMPLES=1 SCENES=sweepDown,sweepUp PROFILE_WORKER="$r/$name/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/sweep" "$bench/loop-$name$v" > "$bench/loop-prof-$name$v.jsonl"
+done
+```
+
+Repeat the pixel and timing runs on Node 24. The general comparison
+uses the same scroll setting as the earlier 21-scene blend experiment.
+
+```sh
+HZ=60 first_replay sweep 1 --index-loop --pixels --lockstep > "$bench/loop-check.jsonl"
+SCENES=sweepDown,sweepFixed HZ=90 first_replay sweep 4 --index-loop --count-images --timeline --parser-spans > "$bench/loop90.jsonl"
+for dir in holdout frames; do
+  HZ=24 first_replay "$dir" 3 --generalize --count-images --timeline --parser-spans > "$bench/general-$dir.jsonl"
+done
+python3 scripts/v8/suite.py "$bench/general-frames.jsonl" "$bench/general-holdout.jsonl" > "$bench/general.json"
+```
+
+### Restart volume, PNG controls and recurring headers
+
+Use Node 24 for the timing runs. The group label in by-restart.py
+indicates whether any method ever restarted in that scene. Compute
+the group totals within each rotation before taking medians. The PNG
+controls leave whole-frame transport and the crop encoder unchanged.
+
+```sh
+python3 scripts/v8/by-restart.py "$bench"/general-{frames,holdout}.jsonl
+node scripts/v8/check-growing.mjs "$r" "$bench/sweep" --paced > "$bench/pace-paths.jsonl"
+HZ=60 first_replay sweep 1 --pace-index --pixels --lockstep > "$bench/pace-check.jsonl"
+for hz in 90 30; do
+  SCENES=sweepDown,sweepUp,sweepFixed HZ=$hz first_replay sweep 4 --pace-index --count-images --timeline --parser-spans > "$bench/pace$hz.jsonl"
+done
+for dir in frames holdout; do
+  if [ "$dir" = frames ]; then export SCENES=article,sprite,hud,pause,ad,ads; else export SCENES=bottomvideo,reader,topvideo,ticker; fi
+  HZ=24 first_replay "$dir" 4 --png-index --count-images --timeline --parser-spans > "$bench/only-$dir.jsonl"
+done
+unset SCENES
+python3 scripts/v8/by-restart.py "$bench"/only-{frames,holdout}.jsonl
+BADGES=1 node scripts/v8/scenes.mjs "$bench/badges" "$bench/flower.webm"
+node scripts/v8/recurrent.mjs "$bench/badges" "$bench/frames" "$bench/holdout" "$bench/sweep" "$bench/cadence" > "$bench/recurrent.jsonl"
+for pair in family:family interval:sparse-reference key:key-hints; do
+  name=${pair%:*}
+  mode=--${pair#*:}
+  rounds=4
+  if [ "$name" = key ]; then rounds=3; fi
+  HZ=60 first_replay badges 1 "$mode" --pixels --lockstep > "$bench/$name-check.jsonl"
+  HZ=24 first_replay badges "$rounds" "$mode" --count-images --timeline --parser-spans > "$bench/${name}24.jsonl"
+  python3 scripts/v8/by-restart.py "$bench/${name}24.jsonl"
+done
+```
+
+The retrospective reference test groups IDAT streams by the first 128 KiB,
+keeps the initial group and simulates zero, one, three or seven extra
+recent groups. It verifies each candidate against full inflation. No
+saved key authorizes a placement. The paced runs still compare against
+the visible base. The `reserved` counter is a high-water estimate from
+snapshots taken before each Worker reply. Full references reserve room
+for the dictionary image, a spare and compressed data. Interval references
+count stored keys and replacement spans. Neither includes transient
+buffers, common scratch storage or JS object overhead.
+
+Rebuild the temporary Workers and repeat these checks on Node 24 and 26.
+The trace runs also check that each Worker produces the same patch bytes
+for each input. Do not use trace timings as benchmark results.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/check-reference.mjs "$r" "$bench/badges" > "$bench/reference$v.jsonl"
+BATCH_FRAMES=24 SCENES=badgeTwo,badgeFour,badgeOnce node --trace-opt --trace-deopt --trace-file-names scripts/v8/roundtrip.mjs "$bench/badges" "$r/familyBase" "$r/familyThree" "$r/sparseSeven" "$r/hintSeven" > "$bench/key-jit$v.log" 2>&1
+BATCH_FRAMES=24 SCENES=sweepDown,sweepUp,sweepHop node --trace-opt --trace-deopt --trace-file-names scripts/v8/roundtrip.mjs "$bench/sweep" "$r/afterSum" "$r/splitLoop" "$r/bothLoop" > "$bench/index-jit$v.log" 2>&1
+for group in key index; do
+  python3 scripts/v8/jit-summary.py < "$bench/$group-jit$v.log" > "$bench/$group-jit$v.jsonl"
+done
+```
+
+Test admission and undo against the same header clips. Use the Node
+major in v for the two cross-version checks. Run paced trials under 24.
+The long sequence changes the marker independently of the video.
+
+```sh
+unset SCENES RETINA FHD BATCH_FRAMES
+RESTORE=1 node scripts/v8/check-reference.mjs "$r" "$bench/badges" > "$bench/restore-proof$v.jsonl"
+node scripts/v8/check-hints.mjs "$r" "$bench/badges" > "$bench/hint-cost$v.jsonl"
+HZ=60 first_replay badges 1 --restore-spare --pixels --lockstep > "$bench/restore-check.jsonl"
+paced_png() {
+  HZ=24 first_replay "$@" --count-images --timeline --parser-spans
+}
+SCENES=badgeTwo,badgeFour,badgeEight,badgeOnce paced_png badges 5 --restore-spare > "$bench/restore24.jsonl"
+LONG_BADGES=1 node scripts/v8/scenes.mjs "$bench/long-badges" "$bench/flower.webm"
+HZ=60 first_replay long-badges 1 --long-reference --pixels --lockstep > "$bench/long-ref-check.jsonl"
+paced_png long-badges 3 --long-reference > "$bench/long-ref24.jsonl"
+```
+
+Replay a local miss followed by either continued motion or a stop.
+Short motion removes the first six inputs. The last corpus uses later
+video times (2.65 s onward), varying the first paused input, changing
+the position of a small rectangle and resuming once. It holds out times
+from the retry experiments, using the same source clip. Review both
+payload and output count, especially when responses exceed 41.67 ms.
+
+```sh
+for dir in frames transitions; do
+  if [ "$dir" = frames ]; then
+    export SCENES=pause,feed,embedded,film,gallery,pan
+    file=depth24
+  else
+    unset SCENES
+    file=depth-pan
+  fi
+  paced_png "$dir" 4 --local-depth > "$bench/$file.jsonl"
+  paced_png "$dir" 3 --flat-retry --short-motion > "$bench/quiet-$dir.jsonl"
+  paced_png "$dir" 3 --guard-retry --short-motion > "$bench/guardretry-$dir.jsonl"
+done
+unset SCENES
+HOLD_PHASES=1 node scripts/v8/scenes.mjs "$bench/phases" "$bench/flower.webm"
+HZ=60 first_replay phases 1 --phase-retry --pixels --lockstep > "$bench/phases-check.jsonl"
+paced_png phases 3 --phase-retry > "$bench/phases24.jsonl"
+```
+
+Rebuild with restart.py. For each of Node 24 and 26, collect Worker
+traces separately from wall times and validate index coordinates. Keep
+the order below to interpret each vector of Worker samples. The timed
+batch includes a seed and divides by the number of subsequent comparisons.
+The final reply may precede background index work. With just one
+comparison per seed there is no reuse within that batch.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+inputs=("$bench/frames" "$bench/holdout" "$bench/sweep")
+run_index_group() (
+  label=$1 flag=$2 runs=$3
+  shift 3
+  args=(scripts/v8/roundtrip.mjs "$bench/sweep")
+  for mode in "$@"; do args+=("$r/$mode"); done
+  export SCENES=sweepDown,sweepUp,sweepHop BATCH_FRAMES=24
+  for ((i=1; i<=runs; i++)); do
+    trace="$bench/$label-jit$v"
+    if [ "$runs" -gt 1 ]; then trace="$trace-$i"; fi
+    node --trace-opt --trace-deopt --trace-file-names "${args[@]}" > "$trace.log" 2>&1
+    python3 scripts/v8/jit-summary.py < "$trace.log" > "$trace.jsonl"
+  done
+  if [ "$label" = inline ]; then
+    for n in 2 4 8 24; do
+      BATCH_FRAMES=$n node "${args[@]}" > "$bench/inline-worker$v-$n.jsonl"
+    done
+  else
+    node "${args[@]}" > "$bench/$label-worker$v.jsonl"
+  fi
+  env "$flag=1" node scripts/v8/check-loop.mjs "$r" "${inputs[@]}" > "$bench/$label-index$v.jsonl"
+)
+run_index_group separate SEPARATE 1 bothLoop separateLoop separateShape separateState
+run_index_group number INDEX_NUMBER 3 separateLoop signedWord signedBits typedLength
+run_index_group mask FIELD_MASK 3 separateLoop signShift lowBits matchMask
+run_index_group inline INLINE_MASK 1 bothLoop wordMask inlineMask lowBits
+for name in bothLoop inlineMask lowBits; do
+  for n in 4 24; do
+    target="$bench/freq-$name$v-$n"
+    PROFILE_BATCH=$n SCENES=sweepDown,sweepUp PROFILE_WORKER="$r/$name/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/sweep" "$target" > "$target.jsonl"
+  done
+done
+node scripts/v8/check-window.mjs "$bench/frames" "$bench/holdout" "$bench/transitions" "$bench/phases" > "$bench/window$v.jsonl"
+```
+
+The window study checks adjacent PNGs at 25%, 50% and 75% of the
+shorter Base64 length, aligned down to four characters. Decode a window
+with radius 128, 512 or 2048 characters. Search for a 24-bit word in
+one or eight alignments. The digits in hits are bit sets in that order
+of offsets, least significant bit first. Timings cover all three probes
+for one pair. Only include sequences where all 24 inputs reach 256 Ki
+characters. The actual sender also checks length and prefix, and only
+samples when eligible. Use Node 24 for the following replays.
+
+```sh
+for dir in transitions frames phases; do
+  if [ "$dir" = frames ]; then export SCENES=pause,feed,embedded,film,gallery,pan; else unset SCENES; fi
+  paced_png "$dir" 3 --window-retry > "$bench/win-$dir.jsonl"
+done
+unset SCENES
+python3 scripts/v8/by-restart.py "$bench"/win-{transitions,frames,phases}.jsonl
+HZ=60 first_replay phases 1 --skip-seed --pixels --lockstep > "$bench/startwin-check.jsonl"
+for dir in transitions phases frames holdout; do
+  paced_png "$dir" 3 --skip-seed > "$bench/startwin-$dir.jsonl"
+done
+MIX_SCENES=1 node scripts/v8/scenes.mjs "$bench/mix" "$bench/flower.webm"
+HZ=60 first_replay mix 1 --skip-seed --pixels --lockstep > "$bench/startwin-mix-check.jsonl"
+paced_png mix 3 --skip-seed > "$bench/startwin-mix.jsonl"
+```
+
+The mixed corpus uses a cropped photograph as a map tile source, two
+mock feeds, a freeze with an occasional bright flash, a cut to a still
+and two video widths surrounded by a still. The replay treats motion
+inside these images as local to page content. It never sends root scroll
+metadata for them. Pixel checks deliberately use a different pace from
+timing runs. They verify the composed output, not identical decisions.
+
+For the first comparison, test an absolute size floor against at least
+0.85 Base64 characters per pixel and a minimum of 256 Ki characters.
+`skipDense` waits at most 500 ms and `skipWatch` at most 1250 ms. The
+clock starts on the first large input. A change to a smaller input,
+a matching prefix or three matching windows can end the wait.
+Use Node 24. The animation contains consecutive duplicates. Lockstep
+waits for one verified output per distinct change, checking that
+repeated identical inputs keep that verified image. Keep the slow film
+controls separate from the 18 Hz runs. The 200 ms interval is close to
+the 250 ms idle reset. Inspect arrival gaps before interpreting backoff.
+
+```sh
+for dir in fhd retina; do
+  unset RETINA FHD SCENES
+  if [ "$dir" = retina ]; then export RETINA=1; else export FHD=1; fi
+  HZ=60 first_replay "$dir" 1 --seed-area --pixels --lockstep > "$bench/denseseed-check-$dir.jsonl"
+  HZ=18 first_replay "$dir" 3 --seed-area --count-images --timeline --parser-spans > "$bench/denseseed-$dir.jsonl"
+  SCENES=film HZ=5 first_replay "$dir" 3 --seed-area --count-images --timeline --parser-spans > "$bench/slowseed-$dir.jsonl"
+done
+unset RETINA FHD SCENES
+LONG_MOTION=1 node scripts/v8/scenes.mjs "$bench/motion96" "$bench/flower.webm"
+paced_png motion96 3 --long-motion --seed-area > "$bench/denseseed-motion.jsonl"
+```
+
+The 96-frame scenes use continuous playback, a freeze at input 48,
+cycles of 24 playing and eight stopped inputs and a small video near
+the top. The indicator keeps moving during a freeze. For the following
+pair audit use the unmodified Worker at the lab revision. Count a pair
+only when the complete PNGs differ and both Base64 strings reach
+256 Ki characters. The test ignores metadata and asks for a fresh
+comparison on each pair. Use the replay to include admission,
+supersession and the actual choice of base.
+
+```sh
+node scripts/v8/check-bands.mjs "$bench"/{frames,holdout,phases,transitions,mix} > "$bench/bands24.jsonl"
+python3 scripts/v8/band-report.py "$bench/bands24.jsonl"
+for dir in frames phases mix; do
+  if [ "$dir" = frames ]; then export SCENES=pan,feed,film,gallery,hud,pause; else unset SCENES; fi
+  paced_png "$dir" 3 --probe-bands > "$bench/edges-$dir.jsonl"
+done
+unset SCENES
+HZ=60 first_replay mix 1 --rgb-motion --pixels --lockstep > "$bench/motionrgb-check.jsonl"
+SCENES=pan,feed,film,gallery,hud,pause paced_png frames 3 --rgb-motion > "$bench/motionrgb-frames.jsonl"
+paced_png mix 3 --rgb-motion > "$bench/motionrgb-mix.jsonl"
+```
+
+Test window search cost on Node 24 and 26. The first run overlapped
+fixture generation. Repeat in separate processes on an idle machine.
+Check equality for each of 15 offsets across 23 pairs per scene before
+timing, then rotate four methods over 24 measured batches. The timing
+unit is µs per pair for all 15 probes. Only retain reduced JIT events.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/window-cost.mjs "$bench" > "$bench/wordcost$v.jsonl"
+node --trace-opt --trace-deopt --trace-file-names scripts/v8/window-cost.mjs "$bench" > "$bench/wordcost$v.log" 2>&1
+python3 scripts/v8/jit-summary.py < "$bench/wordcost$v.log" > "$bench/wordjit$v.jsonl"
+for i in 1 2 3; do
+  node scripts/v8/window-cost.mjs "$bench" > "$bench/solo$v-$i.jsonl"
+done
+```
+
+For the movie compute catch-up from the trace as well. Measure from
+each arrival to the next reply for that input or a subsequent one.
+The last input must receive its own reply. Only use this measure on
+sequences without byte-identical adjacent inputs. The metric assumes
+the parser processes outputs in order.
+
+```sh
+for name in denseseed slowseed; do
+  for dim in fhd retina; do
+    python3 scripts/v8/catchup.py "$bench/$name-$dim.jsonl" film
+  done
+done
+```
+
+An independent-crop control uses the unmodified Worker before the
+replay clock starts. Every candidate is compared to the most recent
+planned full image. Require that reference to be the last full image
+actually sent. Otherwise use the complete original. Check missing
+references and bypassed intermediate overlays with check-plan.mjs.
+The text control includes Base64 decoding for crops. Both controls
+exclude generating the plan, Chrome encoding and CDP delivery, and
+retain the complete input for pixel verification and fallback.
+Use Node 24 at the recorded revision. The ad control compares three
+sets of PNG payloads in both representations.
+
+```sh
+node scripts/v8/check-plan.mjs "$bench/frames"
+for dir in frames mix; do
+  if [ "$dir" = frames ]; then
+    export SCENES=ad,ads,hud,feed,film,pause,platform,animation,sprite
+  else
+    unset SCENES
+  fi
+  HZ=60 first_replay "$dir" 1 --crop-plan --pixels --lockstep --timeline --parser-spans > "$bench/plan-check-$dir.jsonl"
+  paced_png "$dir" 3 --crop-plan > "$bench/plan-$dir.jsonl"
+done
+unset SCENES
+```
+
+For the displacement test, find the nearest equal 3, 6 or 12 bytes
+at eight possible bit alignments within ±512 Base64 characters.
+Positions include IDAT chunk framing. A cluster means four matches
+whose displacements fit a 512-bit interval. In the separated variant,
+four exact positions also qualify, but cannot contribute to a cluster
+of shifted positions. Check the fast 3-byte scanner against the
+independent generic implementation, including every missing match.
+
+```sh
+node scripts/v8/shift-distance.mjs "$bench" "$bench/bands24.jsonl" > "$bench/shift-distance.jsonl"
+node scripts/v8/check-shifts.mjs "$bench" "$bench/bands24.jsonl" "$bench/shift-distance.jsonl" > "$bench/shift-proof.jsonl"
+python3 scripts/v8/shift_rules.py "$bench" bands24.jsonl shift-distance.jsonl
+SCENES=phaseResume,phaseTop HZ=60 first_replay phases 1 --wake-motion --pixels --lockstep > "$bench/wake-check.jsonl"
+SCENES=longCycle,longPause paced_png motion96 4 --wake-motion --long-motion > "$bench/wake-motion.jsonl"
+SCENES=mixFlash,mixNarrow,mixFeed,mixMap paced_png mix 4 --wake-motion > "$bench/wake-mix.jsonl"
+```
+
+Check the fixed rules on eight new canvas scenes. Although the loader
+initializes the same video, the map generator paints an opaque synthetic
+texture over the entire viewport. It uses a fixed seed for each capture
+session and no video pixels. The 15-probe classifier was designed on
+the other 36 scenes. Keep the new material separate in the explorer.
+Inputs in the overlap tests for the old scenes use their original PNGs.
+
+```sh
+FRESH_MAP=1 node scripts/v8/scenes.mjs "$bench/fresh" "$bench/flower.webm"
+node scripts/v8/check-bands.mjs "$bench/fresh" > "$bench/bands-fresh.jsonl"
+node scripts/v8/shift-distance.mjs "$bench" "$bench/bands-fresh.jsonl" > "$bench/shift-fresh.jsonl"
+node scripts/v8/check-shifts.mjs "$bench" "$bench/bands-fresh.jsonl" "$bench/shift-fresh.jsonl" > "$bench/shift-proof-fresh.jsonl"
+python3 scripts/v8/shift_rules.py "$bench" bands-fresh.jsonl shift-fresh.jsonl
+HZ=60 first_replay fresh 1 --cluster-retry --pixels --lockstep > "$bench/cluster-check.jsonl"
+paced_png fresh 3 --cluster-retry > "$bench/cluster-fresh.jsonl"
+SCENES=pan,feed,gallery,hud paced_png frames 3 --cluster-retry > "$bench/cluster-frames.jsonl"
+SCENES=mixWalk,mixNarrow,mixFeed,mixWide paced_png mix 3 --cluster-retry > "$bench/cluster-mix.jsonl"
+```
+
+## Reading ARM64 code generated by V8
+
+See the [ARM64 study](../docs/v8/arm64.md) and its [Japanese edition](../docs/v8/arm64.ja.md).
+
+### Standalone DataView demonstration
+
+This example needs only Node. Pass 32, 512 or 4096 for the byte count per call.
+Run the following in each Node environment using the same scratch directory.
+Capture normal-entry listings separately from default timings. The extractor
+expects the ARM64 TurboFan backward branch shape in these builds.
+
+```sh
+mkdir -p "$bench/demo"
+v=$(node -p 'process.versions.node.split(".")[0]')
+node --no-use-osr --print-opt-code '--print-opt-code-filter=packed*' scripts/v8/arm-demo.mjs > "$bench/demo/demo$v.log"
+for n in 32 512 4096; do node scripts/v8/arm-demo.mjs "$n"; done > "$bench/demo/demo$v.jsonl"
+node --no-turbo-inlining scripts/v8/arm-demo.mjs 512 > "$bench/demo/noinline$v.jsonl"
+# After both builds
+python3 scripts/v8/demo-report.py "$bench/demo"
+```
+
+### Worker and parser experiments
+
+Use the same M1 inputs in `$bench/frames`, `$bench/holdout` and `$bench/sweep`
+from the preceding sections. Run on arm64 with Node 24.1.0 and 26.15.1.
+Set PATH to one of the installations at a time. Build in a fresh benchmark
+directory outside the working tree. Use the same generated sources for both
+versions. Confirm that the checked out baseline is available to git archive.
+The parser replay also needs the preceding KITTY_BIN setup.
+
+```sh
+bash scripts/v8/arm-lab.sh "$bench" build
+# Run the next three commands once per Node installation.
+node -p '[process.arch, process.version, process.versions.v8]'
+bash scripts/v8/arm-lab.sh "$bench" code
+bash scripts/v8/arm-lab.sh "$bench" time
+bash scripts/v8/arm-lab.sh "$bench" replay
+for group in more tails steps; do
+  bash scripts/v8/arm-width.sh "$bench" "$group"
+done
+bash scripts/v8/arm-gate.sh "$bench"
+bash scripts/v8/arm-wide.sh "$bench"
+python3 scripts/v8/compact-report.py "$bench/wide-replay$(node -p 'process.versions.node.split(".")[0]').jsonl"
+# After both versions finish
+python3 scripts/v8/tail-report.py "$bench" > "$bench/tail-report.jsonl"
+python3 scripts/v8/tail-report.py "$bench" steps > "$bench/steps-report.jsonl"
+python3 scripts/v8/arm-report.py "$bench" "$bench/listings"
+python3 scripts/v8/arm-worker.py "$bench" "$bench/listings/worker" > "$bench/listings/worker-code.jsonl"
+```
+
+To regenerate the offline comparison from the checked-in measurements,
+run `python3 scripts/v8/arm-page.py`. With the headless shell configured,
+`node scripts/v8/check-arm-page.mjs` checks both languages and viewports.
+
+The dumps contain process-specific addresses. Keep the original files
+private. The report retains relative offsets, opcodes, operands up to the
+constant pool, and the relevant return bytecodes. It selects the last
+TurboFan object in each function-filtered dump. The separate Worker report
+lists all matching optimized functions in order, including child names
+from the inline metadata. Tracing can change compilation timing. Compare
+with normal profiles and separate wall time runs. The profiler samples
+every 250 µs. Count the entire compare stack after separating zlib calls.
+
+The vector order in block-hot is dense, little, bias, aligned, double.
+block-loop and block-worker prepend scalar. The former reuses decoded
+inputs. Worker runs include seed preparation. Index Worker vectors follow
+the order of the modes in arm-lab.sh. Mode names in index timings are
+explicit. Check every method against the reference before timing.
+The low-level index assumes validated input with a zlib trailer.
+Use a single producer for timing runs. The first exploration overlapped
+independent parser experiments and should be interpreted accordingly.
+
+Read the array order in arm-width.sh for each width experiment.
+The steps-loop and steps-worker files prepend scalar to the steps vector.
+The gate vectors start with scalar, double and sixteenInt, followed by
+wholeBlock, afterEight, afterBytes and rowFirst. Each process times the
+same deterministic inputs. arm-paths counts block sizes separately.
+The compact report accepts a single file or several disjoint scene sets
+from one rotation group. It averages per-scene percentiles and sums costs
+before taking the median over rotations.
+
+The four-method cross-version PNG replay uses four different starting
+positions. Capture all events locally, then save only per-scene timings
+and counters. The compact file keeps latency for replaced inputs in
+input50 and input95. Both are null if the last input has no reply, as
+with a repeated still frame. The suite report uses visible replies only.
+
+```sh
+set -o pipefail
+v=$(node -p 'process.versions.node.split(".")[0]')
+unset SCENES
+for dir in fresh holdout frames; do
+  paced_png "$dir" 4 --verify-policy | python3 scripts/v8/compact.py > "$bench/cross$v-$dir.jsonl"
+done
+python3 scripts/v8/suite.py "$bench"/cross"$v"-{frames,holdout,fresh}.jsonl
+```
+
+## Finding words relative to the end of a frame
+
+First compare the split rule with a direct test for four stationary
+three-byte words. Check every pair before timing the quiet subset.
+Collect three processes per version. Then align the window with the
+difference in Base64 length, or half that distance. The first three
+fields after the frame number in the end study record crop eligibility,
+the baseline decision and the rounded length change in parts per million.
+The last two arrays record the total number of hits and the maximum count
+in spans of 16, 128 and 512 bits. Only the full shift is used in replay.
+The exact replay threshold uses the original lengths.
+
+```sh
+cat "$bench"/bands{24,-fresh}.jsonl > "$bench/exact-input.jsonl"
+for i in 1 2 3; do
+  node scripts/v8/exact-cost.mjs "$bench" "$bench/exact-input.jsonl" > "$bench/exact$v-$i.jsonl"
+done
+# After collecting both Node versions
+python3 scripts/v8/exact-report.py "$bench"
+node scripts/v8/end-study.mjs "$bench" "$bench"/bands{24,-fresh}.jsonl > "$bench/end-align.jsonl"
+WIDE=1 node scripts/v8/end-study.mjs "$bench" "$bench"/bands{24,-fresh}.jsonl > "$bench/end-wide.jsonl"
+HARBOR_MAP=1 node scripts/v8/scenes.mjs "$bench/harbor" "$bench/flower.webm"
+node scripts/v8/check-bands.mjs "$bench/harbor" > "$bench/bands-harbor.jsonl"
+node scripts/v8/end-study.mjs "$bench" "$bench/bands-harbor.jsonl" > "$bench/end-harbor.jsonl"
+WIDE=1 node scripts/v8/end-study.mjs "$bench" "$bench/bands-harbor.jsonl" > "$bench/end-wide-harbor.jsonl"
+python3 scripts/v8/end-report.py "$bench"
+SCENES=freshTop paced_png fresh 2 --align-end > "$bench/end-top.jsonl"
+HZ=60 first_replay harbor 1 --align-end --pixels --lockstep > "$bench/align-check.jsonl"
+paced_png harbor 4 --align-end | python3 scripts/v8/compact.py > "$bench/align-harbor.jsonl"
+SCENES=freshScan,freshTop,freshScore,freshWorld paced_png fresh 4 --align-end | python3 scripts/v8/compact.py > "$bench/align-fresh.jsonl"
+SCENES=pan,feed,film,gallery paced_png frames 4 --align-end | python3 scripts/v8/compact.py > "$bench/align-frames.jsonl"
+```
+
+To include the unmodified Worker in a separate 24 Hz control, use
+three rotations and the same subsets. The camera, GPU and terminal
+presentation are outside the replay clock.
+
+```sh
+unset SCENES
+for dir in harbor fresh frames; do
+  case "$dir" in
+    fresh) export SCENES=freshScan,freshTop,freshScore,freshWorld;;
+    frames) export SCENES=pan,feed,film,gallery;;
+  esac
+  paced_png "$dir" 3 --align-control | python3 scripts/v8/compact.py > "$bench/controlalign-$dir.jsonl"
+done
+unset SCENES
+python3 scripts/v8/compact-report.py "$bench"/controlalign-{harbor,fresh,frames}.jsonl
+```
+
+## Checking leading PNG rows in the Worker
+
+Use the trusted RGB8 fixtures. A probe asks the existing Worker about
+two Base64 prefixes while the sender shows a full image. Each includes
+the header and one or two entire 4096-byte IDAT payloads with chunk
+framing. Reject inconsistent layout and filtered output over 64 KiB.
+A nonempty span up to one quarter of the width is a hint to compare
+the *next* frame exactly. The full fallback is always available.
+The separate proof checks every recovered byte against a full decode,
+then compares span endpoints with a slow independent loop. Keep probe
+calls distinct from full PNG calls. The isolated cost times a pair of
+prefixes, excluding Worker messaging.
+
+```sh
+node scripts/v8/row-study.mjs "$bench" "$bench"/bands{24,-fresh,-harbor}.jsonl > "$bench/row-proof.jsonl"
+# Repeat the next two lines with Node 24 and 26.
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/row-cost.mjs "$bench" > "$bench/row-cost$v.jsonl"
+SCENES=harborLane,harborPan,harborRow HZ=60 first_replay harbor 1 --lane-probe --pixels --lockstep > "$bench/lane-pixel.jsonl"
+SCENES=harborLane,harborPan,harborDual,harborPage,harborRow paced_png harbor 5 --lane-probe | python3 scripts/v8/compact.py > "$bench/lane-harbor.jsonl"
+SCENES=film,gallery,feed,pan paced_png frames 5 --lane-probe | python3 scripts/v8/compact.py > "$bench/lane-frames.jsonl"
+python3 scripts/v8/compact-report.py "$bench"/lane-{frames,harbor}.jsonl
+python3 scripts/v8/row-report.py "$bench" "$bench"/lane-{frames,harbor}.jsonl
+```
+
+For the same-frame wait and later first change, use the same helpers
+defined above in Bash. The final six cases deliberately vary lower
+content while keeping the leading rows similar.
+
+```sh
+unset SCENES RETINA
+LATE_ROWS=1 node scripts/v8/row-study.mjs "$bench" "$bench"/bands{24,-fresh,-harbor}.jsonl > "$bench/row-late.jsonl"
+for label in lanewait latelane; do
+  mode=--lane-wait
+  cases=harborLane,harborPan,harborRow
+  if [ "$label" = latelane ]; then
+    mode=--lane-late
+    cases=harborLane,harborPan,harborDual
+    SCENES=freshTall,freshScan,freshTop,freshStill,freshScore paced_png fresh 4 "$mode" | python3 scripts/v8/compact.py > "$bench/$label-fresh.jsonl"
+  fi
+  SCENES=$cases HZ=60 first_replay harbor 1 "$mode" --pixels --lockstep > "$bench/$label-pixel.jsonl"
+  SCENES=harborLane,harborPan,harborDual,harborPage,harborRow paced_png harbor 4 "$mode" | python3 scripts/v8/compact.py > "$bench/$label-harbor.jsonl"
+  SCENES=film,gallery,feed,pan paced_png frames 4 "$mode" | python3 scripts/v8/compact.py > "$bench/$label-frames.jsonl"
+done
+EDGE_MAP=1 node scripts/v8/scenes.mjs "$bench/edge" "$bench/flower.webm"
+node scripts/v8/check-bands.mjs "$bench/edge" > "$bench/bands-edge.jsonl"
+LATE_ROWS=1 node scripts/v8/row-study.mjs "$bench" "$bench/bands-edge.jsonl" > "$bench/row-edge.jsonl"
+HZ=60 first_replay edge 1 --lane-late --pixels --lockstep > "$bench/edge-pixel.jsonl"
+paced_png edge 4 --lane-late | python3 scripts/v8/compact.py > "$bench/edge-test.jsonl"
+lane_report() {
+  python3 scripts/v8/compact-report.py "$@"
+  python3 scripts/v8/row-report.py "$bench" "$@"
+}
+lane_report "$bench"/lanewait-{frames,harbor}.jsonl
+lane_report "$bench"/latelane-{frames,harbor,fresh}.jsonl
+lane_report "$bench"/edge-test.jsonl
+```
+
+Check three interior windows only after a successful deeper probe. Keep
+the complete adjacent-pair census separate from decisions made at 24 Hz.
+
+```sh
+node scripts/v8/row-tail.mjs "$bench" "$bench"/row-{late,edge}.jsonl > "$bench/row-tail.jsonl"
+HZ=60 first_replay edge 1 --lane-middle --pixels --lockstep > "$bench/middle-pixel.jsonl"
+paced_png edge 3 --lane-middle | python3 scripts/v8/compact.py > "$bench/middle-edge.jsonl"
+SCENES=harborLane,harborDual,harborNorth,harborPan paced_png harbor 3 --lane-middle | python3 scripts/v8/compact.py > "$bench/middle-harbor.jsonl"
+lane_report "$bench"/middle-{edge,harbor}.jsonl
+```
+
+For deliberately difficult starting positions, replay only the real suffix
+of each clip. The compact extractor checks its shorter length. Generate the
+independent ridge set after fixing the thresholds.
+
+```sh
+for dir in edge harbor; do
+  if [ "$dir" = edge ]; then export SCENES=edgeLower,edgeLong,edgeTwin
+  else export SCENES=harborDual,harborNorth; fi
+  HZ=60 first_replay "$dir" 1 --lane-refine --pixels --lockstep > "$bench/refine-$dir-pixel.jsonl"
+  paced_png "$dir" 4 --lane-refine | python3 scripts/v8/compact.py --late-start > "$bench/refine-$dir.jsonl"
+done
+unset SCENES
+lane_report "$bench"/refine-{edge,harbor}.jsonl
+RIDGE_MAP=1 node scripts/v8/scenes.mjs "$bench/ridge" "$bench/flower.webm"
+node scripts/v8/check-bands.mjs "$bench/ridge" > "$bench/bands-ridge.jsonl"
+LATE_ROWS=1 node scripts/v8/row-study.mjs "$bench" "$bench/bands-ridge.jsonl" > "$bench/row-ridge.jsonl"
+node scripts/v8/row-tail.mjs "$bench" "$bench/row-ridge.jsonl" > "$bench/tail-ridge.jsonl"
+python3 scripts/v8/tail-report.py "$bench"/{row-tail,tail-ridge}.jsonl
+# Repeat with Node 24 and 26.
+v=$(node -p 'process.versions.node.split(".")[0]')
+HZ=60 first_replay ridge 1 --lane-ridge --pixels --lockstep > "$bench/ridge$v-pixel.jsonl"
+paced_png ridge 4 --lane-ridge | python3 scripts/v8/compact.py > "$bench/ridge$v.jsonl"
+lane_report "$bench/ridge$v.jsonl"
+```
+
+### Batched compressed searches on ARM64
+
+The census covers only pairs selected by the deep probe. Each scalar
+lookup searches six bytes under eight possible bit alignments. Verify
+each mask before measuring. Keep CPU profiling and code dumps outside
+the default timing run. The code extractor expects the M1 V8 listing format.
+
+```sh
+node scripts/v8/row-spread.mjs "$bench" "$bench"/row-{late,edge,ridge}.jsonl > "$bench/row-spread.jsonl"
+mkdir -p "$bench/probe"
+# Repeat with Node 24 and 26.
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/check-batch.mjs
+node scripts/v8/scan-tiers.mjs "$bench" > "$bench/probe/tiers$v.jsonl"
+COMPARE_BYTES=1 node scripts/v8/scan-tiers.mjs "$bench" > "$bench/probe/bytecaps$v.jsonl"
+for variant in view bytes; do
+  node --max-opt=2 --no-use-osr --print-maglev-code scripts/v8/scan-cold.mjs "$bench" "$variant" 1 > "$bench/probe/mag-$variant$v.log"
+done
+node scripts/v8/scan-cold.mjs "$bench" > "$bench/probe/cold$v.jsonl"
+node scripts/v8/check-small.mjs "$bench"
+SMALL_SCAN=1 node scripts/v8/scan-cold.mjs "$bench" > "$bench/probe/small$v.jsonl"
+ROTATE_SCAN=1 node scripts/v8/scan-cold.mjs "$bench" > "$bench/probe/rotate$v.jsonl"
+node scripts/v8/scan-controls.mjs "$bench" > "$bench/probe/controls$v.jsonl"
+node --max-opt=2 scripts/v8/scan-controls.mjs "$bench" > "$bench/probe/midcontrols$v.jsonl"
+node scripts/v8/scan-repeat.mjs > "$bench/probe/repeat$v.jsonl"
+node scripts/v8/scan-repeat.mjs "$bench" > "$bench/probe/natural$v.jsonl"
+for group in ridge edge harbor fresh; do
+  VERIFY_ALL=1 node scripts/v8/spread-cost.mjs "$bench" "$group"
+done
+node scripts/v8/spread-cost.mjs "$bench" ridge > "$bench/probe/cost$v.jsonl"
+for selector in SPREAD SKIP VIEW; do
+  env "${selector}_ONLY=1" node --cpu-prof --cpu-prof-dir="$bench/probe" --cpu-prof-name="$selector$v.cpuprofile" --cpu-prof-interval=200 scripts/v8/spread-cost.mjs "$bench" ridge > /dev/null
+done
+node --no-use-osr --print-opt-code '--print-opt-code-filter=scan*' scripts/v8/spread-cost.mjs "$bench" ridge > "$bench/probe/scan$v.log"
+# These replay probes need the first_replay and paced_png helpers.
+HZ=24 first_replay ridge 3 --lane-spread --jit --probe-jit > "$bench/probe/actual$v.jsonl"
+SCENES=ridgeBottom,ridgeCenter,ridgeLong paced_png ridge 6 --lane-sparse | python3 scripts/v8/compact.py > "$bench/probe/sparse$v.jsonl"
+# After both builds
+python3 scripts/v8/sparse-report.py "$bench/probe"
+python3 scripts/v8/spread-report.py "$bench/probe" "$bench/listings"
+python3 scripts/v8/scan-report.py "$bench/probe"
+python3 scripts/v8/cold-report.py "$bench/probe"
+python3 scripts/v8/tier-report.py "$bench/probe"
+python3 scripts/v8/tier-report.py "$bench/probe" bytecaps
+python3 scripts/v8/maglev-report.py "$bench/probe" "$bench/listings"
+# Node 24
+HZ=60 first_replay ridge 1 --lane-spread --pixels --lockstep > "$bench/spread-pixel.jsonl"
+paced_png ridge 4 --lane-spread | python3 scripts/v8/compact.py > "$bench/spread-ridge.jsonl"
+SCENES=edgeLong,edgeLower,edgeTwin paced_png edge 4 --lane-spread | python3 scripts/v8/compact.py > "$bench/spread-edge.jsonl"
+SCENES=harborLane,harborPan,harborDual,harborNorth paced_png harbor 4 --lane-spread | python3 scripts/v8/compact.py > "$bench/spread-harbor.jsonl"
+lane_report "$bench"/spread-{ridge,edge,harbor}.jsonl
+```
+
+### Column sums and checksum return representation
+
+Start with the frames, holdout and tiles sets above. Build outside the
+checkout. Keep timed calls separate from the listing capture. The stress
+sequence is image, all 255, same image. Only the signed control intentionally
+returns a signed bit pattern. It is compared with the corresponding signed
+reference. All Worker builds retain the original unsigned return contract.
+
+```sh
+mkdir -p "$bench/sum"
+r="$bench/sum/build"
+python3 scripts/v8/restart.py "$r" bothLoop columnFour columnEight
+# Repeat under Node 24 and 26.
+v=$(node -p 'process.versions.node.split(".")[0]')
+CHECK_SUM=1 node scripts/v8/column-study.mjs "$bench"
+node scripts/v8/column-study.mjs "$bench" > "$bench/sum/col$v.jsonl"
+node --no-use-osr --print-opt-code --trace-deopt scripts/v8/column-study.mjs "$bench" > "$bench/sum/col$v.log"
+COL_SIGNED=1 COL_CONTROL=1 CHECK_SUM=1 node scripts/v8/column-study.mjs "$bench"
+COL_SIGNED=1 COL_CONTROL=1 node scripts/v8/column-study.mjs "$bench" > "$bench/sum/signed$v.jsonl"
+COL_SIGNED=1 COL_CONTROL=1 COL_TRACE=1 node --no-use-osr --print-bytecode --print-bytecode-filter=sumMultiply --trace-deopt --trace-deopt-verbose --print-opt-code '--print-opt-code-filter=sum*' scripts/v8/column-study.mjs "$bench" > "$bench/sum/signed$v.log"
+for dir in frames holdout tiles; do
+  case "$dir" in
+    frames) export SCENES=ad,ads,sprite ;;
+    holdout) export SCENES=bottomvideo,mini,topvideo ;;
+    tiles) export SCENES=tile160,tile340,tile580 ;;
+  esac
+  BATCH_FRAMES=24 node scripts/v8/roundtrip.mjs "$bench/$dir" "$r/bothLoop" "$r/columnFour" "$r/columnEight" > "$bench/sum/worker-$dir$v.jsonl"
+  HZ=60 first_replay "$dir" 1 --column-sum --pixels --lockstep > "$bench/sum/pixels-$dir$v.jsonl"
+  paced_png "$dir" 4 --column-sum | python3 scripts/v8/compact.py --mixed-output > "$bench/sum/replay-$dir$v.jsonl"
+done
+python3 scripts/v8/compact-report.py "$bench/sum"/replay-*"$v".jsonl
+for mode in bothLoop columnFour columnEight; do
+  for dir in frames holdout tiles; do
+    case "$dir" in
+      frames) export SCENES=ad,ads,sprite ;;
+      holdout) export SCENES=bottomvideo,mini,topvideo ;;
+      tiles) export SCENES=tile160,tile340,tile580 ;;
+    esac
+    SUM_SAMPLES=1 PROFILE_WORKER="$r/$mode/lib/png-patch.js" node scripts/v8/profile-scenes.mjs "$bench/$dir" "$bench/sum/prof-$mode$v"
+  done > "$bench/sum/prof-$mode$v.jsonl"
+done
+unset SCENES
+# After both builds
+python3 scripts/v8/column-report.py "$bench/sum" "$bench/sum/listings"
+python3 scripts/v8/profile-time.py "$bench/sum" > "$bench/sum/profile-time.jsonl"
+# Omit the path to recompute from all checked-in .cpuprofile files.
+python3 scripts/v8/profile-time.py > "$bench/recorded-time.jsonl"
+cmp "$bench/recorded-time.jsonl" docs/v8/data/arm64/checksum/profile-time.jsonl
+```
+
+### Sampling intervals and nested PNG timers
+
+Use the same disposable builds in the checksum experiment. Start fresh
+Workers for each condition. Restore the order of timestamped events
+before computing weights if a trace includes negative time deltas. The
+interval study includes nested scopes. The second study subtracts child
+durations before taking the median. The baseline uses the pinned source.
+
+```sh
+python3 scripts/v8/restart.py "$bench/sum/build" base
+# Repeat with Node 24 and 26, with no overlapping benchmark processes.
+v=$(node -p 'process.versions.node.split(".")[0]')
+for scene in bottomvideo feed; do
+  python3 scripts/v8/interval-study.py "$bench" "$scene" > "$bench/sum/interval-$scene$v.jsonl"
+done
+(
+  export CROP_SCOPES=1
+  for STUDY_WORKER in base columnFour; do
+    export STUDY_WORKER
+    for SCOPE_FRAMES in 8 24; do
+      export SCOPE_FRAMES
+      for scene in feed bottomvideo; do
+        python3 scripts/v8/interval-study.py "$bench" "$scene"
+      done
+    done
+  done
+) > "$bench/sum/scopes$v.jsonl"
+python3 scripts/v8/interval-report.py "$bench/sum"/interval-*"$v".jsonl
+python3 scripts/v8/scope-report.py "$bench/sum/scopes$v.jsonl"
+```
+
+The offline [sampling view](../docs/v8/sampling.html#en/26/bottomvideo/500)
+uses the recorded intervals. Rebuild both views using
+`python3 scripts/v8/arm-page.py`. With the test browser configured,
+`node scripts/v8/check-arm-page.mjs` exercises all 40 sampling selections
+plus 2,752 instruction comparisons and 256 area views per viewport.
+
+### Crop output buffer sizes
+
+Run once per Node version with the same synthetic images and no AUTO override.
+Each group rotates the six variants for nine timed passes after two warmups.
+The estimated total weights group medians by crop counts. Full buffer counts
+are inferred from output lengths, without instrumenting zlib.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+(
+  export CHUNK_SCAN=1
+  SCENES=ad,ads,feed,sprite,animation,article node scripts/v8/crop-codecs.mjs "$bench/frames"
+  SCENES=bottomvideo,mini,topvideo node scripts/v8/crop-codecs.mjs "$bench/holdout"
+  SCENES=tile160,tile340,tile580 node scripts/v8/crop-codecs.mjs "$bench/tiles"
+) > "$bench/sum/chunk$v.jsonl"
+python3 scripts/v8/chunk-report.py "$bench/sum/chunk$v.jsonl"
+```
+
+### Lower bound on patch area
+
+Use the ARM64 experiment's 24-frame scenes and configured kitty receiver.
+Keep all runs serial. Build once, run time, replay and code on both versions,
+then collect listings. The timing files use the argument order in the script.
+The band group compares scalar, eight-byte, full scan and guarded scan.
+The cells group compares scalar, eight-byte, full cells and one or two
+sampled bytes. Replay uses a factorial design with and without eight-byte
+accumulation and the full-cell test.
+
+```sh
+bash scripts/v8/band-study.sh "$bench" build
+# Repeat this loop once per Node version.
+for phase in time replay code partial adaptive worker train paced carry reset; do
+  bash scripts/v8/band-study.sh "$bench" "$phase"
+done
+bash scripts/v8/band-study.sh "$bench" report
+python3 scripts/v8/cell-feedback.py "$bench/cells"
+python3 scripts/v8/area-report.py "$bench/cells"/{actual,area-pixel,area-paced}*.jsonl
+python3 scripts/v8/compact-report.py "$bench/cells/area-paced24.jsonl"
+python3 scripts/v8/compact-report.py "$bench/cells/area-paced26.jsonl"
+```
+
+The seeded differential test stubs compression to compare geometry with
+an unlimited byte budget. The Worker test also compares the exact contents
+of every emitted patch under the real byte budget. The lockstep check
+decodes the composed output. The isolated comparison always uses frame
+zero as its base. The Worker replaces its base after each full image.
+
+The partial experiment measures decoded bytes using real prefixes and an
+offline reference for base changes. The adaptive experiment uses fixed
+quarter-height probes in full-image coordinates, trying the upper quarter
+first. It times IDAT expansion and the area check, with packed IDAT prepared
+before timing. The full control only inflates. Compare four rotated batches
+after one warmup and a separate byte check. The Worker phase includes
+decoding from PNG and copying a partially decoded base before the original
+input is transferred back. Its columns are current, bound alone, fixed 80%
+and adaptive with 90 rows of slack. Only trusted local fixtures at 1280 × 720
+and a 128 × 40 grid are in scope. An early full send can leave the rest of
+the stream unchecked. No prefix can authorize a crop.
+
+The paced phase uses current, bound alone, adaptive after success and adaptive
+with an 80% first attempt following a seed. The partial call counter uses the
+spare hits slot. Count bytes produced even on fallback. The stage 2 timestamp
+precedes recovery of any partial base, so prefer end-to-end timing. The area
+report prints outputs, patches, full calls, partial calls, decoded screens
+when available, sender CPU and combined CPU. The train phase adds four
+untimed calls before the feed, comparing four hits with two hits and two
+unchanged frames. These measurements are separate from timing.
+
+In the carry trial only a scalar prediction survives discard. Both images
+still come from the new input pair. The controls are the original and the
+area proof after full inflation. Then apply the ratio on retry to either
+the candidate alone or both images. Keep the two experiments separate.
+The reset control uses gallery, pan and pause in sorted order. It retains
+the Worker and explicitly clears just the prediction on resetFrameCache in
+two variants. A regular cooldown discard is unchanged.
+
+```sh
+python3 scripts/v8/area-report.py "$bench/cells"/carry-{pixel,paced}*.jsonl
+python3 scripts/v8/area-report.py "$bench/cells"/reset-{pixel,paced}*.jsonl
+python3 scripts/v8/area-page.py
+```
+
+The last command builds the [offline comparison](../docs/v8/area.html#en/24/feed/area/1)
+from checked-in data. Each bar in the top panel shows full plus partial bytes
+for a single run. The lower panel is a separate forced Worker test.
+
+### Early hits, feedback and automatic loop unrolling
+
+The small example needs no casty files or dependencies. Use a separate
+process for each case. The timed event is the first index-seven match
+after 250,000 index-zero matches, plus initial training and timer warmup.
+The hot measurement alternates the two indices. Run each version on an
+otherwise idle machine. In the fresh control an independent function
+warms the timer and callee. The timed wrapper starts cold.
+
+```sh
+node --trace-deopt scripts/v8/feedback-demo.mjs first hit
+node --trace-deopt scripts/v8/feedback-demo.mjs first mixed
+node --trace-deopt scripts/v8/feedback-demo.mjs advance hit
+# Run under Node 24 and 26, once each.
+env -u FRESH_CALLER python3 scripts/v8/feedback-study.py "$bench/warm"
+FRESH_CALLER=1 python3 scripts/v8/feedback-study.py "$bench/fresh"
+python3 scripts/v8/cell-unroll.py "$bench"
+# Collect the pair after both versions have finished.
+for stage in warm fresh; do
+  python3 scripts/v8/feedback-report.py "$bench/$stage" "$bench/results/$stage"
+done
+```
+
+Each stage runs six conditions in 18 rotations plus separate traces. Look
+at deoptimizations for the caller as well as the callee. The loop study
+uses walk on the original fixtures, with process-wide V8 flags varied in
+eight rotations. Never mix disassembly with timing. The last compilation
+is retained for each flag combination.
+
 ## Video playback diagnostics
 
 From a source checkout with `npm install` completed, leave only the affected

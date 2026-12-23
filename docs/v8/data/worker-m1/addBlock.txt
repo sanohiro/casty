@@ -1,0 +1,8 @@
+[completed optimizing 0x3dde8a117399 <JSFunction addBlock <file:///casty/hybrid/lib/png-patch.js> (sfi = 0x9c9195c8259)> (target TURBOFAN_JS)]
+[completed optimizing 0x221e133988e1 <JSFunction addBlock <file:///casty/hybrid/lib/png-patch.js> (sfi = 0x9c9195c8259)> (target TURBOFAN_JS)]
+[bailout (kind: deopt-eager, reason: Insufficient type feedback for generic named access): begin. deoptimizing 0x221e133988e1 <JSFunction addBlock <file:///casty/hybrid/lib/png-patch.js> (sfi = 0x9c9195c8259)>, 0x351ee30ba1e9 <Code TURBOFAN_JS>, opt id 20, bytecode offset 206, deopt exit 17, FP to SP delta 48, caller SP 0x000172465828, pc 0x00014b660c48]
+[completed optimizing 0x221e133988e1 <JSFunction addBlock <file:///casty/hybrid/lib/png-patch.js> (sfi = 0x9c9195c8259)> (target TURBOFAN_JS)]
+[completed optimizing 0x03787c25c609 <JSFunction addBlock <file:///casty/dense/lib/png-patch.js> (sfi = 0x3e1b9df0ac41)> (target TURBOFAN_JS)]
+[completed optimizing 0x19e5255de1a9 <JSFunction addBlock <file:///casty/dense/lib/png-patch.js> (sfi = 0x3e1b9df0ac41)> (target TURBOFAN_JS)]
+[bailout (kind: deopt-eager, reason: Insufficient type feedback for generic named access): begin. deoptimizing 0x19e5255de1a9 <JSFunction addBlock <file:///casty/dense/lib/png-patch.js> (sfi = 0x3e1b9df0ac41)>, 0x3aab7183a249 <Code TURBOFAN_JS>, opt id 20, bytecode offset 197, deopt exit 18, FP to SP delta 48, caller SP 0x000172871828, pc 0x007000020b74]
+[completed optimizing 0x19e5255de1a9 <JSFunction addBlock <file:///casty/dense/lib/png-patch.js> (sfi = 0x3e1b9df0ac41)> (target TURBOFAN_JS)]

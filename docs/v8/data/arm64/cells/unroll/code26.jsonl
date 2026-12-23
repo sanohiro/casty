@@ -1,0 +1,4 @@
+{"config": 0, "flags": [], "compiles": 2, "length": 865, "loads": 10, "bounds": 10, "overflow": 31}
+{"config": 1, "flags": ["--no-turboshaft-loop-unrolling"], "compiles": 2, "length": 827, "loads": 4, "bounds": 4, "overflow": 28}
+{"config": 2, "flags": ["--no-turbo-loop-peeling"], "compiles": 2, "length": 551, "loads": 2, "bounds": 2, "overflow": 19}
+{"config": 3, "flags": ["--no-turboshaft-loop-unrolling", "--no-turbo-loop-peeling"], "compiles": 2, "length": 561, "loads": 2, "bounds": 2, "overflow": 19}

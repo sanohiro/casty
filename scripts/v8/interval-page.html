@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>casty · V8 sampling</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f4ef;color:#172630;font:15px/1.55 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:24px}
+header,nav,.line{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between;font:600 13px ui-monospace,monospace}
+h1{font-size:clamp(24px,4vw,36px);letter-spacing:-.045em;line-height:1.2;margin:32px 0 8px}
+p{margin:8px 0 18px;color:#43515a}
+nav{border-bottom:1px solid #cbd4d4;padding:10px 0 20px}
+button,select{font:inherit;color:inherit;border-radius:7px;background:white;border:1px solid #bdccca;padding:7px 10px;cursor:pointer}
+label{display:grid;gap:5px;font-size:14px}
+summary{cursor:pointer}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(275px,100%),1fr));gap:12px;margin-top:20px}
+article{background:white;border-radius:12px;padding:16px;border:1px solid #dae0df;min-width:0}
+h2{font-size:17px;margin:0 0 10px}
+small,footer,details{font-size:13px;color:#495d64}
+.line{justify-content:space-between;gap:4px;font-size:14px;margin-top:17px}
+b,td{font-variant-numeric:tabular-nums}
+.bar{height:10px;background:#e9eeef;border-radius:4px;margin-top:5px;overflow:hidden}
+.bar div{height:100%;background:#067263}
+.count div{background:#b45318}
+.center div{background:#385c97}
+.capped div{background:#71529c}
+#brief{padding:12px 0 0;margin-bottom:0;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:10px 0}
+td,th{text-align:right;padding:6px 4px;border-bottom:1px solid #d2dcdb}
+td:first-child,th:first-child{text-align:left}
+a{color:#126860;text-underline-offset:3px}
+footer{margin:22px 0}
+@media(max-width:550px){main{padding:14px}nav{gap:9px}select{padding:6px}h1{margin-top:20px}}
+</style>
+<main>
+<header>casty / V8 / ARM64 <button id="lang"></button></header>
+<h1></h1>
+<p id="intro"></p>
+<nav>
+<label>Node<select id="node"><option>24</option><option>26</option></select></label>
+<label><span id="sceneLabel"></span><select id="scene"></select></label>
+<label><span id="rateLabel"></span><select id="rate"></select></label>
+</nav>
+<p id="brief"></p>
+<section aria-live="polite"></section>
+<p id="note"></p>
+<details><summary></summary><div id="runs"></div></details>
+<footer></footer>
+</main>
+<script>
+const rows=__DATA__;
+const $=s=>document.querySelector(s);
+const hash=location.hash.slice(1).split('/');
+let ja=hash[0]!=='en',node=hash[1]==='26'?'26':'24',scene=hash[2]==='feed'?'feed':'bottomvideo';
+const intervals=[0,100,250,500,1000];
+let interval=intervals.includes(+hash[3])?+hash[3]:250;
+const tr=(j,e)=>ja?j:e;
+function median(a){return a.sort((x,y)=>x-y)[2]}
+function render(){
+  document.documentElement.lang=ja?'ja':'en';
+  $('#lang').textContent=tr('English','日本語');
+  $('h1').textContent=tr('サンプル数と時間は比例するか','Do sample counts track elapsed time?');
+  $('#intro').textContent=tr('同じ69回の比較を、サンプリング間隔を変えて測定。棒は各処理の割合。5巡の中央値を示す。','The same 69 comparisons at different sampling intervals. Each bar shows the median share over five runs.');
+  $('#node').value=node;
+  $('#sceneLabel').textContent=tr('場面','Scene');
+  $('#scene').innerHTML='<option value="bottomvideo">'+tr('下部の動画','Lower video')+'</option><option value="feed">'+tr('フィード','Feed')+'</option>';
+  $('#scene').value=scene;
+  $('#rateLabel').textContent=tr('指定間隔','Interval');
+  $('#rate').innerHTML=intervals.map(n=>'<option value="'+n+'">'+(n?n+' µs':tr('計測器のみ','Timers only'))+'</option>').join('');
+  $('#rate').value=interval;
+  const group=rows.filter(r=>r.node.startsWith('v'+node+'.')&&r.scene===scene&&r.interval===interval);
+  const med=fn=>median(group.map(fn));
+  const elapsed=med(r=>r.us/1000).toFixed(1);
+  const detail=interval?' · '+med(r=>r.stats.all.count)+tr(' サンプル',' samples')+' · '+med(r=>100*r.stats.all.short/r.stats.all.count).toFixed(1)+tr('% が25µs未満','% under 25 µs'):'';
+  $('#brief').textContent=group[0].node+' · '+elapsed+' ms'+detail;
+  const names={inflateSync:tr('PNG 展開','PNG inflation'),compare:tr('比較と差分作成','Compare and crop'),grouped:tr('チェックサム','Checksum')};
+  const labels={direct:tr('直接計測','Direct timer'),count:tr('サンプル数','Sample count'),center:tr('時間差で加重','Time weighted'),capped:tr('各間隔の上限1ms','Gaps capped at 1 ms')};
+  $('section').innerHTML=Object.keys(group[0].cost).map(name=>{
+    const bars=Object.keys(labels).filter(k=>interval||k==='direct').map(k=>{
+      const pct=med(r=>100*(k==='direct'?r.cost[name].us/r.us:(r.stats[name]?.[k]||0)/r.stats.all[k]));
+      return '<div class="line"><span>'+labels[k]+'</span><b>'+pct.toFixed(2)+'%</b></div><div class="bar '+k+'"><div style="width:'+pct+'%"></div></div>';
+    }).join('');
+    return '<article><h2>'+names[name]+'</h2><small>'+name+' × '+med(r=>r.cost[name].n)+'</small>'+bars+'</article>';
+  }).join('');
+  $('#note').textContent=tr('直接計測の分母はWorker往復時間。推定値の分母は各方式の重みの合計。前後の間隔を半分ずつ配分した。処理範囲には呼び出し先を含む。','Direct timers use Worker round-trip time as the denominator. Estimates use the sum of weights, sharing adjacent intervals equally. Scopes include callees.');
+  $('summary').textContent=tr('各巡の記録','Run details');
+  $('#runs').innerHTML='<table><tr><th>'+tr('巡','Run')+'</th><th>ms</th><th>'+tr('サンプル','Samples')+'</th><th>&lt;25 µs</th><th>&lt;0 µs</th></tr>'+group.map(r=>'<tr><td>'+r.run+'</td><td>'+(r.us/1000).toFixed(1)+'</td><td>'+(r.stats.all?.count??'—')+'</td><td>'+(r.stats.all?.short??'—')+'</td><td>'+(interval?r.reversed:'—')+'</td></tr>').join('')+'</table>';
+  $('footer').innerHTML='Apple M1 · <a href="arm64.html#'+(ja?'ja':'en')+'">'+tr('生成命令を比較','Compare instructions')+'</a> · <a href="data/arm64/checksum/interval-'+scene+node+'.jsonl">'+tr('測定値','Raw results')+'</a>';
+  history.replaceState(null,'','#'+[ja?'ja':'en',node,scene,interval].join('/'));
+}
+$('#lang').onclick=()=>{ja=!ja;render()};
+$('#node').onchange=e=>{node=e.target.value;render()};
+$('#scene').onchange=e=>{scene=e.target.value;render()};
+$('#rate').onchange=e=>{interval=+e.target.value;render()};
+render();
+</script>
+</html>

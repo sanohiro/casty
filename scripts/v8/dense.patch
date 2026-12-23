@@ -1,0 +1,47 @@
+--- a/lib/png-patch.js
++++ b/lib/png-patch.js
+@@ -232,6 +232,21 @@
+     }
+   }
+   return [span(0, first, true), span(first, second, true), span(second, bands.length, true)];
++}
++
++// Up filtering adds independent bytes modulo 256. A bias of 256
++// prevents borrowing between the two 16-bit lanes in each subtraction.
++function addBlock(old, next, sum, start, a, b) {
++  const mask = 0x00ff00ff;
++  let i = a;
++  for (; i + 4 <= b; i += 4) {
++    const x = next.getUint32(start + i), y = old.getUint32(start + i);
++    const z = sum.getUint32(i);
++    const lo = 0x01000100 + (z & mask) + (x & mask) - (y & mask);
++    const hi = 0x01000100 + ((z >>> 8) & mask) + ((x >>> 8) & mask) - ((y >>> 8) & mask);
++    sum.setUint32(i, (lo & mask) | ((hi & mask) << 8));
++  }
++  for (; i < b; i++) sum.setUint8(i, sum.getUint8(i) + next.getUint8(start + i) - old.getUint8(start + i));
+ }
+
+ function compare(base, frame, cols, rows, local, budget, slowFull) {
+@@ -244,7 +259,7 @@
+   const ch = height % rows ? height : height / rows;
+   // Up stores differences from the preceding row. A run of matching
+   // filtered rows can only separate patches when all differences cancel.
+-  let delta;
++  let delta, views;
+   if (frame.filter === 2 && ch !== height) {
+     if (deltas?.length !== stride - 1) {
+       deltas = Buffer.allocUnsafe(stride - 1);
+@@ -297,7 +312,12 @@
+       for (let a = left; a < right; a += 512) {
+         const b = Math.min(a + 512, right);
+         if (right - left > 1024 && !old.compare(pixels, start + a, start + b, start + a, start + b)) continue;
+-        for (let i = a; i < b; i++) delta[i] += pixels[start + i] - old[start + i];
++        if (b - a >= 128) {
++          views ??= [old, pixels, delta].map(buf => new DataView(buf.buffer, buf.byteOffset, buf.length));
++          addBlock(views[0], views[1], views[2], start, a, b);
++        } else {
++          for (let i = a; i < b; i++) delta[i] += pixels[start + i] - old[start + i];
++        }
+       }
+     }
+   }

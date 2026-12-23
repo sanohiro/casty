@@ -1,0 +1,58 @@
+"""Restart methods shared by Worker builds, replay and volume checks."""
+experiments = {
+    '--column-sum': 'base bothLoop columnFour columnEight',
+    '--lane-sparse': 'laneSpread laneView laneBytes',
+    '--lane-spread': 'base laneSmart laneSpread laneView',
+    '--lane-ridge': 'base laneSmart laneMiddle laneRefine',
+    '--lane-refine': 'base laneSmart laneMiddle laneRefine',
+    '--lane-middle': 'base laneSmart laneMiddle',
+    '--lane-late': 'base laneNow laneLate laneSmart',
+    '--lane-wait': 'base laneOnce laneNow laneLimit',
+    '--lane-probe': 'base alignBands laneOnce laneThree laneDeep',
+    '--align-control': 'base splitBands alignBands',
+    '--align-end': 'splitBands alignBands strictBands wideBands',
+    '--arm-return': 'tableMask slotReturn arrayReturn earlyReturn',
+    '--arm-index': 'separateLoop lowBits matchMask uintIndex tableMask tableOnly',
+    '--verify-policy': 'base bothLoop historyBands splitBands',
+    '--cluster-retry': 'base skipWatch historyBands pooledBands splitBands',
+    '--wake-motion': 'skipWatch wakeSize wakeNone wakeQuick',
+    '--rgb-motion': 'base bothLoop afterMotion directMotion',
+    '--probe-bands': 'base skipWatch manyBands edgeBands tailBands historyBands',
+    '--seed-area': 'base bothLoop skipLarge skipDense skipWatch',
+    '--skip-seed': 'bothLoop allWindows skipSeed skipLarge skipLong',
+    '--window-retry': 'bothLoop quietSurge twoWindows allWindows smallWindows',
+    '--inline-mask': 'bothLoop wordMask inlineMask lowBits',
+    '--field-mask': 'separateLoop signShift lowBits matchMask',
+    '--phase-retry': 'bothLoop sampleChain quietPeak quietThree quietSurge',
+    '--guard-retry': 'bothLoop sampleChain quietThree quietSurge',
+    '--long-reference': 'familyBase hintSeven fineSeven waitSeven',
+    '--index-number': 'separateLoop signedWord signedBits typedLength',
+    '--flat-retry': 'bothLoop sampleChain quietPair quietPeak',
+    '--restore-spare': 'familyBase hintSeven fineSeven restoreSeven combineSeven',
+    '--separate': 'bothLoop separateLoop separateShape separateState',
+    '--local-depth': 'bothLoop sample64 sampleQuarter sampleChain',
+    '--key-hints': 'familyBase sparseSeven hintSeven hintOne',
+    '--sparse-reference': 'familyBase familyThree sparseOne sparseThree sparseSeven',
+    '--family': 'bothLoop familyBase familyOne familyThree familyEager',
+    '--pace-index': 'bothLoop quarterScan halfScan clockScan',
+    '--pair-loop': 'splitLoop pairLoop matchLoop bothLoop',
+    '--index-loop': 'afterSum localLoop wideLoop splitLoop packedLoop',
+    '--direction': 'afterSum afterAll stepBack fanBack',
+    '--confirmed': 'fastOverrun afterSum afterAll confirmed',
+    '--precise': 'indexed precise fastPrecise',
+    '--overrun': 'indexed precise overrun onDemand fastOverrun',
+    '--grow-index': 'fastOverrun endProbe growIndex growProbe',
+    '--grow-now': 'fastOverrun growIndex growNow growSum',
+    '--nearby': 'fastOverrun nearFixed growNow nearby',
+    '--after-sum': 'fastOverrun nearby afterSum afterAll afterShort',
+}
+
+retry_groups={'--lane-sparse','--lane-spread','--lane-ridge','--lane-refine','--lane-middle','--lane-late','--lane-wait','--lane-probe','--align-control','--align-end','--verify-policy','--cluster-retry','--wake-motion','--probe-bands','--seed-area','--skip-seed','--window-retry','--phase-retry',
+              '--local-depth','--flat-retry','--guard-retry'}
+retry_methods={m for flag in retry_groups for m in experiments[flag].split()} - {'base','bothLoop'}
+precision = {mode for names in experiments.values() for mode in names.split()} - {'indexed','base'}
+windows = {'refine', 'extend', 'bitEnd'}
+indexed = precision | windows | {
+    'indexed', 'visible', 'twin', 'initial', 'initialText', 'initialCopy',
+    'retain', 'learn', 'lower', 'videoCrop',
+}

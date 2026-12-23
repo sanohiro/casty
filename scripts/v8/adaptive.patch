@@ -1,0 +1,56 @@
+--- a/lib/kitty.js
++++ b/lib/kitty.js
+@@ -879,7 +879,9 @@
+     probe = null;
+   } else if (!patches || costlyComparisons >= COSTLY_COMPARISON_LIMIT) {
+     pauseComparisons(now, patches ? 'costly' : 'no-patch');
+-    probe = !patches && transport === 'inline' && fullLatency >= 30 ? {
++    probe = !patches && transport === 'file' && fullLatency >= 5
++      ? { stable: stableSamples(frame) }
++      : !patches && transport === 'inline' && fullLatency >= 30 ? {
+       matched: samePrefix(frame),
+       // Allow one speculative comparison per interval. Reserve at least
+       // twenty times the last comparison duration before a blind retry.
+@@ -906,6 +908,17 @@
+     retryAfter = backoff = costlyComparisons = 0;
+   }
+   lastArrival = now;
++}
++
++// New matching regions can signal a return to small updates.
++// Only schedule a comparison here. The worker still checks every pixel.
++function stableSamples(data) {
++  let mask = 0;
++  for (let i = 1; i < 4; i++) {
++    const offset = Math.floor(data.length * i / 4);
++    if (lastFrameData.startsWith(data.slice(offset, offset + 64), offset)) mask |= 1 << i;
++  }
++  return mask;
+ }
+
+ function samePrefix(data) {
+@@ -919,7 +932,14 @@
+     probe = null;
+     return true;
+   }
+-  if (!probe || !worker || overlays.length || fullLatency < 30 || unanswered) return false;
++  if (!probe || !worker || overlays.length || unanswered) return false;
++  if (probe.stable !== undefined) {
++    const stable = stableSamples(data);
++    const due = stable & ~probe.stable;
++    probe.stable = stable;
++    return !!due;
++  }
++  if (fullLatency < 30) return false;
+   const matched = samePrefix(data);
+   const due = (matched && !probe.matched) || now >= probe.after;
+   probe.matched = matched;
+@@ -968,7 +988,7 @@
+   const overlap = shmConfirmed && !tmux && !unanswered && fullLatency >= 5;
+   // Wait for a third state before starting a worker for a small image.
+   // Two alternating states can reuse their full placements directly.
+-  const small = !local || (overlap && (worker || returnFrame));
++  const small = !local || (transport === 'file' && fullLatency >= 5) || (overlap && (worker || returnFrame));
+   const eligible = partial && !discarding && !fast && !scrolled && !_dedupDisabled &&
+     _cols && _rows && (!tmux || frameOrigin) && (!local || unanswered < ACK_GIVE_UP) &&
+     data.length >= (small ? 8192 : 32768) && data.startsWith('iVBORw0KGgo') && comparisonDue(data, now);

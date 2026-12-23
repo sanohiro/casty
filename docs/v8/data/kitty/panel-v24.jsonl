@@ -1,0 +1,6 @@
+{"scene":"panelLarge","count":69,"samples":2192,"other":41,"inflate":1067,"compare":1065,"idle":19}
+{"scene":"panelOffset","count":69,"samples":1322,"other":477,"inflate":798,"idle":14,"compare":33}
+{"scene":"panelWide","count":69,"samples":1713,"other":687,"inflate":989,"compare":26,"idle":11}
+{"scene":"panelLarge","count":69,"samples":1850,"other":40,"idle":21,"inflate":1066,"compare":723}
+{"scene":"panelOffset","count":69,"samples":1129,"other":29,"inflate":803,"compare":286,"idle":11}
+{"scene":"panelWide","count":69,"samples":1438,"other":29,"inflate":967,"compare":424,"idle":18}

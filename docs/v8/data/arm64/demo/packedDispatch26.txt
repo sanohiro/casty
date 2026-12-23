@@ -1,0 +1,74 @@
+packedDispatch TurboFan ARM64, V8 reports 1796 bytes
+ 1a0 aa0c03e8 mov x8, x12
+ 1a4 9360fc8c asr x12, x4, #32
+ 1a8 6b0c011f cmp w8, w12
+ 1ac 5400040a b.ge #+0x80
+ 1b0 2a0803ec mov w12, w8
+ 1b4 eb03019f cmp x12, x3
+ 1b8 54002762 b.hs #+0x4ec
+ 1bc b86c68ef ldr w15, [x7, x12]
+ 1c0 eb0a019f cmp x12, x10
+ 1c4 54002722 b.hs #+0x4e4
+ 1c8 b86c6973 ldr w19, [x11, x12]
+ 1cc eb06019f cmp x12, x6
+ 1d0 540026e2 b.hs #+0x4dc
+ 1d4 b86c69d4 ldr w20, [x14, x12]
+ 1d8 12089df5 and w21, w15, #0xff00ff00
+ 1dc 12009def and w15, w15, #0xff00ff
+ 1e0 12089e96 and w22, w20, #0xff00ff00
+ 1e4 114042b5 add w21, w21, #0x10000 (65536)
+ 1e8 12009e94 and w20, w20, #0xff00ff
+ 1ec 110401ef add w15, w15, #0x100 (256)
+ 1f0 12089e77 and w23, w19, #0xff00ff00
+ 1f4 0b1602b5 add w21, w21, w22
+ 1f8 12009e73 and w19, w19, #0xff00ff
+ 1fc 0b1401ef add w15, w15, w20
+ 200 4b1702b4 sub w20, w21, w23
+ 204 4b1301ef sub w15, w15, w19
+ 208 12089e93 and w19, w20, #0xff00ff00
+ 20c 12009def and w15, w15, #0xff00ff
+ 210 2a1301ef orr w15, w15, w19
+ 214 b82c69cf str w15, [x14, x12]
+ 218 3100110c adds w12, w8, #0x4 (4)
+ 21c 540024a6 b.vs #+0x494
+ 220 38531348 ldurb w8, [x26, #-207]
+ 224 34fffbe8 cbz w8, #-0x84
+
+ 380 aa0c03e8 mov x8, x12
+ 384 9360fc8c asr x12, x4, #32
+ 388 6b0c011f cmp w8, w12
+ 38c 5400048a b.ge #+0x90
+ 390 2a0803ec mov w12, w8
+ 394 eb03019f cmp x12, x3
+ 398 54001a42 b.hs #+0x348
+ 39c b86c68ef ldr w15, [x7, x12]
+ 3a0 5ac009ef rev w15, w15
+ 3a4 eb0a019f cmp x12, x10
+ 3a8 540019e2 b.hs #+0x33c
+ 3ac b86c6973 ldr w19, [x11, x12]
+ 3b0 5ac00a73 rev w19, w19
+ 3b4 eb06019f cmp x12, x6
+ 3b8 54001982 b.hs #+0x330
+ 3bc b86c69d4 ldr w20, [x14, x12]
+ 3c0 5ac00a94 rev w20, w20
+ 3c4 12089df5 and w21, w15, #0xff00ff00
+ 3c8 12009def and w15, w15, #0xff00ff
+ 3cc 12089e96 and w22, w20, #0xff00ff00
+ 3d0 114042b5 add w21, w21, #0x10000 (65536)
+ 3d4 12009e94 and w20, w20, #0xff00ff
+ 3d8 110401ef add w15, w15, #0x100 (256)
+ 3dc 12089e77 and w23, w19, #0xff00ff00
+ 3e0 0b1602b5 add w21, w21, w22
+ 3e4 12009e73 and w19, w19, #0xff00ff
+ 3e8 0b1401ef add w15, w15, w20
+ 3ec 4b1702b4 sub w20, w21, w23
+ 3f0 4b1301ef sub w15, w15, w19
+ 3f4 12089e93 and w19, w20, #0xff00ff00
+ 3f8 12009def and w15, w15, #0xff00ff
+ 3fc 2a1301ef orr w15, w15, w19
+ 400 5ac009ef rev w15, w15
+ 404 b82c69cf str w15, [x14, x12]
+ 408 3100110c adds w12, w8, #0x4 (4)
+ 40c 54001706 b.vs #+0x2e0
+ 410 38531348 ldurb w8, [x26, #-207]
+ 414 34fffb68 cbz w8, #-0x94

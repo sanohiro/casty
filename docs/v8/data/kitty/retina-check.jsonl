@@ -1,0 +1,4 @@
+{"scene":"film","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"bytes":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"words":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":24}
+{"scene":"mini","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"bytes":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"words":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":24}
+{"scene":"ad","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"bytes":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"words":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":24}
+{"scene":"animation","timings":{"png":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"bytes":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0},"words":{"elapsed":[],"cpu":[],"receiver":[],"bytes":0}},"verified":24}

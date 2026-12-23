@@ -1,0 +1,88 @@
+--- a/lib/kitty.js
++++ b/lib/kitty.js
+@@ -352,6 +352,7 @@
+   if (!placementReply) return;
+   placementReply = '';
+   if (!lastFrameData) return; // A cache reset canceled this placement.
++  clearRecent();
+   returnFrame = lastCrops = null;
+   reuseFailed = true;
+   if (!closing && pendingFrame === null) deferFrame(lastFrameData);
+@@ -449,6 +450,7 @@
+
+ function ackTimedOut() {
+   recoverPlacement();
++  clearRecent();
+   returnFrame = lastCrops = null;
+   fullSentAt = 0;
+   if (worker) {
+@@ -723,7 +725,39 @@
+   const written = decodeScratch.write(base64Data, 0, 'base64');
+   return decodeScratch.subarray(0, written);
+ }
++// File-only prototype. Cache keys are exact PNGs, scoped to the visible base.
++const recent = [];
++let retained = 0;
++const signatures = [];
++function clearRecent() {
++  retained = 0;
++  recent.length = 0;
++  signatures.length = 0;
++}
++
++function rememberRecent(data, patches) {
++  if (!patches) clearRecent();
++  if (transport !== 'file' || _dedupDisabled || unanswered || !_cols || !_rows ||
++      !data.startsWith('iVBORw0KGgo')) return;
++  const crops = patches || [];
++  const payload = crops.reduce((n, p) => n + p.data.length, 0);
++  const size = data.length + payload;
++  if (payload > 65536 || size > 4 * 1024 * 1024) return;
++  // Length and the tail only control admission. Never use these to replay.
++  const tag = data.length + ':' + data.slice(-48, -16).split('').join('');
++  const seen = signatures.includes(tag);
++  signatures.push(tag);
++  if (signatures.length > 16) signatures.shift();
++  if (patches && !seen) return;
++  const index = recent.findIndex(entry => entry.data === data);
++  if (index >= 0) retained -= recent.splice(index, 1)[0].size;
++  while (retained + size > 4 * 1024 * 1024 || recent.length >= 8) retained -= recent.shift().size;
++  recent.push({ data, crops, size });
++  retained += size;
++}
++
+ function rememberFrame(data, patches) {
++  rememberRecent(data, patches);
+   returnFrame = null;
+   const cacheable = !_dedupDisabled && !unanswered && _cols && _rows &&
+     data.length <= MAX_RETURN_FRAME && data.startsWith('iVBORw0KGgo');
+@@ -743,6 +777,7 @@
+   else frameExpiry = setTimeout(() => {
+     if (!comparing) {
+       stopComparison();
++      clearRecent();
+       returnFrame = lastCrops = null;
+       lastFrameData = '';
+     }
+@@ -962,6 +997,13 @@
+     commitFrameOutput(cursorVisible ? '\x1b7' + command + '\x1b8' : command, crop ? displayedImage : id);
+     traceOutput({ transport, bytes: 0, fullBytes: data.length, reused: true });
+     return;
++  }
++  if (recent.length && !scrolled && !_dedupDisabled && !unanswered && worker && seeded) {
++    const hit = recent.find(entry => entry.data === data);
++    if (hit) {
++      outputFrame(data, hit.crops.map(crop => ({ ...crop })));
++      return;
++    }
+   }
+   // PNG byte count understates terminal decode time for flat backgrounds.
+   // Try smaller updates only after observing a slow full-frame reply.
+@@ -1146,6 +1188,7 @@
+   rapidFrames = retryAfter = backoff = costlyComparisons = 0;
+   lastWasPatch = false;
+   pendingFrame = null;
++  clearRecent();
+   returnFrame = lastCrops = null;
+   // Keep consuming the outstanding terminal reply, even during a paste.
+   // Its DA1 or timeout must never replay the old tab's image.

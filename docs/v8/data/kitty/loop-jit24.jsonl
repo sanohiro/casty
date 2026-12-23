@@ -1,0 +1,34 @@
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped2048", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 243, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped2048", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 213, "count": 51}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped2048", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 48, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped2048", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 213, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped2048", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for unary operation", "offset": 183, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped2048", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 5}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped2048", "tier": "TURBOFAN_JS", "event": "overflow", "offset": 7, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped4096", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 213, "count": 76}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped4096", "tier": "MAGLEV", "event": "overflow", "offset": 48, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped4096", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 48, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped4096", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 213, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped4096", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for unary operation", "offset": 183, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped4096", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 6}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped4096", "tier": "TURBOFAN_JS", "event": "overflow", "offset": 7, "count": 2}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped4096", "tier": "TURBOFAN_JS", "event": "overflow", "offset": 48, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped5552", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 243, "count": 2}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped5552", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 48, "count": 3}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped5552", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for unary operation", "offset": 183, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped5552", "tier": "TURBOFAN_JS", "event": "lost precision or NaN", "offset": 48, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "grouped5552", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar2048", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 88, "count": 6}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar2048", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 48, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar2048", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 118, "count": 54}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar2048", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar4096", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 88, "count": 61}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar4096", "tier": "MAGLEV", "event": "overflow", "offset": 48, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar4096", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 48, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar4096", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 118, "count": 18}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar4096", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 4}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar4096", "tier": "TURBOFAN_JS", "event": "overflow", "offset": 7, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar4096", "tier": "TURBOFAN_JS", "event": "overflow", "offset": 48, "count": 1}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar5552", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 88, "count": 25}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar5552", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 118, "count": 47}
+{"variant": "sum", "module": "sum-loop.mjs", "function": "scalar5552", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}

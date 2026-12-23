@@ -1,0 +1,44 @@
+--- a/lib/kitty.js
++++ b/lib/kitty.js
+@@ -879,7 +879,10 @@
+     probe = null;
+   } else if (!patches || costlyComparisons >= COSTLY_COMPARISON_LIMIT) {
+     pauseComparisons(now, patches ? 'costly' : 'no-patch');
+-    probe = !patches && transport === 'inline' && fullLatency >= 30 ? {
++    probe = !patches && transport === 'file' && fullLatency >= 5 && !unanswered &&
++      frame.length >= 256 * 1024 && !stableRegion(frame)
++      ? { local: true, quiet: 0 }
++      : !patches && transport === 'inline' && fullLatency >= 30 ? {
+       matched: samePrefix(frame),
+       // Allow one speculative comparison per interval. Reserve at least
+       // twenty times the last comparison duration before a blind retry.
+@@ -908,6 +911,15 @@
+   lastArrival = now;
+ }
+
++// Matching compressed spans are only a hint to run an exact comparison.
++function stableRegion(data) {
++  for (let i = 1; i <= 3; i++) {
++    const offset = Math.floor(data.length * i / 4);
++    if (lastFrameData.startsWith(data.slice(offset, offset + 64), offset)) return true;
++  }
++  return false;
++}
++
+ function samePrefix(data) {
+   return lastFrameData.length >= 4096 && data.startsWith(lastFrameData.slice(0, 4096));
+ }
+@@ -915,6 +927,13 @@
+ // A newly stable top region is a hint to resume exact comparisons.
+ // Changes near the top (scores, banners) need a timed retry instead.
+ function comparisonDue(data, now) {
++  if (probe?.local && worker && !overlays.length && !unanswered) {
++    const quiet = Math.abs(data.length - lastFrameData.length) < data.length / 1000;
++    probe.quiet = quiet ? probe.quiet + 1 : 0;
++    if (stableRegion(data) || probe.quiet >= 3) {
++      if (now < retryAfter) return true;
++    }
++  }
+   if (now >= retryAfter) {
+     probe = null;
+     return true;

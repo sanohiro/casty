@@ -1,0 +1,5 @@
+{"run": 1, "variant": "recent", "verified": 140, "removed": 177, "reused": 65, "peak": 3927787}
+{"run": 1, "variant": "admit", "verified": 140, "removed": 177, "reused": 60, "peak": 3927120}
+{"run": 1, "variant": "prefix", "verified": 140, "removed": 177, "reused": 79, "peak": 4061489}
+{"run": 1, "variant": "predict", "verified": 140, "removed": 177, "reused": 69, "peak": 3725965}
+{"run": 1, "variant": "binary", "verified": 140, "removed": 177, "reused": 79, "peak": 3048477}

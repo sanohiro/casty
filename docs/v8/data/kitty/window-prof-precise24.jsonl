@@ -1,0 +1,4 @@
+{"scene":"bottomvideo","count":69,"samples":1359,"other":139,"inflate":346,"compare":281,"deflate":501,"index":69,"restart":11,"idle":12,"checksumSelf":75}
+{"scene":"mini","count":69,"samples":1141,"other":43,"inflate":435,"compare":97,"deflate":496,"index":39,"restart":19,"idle":12,"checksumSelf":0}
+{"scene":"reader","count":69,"samples":386,"other":27,"inflate":258,"deflate":21,"index":32,"restart":12,"compare":30,"idle":6,"checksumSelf":0}
+{"scene":"texture","count":69,"samples":356,"other":21,"inflate":232,"compare":26,"deflate":26,"index":32,"idle":7,"restart":12,"checksumSelf":0}

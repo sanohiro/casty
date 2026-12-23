@@ -10,6 +10,30 @@ Remote desktop-like architecture: Chrome renders everything, casty bridges scree
 - Keep code concise and idiomatic
 - Prefer performance and readability
 
+## JavaScript performance
+
+Push the JavaScript bridge as far as measured workloads justify while keeping
+installation simple and Chrome independently updatable. Start performance
+work with a reproducible baseline and a V8 CPU profile of the busy process
+or worker. Follow the cost into allocation, GC, optimization and deoptimization
+or generated code where useful. Revisit hot paths when Node or workloads change.
+
+Prefer readable JavaScript and Node built-ins. Check what time remains in
+Chrome, native libraries, I/O and the terminal before adding complexity.
+Keep changes that deliver repeatable gains with correct output and responsive
+input. Report CPU savings separately from display latency and throughput.
+Preserve findings worth sharing in [V8 experiments](docs/v8/README.md),
+including negative results, source revisions, reproduction steps and limits.
+For CPU-bound JS loops, compare [V8's ARM64 output](docs/v8/arm64.md)
+before and after the change on multiple Node versions. Identify the compiler
+tier and check the real caller. Time separate processes without tracing.
+Prefer one implementation across ARM64 and Intel x64. Use Node versions
+as test conditions. For a conditional fast path, include detection, misses
+and transitions in the total cost. Check the unaffected workloads too.
+Keep measured results separate from hypotheses and adoption decisions in
+the [cross-machine research plan](docs/v8/plan.md).
+See [Profiling JavaScript](test/README.md#profiling-javascript).
+
 ## README guidelines
 
 - Keep README.md and README.ja.md concise and in sync. Write for users deciding whether casty works for them, how to set it up, and how to fix problems.

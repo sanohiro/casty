@@ -1,0 +1,101 @@
+{"variant": "base", "module": "png-patch.js", "function": "broadChange", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 179, "count": 1}
+{"variant": "base", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 595, "count": 1}
+{"variant": "base", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 1443, "count": 1}
+{"variant": "base", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "wrong call target", "offset": 595, "count": 1}
+{"variant": "base", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "wrong map", "offset": 48, "count": 1}
+{"variant": "base", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 881, "count": 1}
+{"variant": "base", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "base", "module": "png-patch.js", "function": "crop", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "base", "module": "png-patch.js", "function": "decode", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "base", "module": "png-patch.js", "function": "expand", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 7}
+{"variant": "base", "module": "png-patch.js", "function": "prefix", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 444, "count": 1}
+{"variant": "base", "module": "png-patch.js", "function": "splitAt", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "both", "module": "fast-index.mjs", "function": "fastIndex", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 835, "count": 1}
+{"variant": "both", "module": "fast-index.mjs", "function": "fastIndex", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 873, "count": 10}
+{"variant": "both", "module": "fast-index.mjs", "function": "fastIndex", "tier": "MAGLEV", "event": "wrong map", "offset": 835, "count": 1}
+{"variant": "both", "module": "fast-index.mjs", "function": "fastIndex", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 835, "count": 1}
+{"variant": "both", "module": "fast-index.mjs", "function": "fastIndex", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 5}
+{"variant": "both", "module": "fast-index.mjs", "function": "fastIndex", "tier": "TURBOFAN_JS", "event": "wrong call target", "offset": 614, "count": 1}
+{"variant": "both", "module": "fast-index.mjs", "function": "peek", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "both", "module": "fast-index.mjs", "function": "read", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "both", "module": "fast-index.mjs", "function": "table", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "broadChange", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 179, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 626, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 1474, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "wrong call target", "offset": 626, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "wrong map", "offset": 48, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 912, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for call", "offset": 1474, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 5}
+{"variant": "both", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "wrong call target", "offset": 626, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "wrong map", "offset": 48, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "crop", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "decode", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "both", "module": "png-patch.js", "function": "decode", "tier": "TURBOFAN_JS", "event": "wrong map", "offset": 854, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "expand", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 6}
+{"variant": "both", "module": "png-patch.js", "function": "prefix", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 444, "count": 1}
+{"variant": "both", "module": "png-patch.js", "function": "splitAt", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "both", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 246, "count": 2}
+{"variant": "both", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 216, "count": 10}
+{"variant": "both", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 33, "count": 1}
+{"variant": "both", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for unary operation", "offset": 186, "count": 1}
+{"variant": "both", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "skip", "module": "png-patch.js", "function": "broadChange", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 179, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 889, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 626, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 1474, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "wrong call target", "offset": 626, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "wrong map", "offset": 48, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 186, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 912, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 6}
+{"variant": "skip", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "wrong call target", "offset": 626, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "wrong map", "offset": 48, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "crop", "tier": "MAGLEV", "event": "(unknown)", "offset": 23, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "crop", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "decode", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}
+{"variant": "skip", "module": "png-patch.js", "function": "decode", "tier": "TURBOFAN_JS", "event": "wrong map", "offset": 854, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "expand", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 8}
+{"variant": "skip", "module": "png-patch.js", "function": "prefix", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 444, "count": 1}
+{"variant": "skip", "module": "png-patch.js", "function": "splitAt", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "skip", "module": "restart.mjs", "function": "adler", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 90, "count": 1}
+{"variant": "skip", "module": "restart.mjs", "function": "adler", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 90, "count": 28}
+{"variant": "skip", "module": "restart.mjs", "function": "adler", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 49, "count": 1}
+{"variant": "skip", "module": "restart.mjs", "function": "adler", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 120, "count": 14}
+{"variant": "skip", "module": "restart.mjs", "function": "adler", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "skip", "module": "restart.mjs", "function": "indexBlocks", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 687, "count": 1}
+{"variant": "skip", "module": "restart.mjs", "function": "indexBlocks", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 725, "count": 4}
+{"variant": "skip", "module": "restart.mjs", "function": "indexBlocks", "tier": "MAGLEV", "event": "wrong map", "offset": 687, "count": 1}
+{"variant": "skip", "module": "restart.mjs", "function": "indexBlocks", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 687, "count": 1}
+{"variant": "skip", "module": "restart.mjs", "function": "indexBlocks", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 4}
+{"variant": "skip", "module": "restart.mjs", "function": "indexBlocks", "tier": "TURBOFAN_JS", "event": "wrong call target", "offset": 529, "count": 1}
+{"variant": "skip", "module": "restart.mjs", "function": "read", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "skip", "module": "restart.mjs", "function": "symbol", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "skip", "module": "restart.mjs", "function": "table", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 184, "count": 7}
+{"variant": "skip", "module": "restart.mjs", "function": "table", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "stable", "module": "fast-index.mjs", "function": "fastIndex", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 835, "count": 1}
+{"variant": "stable", "module": "fast-index.mjs", "function": "fastIndex", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 873, "count": 4}
+{"variant": "stable", "module": "fast-index.mjs", "function": "fastIndex", "tier": "MAGLEV", "event": "wrong map", "offset": 835, "count": 1}
+{"variant": "stable", "module": "fast-index.mjs", "function": "fastIndex", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 835, "count": 1}
+{"variant": "stable", "module": "fast-index.mjs", "function": "fastIndex", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 4}
+{"variant": "stable", "module": "fast-index.mjs", "function": "fastIndex", "tier": "TURBOFAN_JS", "event": "wrong call target", "offset": 614, "count": 1}
+{"variant": "stable", "module": "fast-index.mjs", "function": "peek", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}
+{"variant": "stable", "module": "fast-index.mjs", "function": "read", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}
+{"variant": "stable", "module": "fast-index.mjs", "function": "table", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "stable", "module": "png-patch.js", "function": "broadChange", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 179, "count": 1}
+{"variant": "stable", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 626, "count": 1}
+{"variant": "stable", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 1474, "count": 1}
+{"variant": "stable", "module": "png-patch.js", "function": "compare", "tier": "MAGLEV", "event": "wrong call target", "offset": 626, "count": 1}
+{"variant": "stable", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for binary operation", "offset": 912, "count": 1}
+{"variant": "stable", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for call", "offset": 1474, "count": 1}
+{"variant": "stable", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 4}
+{"variant": "stable", "module": "png-patch.js", "function": "crop", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "stable", "module": "png-patch.js", "function": "decode", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "stable", "module": "png-patch.js", "function": "expand", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 5}
+{"variant": "stable", "module": "png-patch.js", "function": "prefix", "tier": "MAGLEV", "event": "Insufficient type feedback for call", "offset": 444, "count": 1}
+{"variant": "stable", "module": "png-patch.js", "function": "splitAt", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "stable", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 246, "count": 2}
+{"variant": "stable", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 216, "count": 9}
+{"variant": "stable", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 49, "count": 1}
+{"variant": "stable", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for unary operation", "offset": 186, "count": 1}
+{"variant": "stable", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}

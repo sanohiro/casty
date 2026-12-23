@@ -1,0 +1,2060 @@
+{
+  "rotations": 3,
+  "methods": {
+    "base": {
+      "totals": {
+        "outputs": 474.0,
+        "patches": 284.0,
+        "inflates": 318.0,
+        "sender": 3448.672,
+        "parser": 5405.828,
+        "cpu": 8854.5,
+        "kib": 136946.76,
+        "p50": 17.367,
+        "p95": 24.593
+      },
+      "scenes": {
+        "ad": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 226.55,
+          "parser": 43.156,
+          "cpu": 267.306,
+          "kib": 423.457,
+          "p50": 7.835,
+          "p95": 13.7,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "ads": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 301.039,
+          "parser": 115.688,
+          "cpu": 423.344,
+          "kib": 1732.512,
+          "p50": 15.18,
+          "p95": 17.69,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "animation": {
+          "outputs": 12,
+          "patches": 5,
+          "inflates": 7,
+          "sender": 132.961,
+          "parser": 239.214,
+          "cpu": 362.836,
+          "kib": 264.741,
+          "p50": 26.93,
+          "p95": 34.65,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "article": {
+          "outputs": 6,
+          "patches": 5,
+          "inflates": 6,
+          "sender": 49.823,
+          "parser": 23.291,
+          "cpu": 73.833,
+          "kib": 430.89,
+          "p50": 9.91,
+          "p95": 20.02,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "bottomvideo": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 321.087,
+          "parser": 86.143,
+          "cpu": 406.645,
+          "kib": 2980.556,
+          "p50": 13.745,
+          "p95": 17.79,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "embedded": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 4,
+          "sender": 51.755,
+          "parser": 606.302,
+          "cpu": 663.333,
+          "kib": 19207.441,
+          "p50": 25.765,
+          "p95": 41.31,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "feed": {
+          "outputs": 24,
+          "patches": 11,
+          "inflates": 12,
+          "sender": 134.486,
+          "parser": 339.217,
+          "cpu": 481.417,
+          "kib": 10534.957,
+          "p50": 21.61,
+          "p95": 23.45,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "film": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 4,
+          "sender": 61.919,
+          "parser": 731.602,
+          "cpu": 794.317,
+          "kib": 24016.91,
+          "p50": 31.475,
+          "p95": 47.85,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "gallery": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 4,
+          "sender": 64.003,
+          "parser": 718.783,
+          "cpu": 782.786,
+          "kib": 23737.271,
+          "p50": 30.805,
+          "p95": 48.91,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "hud": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 309.129,
+          "parser": 40.142,
+          "cpu": 349.158,
+          "kib": 1004.467,
+          "p50": 14.595,
+          "p95": 17.29,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "mini": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 286.474,
+          "parser": 90.861,
+          "cpu": 373.276,
+          "kib": 2980.772,
+          "p50": 11.5,
+          "p95": 21.72,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "pan": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 0,
+          "sender": 18.351,
+          "parser": 713.569,
+          "cpu": 730.945,
+          "kib": 21875.953,
+          "p50": 29.705,
+          "p95": 35.78,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "pause": {
+          "outputs": 24,
+          "patches": 10,
+          "inflates": 13,
+          "sender": 124.969,
+          "parser": 348.989,
+          "cpu": 473.958,
+          "kib": 11083.377,
+          "p50": 24.825,
+          "p95": 26.63,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "platform": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 4,
+          "sender": 17.92,
+          "parser": 376.592,
+          "cpu": 394.512,
+          "kib": 518.294,
+          "p50": 14.78,
+          "p95": 21.7,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "reader": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 190.095,
+          "parser": 38.698,
+          "cpu": 234.379,
+          "kib": 481.465,
+          "p50": 7.855,
+          "p95": 12.93,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "scroll": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 0,
+          "sender": 17.774,
+          "parser": 420.225,
+          "cpu": 438.028,
+          "kib": 7671.905,
+          "p50": 17.655,
+          "p95": 21.31,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "spectrum": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 264.145,
+          "parser": 115.412,
+          "cpu": 393.144,
+          "kib": 1575.331,
+          "p50": 15.235,
+          "p95": 19.57,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "sprite": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 74.48,
+          "parser": 24.034,
+          "cpu": 98.514,
+          "kib": 27.665,
+          "p50": 2.995,
+          "p95": 4.64,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "texture": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 214.699,
+          "parser": 137.45,
+          "cpu": 352.149,
+          "kib": 449.449,
+          "p50": 13.97,
+          "p95": 17.6,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "ticker": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 322.611,
+          "parser": 93.954,
+          "cpu": 418.051,
+          "kib": 3003.864,
+          "p50": 14.985,
+          "p95": 18.87,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "topvideo": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 291.912,
+          "parser": 96.085,
+          "cpu": 388.964,
+          "kib": 2945.481,
+          "p50": 15.44,
+          "p95": 19.45,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        }
+      },
+      "runs": {
+        "1": {
+          "outputs": 474.0,
+          "patches": 284.0,
+          "inflates": 318.0,
+          "sender": 3448.672,
+          "parser": 5405.828,
+          "cpu": 8854.5,
+          "kib": 136946.76,
+          "p50": 17.526,
+          "p95": 24.593
+        },
+        "2": {
+          "outputs": 474.0,
+          "patches": 284.0,
+          "inflates": 318.0,
+          "sender": 3481.752,
+          "parser": 5362.535,
+          "cpu": 8844.287,
+          "kib": 136946.76,
+          "p50": 17.367,
+          "p95": 23.944
+        },
+        "3": {
+          "outputs": 473.0,
+          "patches": 283.0,
+          "inflates": 317.0,
+          "sender": 3447.559,
+          "parser": 5437.877,
+          "cpu": 8885.436,
+          "kib": 136838.795,
+          "p50": 17.34,
+          "p95": 26.77
+        }
+      },
+      "meanSceneMedians": {
+        "p50": 17.466,
+        "p95": 23.946
+      }
+    },
+    "indexed": {
+      "totals": {
+        "outputs": 474.0,
+        "patches": 291.0,
+        "inflates": 454.0,
+        "sender": 4890.801,
+        "parser": 1370.67,
+        "cpu": 6244.209,
+        "kib": 414809.537,
+        "p50": 10.81,
+        "p95": 17.951
+      },
+      "scenes": {
+        "ad": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 206.667,
+          "parser": 42.343,
+          "cpu": 249.01,
+          "kib": 423.457,
+          "p50": 5.515,
+          "p95": 9.99,
+          "wins": {
+            "cpu": 2,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "ads": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 287.883,
+          "parser": 57.157,
+          "cpu": 345.04,
+          "kib": 2914.031,
+          "p50": 8.915,
+          "p95": 14.34,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "animation": {
+          "outputs": 12,
+          "patches": 10,
+          "inflates": 12,
+          "sender": 183.274,
+          "parser": 177.061,
+          "cpu": 360.335,
+          "kib": 176.112,
+          "p50": 23.385,
+          "p95": 38.16,
+          "wins": {
+            "cpu": 2,
+            "kib": 3,
+            "p50": 3,
+            "p95": 0
+          }
+        },
+        "article": {
+          "outputs": 6,
+          "patches": 5,
+          "inflates": 6,
+          "sender": 70.243,
+          "parser": 24.44,
+          "cpu": 94.234,
+          "kib": 430.89,
+          "p50": 10.8,
+          "p95": 20.09,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "bottomvideo": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 307.824,
+          "parser": 25.477,
+          "cpu": 333.301,
+          "kib": 5204.098,
+          "p50": 7.195,
+          "p95": 13,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "embedded": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 338.194,
+          "parser": 42.888,
+          "cpu": 379.211,
+          "kib": 62864.104,
+          "p50": 14.955,
+          "p95": 21.92,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "feed": {
+          "outputs": 24,
+          "patches": 11,
+          "inflates": 24,
+          "sender": 333.805,
+          "parser": 36.511,
+          "cpu": 370.316,
+          "kib": 37472.604,
+          "p50": 13.385,
+          "p95": 19.74,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "film": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 324.4,
+          "parser": 46.953,
+          "cpu": 376.924,
+          "kib": 63058.828,
+          "p50": 13.26,
+          "p95": 22.03,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "gallery": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 319.593,
+          "parser": 50.348,
+          "cpu": 371.442,
+          "kib": 63087.812,
+          "p50": 13.55,
+          "p95": 23.02,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "hud": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 332.476,
+          "parser": 44.477,
+          "cpu": 374.624,
+          "kib": 1004.467,
+          "p50": 15.165,
+          "p95": 18.89,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "mini": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 278.085,
+          "parser": 26.562,
+          "cpu": 309.928,
+          "kib": 5203.995,
+          "p50": 8.135,
+          "p95": 13.5,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "pan": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 310.634,
+          "parser": 48.249,
+          "cpu": 364.221,
+          "kib": 63010.828,
+          "p50": 12.475,
+          "p95": 21.53,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "pause": {
+          "outputs": 24,
+          "patches": 12,
+          "inflates": 24,
+          "sender": 316.804,
+          "parser": 38.383,
+          "cpu": 355.04,
+          "kib": 30481.014,
+          "p50": 13.14,
+          "p95": 18.88,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "platform": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 4,
+          "sender": 17.612,
+          "parser": 362.964,
+          "cpu": 380.293,
+          "kib": 518.294,
+          "p50": 14.735,
+          "p95": 21.34,
+          "wins": {
+            "cpu": 2,
+            "kib": 0,
+            "p50": 2,
+            "p95": 2
+          }
+        },
+        "reader": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 142.399,
+          "parser": 43.414,
+          "cpu": 187.564,
+          "kib": 481.465,
+          "p50": 6.29,
+          "p95": 8.31,
+          "wins": {
+            "cpu": 2,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "scroll": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 232.914,
+          "parser": 45.134,
+          "cpu": 282.906,
+          "kib": 62510.443,
+          "p50": 10.67,
+          "p95": 15.93,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "spectrum": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 209.814,
+          "parser": 34.337,
+          "cpu": 244.221,
+          "kib": 5148.864,
+          "p50": 7.81,
+          "p95": 11.95,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "sprite": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 86.731,
+          "parser": 39.418,
+          "cpu": 126.149,
+          "kib": 27.665,
+          "p50": 3.355,
+          "p95": 8.82,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 1,
+            "p95": 0
+          }
+        },
+        "texture": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 133.377,
+          "parser": 128.961,
+          "cpu": 261.625,
+          "kib": 449.449,
+          "p50": 9.36,
+          "p95": 14.95,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "ticker": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 327.211,
+          "parser": 39.011,
+          "cpu": 367.9,
+          "kib": 5227.087,
+          "p50": 11.485,
+          "p95": 19.55,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 2
+          }
+        },
+        "topvideo": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 216.355,
+          "parser": 25.356,
+          "cpu": 241.711,
+          "kib": 5114.03,
+          "p50": 8.26,
+          "p95": 11.37,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        }
+      },
+      "runs": {
+        "1": {
+          "outputs": 474.0,
+          "patches": 291.0,
+          "inflates": 454.0,
+          "sender": 4890.801,
+          "parser": 1353.408,
+          "cpu": 6244.209,
+          "kib": 414809.537,
+          "p50": 10.81,
+          "p95": 17.951
+        },
+        "2": {
+          "outputs": 474.0,
+          "patches": 291.0,
+          "inflates": 454.0,
+          "sender": 5070.799,
+          "parser": 1416.808,
+          "cpu": 6487.607,
+          "kib": 414809.537,
+          "p50": 11.275,
+          "p95": 18.488
+        },
+        "3": {
+          "outputs": 474.0,
+          "patches": 291.0,
+          "inflates": 454.0,
+          "sender": 4736.303,
+          "parser": 1370.67,
+          "cpu": 6106.973,
+          "kib": 414809.537,
+          "p50": 10.494,
+          "p95": 17.255
+        }
+      },
+      "meanSceneMedians": {
+        "p50": 11.04,
+        "p95": 17.491
+      }
+    },
+    "afterSum": {
+      "totals": {
+        "outputs": 474.0,
+        "patches": 291.0,
+        "inflates": 454.0,
+        "sender": 4995.917,
+        "parser": 1377.194,
+        "cpu": 6373.111,
+        "kib": 414809.537,
+        "p50": 11.053,
+        "p95": 18.353
+      },
+      "scenes": {
+        "ad": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 222.947,
+          "parser": 46.239,
+          "cpu": 269.994,
+          "kib": 423.457,
+          "p50": 6.17,
+          "p95": 10.06,
+          "wins": {
+            "cpu": 2,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "ads": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 292.255,
+          "parser": 62.903,
+          "cpu": 355.268,
+          "kib": 2914.031,
+          "p50": 9.485,
+          "p95": 14.14,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "animation": {
+          "outputs": 12,
+          "patches": 10,
+          "inflates": 12,
+          "sender": 167.467,
+          "parser": 160.565,
+          "cpu": 336.751,
+          "kib": 176.112,
+          "p50": 20.88,
+          "p95": 34.93,
+          "wins": {
+            "cpu": 3,
+            "kib": 3,
+            "p50": 3,
+            "p95": 2
+          }
+        },
+        "article": {
+          "outputs": 6,
+          "patches": 5,
+          "inflates": 6,
+          "sender": 61.824,
+          "parser": 25.62,
+          "cpu": 94.874,
+          "kib": 430.89,
+          "p50": 12.515,
+          "p95": 29.85,
+          "wins": {
+            "cpu": 1,
+            "kib": 0,
+            "p50": 0,
+            "p95": 1
+          }
+        },
+        "bottomvideo": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 298.7,
+          "parser": 27.359,
+          "cpu": 326.059,
+          "kib": 5204.098,
+          "p50": 7.04,
+          "p95": 15.08,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 2
+          }
+        },
+        "embedded": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 345.592,
+          "parser": 47.255,
+          "cpu": 392.847,
+          "kib": 62864.104,
+          "p50": 15.535,
+          "p95": 20.92,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "feed": {
+          "outputs": 24,
+          "patches": 11,
+          "inflates": 24,
+          "sender": 312.292,
+          "parser": 34.93,
+          "cpu": 347.003,
+          "kib": 37472.604,
+          "p50": 13.27,
+          "p95": 20.22,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "film": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 317.063,
+          "parser": 45.792,
+          "cpu": 370.718,
+          "kib": 63058.828,
+          "p50": 12.735,
+          "p95": 22.94,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "gallery": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 322.556,
+          "parser": 47.058,
+          "cpu": 368.776,
+          "kib": 63087.812,
+          "p50": 13.56,
+          "p95": 23.91,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "hud": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 339.425,
+          "parser": 42.006,
+          "cpu": 382.214,
+          "kib": 1004.467,
+          "p50": 14.53,
+          "p95": 19.58,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 2,
+            "p95": 0
+          }
+        },
+        "mini": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 253.369,
+          "parser": 28.052,
+          "cpu": 281.604,
+          "kib": 5203.995,
+          "p50": 8.25,
+          "p95": 14.46,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "pan": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 325.843,
+          "parser": 47.425,
+          "cpu": 373.268,
+          "kib": 63010.828,
+          "p50": 14.09,
+          "p95": 20.89,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "pause": {
+          "outputs": 24,
+          "patches": 12,
+          "inflates": 24,
+          "sender": 327.889,
+          "parser": 38.99,
+          "cpu": 366.879,
+          "kib": 30481.014,
+          "p50": 12.845,
+          "p95": 19.62,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "platform": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 4,
+          "sender": 20.995,
+          "parser": 362.887,
+          "cpu": 384.101,
+          "kib": 518.294,
+          "p50": 14.375,
+          "p95": 19.91,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 2,
+            "p95": 3
+          }
+        },
+        "reader": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 147.255,
+          "parser": 43.153,
+          "cpu": 190.408,
+          "kib": 481.465,
+          "p50": 6.135,
+          "p95": 9.2,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "scroll": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 223.643,
+          "parser": 44.97,
+          "cpu": 272.211,
+          "kib": 62510.443,
+          "p50": 9.6,
+          "p95": 15.71,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "spectrum": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 233.925,
+          "parser": 35.843,
+          "cpu": 269.768,
+          "kib": 5148.864,
+          "p50": 7.88,
+          "p95": 12.4,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "sprite": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 87.617,
+          "parser": 43.312,
+          "cpu": 131.124,
+          "kib": 27.665,
+          "p50": 4.075,
+          "p95": 6.24,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 1,
+            "p95": 0
+          }
+        },
+        "texture": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 127.426,
+          "parser": 117.341,
+          "cpu": 241.334,
+          "kib": 449.449,
+          "p50": 8.405,
+          "p95": 13.77,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "ticker": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 314.02,
+          "parser": 34.941,
+          "cpu": 347.035,
+          "kib": 5227.087,
+          "p50": 10.26,
+          "p95": 22.21,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 1
+          }
+        },
+        "topvideo": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 255.084,
+          "parser": 28.641,
+          "cpu": 283.074,
+          "kib": 5114.03,
+          "p50": 9.875,
+          "p95": 15.32,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        }
+      },
+      "runs": {
+        "1": {
+          "outputs": 474.0,
+          "patches": 291.0,
+          "inflates": 454.0,
+          "sender": 4760.763,
+          "parser": 1353.287,
+          "cpu": 6114.05,
+          "kib": 414809.537,
+          "p50": 10.758,
+          "p95": 17.623
+        },
+        "2": {
+          "outputs": 473.0,
+          "patches": 289.0,
+          "inflates": 454.0,
+          "sender": 4995.917,
+          "parser": 1377.194,
+          "cpu": 6373.111,
+          "kib": 414939.973,
+          "p50": 11.109,
+          "p95": 22.316
+        },
+        "3": {
+          "outputs": 474.0,
+          "patches": 291.0,
+          "inflates": 454.0,
+          "sender": 5010.171,
+          "parser": 1393.815,
+          "cpu": 6403.986,
+          "kib": 414809.537,
+          "p50": 11.053,
+          "p95": 18.353
+        }
+      },
+      "meanSceneMedians": {
+        "p50": 11.024,
+        "p95": 18.16
+      }
+    },
+    "splitLoop": {
+      "totals": {
+        "outputs": 470.0,
+        "patches": 291.0,
+        "inflates": 452.0,
+        "sender": 4835.32,
+        "parser": 1401.423,
+        "cpu": 6210.235,
+        "kib": 406530.908,
+        "p50": 10.37,
+        "p95": 19.779
+      },
+      "scenes": {
+        "ad": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 219.495,
+          "parser": 47.613,
+          "cpu": 268.949,
+          "kib": 423.457,
+          "p50": 6.25,
+          "p95": 10.44,
+          "wins": {
+            "cpu": 1,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "ads": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 283.668,
+          "parser": 58.449,
+          "cpu": 345.095,
+          "kib": 2914.031,
+          "p50": 8.445,
+          "p95": 20.46,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 1
+          }
+        },
+        "animation": {
+          "outputs": 12,
+          "patches": 10,
+          "inflates": 12,
+          "sender": 176.044,
+          "parser": 170.443,
+          "cpu": 344.123,
+          "kib": 176.112,
+          "p50": 21.455,
+          "p95": 40.03,
+          "wins": {
+            "cpu": 2,
+            "kib": 3,
+            "p50": 3,
+            "p95": 0
+          }
+        },
+        "article": {
+          "outputs": 6,
+          "patches": 5,
+          "inflates": 6,
+          "sender": 51.624,
+          "parser": 30.289,
+          "cpu": 81.913,
+          "kib": 430.89,
+          "p50": 9.415,
+          "p95": 28.29,
+          "wins": {
+            "cpu": 1,
+            "kib": 0,
+            "p50": 2,
+            "p95": 1
+          }
+        },
+        "bottomvideo": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 292.615,
+          "parser": 25.282,
+          "cpu": 318.17,
+          "kib": 5204.098,
+          "p50": 6.345,
+          "p95": 12.86,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "embedded": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 297.034,
+          "parser": 49.493,
+          "cpu": 354.351,
+          "kib": 62864.104,
+          "p50": 12.515,
+          "p95": 20.46,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "feed": {
+          "outputs": 24,
+          "patches": 11,
+          "inflates": 24,
+          "sender": 331.472,
+          "parser": 36.33,
+          "cpu": 367.802,
+          "kib": 37472.604,
+          "p50": 13.765,
+          "p95": 22.18,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 2
+          }
+        },
+        "film": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 328.119,
+          "parser": 48.064,
+          "cpu": 376.183,
+          "kib": 63058.828,
+          "p50": 12.765,
+          "p95": 21.8,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "gallery": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 317.072,
+          "parser": 50.003,
+          "cpu": 367.075,
+          "kib": 63087.812,
+          "p50": 13.49,
+          "p95": 23.24,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "hud": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 328.808,
+          "parser": 40.681,
+          "cpu": 369.489,
+          "kib": 1004.467,
+          "p50": 15.23,
+          "p95": 19.25,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 1,
+            "p95": 0
+          }
+        },
+        "mini": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 268.345,
+          "parser": 28.405,
+          "cpu": 296.75,
+          "kib": 5203.995,
+          "p50": 7.7,
+          "p95": 14.86,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "pan": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 311.775,
+          "parser": 49.397,
+          "cpu": 361.123,
+          "kib": 63010.828,
+          "p50": 13.16,
+          "p95": 21.5,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "pause": {
+          "outputs": 24,
+          "patches": 12,
+          "inflates": 24,
+          "sender": 308.302,
+          "parser": 37.17,
+          "cpu": 351.516,
+          "kib": 30481.014,
+          "p50": 13.11,
+          "p95": 18.22,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "platform": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 4,
+          "sender": 17.36,
+          "parser": 368.702,
+          "cpu": 385.899,
+          "kib": 518.294,
+          "p50": 14.655,
+          "p95": 20.16,
+          "wins": {
+            "cpu": 2,
+            "kib": 0,
+            "p50": 2,
+            "p95": 2
+          }
+        },
+        "reader": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 118.246,
+          "parser": 41.593,
+          "cpu": 159.839,
+          "kib": 481.465,
+          "p50": 4.835,
+          "p95": 8.19,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "scroll": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 215.014,
+          "parser": 42.253,
+          "cpu": 263.883,
+          "kib": 62510.443,
+          "p50": 9.645,
+          "p95": 16.08,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 2
+          }
+        },
+        "spectrum": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 222.058,
+          "parser": 31.373,
+          "cpu": 253.393,
+          "kib": 5148.864,
+          "p50": 7.445,
+          "p95": 11.98,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "sprite": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 85.792,
+          "parser": 38.529,
+          "cpu": 116.208,
+          "kib": 27.665,
+          "p50": 3.11,
+          "p95": 7.82,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 1,
+            "p95": 0
+          }
+        },
+        "texture": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 150.3,
+          "parser": 134.606,
+          "cpu": 290.276,
+          "kib": 449.449,
+          "p50": 9.775,
+          "p95": 13.39,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "ticker": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 321.886,
+          "parser": 39.648,
+          "cpu": 360.892,
+          "kib": 5227.087,
+          "p50": 11.26,
+          "p95": 17.01,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 2
+          }
+        },
+        "topvideo": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 246.25,
+          "parser": 26.175,
+          "cpu": 272.425,
+          "kib": 5114.03,
+          "p50": 8.445,
+          "p95": 15.91,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 2
+          }
+        }
+      },
+      "runs": {
+        "1": {
+          "outputs": 470.0,
+          "patches": 289.0,
+          "inflates": 451.0,
+          "sender": 4679.757,
+          "parser": 1401.423,
+          "cpu": 6081.18,
+          "kib": 406530.908,
+          "p50": 10.37,
+          "p95": 19.779
+        },
+        "2": {
+          "outputs": 470.0,
+          "patches": 291.0,
+          "inflates": 452.0,
+          "sender": 4835.32,
+          "parser": 1480.914,
+          "cpu": 6316.234,
+          "kib": 399709.77,
+          "p50": 10.812,
+          "p95": 19.975
+        },
+        "3": {
+          "outputs": 474.0,
+          "patches": 291.0,
+          "inflates": 454.0,
+          "sender": 4870.396,
+          "parser": 1339.839,
+          "cpu": 6210.235,
+          "kib": 414809.537,
+          "p50": 10.342,
+          "p95": 19.46
+        }
+      },
+      "meanSceneMedians": {
+        "p50": 10.61,
+        "p95": 18.292
+      }
+    },
+    "bothLoop": {
+      "totals": {
+        "outputs": 473.0,
+        "patches": 291.0,
+        "inflates": 454.0,
+        "sender": 4965.233,
+        "parser": 1436.763,
+        "cpu": 6430.146,
+        "kib": 410201.077,
+        "p50": 10.901,
+        "p95": 20.804
+      },
+      "scenes": {
+        "ad": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 209.771,
+          "parser": 39.843,
+          "cpu": 249.614,
+          "kib": 423.457,
+          "p50": 5.825,
+          "p95": 10.46,
+          "wins": {
+            "cpu": 2,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "ads": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 262.011,
+          "parser": 56.026,
+          "cpu": 316.419,
+          "kib": 2914.031,
+          "p50": 7.785,
+          "p95": 16.55,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 2
+          }
+        },
+        "animation": {
+          "outputs": 12,
+          "patches": 10,
+          "inflates": 12,
+          "sender": 172.449,
+          "parser": 168.968,
+          "cpu": 341.417,
+          "kib": 176.112,
+          "p50": 23.185,
+          "p95": 33.94,
+          "wins": {
+            "cpu": 2,
+            "kib": 3,
+            "p50": 3,
+            "p95": 1
+          }
+        },
+        "article": {
+          "outputs": 6,
+          "patches": 5,
+          "inflates": 6,
+          "sender": 62.042,
+          "parser": 25.306,
+          "cpu": 99.839,
+          "kib": 430.89,
+          "p50": 11.615,
+          "p95": 20.93,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "bottomvideo": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 282.536,
+          "parser": 25.545,
+          "cpu": 308.081,
+          "kib": 5204.098,
+          "p50": 6.345,
+          "p95": 12.49,
+          "wins": {
+            "cpu": 2,
+            "kib": 0,
+            "p50": 3,
+            "p95": 2
+          }
+        },
+        "embedded": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 335.842,
+          "parser": 47.215,
+          "cpu": 383.018,
+          "kib": 62864.104,
+          "p50": 13.49,
+          "p95": 21.55,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "feed": {
+          "outputs": 24,
+          "patches": 11,
+          "inflates": 24,
+          "sender": 325.681,
+          "parser": 35.438,
+          "cpu": 361.119,
+          "kib": 37472.604,
+          "p50": 12.38,
+          "p95": 21.79,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 2
+          }
+        },
+        "film": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 337.359,
+          "parser": 49.55,
+          "cpu": 390.642,
+          "kib": 63058.828,
+          "p50": 12.87,
+          "p95": 27.85,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "gallery": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 336.668,
+          "parser": 48.619,
+          "cpu": 385.057,
+          "kib": 63087.812,
+          "p50": 13.685,
+          "p95": 26.13,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "hud": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 339.084,
+          "parser": 41.22,
+          "cpu": 379.493,
+          "kib": 1004.467,
+          "p50": 15.03,
+          "p95": 21.01,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "mini": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 273.333,
+          "parser": 26.856,
+          "cpu": 301.013,
+          "kib": 5203.995,
+          "p50": 8.19,
+          "p95": 14.24,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "pan": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 315.974,
+          "parser": 49.356,
+          "cpu": 367.971,
+          "kib": 63010.828,
+          "p50": 13.565,
+          "p95": 22.8,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "pause": {
+          "outputs": 23,
+          "patches": 12,
+          "inflates": 24,
+          "sender": 250.203,
+          "parser": 75.469,
+          "cpu": 325.672,
+          "kib": 25872.554,
+          "p50": 12.3,
+          "p95": 33.81,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 1
+          }
+        },
+        "platform": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 4,
+          "sender": 19.909,
+          "parser": 368.782,
+          "cpu": 388.471,
+          "kib": 518.294,
+          "p50": 14.635,
+          "p95": 20.26,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 1,
+            "p95": 3
+          }
+        },
+        "reader": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 152.62,
+          "parser": 43.184,
+          "cpu": 199.25,
+          "kib": 481.465,
+          "p50": 6.615,
+          "p95": 9.25,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "scroll": {
+          "outputs": 24,
+          "patches": 0,
+          "inflates": 24,
+          "sender": 259.823,
+          "parser": 44.115,
+          "cpu": 302.534,
+          "kib": 62510.443,
+          "p50": 11.765,
+          "p95": 15.94,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "spectrum": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 231.698,
+          "parser": 36.244,
+          "cpu": 262.761,
+          "kib": 5148.864,
+          "p50": 8.37,
+          "p95": 12.15,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "sprite": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 89.192,
+          "parser": 41.123,
+          "cpu": 129.412,
+          "kib": 27.665,
+          "p50": 3.725,
+          "p95": 8.76,
+          "wins": {
+            "cpu": 0,
+            "kib": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "texture": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 141.52,
+          "parser": 135.026,
+          "cpu": 276.546,
+          "kib": 449.449,
+          "p50": 9.81,
+          "p95": 14.24,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        },
+        "ticker": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 314.825,
+          "parser": 42.87,
+          "cpu": 359.165,
+          "kib": 5227.087,
+          "p50": 11.35,
+          "p95": 19.04,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 2
+          }
+        },
+        "topvideo": {
+          "outputs": 24,
+          "patches": 23,
+          "inflates": 24,
+          "sender": 255.079,
+          "parser": 25.577,
+          "cpu": 285.616,
+          "kib": 5114.03,
+          "p50": 8.83,
+          "p95": 15.3,
+          "wins": {
+            "cpu": 3,
+            "kib": 0,
+            "p50": 3,
+            "p95": 3
+          }
+        }
+      },
+      "runs": {
+        "1": {
+          "outputs": 474.0,
+          "patches": 291.0,
+          "inflates": 454.0,
+          "sender": 5105.769,
+          "parser": 1385.455,
+          "cpu": 6491.224,
+          "kib": 414809.537,
+          "p50": 10.849,
+          "p95": 21.174
+        },
+        "2": {
+          "outputs": 473.0,
+          "patches": 291.0,
+          "inflates": 454.0,
+          "sender": 4965.233,
+          "parser": 1464.913,
+          "cpu": 6430.146,
+          "kib": 410201.077,
+          "p50": 11.02,
+          "p95": 20.804
+        },
+        "3": {
+          "outputs": 471.0,
+          "patches": 291.0,
+          "inflates": 452.0,
+          "sender": 4823.634,
+          "parser": 1436.763,
+          "cpu": 6260.397,
+          "kib": 404792.918,
+          "p50": 10.901,
+          "p95": 19.472
+        }
+      },
+      "meanSceneMedians": {
+        "p50": 11.017,
+        "p95": 18.976
+      }
+    }
+  }
+}

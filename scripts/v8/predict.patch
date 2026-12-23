@@ -1,0 +1,115 @@
+--- a/lib/kitty.js
++++ b/lib/kitty.js
+@@ -352,6 +352,7 @@
+   if (!placementReply) return;
+   placementReply = '';
+   if (!lastFrameData) return; // A cache reset canceled this placement.
++  clearRecent();
+   returnFrame = lastCrops = null;
+   reuseFailed = true;
+   if (!closing && pendingFrame === null) deferFrame(lastFrameData);
+@@ -449,6 +450,7 @@
+
+ function ackTimedOut() {
+   recoverPlacement();
++  clearRecent();
+   returnFrame = lastCrops = null;
+   fullSentAt = 0;
+   if (worker) {
+@@ -722,8 +724,66 @@
+   }
+   const written = decodeScratch.write(base64Data, 0, 'base64');
+   return decodeScratch.subarray(0, written);
++}
++// File-only prototype. Cache keys are exact PNGs, scoped to the visible base.
++const recent = [];
++const tags = [];
++let retained = 0;
++const limit = 4 * 1024 * 1024;
++
++function clearRecent() {
++  retained = 0;
++  recent.length = tags.length = 0;
++}
++
++// The short tag is only a lookup hint. The entire input must match.
++function findRecent(data) {
++  for (let i = recent.length - 1; i >= 0; i--) {
++    const entry = recent[i];
++    if (data.length !== entry.length || data.slice(-48, -16) !== entry.tag) continue;
++    if (data.slice(entry.prefix) !== entry.suffix) continue;
++    if (entry.prefix && data.slice(0, entry.prefix) !== recent[0].suffix.slice(0, entry.prefix)) continue;
++    return i;
++  }
++  return -1;
+ }
++
++function rememberRecent(data, patches) {
++  if (!patches) clearRecent();
++  if (transport !== 'file' || _dedupDisabled || unanswered || !_cols || !_rows ||
++      !data.startsWith('iVBORw0KGgo') || data.length > limit || (patches && !recent.length)) return;
++  const index = findRecent(data);
++  if (index >= 0) {
++    if (index) recent.push(recent.splice(index, 1)[0]);
++    return;
++  }
++  const crops = patches || [];
++  const payload = crops.reduce((n, p) => n + p.data.length, 0);
++  if (payload > 65536) return;
++  const tag = Buffer.from(data.slice(-48, -16), 'latin1').toString('latin1');
++  const seen = tags.includes(tag);
++  tags.push(tag);
++  if (tags.length > 16) tags.shift();
++  if (patches && !seen && recent.length >= 3) return;
++  // A fixed base stays resident until a full repaint or reset.
++  let prefix = 0;
++  if (patches) {
++    const base = recent[0].suffix;
++    const step = 65536;
++    while (prefix + step <= Math.min(base.length, data.length) &&
++      data.slice(prefix, prefix + step) === base.slice(prefix, prefix + step)) prefix += step;
++  }
++  const size = data.length - prefix + payload;
++  if (patches && size + recent[0].size > limit) return;
++  while (retained + size > limit || recent.length >= 16) retained -= recent.splice(1, 1)[0].size;
++  // Detach the suffix from V8's sliced string so the prefix can be freed.
++  const suffix = prefix ? Buffer.from(data.slice(prefix), 'latin1').toString('latin1') : data;
++  recent.push({ tag, prefix, suffix, length: data.length, crops, size });
++  retained += size;
++}
++
+ function rememberFrame(data, patches) {
++  rememberRecent(data, patches);
+   returnFrame = null;
+   const cacheable = !_dedupDisabled && !unanswered && _cols && _rows &&
+     data.length <= MAX_RETURN_FRAME && data.startsWith('iVBORw0KGgo');
+@@ -743,6 +803,7 @@
+   else frameExpiry = setTimeout(() => {
+     if (!comparing) {
+       stopComparison();
++      clearRecent();
+       returnFrame = lastCrops = null;
+       lastFrameData = '';
+     }
+@@ -963,6 +1024,13 @@
+     traceOutput({ transport, bytes: 0, fullBytes: data.length, reused: true });
+     return;
+   }
++  if (recent.length && !scrolled && !_dedupDisabled && !unanswered && worker && seeded) {
++    const hit = recent[findRecent(data)];
++    if (hit) {
++      outputFrame(data, hit.crops.map(crop => ({ ...crop })));
++      return;
++    }
++  }
+   // PNG byte count understates terminal decode time for flat backgrounds.
+   // Try smaller updates only after observing a slow full-frame reply.
+   const overlap = shmConfirmed && !tmux && !unanswered && fullLatency >= 5;
+@@ -1146,6 +1214,7 @@
+   rapidFrames = retryAfter = backoff = costlyComparisons = 0;
+   lastWasPatch = false;
+   pendingFrame = null;
++  clearRecent();
+   returnFrame = lastCrops = null;
+   // Keep consuming the outstanding terminal reply, even during a paste.
+   // Its DA1 or timeout must never replay the old tab's image.

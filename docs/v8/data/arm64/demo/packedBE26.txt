@@ -1,0 +1,39 @@
+packedBE TurboFan ARM64, V8 reports 892 bytes
+ 164 aa0b03e7 mov x7, x11
+ 168 9360fc4b asr x11, x2, #32
+ 16c 6b0b00ff cmp w7, w11
+ 170 5400048a b.ge #+0x90
+ 174 2a0703eb mov w11, w7
+ 178 eb04017f cmp x11, x4
+ 17c 54000f22 b.hs #+0x1e4
+ 180 b86b68ce ldr w14, [x6, x11]
+ 184 5ac009ce rev w14, w14
+ 188 eb09017f cmp x11, x9
+ 18c 54000ec2 b.hs #+0x1d8
+ 190 b86b694f ldr w15, [x10, x11]
+ 194 5ac009ef rev w15, w15
+ 198 eb05017f cmp x11, x5
+ 19c 54000e62 b.hs #+0x1cc
+ 1a0 b86b69b3 ldr w19, [x13, x11]
+ 1a4 5ac00a73 rev w19, w19
+ 1a8 12089dd4 and w20, w14, #0xff00ff00
+ 1ac 12009dce and w14, w14, #0xff00ff
+ 1b0 12089e75 and w21, w19, #0xff00ff00
+ 1b4 11404294 add w20, w20, #0x10000 (65536)
+ 1b8 12009e73 and w19, w19, #0xff00ff
+ 1bc 110401ce add w14, w14, #0x100 (256)
+ 1c0 12089df6 and w22, w15, #0xff00ff00
+ 1c4 0b150294 add w20, w20, w21
+ 1c8 12009def and w15, w15, #0xff00ff
+ 1cc 0b1301ce add w14, w14, w19
+ 1d0 4b160293 sub w19, w20, w22
+ 1d4 4b0f01ce sub w14, w14, w15
+ 1d8 12089e6f and w15, w19, #0xff00ff00
+ 1dc 12009dce and w14, w14, #0xff00ff
+ 1e0 2a0f01ce orr w14, w14, w15
+ 1e4 5ac009ce rev w14, w14
+ 1e8 b82b69ae str w14, [x13, x11]
+ 1ec 310010eb adds w11, w7, #0x4 (4)
+ 1f0 54000be6 b.vs #+0x17c
+ 1f4 38531347 ldurb w7, [x26, #-207]
+ 1f8 34fffb67 cbz w7, #-0x94

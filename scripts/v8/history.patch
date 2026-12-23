@@ -1,0 +1,39 @@
+diff --git a/lib/png-patch.js b/lib/png-patch.js
+index 1891ce0..9c2f5c9 100644
+--- a/lib/png-patch.js
++++ b/lib/png-patch.js
+@@ -256,6 +256,7 @@ function denseCenter(old, pixels, width, height, stride, ch) {
+   return changed(width >> 1, height - y);
+ }
+
++let largeLast = false;
+ function compare(base, frame, cols, rows, local, budget, slowFull) {
+   if (!base || !frame || base.filter !== frame.filter || base.width !== frame.width || base.height !== frame.height) return;
+   const { pixels, width, height, stride } = frame;
+@@ -268,7 +269,7 @@ function compare(base, frame, cols, rows, local, budget, slowFull) {
+   // filtered rows can only separate patches when all differences cancel.
+   let delta;
+   if (frame.filter === 2 && ch !== height) {
+-    if (local && cw !== width && denseCenter(old, pixels, width, height, stride, ch)) return;
++    if (largeLast && local && cw !== width && denseCenter(old, pixels, width, height, stride, ch)) return;
+     if (deltas?.length !== stride - 1) {
+       deltas = Buffer.allocUnsafe(stride - 1);
+       zeros = Buffer.alloc(stride - 1);
+@@ -346,7 +347,8 @@ function compare(base, frame, cols, rows, local, budget, slowFull) {
+   // wider strip only if a full reply already costs a frame at 60 Hz.
+   const strip = slowFull && (width % cols || height % rows);
+   const limit = !local ? 0.5 : strip ? 0.375 : 0.25;
+-  if (area > width * height * limit) return;
++  largeLast = area > width * height * limit;
++  if (largeLast) return;
+   const patches = [];
+   for (const { x, y, w, h } of rects) {
+     const png = crop(base, frame, x, y, w, h);
+@@ -369,6 +371,7 @@ parentPort.on('message', ({ seed, data, wireSize = data?.length, cols, rows, loc
+   let patch, frame;
+   try {
+     if (discard || seed) {
++      largeLast = false;
+       release(base);
+       base = seed ? decode(seed) : null;
+       if (discard) scratch = deltas = zeros = null;

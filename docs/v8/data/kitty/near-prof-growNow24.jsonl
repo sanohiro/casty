@@ -1,0 +1,3 @@
+{"scene":"sweepDown","count":69,"samples":409,"other":45,"inflate":207,"compare":38,"deflate":7,"restart":78,"idle":14,"index":20,"checksumSelf":58}
+{"scene":"sweepHop","count":69,"samples":370,"other":18,"inflate":202,"compare":46,"index":41,"restart":50,"idle":5,"deflate":8,"checksumSelf":46}
+{"scene":"sweepUp","count":69,"samples":350,"other":15,"inflate":202,"compare":29,"index":41,"deflate":5,"restart":50,"idle":8,"checksumSelf":40}

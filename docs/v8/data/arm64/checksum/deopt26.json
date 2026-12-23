@@ -1,0 +1,78 @@
+{
+  "deopts": [
+    {
+      "phase": "max",
+      "value": 4278779112,
+      "fn": "sumMultiply",
+      "reason": "overflow",
+      "resume": 7,
+      "line": 26,
+      "column": 11
+    },
+    {
+      "phase": "max",
+      "value": 4278779112,
+      "fn": "sumMultiplyIndex",
+      "reason": "overflow",
+      "resume": 7,
+      "line": 26,
+      "column": 11
+    },
+    {
+      "phase": "max",
+      "value": 4278779112,
+      "fn": "sumUnsigned",
+      "reason": "lost precision",
+      "resume": 7,
+      "line": 26,
+      "column": 21
+    },
+    {
+      "phase": "max",
+      "value": 4278779112,
+      "fn": "sumUnsignedIndex",
+      "reason": "lost precision",
+      "resume": 7,
+      "line": 26,
+      "column": 21
+    }
+  ],
+  "bytecode": [
+    [
+      7,
+      "GetNamedProperty"
+    ],
+    [
+      476,
+      "Star1"
+    ],
+    [
+      477,
+      "JumpLoop.Wide"
+    ],
+    [
+      485,
+      "Ldar"
+    ],
+    [
+      487,
+      "MulSmi.ExtraWide"
+    ],
+    [
+      497,
+      "Star14"
+    ],
+    [
+      498,
+      "Ldar"
+    ],
+    [
+      500,
+      "Add"
+    ],
+    [
+      503,
+      "Return"
+    ]
+  ]
+}

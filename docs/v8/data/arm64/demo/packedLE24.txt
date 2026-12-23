@@ -1,0 +1,50 @@
+packedLE TurboFan ARM64, V8 reports 964 bytes
+ 17c aa0c03e8 mov x8, x12
+ 180 9360fc4c asr x12, x2, #32
+ 184 6b0c011f cmp w8, w12
+ 188 540005ea b.ge #+0xbc
+ 18c f100009f cmp x4, #0x0 (0)
+ 190 5400006c b.gt #+0xc
+ 194 aa0603ec mov x12, x6
+ 198 14000002 b #+0x8
+ 19c aa0403ec mov x12, x4
+ 1a0 2a0803ef mov w15, w8
+ 1a4 eb0c01ff cmp x15, x12
+ 1a8 54001002 b.hs #+0x200
+ 1ac b86f68ec ldr w12, [x7, x15]
+ 1b0 f100015f cmp x10, #0x0 (0)
+ 1b4 5400006c b.gt #+0xc
+ 1b8 aa0603f3 mov x19, x6
+ 1bc 14000002 b #+0x8
+ 1c0 aa0a03f3 mov x19, x10
+ 1c4 eb1301ff cmp x15, x19
+ 1c8 54000f22 b.hs #+0x1e4
+ 1cc b86f6973 ldr w19, [x11, x15]
+ 1d0 f10000bf cmp x5, #0x0 (0)
+ 1d4 5400006c b.gt #+0xc
+ 1d8 aa0603f4 mov x20, x6
+ 1dc 14000002 b #+0x8
+ 1e0 aa0503f4 mov x20, x5
+ 1e4 eb1401ff cmp x15, x20
+ 1e8 54000e42 b.hs #+0x1c8
+ 1ec b86f69d4 ldr w20, [x14, x15]
+ 1f0 12089d95 and w21, w12, #0xff00ff00
+ 1f4 12009d8c and w12, w12, #0xff00ff
+ 1f8 12089e96 and w22, w20, #0xff00ff00
+ 1fc 114042b5 add w21, w21, #0x10000 (65536)
+ 200 12009e94 and w20, w20, #0xff00ff
+ 204 1104018c add w12, w12, #0x100 (256)
+ 208 12089e77 and w23, w19, #0xff00ff00
+ 20c 0b1602b5 add w21, w21, w22
+ 210 12009e73 and w19, w19, #0xff00ff
+ 214 0b14018c add w12, w12, w20
+ 218 4b1702b4 sub w20, w21, w23
+ 21c 4b13018c sub w12, w12, w19
+ 220 12089e93 and w19, w20, #0xff00ff00
+ 224 12009d8c and w12, w12, #0xff00ff
+ 228 2a13018c orr w12, w12, w19
+ 22c b82f69cc str w12, [x14, x15]
+ 230 3100110c adds w12, w8, #0x4 (4)
+ 234 54000c06 b.vs #+0x180
+ 238 38531348 ldurb w8, [x26, #-207]
+ 23c 34fffa08 cbz w8, #-0xc0

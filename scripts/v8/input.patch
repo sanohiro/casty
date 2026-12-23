@@ -1,0 +1,17 @@
+diff --git a/lib/input.js b/lib/input.js
+index 8fbceee..2ffcbc7 100644
+--- a/lib/input.js
++++ b/lib/input.js
+@@ -1377,7 +1377,11 @@ export function startInputHandling(client, cellWidth, cellHeight, zoom, bindings
+       return;
+     }
+     const kind = horizontal ? 'horizontal' : cb === 64 || cb === 65 ? 'wheel' : cb >= 32 && cb <= 35 ? 'motion' : null;
+-    Object.assign(input, { kind, mode, hover, time: Date.now(), count: 1 });
++    input.kind = kind;
++    input.mode = mode;
++    input.hover = hover;
++    input.time = Date.now();
++    input.count = 1;
+     // Keep the latest continuous report. Same-direction wheel reports add up
+     // so fast scrolling travels the full distance; a reversal replaces them.
+     // Presses, releases, and keys remain ordered and are never coalesced.

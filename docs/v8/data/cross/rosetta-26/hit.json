@@ -1,0 +1,6 @@
+{
+  "training": "hit",
+  "reasons": [
+    "Insufficient type feedback for binary operation"
+  ]
+}

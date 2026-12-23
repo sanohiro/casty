@@ -1,0 +1,58 @@
+packedFlag TurboFan ARM64, V8 reports 1324 bytes
+ 23c aa0e03e9 mov x9, x14
+ 240 9360fc4e asr x14, x2, #32
+ 244 6b0e013f cmp w9, w14
+ 248 540006ea b.ge #+0xdc
+ 24c f100009f cmp x4, #0x0 (0)
+ 250 5400006c b.gt #+0xc
+ 254 aa0603ee mov x14, x6
+ 258 14000002 b #+0x8
+ 25c aa0403ee mov x14, x4
+ 260 2a0903f4 mov w20, w9
+ 264 eb0e029f cmp x20, x14
+ 268 54001542 b.hs #+0x2a8
+ 26c b87468ee ldr w14, [x7, x20]
+ 270 3500004a cbnz w10, #+0x8
+ 274 5ac009ce rev w14, w14
+ 278 f100019f cmp x12, #0x0 (0)
+ 27c 5400006c b.gt #+0xc
+ 280 aa0603f5 mov x21, x6
+ 284 14000002 b #+0x8
+ 288 aa0c03f5 mov x21, x12
+ 28c eb15029f cmp x20, x21
+ 290 54001422 b.hs #+0x284
+ 294 b87469b5 ldr w21, [x13, x20]
+ 298 3500004a cbnz w10, #+0x8
+ 29c 5ac00ab5 rev w21, w21
+ 2a0 f10000bf cmp x5, #0x0 (0)
+ 2a4 5400006c b.gt #+0xc
+ 2a8 aa0603f6 mov x22, x6
+ 2ac 14000002 b #+0x8
+ 2b0 aa0503f6 mov x22, x5
+ 2b4 eb16029f cmp x20, x22
+ 2b8 54001302 b.hs #+0x260
+ 2bc b8746a76 ldr w22, [x19, x20]
+ 2c0 3500004a cbnz w10, #+0x8
+ 2c4 5ac00ad6 rev w22, w22
+ 2c8 12089dd7 and w23, w14, #0xff00ff00
+ 2cc 12009dce and w14, w14, #0xff00ff
+ 2d0 12089ed8 and w24, w22, #0xff00ff00
+ 2d4 114042f7 add w23, w23, #0x10000 (65536)
+ 2d8 12009ed6 and w22, w22, #0xff00ff
+ 2dc 110401ce add w14, w14, #0x100 (256)
+ 2e0 12089eb9 and w25, w21, #0xff00ff00
+ 2e4 0b1802f7 add w23, w23, w24
+ 2e8 12009eb5 and w21, w21, #0xff00ff
+ 2ec 0b1601ce add w14, w14, w22
+ 2f0 4b1902f6 sub w22, w23, w25
+ 2f4 4b1501ce sub w14, w14, w21
+ 2f8 12089ed5 and w21, w22, #0xff00ff00
+ 2fc 12009dce and w14, w14, #0xff00ff
+ 300 2a1501ce orr w14, w14, w21
+ 304 3500004a cbnz w10, #+0x8
+ 308 5ac009ce rev w14, w14
+ 30c b8346a6e str w14, [x19, x20]
+ 310 3100112e adds w14, w9, #0x4 (4)
+ 314 54001046 b.vs #+0x208
+ 318 38531349 ldurb w9, [x26, #-207]
+ 31c 34fff909 cbz w9, #-0xe0

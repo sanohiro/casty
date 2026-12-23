@@ -1,0 +1,4 @@
+{"mode": "base", "samples": 13097, "gc": 110, "idle": 12169, "callbackTree": 32, "map": 2, "callbackSelf": 1}
+{"mode": "base-lean", "samples": 12340, "gc": 89, "idle": 11510, "callbackTree": 76, "callbackSelf": 1, "map": 1}
+{"mode": "fullrgb", "samples": 12338, "gc": 140, "idle": 11418, "callbackTree": 69, "callbackSelf": 2}
+{"mode": "fullrgb-lean", "samples": 12247, "idle": 11294, "gc": 152, "callbackTree": 55}

@@ -1,0 +1,7 @@
+{"variant": "windows", "module": "probe-window.mjs", "function": "windowMatch", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "windows", "module": "window-cost.mjs", "function": "batch", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}
+{"variant": "windows", "module": "window-cost.mjs", "function": "direct", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "windows", "module": "window-cost.mjs", "function": "nativeWord", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "windows", "module": "window-cost.mjs", "function": "search", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "windows", "module": "window-cost.mjs", "function": "tagged", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 205, "count": 1}
+{"variant": "windows", "module": "window-cost.mjs", "function": "tagged", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}

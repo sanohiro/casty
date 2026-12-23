@@ -1,0 +1,12 @@
+{
+  "kit": "facafd1210e8aac12471aa9deba3a23bf7312d3f7825859902b83a31850b42a1",
+  "action": "--native",
+  "translated": false,
+  "cpu": "Apple M1",
+  "os": "darwin",
+  "release": "27.2.0",
+  "arch": "arm64",
+  "node": "v26.15.1",
+  "v8": "14.6.202.34-node.59",
+  "zlib": "1.2.12"
+}

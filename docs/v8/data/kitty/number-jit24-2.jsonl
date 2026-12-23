@@ -1,0 +1,58 @@
+{"variant": "separateLoop", "module": "fast-index.mjs", "function": "fastIndex", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "separateLoop", "module": "fast-index.mjs", "function": "peek", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "separateLoop", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "MAGLEV", "event": "Insufficient type feedback for object literal", "offset": 412, "count": 1}
+{"variant": "separateLoop", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 404, "count": 1}
+{"variant": "separateLoop", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for generic named access", "offset": 419, "count": 202}
+{"variant": "separateLoop", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}
+{"variant": "separateLoop", "module": "fast-index.mjs", "function": "table", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "separateLoop", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "separateLoop", "module": "png-patch.js", "function": "decode", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "separateLoop", "module": "png-patch.js", "function": "expand", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}
+{"variant": "separateLoop", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "Insufficient type feedback for binary operation", "offset": 243, "count": 2}
+{"variant": "separateLoop", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 213, "count": 23}
+{"variant": "separateLoop", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 48, "count": 1}
+{"variant": "separateLoop", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for unary operation", "offset": 183, "count": 1}
+{"variant": "separateLoop", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 6}
+{"variant": "separateLoop", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "overflow", "offset": 7, "count": 2}
+{"variant": "signedBits", "module": "fast-index.mjs", "function": "fastIndex", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "signedBits", "module": "fast-index.mjs", "function": "peek", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "signedBits", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "MAGLEV", "event": "Insufficient type feedback for object literal", "offset": 415, "count": 3}
+{"variant": "signedBits", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 407, "count": 1}
+{"variant": "signedBits", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "TURBOFAN_JS", "event": "lost precision", "offset": 319, "count": 1}
+{"variant": "signedBits", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "signedBits", "module": "fast-index.mjs", "function": "table", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "signedBits", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "signedBits", "module": "png-patch.js", "function": "decode", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "signedBits", "module": "png-patch.js", "function": "expand", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}
+{"variant": "signedBits", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 213, "count": 42}
+{"variant": "signedBits", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for unary operation", "offset": 183, "count": 1}
+{"variant": "signedBits", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "signedBits", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "overflow", "offset": 7, "count": 1}
+{"variant": "signedWord", "module": "fast-index.mjs", "function": "fastIndex", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "signedWord", "module": "fast-index.mjs", "function": "peek", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "signedWord", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "MAGLEV", "event": "Insufficient type feedback for object literal", "offset": 415, "count": 1}
+{"variant": "signedWord", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 407, "count": 1}
+{"variant": "signedWord", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for generic named access", "offset": 422, "count": 202}
+{"variant": "signedWord", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}
+{"variant": "signedWord", "module": "fast-index.mjs", "function": "table", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "signedWord", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "signedWord", "module": "png-patch.js", "function": "decode", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "signedWord", "module": "png-patch.js", "function": "expand", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}
+{"variant": "signedWord", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 213, "count": 39}
+{"variant": "signedWord", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for unary operation", "offset": 183, "count": 1}
+{"variant": "signedWord", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "signedWord", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "overflow", "offset": 7, "count": 1}
+{"variant": "typedLength", "module": "fast-index.mjs", "function": "fastIndex", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "typedLength", "module": "fast-index.mjs", "function": "peek", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 2}
+{"variant": "typedLength", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "MAGLEV", "event": "Insufficient type feedback for object literal", "offset": 412, "count": 3}
+{"variant": "typedLength", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "MAGLEV", "event": "prepare for on stack replacement (OSR)", "offset": 404, "count": 1}
+{"variant": "typedLength", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "TURBOFAN_JS", "event": "lost precision", "offset": 327, "count": 1}
+{"variant": "typedLength", "module": "fast-index.mjs", "function": "scanSymbols", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "typedLength", "module": "fast-index.mjs", "function": "table", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "typedLength", "module": "png-patch.js", "function": "compare", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "typedLength", "module": "png-patch.js", "function": "decode", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 1}
+{"variant": "typedLength", "module": "png-patch.js", "function": "expand", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 6}
+{"variant": "typedLength", "module": "prefix-sum.mjs", "function": "grouped", "tier": "MAGLEV", "event": "exit from OSR'd inner loop", "offset": 213, "count": 44}
+{"variant": "typedLength", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "Insufficient type feedback for unary operation", "offset": 183, "count": 1}
+{"variant": "typedLength", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "optimized", "offset": -1, "count": 3}
+{"variant": "typedLength", "module": "prefix-sum.mjs", "function": "grouped", "tier": "TURBOFAN_JS", "event": "overflow", "offset": 7, "count": 1}

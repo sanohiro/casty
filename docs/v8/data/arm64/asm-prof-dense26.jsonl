@@ -1,0 +1,3 @@
+{"scene":"embedded","count":0,"samples":1880,"other":65,"idle":28,"inflate":1290,"compare":497,"batch":8,"rounds":10}
+{"scene":"feed","count":0,"samples":1530,"other":61,"inflate":862,"compare":585,"idle":22,"batch":8,"rounds":10}
+{"scene":"sprite","count":70,"samples":155,"other":17,"inflate":88,"compare":38,"idle":9,"deflate":3,"batch":8,"rounds":10}

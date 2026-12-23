@@ -1,0 +1,64 @@
+ 5a4 6b04007f cmp w3, w4
+ 5a8 54002760 b.eq #+0x4ec
+ 5ac 4b0703e3 neg w3, w7
+ 5b0 aa0603e4 mov x4, x6
+ 5b4 37f800f3 tbnz w19, #31, #+0x1c
+ 5b8 928ff1c6 movn x6, #0x7f8e
+ 5bc f2b000e6 movk x6, #0x8007, lsl #16
+ 5c0 9ba67e66 umull x6, w19, w6
+ 5c4 d36ffcc6 lsr x6, x6, #47
+ 5c8 1b04ccc4 msub w4, w6, w4, w19
+ 5cc 1400000b b #+0x2c
+ 5d0 4b1303e6 neg w6, w19
+ 5d4 928ff1c7 movn x7, #0x7f8e
+ 5d8 f2b000e7 movk x7, #0x8007, lsl #16
+ 5dc 9ba77cc7 umull x7, w6, w7
+ 5e0 d36ffce7 lsr x7, x7, #47
+ 5e4 1b047ce4 mul w4, w7, w4
+ 5e8 4b0400c7 sub w7, w6, w4
+ 5ec 6b0400df cmp w6, w4
+ 5f0 54002540 b.eq #+0x4a8
+ 5f4 4b0703e4 neg w4, w7
+ 5f8 38531346 ldurb w6, [x26, #-207]
+ 5fc 34ffd226 cbz w6, #-0x5bc
+ 600 140000af b #+0x2bc
+ 604 f9403fe3 ldr x3, [sp, #120]
+ 608 51402062 sub w2, w3, #0x8000 (32768)
+ 60c 93707c42 sbfiz x2, x2, #16, #32
+ 610 f94043e0 ldr x0, [sp, #128]
+ 614 eb22c05f cmp x2, w2, sxtw
+ 618 54002421 b.ne #+0x484
+ 61c 2b000042 adds w2, w2, w0
+ 620 54002406 b.vs #+0x480
+ 624 93407c42 sxtw x2, w2
+ 628 d2c08006 movz x6, #0x40000000000
+ 62c ab022cc2 adds x2, x6, x2, lsl #11
+ 630 540023a6 b.vs #+0x474
+ 634 934bfc42 asr x2, x2, #11
+ 638 d3607c40 lsl x0, x2, #32
+ 63c b2407be3 mov x3, #0x7fffffff
+ 640 6b03005f cmp w2, w3
+ 644 54000309 b.ls #+0x60
+ 648 1e630040 ucvtf d0, w2
+ 64c f85d0342 ldur x2, [x26, #-48]
+ 650 f85d8343 ldur x3, [x26, #-40]
+ 654 91004044 add x4, x2, #0x10 (16)
+ 658 eb03009f cmp x4, x3
+ 65c 540014e2 b.hs #+0x29c
+ 660 91004043 add x3, x2, #0x10 (16)
+ 664 f81d0343 stur x3, [x26, #-48]
+ 668 91000442 add x2, x2, #0x1 (1)
+ 66c f9412b43 ldr x3, [x26, #592]
+ 670 f81ff043 stur x3, [x2, #-1]
+ 674 fc007040 stur d0, [x2, #7]
+ 678 aa0203e0 mov x0, x2
+ 67c f85e83a3 ldur x3, [fp, #-24]
+ 680 910003bf mov sp, fp
+ 684 a8c17bfd ldp fp, lr, [sp], #16
+ 688 f100087f cmp x3, #0x2 (2)
+ 68c 5400004a b.ge #+0x8
+ 690 d2800043 movz x3, #0x2
+ 694 91000470 add x16, x3, #0x1 (1)
+ 698 927ffa10 and x16, x16, #0xfffffffffffffffe
+ 69c 8b306fff add sp, sp, x16, lsl #3
+ 6a0 d65f03c0 ret

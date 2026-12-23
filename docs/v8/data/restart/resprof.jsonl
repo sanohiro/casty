@@ -1,0 +1,3 @@
+{"scene":"ad","count":69,"samples":401,"other":22,"inflate":218,"index":57,"restart":50,"deflate":7,"compare":33,"idle":14}
+{"scene":"ads","count":69,"samples":742,"other":31,"inflate":310,"restart":28,"index":41,"compare":88,"deflate":236,"idle":8}
+{"scene":"gallery","count":0,"samples":2222,"other":38,"inflate":1752,"index":62,"restart":75,"compare":280,"idle":15}

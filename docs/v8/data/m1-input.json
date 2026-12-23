@@ -1,0 +1,210 @@
+{
+  "node": "v24.1.0",
+  "v8": "13.6.233.10-node.16",
+  "pairs": 10,
+  "units": "microseconds per input report, median per child then across pairs",
+  "summary": [
+    {
+      "name": "stalled_hover",
+      "stock_us": 0.45963037109375027,
+      "trial_us": 0.3978576660156252,
+      "reduction_pct": 13.43964823976468
+    },
+    {
+      "name": "stalled_wheel",
+      "stock_us": 0.6296157836914069,
+      "trial_us": 0.5703099365234366,
+      "reduction_pct": 9.419371099666996
+    },
+    {
+      "name": "stalled_pair",
+      "stock_us": 0.5852025756835946,
+      "trial_us": 0.5200322875976542,
+      "reduction_pct": 11.136363849699881
+    },
+    {
+      "name": "stalled_burst16",
+      "stock_us": 0.5624517211914072,
+      "trial_us": 0.4952087402343742,
+      "reduction_pct": 11.95533383995986
+    },
+    {
+      "name": "flow_wheel",
+      "stock_us": 15.477325439453127,
+      "trial_us": 15.508260253906226,
+      "reduction_pct": -0.19987183557077515
+    },
+    {
+      "name": "flow_mixed",
+      "stock_us": 15.713714599609407,
+      "trial_us": 15.686197998046854,
+      "reduction_pct": 0.17511201051874092
+    }
+  ],
+  "runs": {
+    "stock": [
+      {
+        "stalled_hover": 0.46866857910156207,
+        "stalled_wheel": 0.6265004882812508,
+        "stalled_pair": 0.5847371826171871,
+        "stalled_burst16": 0.5663400878906238,
+        "flow_wheel": 15.715026855468771,
+        "flow_mixed": 15.78942871093747
+      },
+      {
+        "stalled_hover": 0.45966088867187455,
+        "stalled_wheel": 0.6423034667968758,
+        "stalled_pair": 0.5928548583984394,
+        "stalled_burst16": 0.5635122070312484,
+        "flow_wheel": 15.462524414062512,
+        "flow_mixed": 15.502726074218764
+      },
+      {
+        "stalled_hover": 0.4500325927734366,
+        "stalled_wheel": 0.6279754638671871,
+        "stalled_pair": 0.5753173828125027,
+        "stalled_burst16": 0.5700479736328103,
+        "flow_wheel": 15.64343261718748,
+        "flow_mixed": 15.647949218750012
+      },
+      {
+        "stalled_hover": 0.46704101562500094,
+        "stalled_wheel": 0.6321868896484382,
+        "stalled_pair": 0.6098276367187544,
+        "stalled_burst16": 0.5712636718749955,
+        "flow_wheel": 15.793701171875007,
+        "flow_mixed": 16.054931640624993
+      },
+      {
+        "stalled_hover": 0.46566772460937544,
+        "stalled_wheel": 0.6486206054687506,
+        "stalled_pair": 0.590906860351563,
+        "stalled_burst16": 0.5653381347656208,
+        "flow_wheel": 15.908426757812538,
+        "flow_mixed": 16.267089843749915
+      },
+      {
+        "stalled_hover": 0.46305847167968717,
+        "stalled_wheel": 0.6435140380859384,
+        "stalled_pair": 0.5713857421874996,
+        "stalled_burst16": 0.5452169189453099,
+        "flow_wheel": 15.418680664062489,
+        "flow_mixed": 15.779479980468803
+      },
+      {
+        "stalled_hover": 0.4447631835937504,
+        "stalled_wheel": 0.619369506835936,
+        "stalled_pair": 0.5722808837890642,
+        "stalled_burst16": 0.5445098876953186,
+        "flow_wheel": 15.492126464843741,
+        "flow_mixed": 15.614176757812404
+      },
+      {
+        "stalled_hover": 0.459599853515626,
+        "stalled_wheel": 0.6282806396484368,
+        "stalled_pair": 0.5860443115234328,
+        "stalled_burst16": 0.561391235351566,
+        "flow_wheel": 15.418823242187491,
+        "flow_mixed": 15.635294921874987
+      },
+      {
+        "stalled_hover": 0.44692993164062617,
+        "stalled_wheel": 0.6272277832031249,
+        "stalled_pair": 0.5832469482421887,
+        "stalled_burst16": 0.5461070556640607,
+        "flow_wheel": 15.453755859374974,
+        "flow_mixed": 15.879292968749903
+      },
+      {
+        "stalled_hover": 0.45109558105468733,
+        "stalled_wheel": 0.6309509277343771,
+        "stalled_pair": 0.5856679687500019,
+        "stalled_burst16": 0.549860595703125,
+        "flow_wheel": 15.384643554687493,
+        "flow_mixed": 15.588297363281267
+      }
+    ],
+    "trial": [
+      {
+        "stalled_hover": 0.4067891845703133,
+        "stalled_wheel": 0.5851694335937476,
+        "stalled_pair": 0.529942749023439,
+        "stalled_burst16": 0.5036163330078072,
+        "flow_wheel": 15.741638183593754,
+        "flow_mixed": 15.890848632812538
+      },
+      {
+        "stalled_hover": 0.3981527099609378,
+        "stalled_wheel": 0.5763397216796904,
+        "stalled_pair": 0.5341491699218763,
+        "stalled_burst16": 0.5082855224609397,
+        "flow_wheel": 15.921854492187498,
+        "flow_mixed": 15.968485839843783
+      },
+      {
+        "stalled_hover": 0.39082836914062535,
+        "stalled_wheel": 0.5634104003906237,
+        "stalled_pair": 0.5172119140625029,
+        "stalled_burst16": 0.5045623779296876,
+        "flow_wheel": 15.645243164062489,
+        "flow_mixed": 15.809244628906317
+      },
+      {
+        "stalled_hover": 0.402414916992189,
+        "stalled_wheel": 0.569707153320314,
+        "stalled_pair": 0.533894897460939,
+        "stalled_burst16": 0.496917724609372,
+        "flow_wheel": 15.927307128906277,
+        "flow_mixed": 16.220479492187522
+      },
+      {
+        "stalled_hover": 0.40398669433593626,
+        "stalled_wheel": 0.5709278564453129,
+        "stalled_pair": 0.5210216064453106,
+        "stalled_burst16": 0.49444580078124994,
+        "flow_wheel": 15.528747558593736,
+        "flow_mixed": 15.626119140625006
+      },
+      {
+        "stalled_hover": 0.3971252441406243,
+        "stalled_wheel": 0.5703328857421877,
+        "stalled_pair": 0.5189310302734402,
+        "stalled_burst16": 0.49597167968749856,
+        "flow_wheel": 15.46142578125001,
+        "flow_mixed": 15.551655761718797
+      },
+      {
+        "stalled_hover": 0.40665686035156257,
+        "stalled_wheel": 0.5953826904296876,
+        "stalled_pair": 0.5121511230468736,
+        "stalled_burst16": 0.48280334472656367,
+        "flow_wheel": 15.319315429687508,
+        "flow_mixed": 15.492533203124935
+      },
+      {
+        "stalled_hover": 0.39756262207031257,
+        "stalled_wheel": 0.5611877441406253,
+        "stalled_pair": 0.5105031738281245,
+        "stalled_burst16": 0.48460888671875146,
+        "flow_wheel": 15.487772949218714,
+        "flow_mixed": 15.7462768554687
+      },
+      {
+        "stalled_hover": 0.3938344726562501,
+        "stalled_wheel": 0.5582580566406252,
+        "stalled_pair": 0.5287221679687488,
+        "stalled_burst16": 0.49234008789062617,
+        "flow_wheel": 15.473530761718756,
+        "flow_mixed": 15.384440429687452
+      },
+      {
+        "stalled_hover": 0.3864593505859375,
+        "stalled_wheel": 0.5702869873046856,
+        "stalled_pair": 0.5190429687499977,
+        "stalled_burst16": 0.48974096679688106,
+        "flow_wheel": 15.439961425781245,
+        "flow_mixed": 15.572163574218756
+      }
+    ]
+  }
+}

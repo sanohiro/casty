@@ -1,0 +1,19 @@
+--- a/lib/png-patch.js
++++ b/lib/png-patch.js
+@@ -297,7 +297,15 @@
+       for (let a = left; a < right; a += 512) {
+         const b = Math.min(a + 512, right);
+         if (right - left > 1024 && !old.compare(pixels, start + a, start + b, start + a, start + b)) continue;
+-        for (let i = a; i < b; i++) delta[i] += pixels[start + i] - old[start + i];
++        let i = a;
++        for (; i + 4 <= b; i += 4) {
++          const at = start + i;
++          delta[i] += pixels[at] - old[at];
++          delta[i+1] += pixels[at+1] - old[at+1];
++          delta[i+2] += pixels[at+2] - old[at+2];
++          delta[i+3] += pixels[at+3] - old[at+3];
++        }
++        for (; i < b; i++) delta[i] += pixels[start + i] - old[start + i];
+       }
+     }
+   }

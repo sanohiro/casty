@@ -1,0 +1,90 @@
+[
+  {
+    "label": "dispatch 32 B",
+    "base": 41.43827100000001,
+    "trial": 37.18952049999996,
+    "delta": -11.414256090643615,
+    "wins": 12,
+    "count": 12
+  },
+  {
+    "label": "dispatch 512 B",
+    "base": 33.98189600000005,
+    "trial": 28.496479499999936,
+    "delta": -16.146151880767345,
+    "wins": 12,
+    "count": 12
+  },
+  {
+    "label": "dispatch 4096 B",
+    "base": 37.3878545,
+    "trial": 32.18545799999998,
+    "delta": -13.783719677393453,
+    "wins": 12,
+    "count": 12
+  },
+  {
+    "label": "cadenceStill reuseCrop",
+    "base": 3.6038,
+    "trial": 2.52155,
+    "delta": -30.180615342981078,
+    "wins": 8,
+    "count": 8
+  },
+  {
+    "label": "cadenceStill probeCrop",
+    "base": 3.6038,
+    "trial": 2.57525,
+    "delta": -28.689915934221375,
+    "wins": 8,
+    "count": 8
+  },
+  {
+    "label": "cadenceSlow reuseCrop",
+    "base": 3.5890500000000003,
+    "trial": 2.6625,
+    "delta": -25.845791001923168,
+    "wins": 8,
+    "count": 8
+  },
+  {
+    "label": "cadenceSlow probeCrop",
+    "base": 3.5890500000000003,
+    "trial": 2.8613,
+    "delta": -20.224784972450195,
+    "wins": 8,
+    "count": 8
+  },
+  {
+    "label": "cadenceHalf reuseCrop",
+    "base": 3.5958,
+    "trial": 3.0534499999999998,
+    "delta": -15.258592286792823,
+    "wins": 8,
+    "count": 8
+  },
+  {
+    "label": "cadenceHalf probeCrop",
+    "base": 3.5958,
+    "trial": 3.60655,
+    "delta": 0.14090602013078768,
+    "wins": 4,
+    "count": 8
+  },
+  {
+    "label": "cadenceFull reuseCrop",
+    "base": 3.599,
+    "trial": 3.6201,
+    "delta": 0.41954114250144503,
+    "wins": 2,
+    "count": 8
+  },
+  {
+    "label": "cadenceFull probeCrop",
+    "base": 3.599,
+    "trial": 3.6073,
+    "delta": 0.10590802213662487,
+    "wins": 3,
+    "count": 8
+  }
+]

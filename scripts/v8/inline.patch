@@ -1,0 +1,47 @@
+diff --git a/lib/kitty.js b/lib/kitty.js
+index e0b222a..51266ac 100644
+--- a/lib/kitty.js
++++ b/lib/kitty.js
+@@ -573,2 +573,6 @@ function writeInline(payload) {
+     }
++    // Every writeSync completed. The async stdout.write path never returns a buffer.
++    if (frameExpiry && !payload.byteOffset && payload.buffer.byteLength <= MAX_INLINE_SPARE) {
++      inlineSpare = Buffer.from(payload.buffer);
++    }
+     if (finishInline) {
+@@ -748,3 +752,3 @@ function rememberFrame(data, patches) {
+     }
+-    decodeScratch = frameExpiry = null;
++    decodeScratch = inlineSpare = frameExpiry = null;
+   }, 5000).unref();
+@@ -1109,6 +1113,18 @@ function outputFrame(data, patches, decoded) {
+
+-// One allocation for the entire update, even for multiple
+-// crops. Copy base64 directly from the CDP strings into the wire buffer.
++// Reserve one dedicated backing store only for large inline writes to a TTY.
++// Release ownership before packing, including when the caller falls back to
++// stdout.write. Buffers in a pending write must never be reused.
++const MAX_INLINE_SPARE = 8 * 1024 * 1024;
++let inlineSpare = null;
++function takeInlineBuffer(size) {
++  if (size < 64 * 1024 || size > MAX_INLINE_SPARE || !selected || !process.stdout.isTTY)
++    return Buffer.allocUnsafe(size);
++  const buffer = inlineSpare?.length >= size ? inlineSpare
++    : Buffer.allocUnsafeSlow(Math.min(MAX_INLINE_SPARE, Math.ceil(size * 1.125)));
++  inlineSpare = null;
++  return buffer.subarray(0, size);
++}
++
+ function packCommands(commands, size) {
+-  const out = Buffer.allocUnsafe(size);
++  const out = takeInlineBuffer(size);
+   let off = 0;
+@@ -1133,3 +1149,3 @@ function packCommands(commands, size) {
+   }
+-  return out;
++  return off === size ? out : out.subarray(0, off);
+ }
+@@ -1152,2 +1168,3 @@ export function resetFrameCache() {
+   lastFrameData = '';
++  inlineSpare = null;
+   if (!worker) {
