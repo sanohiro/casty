@@ -1,0 +1,34 @@
+"""Capture only the cell counter compiled inside a real comparison Worker."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+lab=Path(sys.argv[1]).resolve()
+version=subprocess.check_output(['node','-p','process.versions.node.split(".")[0]'],text=True).strip()
+out=lab/f'code{version}'
+out.mkdir()
+for variant in ['tight','byte']:
+    for tier,flags in [('normal',[]),('early',['--no-maglev','--no-concurrent-recompilation',
+                                              '--invocation-count-for-turbofan=100'])]:
+        log=subprocess.check_output(['node',*flags,'--trace-opt','--trace-deopt','--print-opt-code',
+            '--print-opt-code-filter=exceedsQuarter','scripts/v8/front-worker.mjs',lab/'test',lab/variant],
+            text=True,env=dict(os.environ,SCENES='pan,allRows,topOnly'))
+        blocks=[]
+        for obj in log.split('--- Optimized code ---')[1:]:
+            if not re.search(r'^name = exceedsQuarter$',obj,re.M):
+                continue
+            body=obj.split('Source positions:')[0].split('constant pool begin')[0]
+            # Keep the relative offsets and opcodes only. Absolute addresses
+            # and object references vary with the process and are not evidence.
+            ops=re.findall(r'^0x[0-9a-f]+\s+([0-9a-f]+)\s+[0-9a-f]{8}\s+(\w+)',body,re.M)
+            assert ops
+            blocks.append(dict(tier=re.search(r'kind = (\w+)',body)[1],
+                               size=int(re.search(r'Instructions \(size = (\d+)',body)[1]),
+                               loads=sum(op=='ldrb' for _,op in ops)))
+            (out/f'{variant}-{tier}.txt').write_text(''.join(f'{i} {op}\n' for i,op in ops))
+        trace=[line for line in log.splitlines() if 'exceedsQuarter' in line and line.startswith('[')]
+        events=[re.sub('0x[0-9a-f]+','<address>',s.split(' - took')[0]) for s in trace]
+        (out/f'{variant}-{tier}.json').write_text(json.dumps(dict(blocks=blocks,events=events),indent=2)+'\n')

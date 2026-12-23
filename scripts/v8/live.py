@@ -76,6 +76,8 @@ with tempfile.TemporaryDirectory() as tmp:
         '--first-rgb': 'borrow firstRGB firstHold',
         '--first-area': 'borrow firstClean firstArea',
         '--first-seed': 'borrow firstArea firstSeed',
+        '--front-tight': 'base proof tight',
+        '--front': 'base lazySeed hint proof',
         '--retention': 'base fourCrops combinedCrops',
         '--adaptive-crops': 'base adaptiveCrops',
         '--cycle-crops': 'base reuseCrop two',
@@ -141,6 +143,10 @@ with tempfile.TemporaryDirectory() as tmp:
         if options & {'--arm-block','--arm-wide'} and variant!='base':
             from arm_block import install
             install(work,variant)
+            patches[variant]=[]
+        if options & {'--front','--front-tight'} and variant != 'base':
+            from front_lab import install
+            install(work,variant,True)
             patches[variant]=[]
         if 'CAPTURE_SHM' in os.environ:
             assert '--shm' in options and '--lockstep' in options and rounds == 1
@@ -362,7 +368,7 @@ function rememberFrame(data, patches) {
             env['KITTY_PIXELS'] = '1'
     if replay:
         if '--lockstep' in options:
-            assert '--pixels' in options and options & {'--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
+            assert '--pixels' in options and options & {'--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
             env['LOCKSTEP']='1'
         if '--timeline' in options:
             assert '--parser' in options and '--decode' in options

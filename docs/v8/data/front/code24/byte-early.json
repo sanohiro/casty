@@ -1,0 +1,22 @@
+{
+  "blocks": [
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 1872,
+      "loads": 7
+    },
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 1644,
+      "loads": 7
+    }
+  ],
+  "events": [
+    "[marking <address> <JSFunction exceedsQuarter (sfi = <address>)> for optimization to TURBOFAN_JS, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[marking <address> <JSFunction exceedsQuarter (sfi = <address>)> for optimization to TURBOFAN_JS, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction exceedsQuarter (sfi = <address>)> (target TURBOFAN_JS) OSR, mode: ConcurrencyMode::kSynchronous]",
+    "[completed compiling <address> <JSFunction exceedsQuarter (sfi = <address>)> (target TURBOFAN_JS) OSR",
+    "[compiling method <address> <JSFunction exceedsQuarter (sfi = <address>)> (target TURBOFAN_JS), mode: ConcurrencyMode::kSynchronous]",
+    "[completed compiling <address> <JSFunction exceedsQuarter (sfi = <address>)> (target TURBOFAN_JS)"
+  ]
+}

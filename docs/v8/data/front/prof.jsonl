@@ -1,0 +1,6 @@
+{"scene":"ad","count":69,"samples":567,"other":32,"inflate":468,"compare":42,"idle":19,"deflate":6}
+{"scene":"embedded","count":0,"samples":1850,"other":39,"inflate":1297,"compare":493,"idle":21}
+{"scene":"film","count":0,"samples":1946,"other":36,"inflate":1855,"idle":21,"compare":34}
+{"scene":"hud","count":69,"samples":1849,"other":26,"inflate":1709,"deflate":34,"compare":57,"idle":23}
+{"scene":"pan","count":0,"samples":1771,"other":33,"inflate":1716,"idle":22}
+{"scene":"scroll","count":0,"samples":898,"other":21,"inflate":336,"compare":531,"idle":10}

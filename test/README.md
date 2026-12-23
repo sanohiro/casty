@@ -324,6 +324,74 @@ second. To use a kit directly, replace `kit/` in the commands above
 with the path to that directory. The research branches include
 the field notes, archived runs and experiment sources.
 
+### Prefix rejection without repeated frames
+
+Run from the research/v8-adaptive checkout. The [results](../docs/v8/front.md)
+use the frozen b077496 Worker. Only temporary builds change. Start with the
+portable controls on any machine with Python 3.9+ and Node 24.1.0 or 26.15.1.
+Use one lab per machine. Prepare once and repeat the Node steps per version.
+The synthetic pair has identical leading IDAT data for a full-width moving
+strip and a moving full screen. All 24 frames in either stream are distinct.
+
+```sh
+lab=$(mktemp -d)
+python3 -B scripts/v8/front_lab.py "$lab"
+python3 -B scripts/v8/front-fixtures.py --portable "$lab/portable"
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/front-check.mjs "$lab/portable" "$lab"
+SCENES=allRows,topOnly node scripts/v8/front-worker.mjs "$lab/portable" kit/base \
+  "$lab"/{proof,tight,byte} > "$lab/portable$v.jsonl"
+SCENES=allRows,topOnly node scripts/v8/front-worker.mjs "$lab/portable" kit/base \
+  "$lab"/{tight,short} > "$lab/short$v.jsonl"
+```
+
+For the full run use the same Chrome captures for every variant. Generate
+the directories once with the scenes.mjs commands below, including the
+FRESH_MAP, HARBOR_MAP, RIDGE_MAP, EDGE_MAP, MIX_SCENES and HOLD_PHASES sets.
+The scene order and compression can vary across captures. Do not mix new
+images with the archived pair indices. Use Node 24 for the initial audit.
+
+```sh
+python3 -B scripts/v8/front-fixtures.py "$bench" "$lab/test"
+SCENES=film,pan,hud,ad,embedded,scroll PROFILE_WORKER="$PWD/kit/base/lib/png-patch.js" \
+  node scripts/v8/profile-scenes.mjs "$bench/frames" "$lab/base" > "$lab/prof.jsonl"
+node scripts/v8/front-audit.mjs "$bench"/{frames,holdout,harbor,fresh,ridge,edge,mix,phases} \
+  kit/cadence > "$lab/pairs.jsonl"
+node scripts/v8/front-sweep.mjs "$lab/pairs.jsonl" "$bench" > "$lab/sweep.jsonl"
+export KITTY_BIN=/Applications/kitty.app/Contents/MacOS/kitty
+HZ=24 python3 -B scripts/v8/live.py "$lab/test" 1 --replay --decode --parser --shm \
+  --front --timeline --parser-spans > "$lab/first.jsonl"
+```
+
+Run the following per Node version. The parser commands require macOS,
+the pinned optional bindings and kitty 0.45.0. Keep CPU profiles, generated
+code and timings separate. The replay counters probes and hits here mean
+partial inflate attempts and their output bytes. Inspect verify for failed
+probes before using those byte totals. The Worker timer includes four fresh
+seed comparisons per rotation. A null or undefined reply requests full output.
+
+```sh
+v=$(node -p 'process.versions.node.split(".")[0]')
+node scripts/v8/front-check.mjs "$lab/test" "$lab"
+node scripts/v8/front-verify.mjs "$lab/pairs.jsonl" "$bench" > "$lab/verify$v.jsonl"
+node scripts/v8/front-worker.mjs "$lab/test" kit/base "$lab"/{proof,tight,byte} > "$lab/worker$v.jsonl"
+SCENES=pan,film,topOnly node scripts/v8/front-worker.mjs "$lab/test" kit/base \
+  "$lab"/{tight,short} > "$lab/short-real$v.jsonl"
+python3 -B scripts/v8/front-code.py "$lab"
+for mode in base tight byte; do
+  worker="$lab/$mode/lib/png-patch.js"
+  if [ "$mode" = base ]; then worker="$PWD/kit/base/lib/png-patch.js"; fi
+  SCENES=pan,topOnly PROFILE_FRONT=1 PROFILE_WORKER="$worker" node scripts/v8/profile-scenes.mjs \
+    "$lab/test" "$lab/prof$v-$mode" > "$lab/prof$v-$mode.jsonl"
+done
+HZ=24 python3 -B scripts/v8/live.py "$lab/test" 3 --replay --decode --parser --shm \
+  --front-tight --timeline --parser-spans > "$lab/live$v.jsonl"
+HZ=60 python3 -B scripts/v8/live.py "$lab/test" 1 --replay --decode --parser --shm \
+  --front-tight --pixels --lockstep > "$lab/pixels$v.jsonl"
+python3 -B scripts/v8/front-report.py "$lab"
+python3 -B scripts/v8/front-report.py docs/v8/data/front
+```
+
 ### Retention and receiver controls
 
 Run on the research/v8-adaptive branch. Use Python 3 and the Node 24.1.0

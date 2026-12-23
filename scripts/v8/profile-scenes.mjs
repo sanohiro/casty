@@ -46,7 +46,9 @@ if (!isMainThread) {
         worker.postMessage({seed});
         for (const data of frames.slice(1)) {
           const reply = await send({ data, wireSize: Math.ceil(data.length/3)*4, local:true, cols:128, rows:40 });
-          assert.notEqual(reply.patch, null);
+          // The prefix experiment deliberately returns null for a proven
+          // full update. Check those decisions against the original Worker.
+          if (!process.env.PROFILE_FRONT) assert.notEqual(reply.patch, null);
           if (run >= 0 && reply.patch) count++;
         }
       }
@@ -68,7 +70,10 @@ if (!isMainThread) {
         const stack = [];
         while (id) { stack.push(names.get(id)); id = parent.get(id); }
         if (['adler','grouped','prefixSum','nearby'].includes(stack[0])) checksumSelf++;
-        const type = stack.includes('processChunkSync') ? (stack.includes('decode') ? 'inflate' : 'deflate')
+        // The prefix probe also calls zlib outside decode. Charging that
+        // work to deflate would make rejected frames look like new crops.
+        const type = stack.includes('processChunkSync') && (stack.includes('front') || stack.includes('section')) ? 'prefixInflate'
+          : stack.includes('processChunkSync') ? (stack.includes('decode') ? 'inflate' : 'deflate')
           : stack.includes('indexBlocks') || stack.includes('fastIndex') ? 'index' : stack.includes('partial') ? 'restart'
           : stack.includes('compare') ? 'compare' : stack[0] === '(idle)' ? 'idle' : 'other';
         groups[type] = (groups[type] || 0) + 1;

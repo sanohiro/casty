@@ -1,0 +1,21 @@
+{
+  "blocks": [
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 1676,
+      "loads": 9
+    }
+  ],
+  "events": [
+    "[marking <address> <JSFunction exceedsQuarter (sfi = <address>)> for optimization to MAGLEV, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[marking <address> <JSFunction exceedsQuarter (sfi = <address>)> for optimization to MAGLEV, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction exceedsQuarter (sfi = <address>)> (target MAGLEV) OSR, mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction exceedsQuarter (sfi = <address>)> (target MAGLEV) OSR",
+    "[compiling method <address> <JSFunction exceedsQuarter (sfi = <address>)> (target MAGLEV), mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction exceedsQuarter (sfi = <address>)> (target MAGLEV)",
+    "[marking <address> <JSFunction exceedsQuarter (sfi = <address>)> for optimization to TURBOFAN_JS, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction exceedsQuarter (sfi = <address>)> (target TURBOFAN_JS), mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction exceedsQuarter (sfi = <address>)> (target TURBOFAN_JS)",
+    "[completed optimizing <address> <JSFunction exceedsQuarter (sfi = <address>)> (target TURBOFAN_JS)]"
+  ]
+}

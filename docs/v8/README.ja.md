@@ -2,7 +2,7 @@
 
 [English](README.md) · [追試手順](../../test/README.md#replaying-the-v8-experiments) · [受信側まで含めた測定](receiver.ja.md) · [対話式の比較表](explorer.html) · [V8が生成したARM64命令を読む](arm64.ja.md)
 
-[実験版の結果と採用判断](adaptive-trial.ja.md) · [受信 CPU と PNG 展開を切り分ける](retention.ja.md)
+[実験版の結果と採用判断](adaptive-trial.ja.md) · [受信 CPU と PNG 展開を切り分ける](retention.ja.md) · [繰り返しのない画面で展開を打ち切る](front.ja.md)
 
 [おすすめと、他の Node.js コードでも試せる書き方](recommendations.ja.md) · [Intel での追試計画と判断基準](plan.ja.md) · [x64 の発見を M1 で追試した結果](return.ja.md)
 
