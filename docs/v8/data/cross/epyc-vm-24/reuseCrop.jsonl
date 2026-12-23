@@ -1,0 +1,4 @@
+{"scene":"cadenceFull","count":69,"samples":1279,"other":47,"idle":24,"inflate":707,"compare":153,"deflate":348}
+{"scene":"cadenceHalf","count":69,"samples":985,"other":37,"inflate":633,"compare":120,"deflate":178,"idle":17}
+{"scene":"cadenceSlow","count":69,"samples":866,"other":40,"inflate":630,"compare":112,"deflate":65,"idle":19}
+{"scene":"cadenceStill","count":69,"samples":801,"other":32,"inflate":620,"compare":106,"deflate":22,"idle":21}

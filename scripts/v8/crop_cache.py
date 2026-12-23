@@ -33,6 +33,34 @@ function crop(base,'''),
       ? {sample,width,size,raw:copyCrop(raw),png:copyCrop(png)} : {sample,width,size};
   }'''))
 
+
+def older_crop(path, mode, instrument=False):
+    src = path.read_text()
+    src = src.replace('const recentCrops = [];', 'const recentCrops = [], older = [];')
+    src = src.replace('recentCrops.length = 0;', 'recentCrops.length = older.length = 0;')
+    assert src.count('older.length = 0') == 2
+    guard = 'size >= 65536' if mode == 'largeOnly' else 'true'
+    src = src.replace('      return copyCrop(old.png);', '''      return copyCrop(old.png);
+    }
+    if (''' + guard + ''') {
+      const second = older[slot];
+      older[slot] = old;
+      if (second?.width === width && second.raw.equals(raw)) {
+        recentCrops[slot] = second;
+        return copyCrop(second.png);
+      }''')
+    assert src.count('second.raw') == 1
+    if mode == 'predictTwo':
+        # Keep a sample in place of an older crop until recurrence is plausible.
+        src = src.replace('      older[slot] = old;', '''      const mid = size >>> 1;
+      const repeat = second?.raw ? second.raw.length === size &&
+        second.raw.readUInt32LE(mid) === raw.readUInt32LE(mid) :
+        second?.sample === raw.readUInt32LE(mid);
+      older[slot] = !old || repeat ? old : {sample:old.raw.readUInt32LE(old.raw.length >>> 1)};''')
+    if instrument:
+        src = src.replace('return copyCrop(second.png);', 'workerData[3]++; return copyCrop(second.png);')
+    path.write_text(src)
+
 if __name__ == '__main__':
     from pathlib import Path
     import subprocess

@@ -1,0 +1,85 @@
+{
+  "four": {
+    "deopts": [
+      [
+        "overflow",
+        "MAGLEV",
+        "322"
+      ],
+      [
+        "overflow",
+        "MAGLEV",
+        "112"
+      ],
+      [
+        "overflow",
+        "MAGLEV",
+        "741"
+      ]
+    ],
+    "sizes": [
+      "2776"
+    ]
+  },
+  "signed": {
+    "deopts": [
+      [
+        "overflow",
+        "MAGLEV",
+        "238"
+      ],
+      [
+        "overflow",
+        "MAGLEV",
+        "14"
+      ],
+      [
+        "overflow",
+        "MAGLEV",
+        "741"
+      ]
+    ],
+    "sizes": [
+      "2776"
+    ]
+  },
+  "wrap": {
+    "deopts": [
+      [
+        "overflow",
+        "MAGLEV",
+        "331"
+      ],
+      [
+        "overflow",
+        "MAGLEV",
+        "112"
+      ],
+      [
+        "overflow",
+        "MAGLEV",
+        "112"
+      ],
+      [
+        "overflow",
+        "MAGLEV",
+        "768"
+      ]
+    ],
+    "sizes": [
+      "2776"
+    ]
+  },
+  "shift": {
+    "deopts": [
+      [
+        "Insufficient type feedback for generic named access",
+        "MAGLEV",
+        "1161"
+      ]
+    ],
+    "sizes": [
+      "2840"
+    ]
+  }
+}
