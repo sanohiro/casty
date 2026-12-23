@@ -1,6 +1,6 @@
 # casty
 
-> **Experimental fork:** this branch uses an [HTML-rendered browser chrome](docs/html-chrome.md) with top tabs, graphical toolbar and dialogs. The underlying browser is based on Sanohiro's Casty 2.0.1.
+> **HTML chrome proposal:** this version uses an [HTML-rendered browser chrome](docs/html-chrome.md) with top tabs, toolbar, right-hand menu, bookmarks and dialogs.
 
 Run a real Chrome browser inside your terminal.
 
@@ -10,7 +10,7 @@ Use your mouse and keyboard on interactive sites, including WebGL apps, in a [te
 
 🚀 **casty 2.0** lets you play DOOM in your terminal! [See what’s new →](#whats-new-in-casty-20)
 
-![casty running on Ghostty](docs/screenshot-ghostty.png)
+![Casty HTML in Kitilix](docs/html-chrome-tabs.png)
 
 [▶ Browser demo · 41s](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13s](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf)
 
@@ -162,9 +162,9 @@ Press **Alt+L**. Use **→** or **Tab** to accept a suggested URL, or **Enter** 
 
 Suggestions come from this window’s history. URLs with credentials are excluded. Queries and fragments are stripped.
 
-Right-click the address bar for Back, Forward, Reload and Home.
+The toolbar provides Back, Forward, Reload and Home. Click the **☆** button to manage bookmarks, or the **☰** button on the right to open the graphical menu. Right-clicking the address bar also opens the menu. Use it to add the current page to bookmarks, open settings, find text or change zoom.
 
-<p><img src="docs/screenshot-address-menu.png" alt="Address bar menu with Back, Forward, Reload, and Home" width="780"></p>
+<p><img src="docs/html-chrome-menu.png" alt="Right-hand HTML menu" width="780"></p>
 
 <br>
 
@@ -215,9 +215,9 @@ Mouse side buttons go back and forward. A horizontal swipe or tilt-wheel over th
 
 ### Tabs
 
-<p><img src="docs/screenshot-tabs.png" alt="Field Notes selected between Reading List and Reference" width="720"></p>
+<p><img src="docs/html-chrome-tabs.png" alt="Graphical top tabs" width="720"></p>
 
-- The tab bar appears with the second tab. Use **+** to open a tab, **×** or middle-click to close it and **‹ / ›** to scroll. **!** marks a pending dialog.
+- The tab bar appears at the top, including when there is only one tab. Use **+** to open a tab, **×** or middle-click to close it and **‹ / ›** to scroll. **!** marks a pending dialog.
 - Middle-click or Ctrl-click a link to open a background tab. Hold **Shift** to switch to it.
 - Each terminal has its own tabs. All windows share Chrome and site data.
 
@@ -225,7 +225,7 @@ Mouse side buttons go back and forward. A horizontal swipe or tilt-wheel over th
 
 ### Dialogs and menus
 
-Click buttons in the address bar or use the keys below. Scroll long messages with **← / →**.
+Click the buttons in the centered HTML dialog or use the keys below. Scroll long messages with **← / →**.
 
 | Dialog | Enter | Esc |
 |--------|-------|-----|
