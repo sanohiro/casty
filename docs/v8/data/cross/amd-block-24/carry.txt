@@ -1,0 +1,160 @@
+Instructions (size = 672)
+0  push rbp
+1  REX.W movq rbp,rsp
+4  push rsi
+5  push rdi
+6  push rax
+7  REX.W subq rsp,0x18
+b  REX.W movq [rbp-0x20],rsi
+f  REX.W cmpq rsp,[r13-0x60] (external value (StackGuard::address_of_jslimit()))
+13  jna <address>  <+0x1f6>
+19  REX.W movq rdx,[rbp+0x38]
+1d  xorl r12,r12
+20  xorl rax,rax
+22  REX.W movq r11,[rbp+0x40]
+26  jmp <address>  <+0x47>
+2b  nop
+34  nop
+3d  nop
+40  REX.W shlq rbx, 32
+44  REX.W movq rdx,rbx
+47  REX.W movq rcx,[rbp+0x18]
+4b  REX.W movq rdi,[rbp+0x20]
+4f  REX.W movq r8,[rbp+0x28]
+53  REX.W movq r9,[rbp+0x30]
+57  testb rdx,0x1
+5a  jnz <address>  <+0x293>
+60  REX.W movq r15,rdx
+63  REX.W sarq r15, 32
+67  movl r14,r15
+6a  REX.W movq rbx,r14
+6d  addl rbx,0x4
+70  jo <address>  <+0x257>
+76  testb r11,0x1
+7a  jnz <address>  <+0x28f>
+80  REX.W movq rsi,r11
+83  REX.W sarq rsi, 32
+87  cmpl rbx,rsi
+89  jg <address>  <+0x1c7>
+8f  testb rdi,0x1
+93  jz <address>  <+0x28b>
+99  REX.W movq rsi,<address>
+a3  REX.W cmpq [rdi-0x1],rsi
+a7  jnz <address>  <+0x287>
+ad  testb r9,0x1
+b1  jnz <address>  <+0x283>
+b7  REX.W sarq r9, 32
+bb  movl r9,r9
+be  addl r9,r14
+c1  jo <address>  <+0x27f>
+c7  REX.W movq [rbp-0x28],rdx
+cb  REX.W movq rdx,[rdi+0x37]
+cf  REX.W subq rdx,0x3
+d3  REX.W testq rdx,rdx
+d6  jg <address>  <+0xdf>
+dc  REX.W movq rdx,r12
+df  REX.W movsxlq r9,r9
+e2  REX.W cmpq r9,rdx
+e5  jnc <address>  <+0x27b>
+eb  REX.W movq rdx,[rdi+0x3f]
+ef  movl rdx,[rdx+r9*1]
+f3  testb rcx,0x1
+f6  jz <address>  <+0x277>
+fc  REX.W cmpq [rcx-0x1],rsi
+100  jnz <address>  <+0x273>
+106  REX.W movq rdi,[rcx+0x37]
+10a  REX.W subq rdi,0x3
+10e  REX.W testq rdi,rdi
+111  jg <address>  <+0x11a>
+117  REX.W movq rdi,r12
+11a  REX.W cmpq r9,rdi
+11d  jnc <address>  <+0x26f>
+123  REX.W movq rdi,[rcx+0x3f]
+127  movl rdi,[rdi+r9*1]
+12b  testb r8,0x1
+12f  jz <address>  <+0x26b>
+135  REX.W cmpq [r8-0x1],rsi
+139  jnz <address>  <+0x267>
+13f  REX.W movq r9,[r8+0x37]
+143  REX.W subq r9,0x3
+147  REX.W movsxlq r14,r14
+14a  REX.W testq r9,r9
+14d  jg <address>  <+0x156>
+153  REX.W movq r9,r12
+156  REX.W cmpq r14,r9
+159  jnc <address>  <+0x263>
+15f  REX.W movq r9,[r8+0x3f]
+163  movl rsi,[r9+r14*1]
+167  movl rcx,rsi
+169  andl rcx,0xff00ff
+16f  movl r8,rdx
+172  andl r8,0xff00ff
+179  addl rcx,0x100
+17f  addl rdx,rsi
+181  movl rsi,rdi
+183  andl rsi,0xff00ff
+189  addl rcx,r8
+18c  subl rdx,rdi
+18e  subl rcx,rsi
+190  addl rdx,0x10100
+196  subl rdx,rcx
+198  andl rcx,0xff00ff
+19e  andl rdx,0xff00ff00
+1a4  orl rcx,rdx
+1a6  movl [r9+r14*1],rcx
+1aa  cmpl r15,0x7fffffff
+1b1  ja <address>  <+0x25f>
+1b7  cmpb [r13-0x4f] (external value (StackGuard::address_of_interrupt_request(StackGuard::InterruptLevel::kNoH
+1bc  jz <address>  <+0x40>
+1c2  jmp <address>  <+0x224>
+1c7  REX.W cmpq rdx,r11
+1ca  jl <address>  <+0x1f1>
+1d0  REX.W movq rax,[r13+0x220] (root (undefined_value))
+1d7  REX.W movq rcx,[rbp-0x18]
+1db  REX.W movq rsp,rbp
+1de  pop rbp
+1df  REX.W cmpq rcx,0x7
+1e3  jg <address>  <+0x1e8>
+1e5  ret 0x38
+1e8  pop r10
+1ea  REX.W leaq rsp,[rsp+rcx*8]
+1ee  push r10
+1f0  retl
+1f1  jmp <address>  <+0x25b>
+1f6  REX.W movq rdx,<address>
+200  push rdx
+201  REX.W movq rsi,<address>
+20b  REX.W movq rbx,0x1a80b10
+215  movl rax,0x1
+21a  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+21f  jmp <address>  <+0x19>
+224  REX.W movq [rbp-0x30],rbx
+228  REX.W movq rdx,0x1a80960
+232  REX.W movq rsi,<address>
+23c  REX.W movq rbx,rdx
+23f  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+244  REX.W movq r11,[rbp+0x40]
+248  xorl rax,rax
+24a  xorl r12,r12
+24d  REX.W movq rbx,[rbp-0x30]
+251  jmp <address>  <+0x40>
+256  nop
+257  call [r13-0x28]
+25b  call [r13-0x28]
+25f  call [r13-0x28]
+263  call [r13-0x28]
+267  call [r13-0x28]
+26b  call [r13-0x28]
+26f  call [r13-0x28]
+273  call [r13-0x28]
+277  call [r13-0x28]
+27b  call [r13-0x28]
+27f  call [r13-0x28]
+283  call [r13-0x28]
+287  call [r13-0x28]
+28b  call [r13-0x28]
+28f  call [r13-0x28]
+293  call [r13-0x28]
+297  call [r13-0x20]
+29b  call [r13-0x20]
+29f  nop

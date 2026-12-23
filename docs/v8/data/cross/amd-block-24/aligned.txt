@@ -1,0 +1,161 @@
+Instructions (size = 692)
+0  push rbp
+1  REX.W movq rbp,rsp
+4  push rsi
+5  push rdi
+6  push rax
+7  REX.W subq rsp,0x18
+b  REX.W movq [rbp-0x20],rsi
+f  REX.W cmpq rsp,[r13-0x60] (external value (StackGuard::address_of_jslimit()))
+13  jna <address>  <+0x20d>
+19  REX.W movq rdx,[rbp+0x38]
+1d  xorl r12,r12
+20  xorl rax,rax
+22  jmp <address>  <+0x47>
+27  nop
+30  nop
+39  nop
+40  REX.W shlq rbx, 32
+44  REX.W movq rdx,rbx
+47  REX.W movq rcx,[rbp+0x18]
+4b  REX.W movq rdi,[rbp+0x20]
+4f  REX.W movq r8,[rbp+0x28]
+53  REX.W movq r9,[rbp+0x30]
+57  REX.W movq r11,[rbp+0x40]
+5b  testb rdx,0x1
+5e  jnz <address>  <+0x2a6>
+64  REX.W movq r15,rdx
+67  REX.W sarq r15, 32
+6b  movl r14,r15
+6e  REX.W movq rbx,r14
+71  addl rbx,0x4
+74  jo <address>  <+0x26a>
+7a  testb r11,0x1
+7e  jnz <address>  <+0x2a2>
+84  REX.W movq rsi,r11
+87  REX.W sarq rsi, 32
+8b  cmpl rbx,rsi
+8d  jg <address>  <+0x1de>
+93  testb rdi,0x1
+97  jz <address>  <+0x29e>
+9d  REX.W movq rsi,<address>
+a7  REX.W cmpq [rdi-0x1],rsi
+ab  jnz <address>  <+0x29a>
+b1  testb r9,0x1
+b5  jnz <address>  <+0x296>
+bb  REX.W sarq r9, 32
+bf  movl r9,r9
+c2  addl r9,r14
+c5  jo <address>  <+0x292>
+cb  REX.W movq [rbp-0x28],rdx
+cf  REX.W movq rdx,[rdi+0x37]
+d3  REX.W subq rdx,0x3
+d7  REX.W testq rdx,rdx
+da  jg <address>  <+0xe3>
+e0  REX.W movq rdx,r12
+e3  REX.W movsxlq r9,r9
+e6  REX.W cmpq r9,rdx
+e9  jnc <address>  <+0x28e>
+ef  REX.W movq rdx,[rdi+0x3f]
+f3  movl rdx,[rdx+r9*1]
+f7  testb rcx,0x1
+fa  jz <address>  <+0x28a>
+100  REX.W cmpq [rcx-0x1],rsi
+104  jnz <address>  <+0x286>
+10a  REX.W movq rdi,[rcx+0x37]
+10e  REX.W subq rdi,0x3
+112  REX.W testq rdi,rdi
+115  jg <address>  <+0x11e>
+11b  REX.W movq rdi,r12
+11e  REX.W cmpq r9,rdi
+121  jnc <address>  <+0x282>
+127  REX.W movq rdi,[rcx+0x3f]
+12b  movl rdi,[rdi+r9*1]
+12f  testb r8,0x1
+133  jz <address>  <+0x27e>
+139  REX.W cmpq [r8-0x1],rsi
+13d  jnz <address>  <+0x27a>
+143  REX.W movq r9,[r8+0x37]
+147  REX.W subq r9,0x3
+14b  REX.W movsxlq r14,r14
+14e  REX.W testq r9,r9
+151  jg <address>  <+0x15a>
+157  REX.W movq r9,r12
+15a  REX.W cmpq r14,r9
+15d  jnc <address>  <+0x276>
+163  REX.W movq r9,[r8+0x3f]
+167  movl rsi,[r9+r14*1]
+16b  movl rcx,rsi
+16d  andl rcx,0xff00ff00
+173  andl rsi,0xff00ff
+179  movl r8,rdx
+17c  andl r8,0xff00ff00
+183  addl rcx,0x10000
+189  andl rdx,0xff00ff
+18f  addl rsi,0x100
+195  movl r11,rdi
+198  andl r11,0xff00ff00
+19f  addl rcx,r8
+1a2  andl rdi,0xff00ff
+1a8  addl rdx,rsi
+1aa  subl rcx,r11
+1ad  subl rdx,rdi
+1af  andl rcx,0xff00ff00
+1b5  andl rdx,0xff00ff
+1bb  orl rcx,rdx
+1bd  movl [r9+r14*1],rcx
+1c1  cmpl r15,0x7fffffff
+1c8  ja <address>  <+0x272>
+1ce  cmpb [r13-0x4f] (external value (StackGuard::address_of_interrupt_request(StackGuard::InterruptLevel::kNoH
+1d3  jz <address>  <+0x40>
+1d9  jmp <address>  <+0x23b>
+1de  REX.W cmpq rdx,r11
+1e1  jl <address>  <+0x208>
+1e7  REX.W movq rax,[r13+0x220] (root (undefined_value))
+1ee  REX.W movq rcx,[rbp-0x18]
+1f2  REX.W movq rsp,rbp
+1f5  pop rbp
+1f6  REX.W cmpq rcx,0x7
+1fa  jg <address>  <+0x1ff>
+1fc  ret 0x38
+1ff  pop r10
+201  REX.W leaq rsp,[rsp+rcx*8]
+205  push r10
+207  retl
+208  jmp <address>  <+0x26e>
+20d  REX.W movq rdx,<address>
+217  push rdx
+218  REX.W movq rsi,<address>
+222  REX.W movq rbx,0x1a80b10
+22c  movl rax,0x1
+231  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+236  jmp <address>  <+0x19>
+23b  REX.W movq [rbp-0x30],rbx
+23f  REX.W movq rdx,0x1a80960
+249  REX.W movq rsi,<address>
+253  REX.W movq rbx,rdx
+256  call <address>  (CEntry_Return1_ArgvOnStack_NoBuiltinExit)
+25b  xorl rax,rax
+25d  xorl r12,r12
+260  REX.W movq rbx,[rbp-0x30]
+264  jmp <address>  <+0x40>
+269  nop
+26a  call [r13-0x28]
+26e  call [r13-0x28]
+272  call [r13-0x28]
+276  call [r13-0x28]
+27a  call [r13-0x28]
+27e  call [r13-0x28]
+282  call [r13-0x28]
+286  call [r13-0x28]
+28a  call [r13-0x28]
+28e  call [r13-0x28]
+292  call [r13-0x28]
+296  call [r13-0x28]
+29a  call [r13-0x28]
+29e  call [r13-0x28]
+2a2  call [r13-0x28]
+2a6  call [r13-0x28]
+2aa  call [r13-0x20]
+2ae  call [r13-0x20]
+2b2  nop

@@ -1,0 +1,50 @@
+"""Report paired medians and attribute Worker sample intervals by stack."""
+from pathlib import Path
+from statistics import median
+import json
+import sys
+
+
+def pair(label, a, b):
+    changes = [100 * (y / x - 1) for x, y in zip(a, b, strict=True)]
+    print(f'{label:32} {median(a):7.3f} {median(b):7.3f} {median(changes):+6.1f}% '
+          f'{sum(d < 0 for d in changes)}/{len(changes)}')
+
+
+def profile(path):
+    p = json.loads(path.read_text())
+    names = {n['id']: n['callFrame']['functionName'] for n in p['nodes']}
+    parent = {i: n['id'] for n in p['nodes'] for i in n.get('children', [])}
+    times = dict(inflate=0, deflate=0, compare=0, other=0)
+    for i, delta in zip(p['samples'], p['timeDeltas'], strict=True):
+        stack = set()
+        while i:
+            stack.add(names[i])
+            i = parent.get(i)
+        if 'processChunkSync' in stack:
+            group = 'inflate' if 'decode' in stack else 'deflate'
+        else:
+            group = 'compare' if 'compare' in stack else 'other'
+        times[group] += delta
+    print(path.parent.name, path.stem, 'median/max us', median(p['timeDeltas']),
+          max(p['timeDeltas']), 'ms', {k: round(v / 1000, 1) for k, v in times.items()})
+
+
+for folder in map(Path, sys.argv[1:]):
+    print(folder)
+    for path in sorted(folder.glob('*/*.cpuprofile')):
+        profile(path)
+    if (folder / 'blocks.jsonl').exists():
+        rows = [json.loads(line) for line in (folder / 'blocks.jsonl').read_text().splitlines()]
+        for n in (32, 512, 4096):
+            def samples(fn):
+                return [r['ms'] for r in rows if r['n'] == n and r['fn'] == fn]
+            for a, b in [('aligned', 'carry'), ('four', 'carryFour'), ('aligned', 'four')]:
+                pair(f'{n} {a}→{b}', samples(a), samples(b))
+    if (folder / 'workers.jsonl').exists():
+        for line in (folder / 'workers.jsonl').read_text().splitlines():
+            row = json.loads(line)
+            base, aligned, carry, four, trial = row['samples']
+            pair(row['scene'] + ' aligned→carry', aligned, carry)
+            pair(row['scene'] + ' four→carryFour', four, trial)
+            pair(row['scene'] + ' base→carryFour', base, trial)
