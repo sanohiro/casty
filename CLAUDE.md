@@ -12,6 +12,10 @@ Remote desktop-like architecture: Chrome renders everything, casty bridges scree
 
 ## JavaScript performance
 
+Explain non-obvious optimizations in short comments next to the code.
+Describe why the shortcut helps, what keeps it correct and how thresholds
+were chosen. Flag experimental values and link to measurements when useful.
+
 Push the JavaScript bridge as far as measured workloads justify while keeping
 installation simple and Chrome independently updatable. Start performance
 work with a reproducible baseline and a V8 CPU profile of the busy process

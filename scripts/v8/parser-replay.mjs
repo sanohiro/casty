@@ -9,6 +9,8 @@ import { startReceiver } from './receiver.mjs';
 const [dir, mode, run] = process.argv.slice(2);
 const scenes = ['cadenceFull','cadenceStill','cycleFour','cycleThree','cycleTwo','switch'];
 const wire = readFileSync(dir+'/base');
+// Capture normalized only the random shm names. If anything else differs,
+// timing alone cannot explain a change in parser cost.
 assert.ok(wire.equals(readFileSync(dir+'/adaptiveCrops')));
 const packets = wire.toString().trim().split('\n').map(line => {
   const [command, data] = JSON.parse(line);
@@ -38,6 +40,8 @@ try {
       const [command, images] = packets.shift();
       const names = [];
       try {
+        // Move the same shm writes to the end of the interval. Spend any
+        // synthetic CPU time before the target so the cadence stays comparable.
         if (late) {
           const delay = start+due-performance.now()-work;
           if (delay > 0) await wait(delay);
