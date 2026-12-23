@@ -14,6 +14,24 @@ order = json.loads((root/'docs/v8/data/cross/m1-predict-24/inputs.json').read_te
 names = ('lookupCrop', 'crop', 'copyBytes', 'compare')
 
 
+def normalize(code):
+    # ARM64 may materialize an address with several 16-bit immediates.
+    result = []
+    for line in code:
+        if 'constant pool begin' in line:
+            break
+        result.append(line)
+        high = re.search(r'  movk (x\d+), .*lsl #(?:32|48)$', line)
+        if high:
+            for i in range(len(result)-1, -1, -1):
+                if not re.search(r'  mov[zk] ' + high[1] + ',', result[i]):
+                    break
+                result[i] = re.sub(r'#0x[0-9a-f]+', '<immediate>', result[i])
+                if '  movz ' in result[i]:
+                    break
+    return '\n'.join(result)+'\n'
+
+
 def save(log, mode):
     blocks = []
     for chunk in log.split('--- Raw source ---'):
@@ -40,7 +58,7 @@ def save(log, mode):
         blocks.append(dict(name=name, tier=re.search(r'kind = (\w+)', header)[1],
                            bytes=size, inline=re.findall(r'<SharedFunctionInfo ([^>]+)>', inline)))
         if name in ('crop','lookupCrop') and code:
-            (out/f'{mode}-{name}.txt').write_text('\n'.join(code)+'\n')
+            (out/f'{mode}-{name}.txt').write_text(normalize(code))
     exits = re.findall(r'bailout .*?reason: ([^)]+).*?JSFunction (lookupCrop|crop|copyBytes) .*?<Code (\w+)>', log)
     (out/f'{mode}.json').write_text(json.dumps(dict(blocks=blocks, deopts=exits), indent=2)+'\n')
 
