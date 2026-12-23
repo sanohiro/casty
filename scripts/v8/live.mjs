@@ -21,7 +21,25 @@ const viewport = { width: 1920, height: 1080 };
 const result = {};
 const browser = await launchChrome({ userDataDir: resolve('profile'), windowSize: viewport,
   headlessShellPath: process.env.CASTY_TEST_HEADLESS_SHELL });
-let client, capture, bar, sample;
+let client, capture, bar, sample, monitor;
+// Snapshot cumulative CPU only for processes present at both endpoints.
+// Never attribute this entire delta to PNG encoding or add it to wall time.
+async function cpuSnapshot() {
+  const {processInfo}=await monitor.send('SystemInfo.getProcessInfo');
+  return new Map(processInfo.map(item=>[item.id,item]));
+}
+async function browserUsage(before) {
+  const after=await cpuSnapshot();
+  let matched=0;
+  const cpu={};
+  for(const [id,{type,cpuTime}] of after) {
+    const prior=before.get(id);
+    if (prior?.type!==type || cpuTime<prior.cpuTime) continue;
+    matched++;
+    cpu[type]=(cpu[type]||0)+1000*(cpuTime-prior.cpuTime);
+  }
+  return {cpu,matched,started:after.size-matched,ended:before.size-matched};
+}
 globalThis.sent = (details, data) => {
   setTimeout(kitty.frameAcknowledged, 12);
   if (!sample) return;
@@ -31,6 +49,11 @@ globalThis.sent = (details, data) => {
 };
 try {
   ({ client } = await setupPage(browser, viewport));
+  if (process.env.EVAL_CPU) {
+    const {CDPClient}=await lib('cdp');
+    monitor=new CDPClient();
+    await monitor.connect(browser.wsUrl);
+  }
   const evaluate = async expression => {
     const { result, exceptionDetails } = await client.send('Runtime.evaluate', {
       expression, awaitPromise: true, returnByValue: true,
@@ -61,6 +84,7 @@ try {
     if (mode === 'scroll') await evaluate('t.blur(); true');
     await capture.noteMotion();
     await wait(350);
+    const before=monitor && await cpuSnapshot();
     counts.fill(0);
     const times = [];
     const cpu = process.cpuUsage();
@@ -77,7 +101,7 @@ try {
     const { markers, ...stats } = sample;
     sample = null;
     const [comparisons, accumulated, probes, hits] = counts;
-    result[mode] = { ...stats, comparisons, accumulated, probes, hits,
+    result[mode] = { ...stats, ...(monitor && {chrome:await browserUsage(before)}), comparisons, accumulated, probes, hits,
       cpuMs: (usage.user + usage.system) / 1000 };
     if (mode === 'typing') {
       assert.equal(await evaluate('t.value.length'), times.length);
@@ -99,6 +123,7 @@ try {
   }
   write(JSON.stringify(result));
 } finally {
+  monitor?.close();
   bar?.setActive(false);
   if (capture) await stopScreencast(client, capture.cleanup).catch(() => {});
   kitty.cleanup();

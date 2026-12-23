@@ -12,7 +12,7 @@ out=lab/f'code{version}'
 out.mkdir()
 variants=['tight','byte'] if len(sys.argv)==2 else sys.argv[2:]
 for variant in variants:
-    target='lowerBound' if variant in ('step','word','wide','refine') else 'exceedsQuarter'
+    target='lowerBound' if variant in ('step','word','wide','refine','density','evalDensity') else 'exceedsQuarter'
     for tier,flags in [('normal',[]),('early',['--no-maglev','--no-concurrent-recompilation',
                                               '--invocation-count-for-turbofan=100'])]:
         log=subprocess.check_output(['node',*flags,'--trace-opt','--trace-deopt','--print-opt-code',

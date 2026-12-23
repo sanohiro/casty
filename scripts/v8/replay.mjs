@@ -167,7 +167,8 @@ try {
       for (let j=eventStart;j<eventEnd;j++) {
         const [id,step,t,duration]=counts.subarray(8+j*4,12+j*4);
         const at=t-Math.round(start*1000);
-        if (step===5) events[id].reserved=duration;
+        if (step===6) events[id].route=duration;
+        else if (step===5) events[id].reserved=duration;
         else if (step===4) workerGC.push([at,duration]);
         else events[id][['enter','decode','decoded','done'][step]]=at;
       }

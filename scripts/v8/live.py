@@ -82,6 +82,12 @@ with tempfile.TemporaryDirectory() as tmp:
         '--continue-step': 'base stream step',
         '--front-tight': 'base proof tight',
         '--front': 'base lazySeed hint proof',
+        '--eval-rgb': 'base rgbAlways rgbDetect rgbAuto',
+        '--eval-chrome': 'base evalDensity',
+        '--eval-large': 'base evalDensity evalLarge',
+        '--evaluation': 'base evalBulk evalDensity evalLate',
+        '--eval-cost': 'base evalLazy evalProbe evalDensity',
+        '--eval-crops': 'base adaptiveCrops fourCrops',
         '--retention': 'base fourCrops combinedCrops',
         '--adaptive-crops': 'base adaptiveCrops',
         '--cycle-crops': 'base reuseCrop two',
@@ -120,7 +126,8 @@ with tempfile.TemporaryDirectory() as tmp:
     patches.update(alwaysWhole=[],givenText=[],givenBytes=[])
     patches.update(eager=[], grace=[], reuseCrop=[], probeCrop=[], two=[], slots=[], cachedSlots=[])
     patches.update(history=['png', 'history'], sliced=['prefix'], window=['predict'])
-    continuation = bool(options & {'--continue','--continue-step','--continue-refine','--continue-density'})
+    evaluation=bool(options & {'--eval-chrome','--evaluation','--eval-large','--eval-cost'})
+    continuation = evaluation or bool(options & {'--continue','--continue-step','--continue-refine','--continue-density'})
     for variant in variants:
         work = pathlib.Path(tmp) / variant
         work.mkdir()
@@ -149,11 +156,17 @@ with tempfile.TemporaryDirectory() as tmp:
             from arm_block import install
             install(work,variant)
             patches[variant]=[]
+        if '--eval-rgb' in options and variant!='base':
+            patches[variant]=[]
         if continuation and variant!='base':
             from continue_lab import install
             # 'refine' already selects a different indexed decoder in this harness.
             assert variant not in full | raw | motion | restart | codecs
-            install(work,'refine' if variant=='resumeRefine' else variant,True)
+            if evaluation:
+                from evaluation import build
+                build(work,variant,True)
+            else:
+                install(work,'refine' if variant=='resumeRefine' else variant,True)
             patches[variant]=[]
         if options & {'--front','--front-tight'} and variant != 'base':
             from front_lab import install
@@ -206,6 +219,9 @@ with tempfile.TemporaryDirectory() as tmp:
         if variant in full and not options & (retry_groups | {'--png-index','--crop-plan','--arm-index','--arm-return'}):
             from whole_sender import install
             install(work, 'indexed' if variant in precision or variant in ('visible','twin') else variant, edit)
+        if '--eval-rgb' in options and variant!='base':
+            from evaluation_rgb import build
+            build(work,variant,edit)
         if variant in ('afterMotion','directMotion'):
             from rgb_motion import install
             install(work/'lib/kitty.js',variant,edit)
@@ -243,8 +259,9 @@ with tempfile.TemporaryDirectory() as tmp:
                  ('    if (hit) {', '    if (hit) { globalThis.reused++;'))
         worker = work/'lib/png-patch.js'
         continuing = continuation and variant!='base'
+        call = 'decode(data,ready?.frame,ready)' if evaluation else 'decode(data,ready?.frame)'
         edit(worker, ("import { parentPort }", "import { parentPort, workerData }"),
-             ('    frame = decode(data,ready?.frame);','    workerData[0]++; frame = decode(data,ready?.frame);') if continuing else
+             (f'    frame = {call};',f'    workerData[0]++; frame = {call};') if continuing else
              ('    frame = decode(data);', '    workerData[0]++; frame = decode(data);') if not options & {'--prefix-area','--carry-area','--reset-area'} or variant=='base'
              else ('    frame = decode(data,eligible?ratio:1);', '    workerData[0]++; frame = decode(data,eligible?ratio:1);'),
              ('    delta = deltas.fill(0);', '    workerData[1]++; delta = deltas.fill(0);'))
@@ -359,6 +376,8 @@ function rememberFrame(data, patches) {
         sys.exit(0)
     env = dict(PATH=os.environ['PATH'], HOME=tmp, CASTY_TRANSPORT='file',
                CASTY_TEST_HEADLESS_SHELL=os.environ.get('CASTY_TEST_HEADLESS_SHELL', ''))
+    if '--eval-chrome' in options:
+        env['EVAL_CPU']='1'
     if '--shm' in options:
         assert (replay or '--stream' in options) and '--parser' in options and '--decode' in options
         env['CASTY_TRANSPORT'] = 'shm'
@@ -385,7 +404,7 @@ function rememberFrame(data, patches) {
             env['KITTY_PIXELS'] = '1'
     if replay:
         if '--lockstep' in options:
-            assert '--pixels' in options and options & {'--continue-density','--continue-refine','--continue-step','--continue','--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
+            assert '--pixels' in options and options & {'--eval-rgb','--evaluation','--eval-large','--eval-cost','--eval-crops','--continue-density','--continue-refine','--continue-step','--continue','--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
             env['LOCKSTEP']='1'
         if '--timeline' in options:
             assert '--parser' in options and '--decode' in options
@@ -406,7 +425,7 @@ function rememberFrame(data, patches) {
         if '--lane-refine' in options:env['LATE_START']='1'
         env['SCENES'] = os.environ.get('SCENES', '')
         if '--long-motion' in options:
-            assert options & {'--seed-area','--wake-motion'}
+            assert options & {'--seed-area','--wake-motion','--evaluation'}
             env['LONG_MOTION']='1'
         if '--long-reference' in options:
             assert 'RETINA' not in env and 'FHD' not in env

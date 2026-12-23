@@ -69,7 +69,7 @@ async function drive(root) {
   return replies;
 }
 const base=await drive('kit/base');
-for(const mode of ['serial','gated','stream','bulk','word','wide','step','refine','density']) {
+for(const mode of ['serial','gated','stream','bulk','word','wide','step','refine','density',...process.argv.slice(4)]) {
   assert.deepEqual(await drive(resolve(lab,mode)),base);
   console.log(JSON.stringify({mode,queued:base.length}));
 }
