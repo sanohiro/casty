@@ -37,6 +37,11 @@ for binary in "$@"; do
     done
   done
   node scripts/v8/evaluation-pressure.mjs "$lab/test" io busy >> "$out/pressure$v.jsonl"
+  if test "${INCLUDE_CONTROLS:-0}" = 1; then
+    WORKER_ONLY=1 bash scripts/v8/evaluation-controls.sh "$lab"
+    cp "$lab/controls$v/"*.jsonl "$out/"
+    mv "$out/tty.jsonl" "$out/tty$v.jsonl"
+  fi
   if test "$(node -p process.arch)" = arm64; then
     ln -s allRows "$lab/test/pan"
     python3 -B scripts/v8/front-code.py "$lab" density evalDensity

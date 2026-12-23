@@ -12,6 +12,7 @@ node scripts/v8/inline-ownership.mjs .
 python3 -B scripts/v8/tty-test.py "$out/base" "$out/inline" --rounds 4 > "$out/tty.jsonl"
 python3 -B scripts/v8/retention-run.py "$out" prepare
 python3 -B scripts/v8/retention-run.py "$out" worker
+if test "${WORKER_ONLY:-0}" = 1;then exit 0;fi
 for set in "$out/frames" "$lab/corpus/normal"; do
   name=$(basename "$set")
   HZ=24 python3 -B scripts/v8/live.py "$set" 3 --replay --decode --parser --shm --eval-crops --timeline --parser-spans > "$out/$name.jsonl"
