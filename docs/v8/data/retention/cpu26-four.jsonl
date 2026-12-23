@@ -1,0 +1,4 @@
+{"scene":"cadenceFull","count":69,"samples":884,"other":45,"inflate":464,"compare":95,"deflate":262,"idle":18}
+{"scene":"cycleFour","count":69,"samples":655,"other":26,"inflate":459,"compare":78,"deflate":79,"idle":13}
+{"scene":"cycleThree","count":69,"samples":633,"other":21,"inflate":465,"compare":79,"deflate":59,"idle":9}
+{"scene":"cycleTwo","count":69,"samples":602,"other":10,"inflate":465,"compare":76,"deflate":38,"idle":13}

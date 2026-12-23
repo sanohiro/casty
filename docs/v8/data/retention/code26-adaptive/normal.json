@@ -1,0 +1,84 @@
+{
+  "blocks": [
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 7704,
+      "inline": [
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 11872,
+      "inline": [
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn",
+        "equals"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 12032,
+      "inline": [
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn",
+        "equals"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 13752,
+      "inline": [
+        "fill",
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn",
+        "equals"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 10028,
+      "inline": []
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 12752,
+      "inline": [
+        "fill",
+        "broadChange",
+        "_fill"
+      ]
+    },
+    {
+      "name": "crop",
+      "tier": "TURBOFAN_JS",
+      "bytes": 8652,
+      "inline": [
+        "copy",
+        "copyImpl",
+        "_copyActual",
+        "writeUInt32BE",
+        "syncBufferWrapper",
+        "Deflate",
+        "zlibBufferSync",
+        "copyBytes"
+      ]
+    }
+  ],
+  "deopts": []
+}

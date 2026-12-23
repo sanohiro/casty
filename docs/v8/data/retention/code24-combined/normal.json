@@ -1,0 +1,93 @@
+{
+  "blocks": [
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 6736,
+      "inline": [
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 12440,
+      "inline": [
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn",
+        "equals"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 12608,
+      "inline": [
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn",
+        "equals"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 15288,
+      "inline": [
+        "fill",
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn",
+        "equals"
+      ]
+    },
+    {
+      "name": "crop",
+      "tier": "TURBOFAN_JS",
+      "bytes": 7752,
+      "inline": [
+        "copy",
+        "syncBufferWrapper",
+        "copyImpl",
+        "_copyActual",
+        "writeUInt32BE",
+        "Deflate"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 9560,
+      "inline": []
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 12280,
+      "inline": [
+        "fill",
+        "broadChange",
+        "_fill"
+      ]
+    }
+  ],
+  "deopts": [
+    [
+      "wrong map",
+      "crop",
+      "MAGLEV"
+    ],
+    [
+      "Insufficient type feedback for generic named access",
+      "lookupCrop",
+      "MAGLEV"
+    ]
+  ]
+}

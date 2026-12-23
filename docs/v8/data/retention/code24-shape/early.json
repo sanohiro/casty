@@ -1,0 +1,130 @@
+{
+  "blocks": [
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 6304,
+      "inline": [
+        "compare",
+        "isUint8Array",
+        "validateOffset",
+        "wrappedFn"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 9840,
+      "inline": [
+        "equals",
+        "isUint8Array"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 9776,
+      "inline": [
+        "equals",
+        "isUint8Array"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 12816,
+      "inline": [
+        "equals",
+        "isUint8Array",
+        "broadChange"
+      ]
+    },
+    {
+      "name": "crop",
+      "tier": "TURBOFAN_JS",
+      "bytes": 8672,
+      "inline": [
+        "syncBufferWrapper",
+        "copy",
+        "copyImpl",
+        "_copyActual",
+        "allocUnsafeSlow",
+        "writeUInt32BE",
+        "copyBytes"
+      ]
+    },
+    {
+      "name": "crop",
+      "tier": "TURBOFAN_JS",
+      "bytes": 9636,
+      "inline": [
+        "syncBufferWrapper",
+        "copy",
+        "copyImpl",
+        "_copyActual",
+        "allocUnsafeSlow",
+        "copyBytes",
+        "subarray",
+        "FastBuffer",
+        "adjustOffset"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 15064,
+      "inline": [
+        "equals",
+        "isUint8Array",
+        "splitColumns",
+        "finish"
+      ]
+    },
+    {
+      "name": "compare",
+      "tier": "TURBOFAN_JS",
+      "bytes": 17096,
+      "inline": [
+        "fill",
+        "equals",
+        "isUint8Array",
+        "splitColumns",
+        "finish"
+      ]
+    },
+    {
+      "name": "lookupCrop",
+      "tier": "TURBOFAN_JS",
+      "bytes": 3600,
+      "inline": [
+        "readUInt32LE",
+        "wrappedFn",
+        "equals",
+        "isUint8Array"
+      ]
+    },
+    {
+      "name": "lookupCrop",
+      "tier": "TURBOFAN_JS",
+      "bytes": 3664,
+      "inline": [
+        "equals",
+        "isUint8Array",
+        "readUInt32LE",
+        "wrappedFn"
+      ]
+    }
+  ],
+  "deopts": [
+    [
+      "wrong map",
+      "crop",
+      "TURBOFAN_JS"
+    ],
+    [
+      "Insufficient type feedback for generic named access",
+      "lookupCrop",
+      "TURBOFAN_JS"
+    ]
+  ]
+}

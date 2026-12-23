@@ -72,6 +72,6 @@ with tempfile.TemporaryDirectory() as tmp:
     for mode, flags in [('normal', []), ('early', ['--no-maglev','--no-concurrent-recompilation',
                                                   '--invocation-count-for-turbofan=100'])]:
         log = subprocess.check_output(['node', *flags, '--trace-deopt', '--print-opt-code',
-            'kit/roundtrip.mjs', tmp, '.'], cwd=root, text=True,
+            'kit/roundtrip.mjs', tmp, sys.argv[2] if len(sys.argv) > 2 else '.'], cwd=root, text=True,
             env=dict(os.environ, SCENES=','.join(order), BATCH_FRAMES='24'))
         save(log, mode)

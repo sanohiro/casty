@@ -324,6 +324,54 @@ second. To use a kit directly, replace `kit/` in the commands above
 with the path to that directory. The research branches include
 the field notes, archived runs and experiment sources.
 
+### Retention and receiver controls
+
+Run on the research/v8-adaptive branch. Use Python 3 and the Node 24.1.0
+or 26.15.1 binary on PATH. The Worker tests need only the checkout.
+Keep one fresh lab directory for both versions. Run prepare once.
+Keep timing separate from profiling. Each log is created only once.
+
+```sh
+lab=$(mktemp -d)
+python3 -B scripts/v8/retention-run.py "$lab" prepare
+# Repeat the following four commands for each Node binary.
+python3 -B scripts/v8/retention-run.py "$lab" worker
+python3 -B scripts/v8/retention-control.py "$lab"
+python3 -B scripts/v8/retention-run.py "$lab" profile
+python3 -B scripts/v8/retention-run.py "$lab" shape
+```
+
+Each timed Worker group has its own control. The first two compare the
+adaptive trial with three alternatives in eight rotations after two warmups.
+The 48-frame control compares four slots, combined and gated, with identical
+compressed image data split across different PNG chunks. Shape compares
+the four-state version with and without an initial pause property.
+The profile and shape stages use the normal and early settings below.
+
+For the receiver tests install the pinned optional packages on macOS and
+use kitty 0.45.0. Unset SCENES, REPEATS, RETINA, FHD and CAPTURE_SHM.
+Capture once under Node 24. This saves the six synthetic streams locally,
+compares commands and payloads after replacing random shm names, then
+replays them in a fresh headless parser for each run. Columns are target
+and observed send time from scene start, parser CPU and wall time, all in
+microseconds. Keep the wire files private to the lab. Repeat live under
+both versions. The last two directories in the optional audit come from
+the 21-scene replay below.
+
+```sh
+export KITTY_BIN=/Applications/kitty.app/Contents/MacOS/kitty
+python3 -B scripts/v8/retention-run.py "$lab" capture
+python3 -B scripts/v8/retention-run.py "$lab" live
+node scripts/v8/retention-audit.mjs "$lab" "$lab/frames" "$bench/frames" "$bench/holdout"
+python3 -B scripts/v8/retention-report.py "$lab"
+python3 -B scripts/v8/retention-report.py docs/v8/data/retention
+```
+
+The audit forces every comparison and checks each patch against b077496.
+The four counts are adaptive, four, combined and gated. Bytes count cumulative
+suffix and patch copies on insertion, excluding the shared prefix and heap
+overhead. The audit includes no timing. [Results](../docs/v8/retention.md).
+
 ### Adaptive crop trial
 
 Use the research/v8-adaptive checkout, from its root. The frozen kit and

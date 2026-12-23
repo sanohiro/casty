@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs';
 // Real kitty PNG decoding in a separate process. Optionally include the VT parser.
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -54,6 +55,15 @@ for line in sys.stdin:
       assert.equal(files.length,count);
       pending = done;
       const input = parse ? [commands,process.env.KITTY_PIXELS ? data : null] : files;
+      if (process.env.CAPTURE_SHM) {
+        const images = files.map((name, i) => {
+          const bytes = globalThis.capture.get(name);
+          globalThis.capture.delete(name);
+          commands = commands.replace(Buffer.from(name).toString('base64'), '@'+i+'@');
+          return bytes.toString('base64');
+        });
+        appendFileSync(process.env.CAPTURE_SHM, JSON.stringify([commands, images])+'\n');
+      }
       commands = '';
       child.stdin.write(JSON.stringify(input)+'\n');
       files = [];
