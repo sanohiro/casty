@@ -482,7 +482,7 @@ keys = [
 
 ## トラブルシューティング
 
-![NEW][new] まず、問題が起きた端末・ペインで `casty doctor` を実行してください。ブラウザを起動せずに端末や設定を確認できます。`unconfirmed` は端末から確認応答がなかったことを示します。
+![NEW][new] まず、問題が起きた端末・ペインで `casty doctor` を実行してください。端末や設定に加え、casty が自動取得した Chrome のバージョンも確認できます。起動中のセッションでは古い版が動いている場合があります。`unconfirmed` は端末から確認応答がなかったことを示します。
 
 <br>
 
@@ -549,6 +549,12 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 | tmux で通常の Enter になる | [端末別の起動方法](#tmux)に従って再接続 |
 | WezTerm で通常の Enter になる（tmux 外） | `~/.wezterm.lua` の設定テーブルに `enable_kitty_keyboard = true` を追加し、casty を再起動 |
 | Ghostty で Ctrl+Enter が全画面になる | [Ghostty の設定](https://ghostty.org/docs/config)に `keybind = ctrl+enter=unbind` を追加。他のアプリでもこのショートカットは無効になります |
+
+<br>
+
+### ページのコピーボタンが効かない
+
+テキストのコピーボタンと **Alt+C** には端末の OSC 52 書き込み許可が必要です。埋め込みフレーム内のボタンでは、テキストを選択して **Alt+C** を試してください。
 
 <br>
 
