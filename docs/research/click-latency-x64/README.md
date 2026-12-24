@@ -2,6 +2,8 @@
 
 This experiment uses synthetic local pages only. The shortcuts in the temporary copies intentionally discard correctness checks. No production code is changed.
 
+**Correction.** In the original four variants, pointer-send marks an application request. The viewport queue serializes mouse commands in all four. The original experiment did not test overlapping CDP writes. See the [wire follow-up](wire.md) for the separate experiment.
+
 ## Question
 
 How much of the gap to TWeb can be explained by checking for a native picker before mouse down and waiting for Chrome to acknowledge mouse down before sending mouse up? In the [original harness](../../../scripts/e2e/compare.py) both button edges are flushed together. A user can hold a button long enough for both operations to finish before release.
@@ -11,7 +13,7 @@ How much of the gap to TWeb can be explained by checking for a native picker bef
 - Ryzen 9 5950X, Pengwin WSL2 x86-64, kernel 6.18.58.1-microsoft-standard-WSL2. Node 24.18.0, ws 8.23.4, explicit Chrome Headless Shell 159.0.8154.59.
 - Direct kitty 0.41.1, config NONE, 800 × 600 on dedicated Xvfb 1200 × 900 × 24. No tmux or SSH. New HOME and local HTTP page per run. No changes to user preferences.
 - TWeb 0.1.57 with Electron 43.2.0, headless Ozone, default adaptive frame rate, GPU and sandbox disabled for the local reference as in the [previous comparison](../../../test/README.md#example-measurements).
-- Export commit `de4fac351c270e6aadcd4f51456d4ad17047b49d` (2.1.0) as A. B bypasses nativePickerOpen, C sends the unmodified left press without waiting for its response, D combines both. All still send the release and await its response. T denotes TWeb.
+- Export commit `de4fac351c270e6aadcd4f51456d4ad17047b49d` (2.1.0) as A. B bypasses nativePickerOpen, C stops awaiting a plain left press in the input handler while CDP still serializes both commands, D combines both. All still request the release and await its response. T denotes TWeb.
 
 ## Design
 
@@ -29,7 +31,7 @@ The [individual samples](samples.csv) include times and RGB values. Each cell sh
 |---|---:|---:|---:|---:|---:|
 | A original | 19.50 / 21.3 | 19.70 / 20.1 | 19.45 / 20.0 | 19.45 / 19.8 | 19.50 / 21.3 |
 | B skip picker check | 18.60 / 19.6 | 18.80 / 19.6 | 18.60 / 20.4 | 18.50 / 19.2 | 18.60 / 20.4 |
-| C overlap press and release | 19.15 / 19.8 | 19.40 / 19.7 | 19.90 / 20.7 | 19.25 / 19.9 | 19.40 / 20.7 |
+| C skip caller wait | 19.15 / 19.8 | 19.40 / 19.7 | 19.90 / 20.7 | 19.25 / 19.9 | 19.40 / 20.7 |
 | D both | 18.65 / 20.0 | 18.80 / 19.4 | 18.65 / 19.6 | 19.00 / 19.6 | 18.80 / 20.0 |
 | T reference | 17.30 / 17.6 (retry) | — | 18.20 / 18.7 | — | 17.40 / 18.6 |
 
@@ -109,22 +111,22 @@ Drop the two warmups. Match each wall clock interval to the mouse-report for the
 
 | Mean interval in ms | A | B | C | D |
 |---|---:|---:|---:|---:|
-| Mouse report to press submission | 1.50 | 0.15 | 1.40 | 0.05 |
+| Mouse report to press request | 1.50 | 0.15 | 1.40 | 0.05 |
 | Picker query within that interval | 1.21 | — | 1.19 | — |
-| Press submission to release submission | 1.05 | 1.95 | 0.00 | 0.40 |
-| Release submission to its response | 1.00 | 0.95 | 2.05 | 2.30 |
+| Press request to release request | 1.05 | 1.95 | 0.00 | 0.40 |
+| Release request to its response | 1.00 | 0.95 | 2.05 | 2.30 |
 | Mouse report to release response, subtotal | 3.55 | 3.05 | 3.45 | 2.75 |
 | Release response to screencast frame | 6.50 | 6.40 | 6.70 | 6.55 |
 | Frame to output submission | 0.15 | 0.25 | 0.20 | 0.30 |
 | Output submission to visible pixel | 10.11 | 10.34 | 10.02 | 10.14 |
 
-For C and D, all 20 releases per variant were submitted before the corresponding press response. For A and B none were. C removed about 1 ms before submitting the release compared with A, but waiting for that release took about 1 ms longer. The picker interval also overstates the end-to-end gain. In every trace only the first timed click lacked placement reuse. The other 19 used it. That makes the first transition worth measuring separately from steady-state reuse. It does not prove why the first click was slower in B. All 80 diagnostic RGB values matched.
+For C and D, all 20 release requests per variant reached pointer-send before the corresponding pointer-done for the press. For A and B none did. C moved the release request earlier by about 1 ms compared with A. Waiting for that request included the remaining press time in the viewport queue. The picker interval also overstates the end-to-end gain. In every trace only the first timed click lacked placement reuse. The other 19 used it. That makes the first transition worth measuring separately from steady-state reuse. It does not prove why the first click was slower in B. All 80 diagnostic RGB values matched.
 
 The output-to-pixel interval includes terminal scheduling and the polling observer. It does not identify a bottleneck unique to casty. There is no matching internal trace for TWeb here. To distinguish queueing from repaint phase, sweep the press lead from 0 to 16 ms in randomized order and record both press-to-pixel and release-to-pixel with the same clock, including the first transition. For the picker, test whether a reliable native popup signal can avoid a query in a subset of cases. Keep the query when state is unknown, including after navigation and focus changes. Measure false negatives on native date inputs, shadow roots, iframes and script-opened pickers.
 
 ## Input failure controls
 
-These are mock CDP tests, separate from Chrome timing. With nativePickerOpen returning true, A and C sent Escape down/up only. B and D sent mousePressed and mouseReleased to the page. With a press rejecting after 50 ms, A and B sent the press alone. C and D had already submitted the release before rejection. This demonstrates changed dispatch semantics. It does not establish that a real page received a click after a rejected press.
+These input-layer mocks replace client.send and therefore omit the entire CDP queue. With nativePickerOpen returning true, A and C sent Escape down/up only. B and D sent mousePressed and mouseReleased to the page. With a press rejecting after 50 ms, A and B sent the press alone. C and D had already called the mock with a release before rejection. This does not measure WebSocket ordering. This demonstrates changed dispatch semantics. It does not establish that a real page received a click after a rejected press.
 
 Save this as risk.mjs beside A and run `node risk.mjs A popup` and `node risk.mjs A reject`, repeating for B, C and D.
 
