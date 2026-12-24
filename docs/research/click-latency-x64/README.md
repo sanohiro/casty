@@ -4,7 +4,7 @@ This experiment uses synthetic local pages only. The shortcuts in the temporary 
 
 ## Question
 
-How much of the gap to TWeb can be explained by checking for a native picker before mouse down and waiting for Chrome to acknowledge mouse down before sending mouse up? In the [original harness](../../../scripts/e2e/compare.py) both button edges are flushed together. A human can hold a button long enough for both operations to finish before release.
+How much of the gap to TWeb can be explained by checking for a native picker before mouse down and waiting for Chrome to acknowledge mouse down before sending mouse up? In the [original harness](../../../scripts/e2e/compare.py) both button edges are flushed together. A user can hold a button long enough for both operations to finish before release.
 
 ## Setup
 
@@ -39,7 +39,7 @@ An important exception is the first measured click after the two warmups. A took
 
 ## Reproduction
 
-Use a fresh directory outside the checkout. Install ws 8.23.4 in that directory and put the exported tree under A. With Python 3, generate the disposable copies and the measurement harness as follows.
+Use a fresh directory outside the checkout. The CSV uses patch for the primary runs, vary for unique colors, fast for shorter delays, phase for the early press and trace for diagnostics. Install ws 8.23.4 in that directory and put the exported tree under A. With Python 3, generate the disposable copies and the measurement harness as follows.
 
 ```python
 from pathlib import Path
@@ -82,6 +82,77 @@ for order in ABDC BCAD CDBA DACB; do
     python3 measure.py --fine --patch --reps 20 tweb
   fi
 done
+```
+
+## Controls
+
+Each control used A, D, T then T, D, A on the same second display as the replacement TWeb reference. Each variant contributed two valid runs of 20 clicks per condition. No traces ran during those measurements. The first two controls measure from the injection of the press. The final control measures from release and excludes the intervening hold. Use the following adjustments separately to measure.py.
+
+- **Vary** adds `--vary`. Click number n, starting at 1 including the warmups, uses green (73 × n) modulo 256 with the same red/blue alternation. Every timed click generates a new color.
+- **Short delays** adds `'-o', 'input_delay=1', '-o', 'repaint_delay=3'` after `'--config', 'NONE'` in the kitty command. This applies only to the launched window. Changes in CPU demand were not measured.
+- **Early press** inserts `lib.XFlush(display)`, `time.sleep(.008)` and `start = time.monotonic()` immediately before `button(display, 1, 0, 0)`. The down event can reach Chrome while the button is held. This is an 8 ms requested sleep without real-time scheduling guarantees. It also changes the phase of release relative to the terminal repaint cycle. It cannot isolate these two effects.
+
+| Condition, pooled median / P95 ms | A original | D both | TWeb |
+|---|---:|---:|---:|
+| Vary | 20.20 / 21.0 | 19.20 / 20.1 | 17.20 / 17.7 |
+| Short delays | 17.90 / 19.1 | 16.90 / 17.8 | 15.40 / 16.0 |
+| Early press, release to pixel only | 17.40 / 18.0 | 17.40 / 18.0 | 16.80 / 17.5 |
+
+All 360 timed control pixels matched exactly. For TWeb the second vary and short-delay attempts missed the first warmup red marker. Each was replaced once after the early-press runs, labeled r2. Electron also logged GPU process errors during teardown on some runs. The table measures completed clicks, excluding startup and teardown reliability.
+
+With unique colors D saved 1.0 ms over A and still trailed TWeb by 2.0 ms. Shorter terminal delays helped all three. Giving the press an 8 ms head start erased the A versus D difference and reduced the A versus TWeb gap to 0.6 ms, below the polling interval. A key part of the measured disadvantage depends on both edges arriving together. Delaying release artificially would add to total click duration and is not a speedup.
+## Timing diagnostics
+
+Run the four variants once each in order A, B, C, D with ordinary terminal delays on the repeating patch. Set CASTY_TRACE_MOUSE=1 and a fresh CASTY_TRACE_DIR per process. In the disposable copies wrap the Runtime.evaluate call inside client.nativePickerOpen in lib/browser.js with a performance.now() interval. After the call log its duration via traceMouse('picker-time', { duration }). In the Python harness save time.time_ns()/1e6 just before the click timer and again after appending the latency, before recording RGB. Write the pair to a separate file outside the timed section.
+
+Drop the two warmups. Match each wall clock interval to the mouse-report for the press, pointer-send and pointer-done for mousePressed and mouseReleased, last cast-frame before frame-sent and the frame-sent itself. Allow 1 ms for timestamp rounding. Count frames with reused=true. Report means over 20 clicks. The trace uses millisecond wall timestamps except for the picker interval. Small values are approximate. The trace and extra clock reads can affect timing, so these runs stay separate.
+
+| Mean interval in ms | A | B | C | D |
+|---|---:|---:|---:|---:|
+| Mouse report to press submission | 1.50 | 0.15 | 1.40 | 0.05 |
+| Picker query within that interval | 1.21 | — | 1.19 | — |
+| Press submission to release submission | 1.05 | 1.95 | 0.00 | 0.40 |
+| Release submission to its response | 1.00 | 0.95 | 2.05 | 2.30 |
+| Mouse report to release response, subtotal | 3.55 | 3.05 | 3.45 | 2.75 |
+| Release response to screencast frame | 6.50 | 6.40 | 6.70 | 6.55 |
+| Frame to output submission | 0.15 | 0.25 | 0.20 | 0.30 |
+| Output submission to visible pixel | 10.11 | 10.34 | 10.02 | 10.14 |
+
+For C and D, all 20 releases per variant were submitted before the corresponding press response. For A and B none were. C removed about 1 ms before submitting the release compared with A, but waiting for that release took about 1 ms longer. The picker interval also overstates the end-to-end gain. In every trace only the first timed click lacked placement reuse. The other 19 used it. That makes the first transition worth measuring separately from steady-state reuse. It does not prove why the first click was slower in B. All 80 diagnostic RGB values matched.
+
+The output-to-pixel interval includes terminal scheduling and the polling observer. It does not identify a bottleneck unique to casty. There is no matching internal trace for TWeb here. To distinguish queueing from repaint phase, sweep the press lead from 0 to 16 ms in randomized order and record both press-to-pixel and release-to-pixel with the same clock, including the first transition. For the picker, test whether a reliable native popup signal can avoid a query in a subset of cases. Keep the query when state is unknown, including after navigation and focus changes. Measure false negatives on native date inputs, shadow roots, iframes and script-opened pickers.
+
+## Input failure controls
+
+These are mock CDP tests, separate from Chrome timing. With nativePickerOpen returning true, A and C sent Escape down/up only. B and D sent mousePressed and mouseReleased to the page. With a press rejecting after 50 ms, A and B sent the press alone. C and D had already submitted the release before rejection. This demonstrates changed dispatch semantics. It does not establish that a real page received a click after a rejected press.
+
+Save this as risk.mjs beside A and run `node risk.mjs A popup` and `node risk.mjs A reject`, repeating for B, C and D.
+
+```js
+import { EventEmitter } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+const [v,scenario]=process.argv.slice(2)
+const {startInputHandling}=await import('./'+v+'/lib/input.js')
+const write=process.stdout.write.bind(process.stdout)
+process.stdout.write=()=>true
+process.stdin.setRawMode=()=>{}
+const calls=[]
+const client=new EventEmitter()
+client.nativePickerOpen=async()=>scenario==='popup'
+client.send=async(method,p)=>{
+ if(method.startsWith('Input.'))calls.push([p.type,p.key])
+ if(scenario==='reject'&&p.type==='mousePressed'){
+   await delay(50)
+   calls.push(['reject'])
+   throw new Error('injected failure')
+ }
+ return {result:{}}
+}
+startInputHandling(client,10,20,1,{},()=>{},()=>{})
+process.stdin.emit('data','\x1b[<0;5;5M\x1b[<0;5;5m')
+await delay(150)
+write(JSON.stringify({v,scenario,calls})+'\n')
+process.exit()
 ```
 
 ## Safety and interpretation
