@@ -724,7 +724,12 @@ async function main() {
     const appearance = scheme && applyScheme(client, scheme).catch(() => {});
     // The host resumes new link targets on a different CDP session. Install
     // interception first so the initial document can already ask for Basic.
-    await tab.input.enableAuth();
+    await Promise.all([
+      tab.input.enableAuth(),
+      // Observe failures on the host's Page session. Older shells may lack
+      // this domain. Leave all certificate decisions to Chrome.
+      client.send('Security.enable').catch(() => {}),
+    ]);
     const prepared = await setupPage(browser, {
       width: geometry.width, height: pixels, zoom: geometry.zoom,
       nativeScale: browser.nativeScale, targetId: id, mediaPort: browser.mediaPort, mediaTab,

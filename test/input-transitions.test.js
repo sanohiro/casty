@@ -1159,3 +1159,31 @@ test('Basic auth checks terminal width before accepting Enter during resize', ()
   assert.deepEqual(events.at(-1).authChallengeResponse,
     { response: 'ProvideCredentials', username: 'user', password: 'test' });
 }));
+
+test('certificate errors belong to the failed document, never to editable URLs or subframes', () => terminal(async () => {
+  const { client, bar } = tab();
+  const url = 'https://untrusted.test/';
+  const frame = { id:'main', url:'chrome-error://chromewebdata/', unreachableUrl:url };
+  const failed = { frame, certificateError:'ERR_CERT_DATE_INVALID' };
+  client.emit('Page.frameNavigated', { ...failed, frame:{ ...frame, parentId:'main', id:'child' } });
+  assert.doesNotMatch(bar._displayLine(80), /ERR_CERT/);
+  client.emit('Page.frameNavigated', failed);
+  assert.ok(bar._displayLine(80).includes('ERR_CERT_DATE_INVALID  ' + url));
+  assert.doesNotMatch(bar._displayLine(80), /!/);
+  client.emit('Page.frameStoppedLoading', { frameId:'main' });
+  const plain = cols => bar._displayLine(cols).replace(/\x1b\[[\d;]*m/g, '');
+  assert.equal(plain(10), ' ! ERR_CER');
+  assert.equal(plain(2), '  ');
+  bar.setStatus('Copied');
+  assert.doesNotMatch(plain(80), /!/);
+  bar.clearStatus();
+  assert.equal(plain(3), ' ! ');
+  input('\x1bl'); await turn();
+  assert.equal(bar.text, url);
+  input('\x03'); await turn();
+  assert.match(bar._displayLine(80), /ERR_CERT_DATE_INVALID/);
+  client.emit('Page.frameNavigated', { frame });
+  assert.match(bar._displayLine(80), /Load failed/);
+  client.emit('Page.frameNavigated', { frame:{ id:'main', url } });
+  assert.doesNotMatch(bar._displayLine(80), /ERR_CERT|Load failed|!/);
+}));

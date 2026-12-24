@@ -458,6 +458,11 @@ when a narrower PTY leaves extra space.
 
 ### Input
 
+- Headless Shell can commit a blank Chrome error document. Observe
+  `Security.certificateError` on the host's Page session and match the
+  top-level loader and failed URL for display only. The event identifies
+  neither the presented certificate nor whether Chrome would allow an
+  exception (e.g. HSTS). Never use the URL and error code as a trust key.
 - SGR 1006 mouse reports for clicks, drag and scroll. Ghostty outside tmux also uses pixel coordinates (1016).
 - After 100 ms without a hover dispatch, allow one follow-up at 8 ms.
   Sustained hover stays at 16 ms with one command in flight. A press
