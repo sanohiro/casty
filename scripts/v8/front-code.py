@@ -30,7 +30,7 @@ for variant in variants:
             if x64:
                 # x64 instructions have variable-length encodings. Preserve
                 # the disassembler's mnemonic, including width suffixes.
-                ops=re.findall(r'^0x[0-9a-f]+\s+([0-9a-f]+)\s+[0-9a-f]+\s+(\w+)',body,re.M)
+                ops=re.findall(r'^0x[0-9a-f]+\s+([0-9a-f]+)\s+[0-9a-f]+\s+((?:REX\.W\s+)?\w+)',body,re.M)
             assert ops
             blocks.append(dict(tier=re.search(r'kind = (\w+)',body)[1],
                                size=int(re.search(r'Instructions \(size = (\d+)',body)[1]),
