@@ -1,0 +1,8 @@
+{"w":256,"h":80,"cases":64}
+{"w":384,"h":120,"cases":64}
+{"w":1280,"h":720,"cases":64}
+{"w":16384,"h":80,"cases":64}
+{"w":256,"h":16360,"cases":64}
+{"red":0,"counts":[0,0,1408],"stops":[false,false,false,false,true,true,true],"patch":false}
+{"red":3,"counts":[2,0,1408],"stops":[false,false,false,false,false,true,true],"patch":false}
+{"red":9,"counts":[8,0,1408],"stops":[false,false,false,false,false,false,true],"patch":false}

@@ -114,3 +114,13 @@ for v in ('24','26'):
             print(v,label,method,[r[0] for r in samples],[round(median(c),2) for c in zip(*samples)])
             results.append(samples)
         print(v,label,'wins',[sum(b[i]<a[i] for a,b in zip(*results)) for i in [3,4,5]])
+    choices=read('choice'+v)
+    assert len(choices)==8
+    assert [r['stops'][-3:] for r in choices[-3:]]==[[True]*3,[False,True,True],[False,False,True]]
+    trial=read('compare-choice'+v)
+    assert len(trial)==6
+    for r in trial:
+        _,control,vote,retry=r['cpu']
+        assert len(control)==len(vote)==len(retry)==8
+        print(v,'choice',r['scene'],[(round(median(100*(b/a-1) for a,b in zip(control,group)),1),
+              sum(b<a for a,b in zip(control,group))) for group in (vote,retry)])
