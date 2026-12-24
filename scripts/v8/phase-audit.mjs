@@ -14,12 +14,13 @@ try {
       if(scene==='profile') continue;
       const root=resolve(dir,scene);
       const read=i=>readFileSync(resolve(root,i+'.png'));
-      let prior=read(0);
+      const gaps=process.env.FRAME_GAPS ? [2,4,8,12,16] : [1];
       const pairs=[];
       const frames=readdirSync(root).filter(f=>f.endsWith('.png')).length;
-      for(let i=1;i<frames;i++){
-        const seed=prior;
-        const data=prior=read(i);
+      const images=Array.from({length:frames},(_,i)=>read(i));
+      for(const gap of gaps) for(let i=gap;i<frames;i++){
+        // A retained base or a displaced frame widens the separation.
+        const seed=images[i-gap], data=images[i];
         if(data.equals(seed) || Math.min(seed.length,data.length)<262144 || data.length>2097152) continue;
         const text=seed.toString('base64');
         const choice=strategy(text,data);
@@ -32,7 +33,7 @@ try {
         worker.postMessage({seed:text,data,local:true,cols:128,rows:40,wireSize:4*Math.ceil(data.length/3)});
         const [{patch}]=await response;
         const saved=patch ? data.length-patch.reduce((sum,p)=>sum+p.data.length,0) : 0;
-        pairs.push({i,choice,broad,delta,bytes:data.length,patch:!!patch,saved});
+        pairs.push({i,...(gap===1?{}:{gap}),choice,broad,delta,bytes:data.length,patch:!!patch,saved});
       }
       console.log(JSON.stringify({group:basename(dir),scene,pairs}));
     }

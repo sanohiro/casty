@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
         '--eval-rgb': 'base rgbAlways rgbDetect rgbAuto',
         '--eval-chrome': 'base evalDensity',
         '--eval-large': 'base evalDensity evalLarge',
-        '--factor': {'copy':'base release reseed', 'predict':'base reseed predict'}.get(
+        '--factor': {'copy':'base release reseed', 'predict':'base reseed predictFull'}.get(
             os.getenv('RESEED_TRIAL'), 'base evalDensity release poolSeed combinedRelease'),
         '--phase-trial': 'base evalDensity bytePhase edgePhase',
         '--allocation': 'base evalDensity poolSeed',
@@ -178,9 +178,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     from allocation import build
                 else:
                     from evaluation import build
-                if variant in ('reseed','predict'):
+                if variant in ('reseed','predictFull'):
                     import reseed
-                    (reseed.predict if variant=='predict' else reseed.build)(work,edit)
+                    (reseed.predict if variant=='predictFull' else reseed.build)(work,edit)
                 else:
                     build(work,variant,True)
             else:
