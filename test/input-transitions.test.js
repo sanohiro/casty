@@ -1169,6 +1169,15 @@ test('certificate errors belong to the failed document, never to editable URLs o
   assert.doesNotMatch(bar._displayLine(80), /ERR_CERT/);
   client.emit('Page.frameNavigated', failed);
   assert.ok(bar._displayLine(80).includes('ERR_CERT_DATE_INVALID  ' + url));
+  assert.doesNotMatch(bar._displayLine(80), /!/);
+  client.emit('Page.frameStoppedLoading', { frameId:'main' });
+  const plain = cols => bar._displayLine(cols).replace(/\x1b\[[\d;]*m/g, '');
+  assert.equal(plain(10), ' ! ERR_CER');
+  assert.equal(plain(2), '  ');
+  bar.setStatus('Copied');
+  assert.doesNotMatch(plain(80), /!/);
+  bar.clearStatus();
+  assert.equal(plain(3), ' ! ');
   input('\x1bl'); await turn();
   assert.equal(bar.text, url);
   input('\x03'); await turn();
@@ -1176,5 +1185,5 @@ test('certificate errors belong to the failed document, never to editable URLs o
   client.emit('Page.frameNavigated', { frame });
   assert.match(bar._displayLine(80), /Load failed/);
   client.emit('Page.frameNavigated', { frame:{ id:'main', url } });
-  assert.doesNotMatch(bar._displayLine(80), /ERR_CERT|Load failed/);
+  assert.doesNotMatch(bar._displayLine(80), /ERR_CERT|Load failed|!/);
 }));
