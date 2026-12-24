@@ -42,6 +42,24 @@ test('a save preserves editor changes made while the replacement is being writte
   }
 });
 
+test('quick bookmarks preserve malformed legacy entries and skip duplicate URLs', t => {
+  const home = fs.mkdtempSync(join(tmpdir(), 'casty-quick-bookmark-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = join(home, '.casty'), path = join(dir, 'bookmarks.json');
+  fs.mkdirSync(dir);
+  const original = { Example: null, 'Example (2)': '', Existing: ' https://example.org/ ' };
+  fs.writeFileSync(path, JSON.stringify(original));
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { bookmarkEdit, savePage } from './lib/page-data.js';
+    assert.equal(bookmarkEdit('https://example.org/', 'Other'), null);
+    const edit = bookmarkEdit('file:///tmp/example.html', 'Example');
+    savePage('bookmarks', edit);
+    assert.throws(() => savePage('bookmarks', edit), { status: 409 });
+  `], { env: { ...process.env, HOME: home } });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path, 'utf8')), { ...original, 'Example (3)': 'file:///tmp/example.html' });
+});
+
 test('saving a setting keeps invalid disk homeUrl and searchUrl out of the running config', t => {
   const home = fs.mkdtempSync(join(tmpdir(), 'casty-save-invalid-'));
   const dir = join(home, '.casty'), path = join(dir, 'config.json');

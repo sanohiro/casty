@@ -407,6 +407,24 @@ test('slash commands filter and wrap, with explicit selection before Enter', asy
   assert.equal(await result, toURL('/s'));
 });
 
+test('the compact bookmark command is clickable and /b still opens the list', async () => {
+  let result;
+  withBar(80, '', ({ bar, draw, done }) => {
+    const row = draw(() => bar.handleInput('/'));
+    bar.handleClick(row.text.indexOf('/bookmark') + 1);
+    assert.equal(bar.text, '/bookmark');
+    bar.handleInput('\r');
+    result = done;
+  });
+  assert.deepEqual(await result, { command: 'bookmark' });
+  withBar(80, '', ({ bar, done }) => {
+    bar.insertText('/b');
+    bar.handleInput('\r');
+    result = done;
+  });
+  assert.equal(await result, 'casty://bookmarks');
+});
+
 test('click and Tab fill without navigating, zoom levels follow the keyboard steps', async () => {
   let result;
   withBar(90, '', ({ bar, draw, done }) => {
