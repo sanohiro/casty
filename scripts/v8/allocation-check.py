@@ -103,3 +103,25 @@ for length in (16,12,8,6,4):
     for limit in (8192,16384):
         selected=[p for p in distances if p['delta']>limit and max(p['lengths'])<length]
         print('short samples',length,limit,len(selected),sum(p['saved']>0 for p in selected))
+panels=read('panel-distance')
+raw=[p for name in ('panels','panel-gaps') for s in read(name) for p in s['pairs']]
+assert len(panels)==sum(p['broad'] and p['delta']>8192 for p in raw)
+for limit in (16384,32768,65536,131072):
+    for length in (17,12):
+        selected=[p for p in panels if p['delta']>limit and max(p['lengths'])<length]
+        print('new panels',len(raw),limit,length,len(selected),sum(p['saved']>0 for p in selected),
+              sum(p['saved'] for p in selected),sorted({p['scene'] for p in selected if p['saved']}))
+# Compare decoded geometry separately from the size chosen by deflate.
+standard=read('counter/pairs24')
+system=read('counter/pairs26')
+bundled=read('counter/bundled-pairs26')
+assert len(standard)==len(system)==322 and standard==bundled
+def geometry(p):
+    return {**p,'rects':[{k:v for k,v in rect.items() if k!='bytes'} for rect in p['rects']],
+            'saved':None,'extra':None}
+assert list(map(geometry,standard))==list(map(geometry,system))
+assert sum(p!=q for p,q in zip(standard,system))==59
+assert read('counter/sequences24')==read('counter/bundled-sequences26')
+for rows in (standard,system):
+    print('predictions, losses, bytes',sum(p['route']==7 for p in rows),
+          sum(p['extra']>0 for p in rows),sum(p['extra'] for p in rows))

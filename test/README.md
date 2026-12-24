@@ -401,6 +401,32 @@ compares 46 pairs after eight warm-ups. The rare case sends an explicit
 seed every 23 updates. A skipped comparison can still cache the current
 compressed candidate, so an explicit seed count is not a stream count.
 
+### Compare Node builds on the same ARM64 host
+
+Use the lab prepared above, Homebrew and npm binaries for Node 26.15.1
+and the same Node 24.1.0 fixture builder. The build comparison uses
+the idle case from 6400d39, with an explicit seed for every pair. Keep
+each output path fresh. The x64 counterexample runner is pinned to PR
+110 and uses a temporary directory for images. Run in a full clone.
+
+```bash
+bash scripts/v8/build-run.sh "$lab" "$out/builds" "$NODE26" "$NODE26_NPM"
+bash scripts/v8/codec-build.sh "$lab" "$out/builds" "$NODE26" "$NODE26_NPM"
+python3 -B scripts/v8/build-report.py "$out/builds"
+git fetch origin refs/pull/110/head
+counter=$(mktemp -d)
+git archive b77b0c07eb9961638437f34ae45bd2cd36475724 scripts/v8 kit/base docs/v8/data/allocation/ryzen-predict | tar xf - -C "$counter"
+(
+  export GIT_DIR="$(git rev-parse --absolute-git-dir)"
+  cd "$counter"
+  python3 -B scripts/v8/predict-counter.py out "$NODE24" "$NODE26"
+  python3 -B scripts/v8/predict-counter.py bundled "$NODE24" "$NODE26_NPM"
+  for f in inputs.sha256 pairs{24,26}.jsonl sequences{24,26}.jsonl; do
+    cmp "docs/v8/data/allocation/ryzen-predict/$f" "bundled/$f"
+  done
+)
+```
+
 ### Evaluate the eight studies
 
 [Observations](../docs/v8/evaluation.md) and [Intel handoff](../docs/v8/evaluation.ja.md).

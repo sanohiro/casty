@@ -37,3 +37,12 @@ The variants run in temporary Workers. No product changes.
   cost an extra 366,162 bytes for a small video panel. Always replay
   retained references and queue transitions before estimating the
   value of a shortcut. This heuristic can only send the complete image.
+* On six fresh Chrome scenes, all 59 predictions above 16 KiB lost a
+  crop in a changing ad slot. A six-position veto still lost 48.
+  [Independent x64 counterexamples](https://github.com/sanohiro/casty/pull/110)
+  reproduced on M1 with the same 336 input hashes.
+* Record the binary distribution too. On the same M1 and Node 26.15.1
+  with identical V8 versions, Homebrew and npm builds differed in 59
+  crop sizes. Geometry and pixels matched. The build reporting system
+  zlib decoded faster but encoded a fixed band more slowly. Other
+  build differences prevent attribution to a single library.
