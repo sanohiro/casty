@@ -1,0 +1,29 @@
+# expand TURBOFAN_JS instruction bytes, in print order: [1352, 1472, 2080, 988, 2080]
+# Last block, selected loop excerpt. Hex offsets from code start.
+498 movl r9,[rdx+r9*1]
+49c REX.W cmpq [rax-0x1],r11
+4a0 jnz <address>  <+0x7a9>
+4a6 REX.W movq r11,[rax+0x37]
+4aa REX.W subq r11,0x3
+4ae REX.W movsxlq r14,rsi
+4b1 xorl rdx,rdx
+4b3 REX.W testq r11,r11
+4b6 REX.W cmovgq rdx,r11
+4ba REX.W cmpq r14,rdx
+4bd jnc <address>  <+0x7a5>
+4c3 REX.W movq r11,[rax+0x1f]
+4c7 movl rdx,[r11+0x47]
+4cb testb rdx,0x4
+4ce jnz <address>  <+0x7a1>
+4d4 REX.W movq rsi,[rax+0x3f]
+4d8 movl r15,[rsi+r14*1]
+4dc movl rax,r9
+4df xorl rax,r15
+4e2 andl r15,0x7f7f7f7f
+4e9 andl r9,0x7f7f7f7f
+4f0 and rax,0x80808080
+4f5 addl r9,r15
+4f8 testb rdx,0x44
+4fb jnz <address>  <+0x79d>
+501 xorl rax,r9
+504 movl [rsi+r14*1],rax
