@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
         '--eval-rgb': 'base rgbAlways rgbDetect rgbAuto',
         '--eval-chrome': 'base evalDensity',
         '--eval-large': 'base evalDensity evalLarge',
-        '--factor': {'paired':'evalDensity upBand', 'fade':'base evalDensity upHint upBand', 'copy':'base release reseed', 'predict':'base reseed predictFull'}.get(
+        '--factor': {'channels':'evalDensity upChannel', 'paired':'evalDensity upBand', 'fade':'base evalDensity upHint upBand', 'copy':'base release reseed', 'predict':'base reseed predictFull'}.get(
             os.getenv('RESEED_TRIAL'), 'base evalDensity release poolSeed combinedRelease'),
         '--phase-trial': 'base evalDensity bytePhase edgePhase',
         '--allocation': 'base evalDensity poolSeed',
@@ -170,7 +170,9 @@ with tempfile.TemporaryDirectory() as tmp:
             # 'refine' already selects a different indexed decoder in this harness.
             assert variant not in full | raw | motion | restart | codecs
             if evaluation:
-                if variant in ('upHint','upBand'):
+                if variant=='upChannel':
+                    from channel_proof import build
+                elif variant in ('upHint','upBand'):
                     from up_band import build
                 elif '--factor' in options and variant in ('release','combinedRelease'):
                     from factor import build

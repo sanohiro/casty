@@ -181,9 +181,11 @@ async function init(src) {
       // Keep a detailed lower panel while a flat header changes color.
       // Move its top down by one bar to challenge first-line hints.
       ctx.drawImage(photo,0,0,1280,720);
-      const y=scene==='fadeInset'?36:0;
+      const y=scene==='fadeInset'||scene==='fadeBlue'?36:0;
       const h=scene==='fadeLimit'?180:scene==='fadeOver'?198:360;
-      box('rgb('+(40+i*7)+',90,140)',0,y,1280,h);
+      const level=40+i*7;
+      const rgb=scene==='fadeBlue'?[90,140,level]:scene==='fadeGreen'?[90,level,140]:[level,90,140];
+      box('rgb('+rgb.join(',')+')',0,y,1280,h);
       ctx.fillStyle='#fff';
       ctx.font='32px sans-serif';
       ctx.fillText('Loading '+(4*i)+'%',50,y+105);
@@ -322,7 +324,8 @@ try {
     if (zoom!==1) throw Error('The map test uses 1280 by 720.');
     await run('('+freshScene+')('+!!process.env.HARBOR_MAP+','+!!process.env.EDGE_MAP+','+!!process.env.RIDGE_MAP+')');
   }
-  const scenes = process.env.FADE_TEST ? ['fadeLimit','fadeOver','fadeHalf','fadeInset']
+  const scenes = process.env.CHANNEL_TEST ? ['fadeGreen','fadeBlue']
+    : process.env.FADE_TEST ? ['fadeLimit','fadeOver','fadeHalf','fadeInset']
     : process.env.PANEL_TEST
     ? ['Left','Right','Ad','Photo','Banner','Score'].map(k=>'panelTest'+k)
     : process.env.RIDGE_MAP ? ridgeNames : process.env.EDGE_MAP ? edgeNames : process.env.HARBOR_MAP ? harborNames : process.env.FRESH_MAP ? freshNames
