@@ -12,6 +12,7 @@ const frames=Array.from({length:8},(_,i)=>readFileSync(resolve(root,'film',i+'.p
 // Simulate equal lengths and late changes without decoding an image.
 // The CDP client must preserve all data and fresh metadata.
 if(scenario==='tail') for(let i=1;i<8;i++) frames[i]=frames[0].slice(0,-8)+String(i).repeat(8);
+if(scenario==='blind') for(let i=1;i<8;i++) frames[i]=frames[0].slice(0,2048)+String(i)+frames[0].slice(2049);
 const method='Page.screencastFrame';
 const select=i=>scenario==='same'?0:scenario==='burst'?Math.floor(i/5)%8:scenario==='switch'&&i%32<16?0:i%8;
 const warm=24,n=128;
@@ -49,6 +50,7 @@ if(mode==='server'){
       assert.equal(params.sessionId,i%32);
       assert.equal(params.metadata.offsetTop,i%32);
       assert.equal(params.data.length,frames[index].length);
+      if(round==='verify') assert.equal(params.data,frames[index]);
       retained[index]=params.data;
       if(++i===warm+n){
         wall=now-start;
@@ -73,7 +75,8 @@ if(mode==='server'){
   client.close();
   await done;
   retained.forEach((data,i)=>assert.equal(data,frames[i]));
-  if(profile){
+  if(round==='verify') console.log(JSON.stringify({mode,scenario,verified:i}));
+  else if(profile){
     const tally=Object.create(null);
     for(const node of profile.nodes){
       const name=node.callFrame.functionName||'(anonymous)';

@@ -28,3 +28,11 @@ function payload(root,data,start,end) {
 }
 """.replace('POLICY','true' if variant=='copyData' else 'text===root._text')
     (dest/'lib/cdp.js').write_text(source)
+dest=root/'sampleData'
+(dest/'lib').mkdir(parents=True,exist_ok=True)
+(dest/'package.json').write_text('{"type":"module"}')
+if not (dest/'node_modules').exists():
+    (dest/'node_modules').symlink_to(Path('node_modules').resolve())
+shutil.copy('lib/trace.js',dest/'lib')
+source=Path('lib/cdp.js').read_text().replace(old,"msg.params.data = payload(root,data,start,end);")
+(dest/'lib/cdp.js').write_text(source+'\n'+Path('scripts/v8/cdp-sample.mjs').read_text())

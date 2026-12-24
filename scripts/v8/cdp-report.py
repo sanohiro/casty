@@ -18,3 +18,17 @@ for v in (24,26):
             a,b,c=([f(r) for r in g] for g in groups)
             print(v,scene,label,[round(median(g),1) for g in (a,b,c)],
                   [(round(median(100*(y/x-1) for x,y in zip(a,g)),1),sum(y<x for x,y in zip(a,g))) for g in (b,c)])
+    path=root/f'sample{v}.jsonl'
+    if not path.exists(): continue
+    rows=list(map(json.loads,path.read_text().splitlines()))
+    assert len(rows)==72
+    checks=list(map(json.loads,(root/f'verify{v}.jsonl').read_text().splitlines()))
+    assert len(checks)==6 and all(r['verified']==152 for r in checks)
+    for scene in ('changing','same','burst','switch','tail','blind'):
+        groups=[[r for r in rows if r['scenario']==scene and r['mode']==mode] for mode in ('base','sampleData')]
+        assert all([r['round'] for r in g]==list(range(1,7)) for g in groups)
+        for label,f in [('cpuUs',lambda r:sum(r['cpu'].values())/128),('wallUs',lambda r:r['wall']*1000/128),
+                        ('p95Us',lambda r:sorted(r['latency'])[121]*1000),('MiB',lambda r:r['peak']/1024)]:
+            a,b=([f(r) for r in g] for g in groups)
+            print(v,'sample',scene,label,round(median(a),1),round(median(b),1),
+                  round(median(100*(y/x-1) for x,y in zip(a,b)),1),sum(y<x for x,y in zip(a,b)))
