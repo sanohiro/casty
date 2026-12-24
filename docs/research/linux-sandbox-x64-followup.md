@@ -40,3 +40,22 @@ node --test --test-name-pattern='resize waits for the new viewport' test/windows
 ```
 
 A passed 19/20 and B passed 18/20. A pair 12 and B pairs 4 and 13 timed out at test/windows.test.js line 525. All three had already reached the injected activation failure sequence after resize. The test waited five seconds for “Tab switch failed” in terminal output. This reproduces the symptom with the current launcher too. The sample cannot determine whether sandboxing affects its frequency. I excluded a preliminary batch because the shared dependency initially resolved to ws 8.23.2 and changed during that batch.
+
+### Which activation failed?
+
+I repeated the same 20-pair schedule in separate diagnostic copies. In the first pass, four A and one B runs timed out. All five sent markers for the injected exception and completion of stream restoration. None sent the marker in the false-result branch of switchTab.
+
+In a second pass I also marked each activation in display according to whether the caller supplied the selection callback. A timed out twice and B three times. The two event sequences accounted for all 40 runs.
+
+| Runs | Activation sequence before the injected exception | After the exception |
+|---:|---|---|
+| 35 passes | Automatic, automatic, keyboard selection | Stream restored, switchTab received false, URL bar flashed |
+| 5 timeouts | Automatic, automatic | Stream restored, no false-result or flash marker |
+
+The test arms a one-shot failure after seeing the second title. Its WindowConnection.request hook intercepts the next activate regardless of target. In the failing traces the second automatic activation consumed it. The popup opened handler in bin/casty.js calls display without a selection callback and handles failure by closing and removing the new tab. The keyboard path passes a selection callback through act. Only that path returns the failure to switchTab in lib/input.js for the expected message. Seeing the title therefore leaves a race over which request gets interrupted.
+
+### Test-only check
+
+In another pair of clean copies I changed only the test hook. I awaited the original request, counted successful activate replies and signaled the parent through IPC on the second one. After seeing the second title, the parent also awaited this signal before sending the keys with failActivate. The original five-second display deadline and subsequent input assertions stayed in place.
+
+Both A and B passed 20/20 with that extra wait. Counting activations depends on this fixture's ordering. A more robust test could match the popup target ID and wait for its successful activation, then arm the exception only for the requested return to the first tab. Instrumentation can alter timing. The trace explains the observed diagnostic failures, without proving that every earlier timeout had the same cause. No test or launcher edit is included in the PR.
