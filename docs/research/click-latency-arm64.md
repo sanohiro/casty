@@ -142,6 +142,15 @@ the combined shortcuts also at 17.40 ms. The residual 0.60 ms is below
 the polling interval. Hold time and terminal scheduling phase both changed.
 Delaying input deliberately would cost the user time.
 
+The [separate x64 write-order study](click-latency-x64/wire.md)
+confirmed that removing the outer await alone still serialized all 20
+mouse pairs. Sending both commands inside one queue task gave a visible
+median of 19.60 ms against 20.00 ms in the concurrent control with the
+picker check intact. Both orders favored pairing, but two runs and 1 ms
+polling leave the magnitude uncertain. On both CPUs the protocol reply
+came earlier. Neither experiment demonstrates a reliable user-visible
+benefit large enough to accept changed failure behavior.
+
 With changing colors the original gap was 3.00 ms. Reducing kitty input
 and repaint delays on the repeating patch improved both tools while leaving
 a 2.50 ms gap. Terminal delay is substantial in absolute terms. The trace
