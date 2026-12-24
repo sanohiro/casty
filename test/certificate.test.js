@@ -37,8 +37,9 @@ test('a rejected certificate is visible in the address bar and stays rejected on
     exited = once(cli, 'exit');
     let output = '';
     for (const stream of [cli.stdout, cli.stderr]) stream.on('data', data => { output += data; });
-    const failed = address => waitFor(() =>
-      output.split(/ERR_CERT_[A-Z_]+  /).slice(1).some(line => line.startsWith(address)), 5000);
+    // Wait for the steady warning, not the intermediate redraw with a spinner.
+    const failed = address => waitFor(() => output.replace(/\x1b\[[\d;]*m/g, '')
+      .split(/ ! ERR_CERT_[A-Z_]+  /).slice(1).some(line => line.startsWith(address)), 5000);
     await failed(url);
     output = '';
     cli.stdin.write('\x1bl' + url + '2#section\r');
