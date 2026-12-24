@@ -1,0 +1,2 @@
+{"scene":"ad2","count":69,"samples":424,"other":52,"idle":46,"compare":58,"deflate":136,"inflate":132,"batch":24,"rounds":3}
+{"scene":"window2","count":69,"samples":1018,"other":53,"idle":40,"compare":122,"deflate":599,"inflate":204,"batch":24,"rounds":3}

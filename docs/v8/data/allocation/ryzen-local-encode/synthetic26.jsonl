@@ -1,0 +1,10 @@
+{"scene":"ad2","patches":23,"bytes":[986028,986028,986028],"changed":[0,0,0]}
+{"scene":"window2","patches":23,"bytes":[4697478,4696698,4696698],"changed":[0,12,12]}
+{"scene":"quarter2","patches":23,"bytes":[8344016,8342696,8342696],"changed":[0,12,12]}
+{"scene":"topOnly","patches":23,"bytes":[2169483,6363065,2169483],"changed":[0,23,0]}
+{"scene":"wide2","patches":0,"bytes":[24668914,24668914,24668914],"changed":[0,0,0]}
+{"scene":"edges2","patches":23,"bytes":[8339706,8339706,8339706],"changed":[0,0,0]}
+{"period":1021,"sizes":[4144,4144,4144]}
+{"period":8191,"sizes":[12553,388771,12553]}
+{"period":16381,"sizes":[22110,388771,22110]}
+{"period":32003,"sizes":[35268,388771,35268]}
