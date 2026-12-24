@@ -1,6 +1,6 @@
 # Reconstructing fewer PNG rows in JavaScript
 
-[日本語](README.ja.md) · [V8 findings](findings.md) · [Decisions](decisions.md) · [Reproduction](../../test/README.md#png-up-replay)
+[日本語](README.ja.md) · [V8 findings](findings.md) · [Decisions](decisions.md) · [Reproduction](../../test/README.md#png-up-replay) · [Click latency experiments](../research/click-latency-arm64.md)
 
 When a horizontal update moves down the page, the PNG Worker can start
 from a row it already reconstructed. [PR 119](https://github.com/sanohiro/casty/pull/119)

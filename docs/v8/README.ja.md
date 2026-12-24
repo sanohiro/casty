@@ -1,6 +1,6 @@
 # JavaScript で PNG の復元行数を減らす
 
-[English](README.md) · [V8 の知見](findings.ja.md) · [採用判断](decisions.ja.md) · [再現手順](../../test/README.md#png-up-replay)
+[English](README.md) · [V8 の知見](findings.ja.md) · [採用判断](decisions.ja.md) · [再現手順](../../test/README.md#png-up-replay) · [クリック遅延の実験（英語）](../research/click-latency-arm64.md)
 
 横長の更新箇所が下に動くとき、PNG Worker はすでに復元した行を起点にできる。[PR 119](https://github.com/sanohiro/casty/pull/119) は PNG 展開後の行復元を軽くする。PNG の展開回数と厳密な画素比較は変わらない。
 
