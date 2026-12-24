@@ -173,6 +173,8 @@ try {
         else events[id][['enter','decode','decoded','done'][step]]=at;
       }
     }
+    // This is the process high-water mark across all scenes in this run.
+    if (process.env.MEASURE_PEAK) volume.peakKiB=process.resourceUsage().maxRSS;
     result[name] = { outputs, patches, first, bytes, comparisons, accumulated, probes:volume.workerBytes===undefined ? probes : 0, hits, inflates, inflateUs, ...volume,
       ...planned?.stats,
       ...(process.env.LANE_STUDY && {laneStats:globalThis.laneStats}),

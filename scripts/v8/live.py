@@ -86,6 +86,8 @@ with tempfile.TemporaryDirectory() as tmp:
         '--eval-rgb': 'base rgbAlways rgbDetect rgbAuto',
         '--eval-chrome': 'base evalDensity',
         '--eval-large': 'base evalDensity evalLarge',
+        '--factor': {'copy':'base release reseed', 'predict':'base reseed predict'}.get(
+            os.getenv('RESEED_TRIAL'), 'base evalDensity release poolSeed combinedRelease'),
         '--phase-trial': 'base evalDensity bytePhase edgePhase',
         '--allocation': 'base evalDensity poolSeed',
         '--evaluation': 'base evalBulk evalDensity evalLate',
@@ -129,7 +131,7 @@ with tempfile.TemporaryDirectory() as tmp:
     patches.update(alwaysWhole=[],givenText=[],givenBytes=[])
     patches.update(eager=[], grace=[], reuseCrop=[], probeCrop=[], two=[], slots=[], cachedSlots=[])
     patches.update(history=['png', 'history'], sliced=['prefix'], window=['predict'])
-    evaluation=bool(options & {'--phase-trial','--allocation','--eval-hybrid','--eval-chrome','--evaluation','--eval-large','--eval-cost'})
+    evaluation=bool(options & {'--factor','--phase-trial','--allocation','--eval-hybrid','--eval-chrome','--evaluation','--eval-large','--eval-cost'})
     continuation = evaluation or bool(options & {'--continue','--continue-step','--continue-refine','--continue-density'})
     for variant in variants:
         work = pathlib.Path(tmp) / variant
@@ -168,13 +170,19 @@ with tempfile.TemporaryDirectory() as tmp:
             # 'refine' already selects a different indexed decoder in this harness.
             assert variant not in full | raw | motion | restart | codecs
             if evaluation:
-                if '--phase-trial' in options and variant!='evalDensity':
+                if '--factor' in options and variant in ('release','combinedRelease'):
+                    from factor import build
+                elif '--phase-trial' in options and variant!='evalDensity':
                     from edge_phase import build
-                elif '--allocation' in options and variant!='evalDensity':
+                elif variant=='poolSeed':
                     from allocation import build
                 else:
                     from evaluation import build
-                build(work,variant,True)
+                if variant in ('reseed','predict'):
+                    import reseed
+                    (reseed.predict if variant=='predict' else reseed.build)(work,edit)
+                else:
+                    build(work,variant,True)
             else:
                 install(work,'refine' if variant=='resumeRefine' else variant,True)
             patches[variant]=[]
@@ -393,6 +401,8 @@ function rememberFrame(data, patches) {
         sys.exit(0)
     env = dict(PATH=os.environ['PATH'], HOME=tmp, CASTY_TRANSPORT='file',
                CASTY_TEST_HEADLESS_SHELL=os.environ.get('CASTY_TEST_HEADLESS_SHELL', ''))
+    if '--factor' in options:
+        env['MEASURE_PEAK']='1'
     if '--eval-chrome' in options:
         env['EVAL_CPU']='1'
     if '--shm' in options:
@@ -421,7 +431,7 @@ function rememberFrame(data, patches) {
             env['KITTY_PIXELS'] = '1'
     if replay:
         if '--lockstep' in options:
-            assert '--pixels' in options and options & {'--phase-trial','--allocation','--eval-hybrid','--eval-rgb','--evaluation','--eval-large','--eval-cost','--eval-crops','--continue-density','--continue-refine','--continue-step','--continue','--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
+            assert '--pixels' in options and options & {'--factor','--phase-trial','--allocation','--eval-hybrid','--eval-rgb','--evaluation','--eval-large','--eval-cost','--eval-crops','--continue-density','--continue-refine','--continue-step','--continue','--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
             env['LOCKSTEP']='1'
         if '--timeline' in options:
             assert '--parser' in options and '--decode' in options
