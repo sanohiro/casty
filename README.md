@@ -515,6 +515,7 @@ To try a fresh profile and default settings, close all windows and rename `~/.ca
 
 ### Only the address bar appears
 
+- **`ERR_CERT_…`** — Chrome rejected the site's certificate. Check the hostname and system clock. casty has no certificate bypass.
 - **tmux** — Try outside tmux first. If the page appears, check [passthrough](#tmux). [Reattached over SSH?](#tmux-and-ssh)
 - **WezTerm on Windows** — [Update ConPTY](#blank-pages-in-wezterm-on-windows).
 - **Local terminal** — Try `CASTY_TRANSPORT=inline casty`. If that works, save **Inline** under [Image transfer](#image-transfer) and open a new window.

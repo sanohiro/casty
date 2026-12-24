@@ -515,6 +515,7 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 
 ### アドレスバーしか表示されない
 
+- **`ERR_CERT_…`** — Chrome がサイトの証明書を拒否しました。ホスト名と端末の時計を確認してください。casty では証明書エラーを無視できません。
 - **tmux** — まず tmux の外で試します。表示できたら[パススルーの設定](#tmux)を確認します。[SSH で再接続した場合](#tmux-と-ssh)
 - **Windows 版 WezTerm** — [ConPTY の更新手順](#windows-版-wezterm-でページが表示されない)を確認します。
 - **ローカル端末** — `CASTY_TRANSPORT=inline casty` を試します。表示できたら[画像転送方式](#画像転送方式の選択)に **Inline** を保存し、新しいウィンドウを開きます。
