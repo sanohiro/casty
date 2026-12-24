@@ -103,3 +103,68 @@ keyboard. Ctrl+Q returned to the shell. B exited with status 1 and
 for a terminal test. The initial harness used timeout without that option,
 which stopped the TTY readers in a background process group. Those trials
 were excluded.
+
+## Why Ubuntu failed
+
+On the same Ubuntu guest, the namespace limit was 15144. An ordinary
+user could run `unshare -U true`. Adding `-r` failed writing uid_map
+with EPERM. The system AppArmor chrome profile grants userns to
+`/opt/google/chrome/chrome`. Neither installed shell was at that path.
+See [Chromium's explanation](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md).
+
+With core dumps disabled, a fresh directory and a blank page, trace each
+shell separately using `strace -f -e trace=clone,clone3,unshare,openat,write`.
+Both Chromium 145 and Chrome 161 successfully cloned a child with
+CLONE_NEWUSER. In each trace, opening /proc/self/setgroups for writing
+returned EACCES in that child. It exited with status 1 and the parent
+reported "No usable sandbox!". An independent untraced child of
+`unshare -U` reproduced EACCES opening that file for writing without
+writing any data. The untraced browser trials also failed. Tracing can
+affect permission checks. These observations do not prove that every
+untraced browser failed at precisely that syscall.
+
+## Compatibility retry experiment
+
+Use the same two copies of launchChrome as above. For each trial create a
+temporary profile. A launches current casty. B first requests Chrome defaults.
+In this isolated blank-page experiment only, after a recognized pre-CDP
+exit and independent EPERM from /usr/bin/unshare -Ur true (C locale), B
+runs A once with that profile. Run setupPage at 800 by 600 and check the
+PNG signature. Close Chrome and remove the profile. Run ABBA three times
+per shell. Each series used one Node process. No OS policy changes.
+
+The initial classifier required a signal exit and a first-line fatal
+diagnostic from zygote_host_impl_linux.cc beginning "No usable sandbox!".
+It recovered 6/6 on each Ubuntu version and 6/6 on managed Docker Chrome.
+It missed all six Debian binary and all six wrapper trials. A second
+classifier also recognized the exact PID and network namespace EPERM
+message immediately followed by the zygote exit-1 fatal diagnostic
+(signal or wrapper status 133). Both Debian series then recovered 6/6.
+Every recovery here used the existing unsandboxed mode.
+
+| Environment | Shell | Median launch to CDP A / B (ms) | Median launch to first PNG A / B (ms) |
+| --- | --- | ---: | ---: |
+| Ubuntu SSH | 145 | 28.5 / 117.5 | 91 / 180 |
+| Ubuntu SSH | 161 | 33 / 177 | 114.5 / 254 |
+| Docker | 161 | 55.5 / 41 | 127 / 108 |
+| Docker | Debian binary, second classifier | 25 / 38 | 85.5 / 101.5 |
+| Docker | Debian wrapper, second classifier | 23.5 / 39.5 | 85.5 / 101 |
+
+Small samples include cold starts. The first Docker 161 control took
+206 ms to CDP. Do not infer that retrying improves startup.
+
+Missing executable, /bin/false, an already aborted signal and an invalid
+profile path did not trigger recovery. Seven synthetic negatives (timeout,
+wrong status, generic permission error, generic zygote exit, prefixed fatal
+text, bare sandbox message and incomplete namespace diagnostic) also stayed
+errors. Replaying the exact text matched. Diagnostic text cannot establish
+the provenance of a failure. This experiment did not test a post-CDP crash,
+profile contention, root retry or sandbox activation by an external wrapper.
+
+**Decision.** Keep the experiment out of production. A namespace count or
+simple creation test misses the Ubuntu failure. A helper probes its own
+policy. The real browser is a better compatibility test, but crashing it
+on every restricted startup is costly and diagnostics vary. Never infer
+permission to reduce isolation from a generic startup failure. A visible
+compatibility policy and an explicit decision about failure handling
+are still needed.
