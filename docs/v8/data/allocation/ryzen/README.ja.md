@@ -1,5 +1,7 @@
 # Ryzen x64 の割当と変化位置の追試
 
+[追加試験　入力再利用と途中終了後の解放の4条件](factor/README.ja.md)
+
 [ソース](revision.txt) は research/v8-allocation の 988cfc11dabadde92b1a0362c099d35fc61c795a。Ryzen 9 5950X、Linux WSL 2（6.18.58.1、32論理 CPU、cgroup CPU 上限なし、物理ホスト専有保証なし）。[Node 24.1.0](env24.json) と [26.15.1](env26.json)、V8 13.6.233.10 / 14.6.202.34、Python 3.10.20。対の数値はこの順。kit/base の Worker は b077496 とバイト一致。
 
 一括実行は1回。両版で[同じ288枚](inputs.sha256)を使用。従来の168枚は M1 の SHA-256 と一致し、追加120枚は Node 24 で生成した None フィルター。プロファイル、割当のカウント、生成コード、計時は別プロセス。Chrome 再生・実端末・SSH・Intel・ARM・早期解放との併用は今回未実施。採否は扱わない。
