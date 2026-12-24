@@ -53,3 +53,53 @@ shell and the unmodified launcher. Linux ARM64 passed 72 with 2 macOS
 microphone discovery tests skipped. macOS ARM64 (Node 24.1.0, Chrome for
 Testing 159.0.8154.112) passed all 74. Neither control demonstrates Linux
 sandbox compatibility. The media tests use fixtures, not physical devices.
+
+## Parallels Ubuntu Server
+
+Ubuntu 24.04.5 LTS, aarch64 6.8.0-155-generic, Node 22.24.0, UID 1000.
+The same launch sequence over SSH yielded 3/3 for A and 0/3 for B with
+each of the installed shells, managed Chrome for Testing 161.0.8219.4
+and explicitly selected Chromium 145.0.7632.0. Both B versions reported
+"No usable sandbox!" before DevTools startup. A renderers shared the
+parent user, PID and network namespaces with Seccomp 0 and NoNewPrivs 1.
+
+AppArmor was enabled, kernel.apparmor_restrict_unprivileged_userns was 1,
+and the kernel logged transitions to unprivileged_userns for the headless
+shell and a sys_admin denial there. The independent unshare -Ur probe
+failed writing uid_map. This is consistent with
+[Ubuntu user namespace restrictions](https://pptr.dev/troubleshooting#issues-with-apparmor-on-ubuntu).
+No policies were changed to isolate a single cause.
+
+The bcon@tty2 service ran as root with PrivateUsers=no, NoNewPrivileges=no,
+RestrictNamespaces=no and no listed syscall restrictions.
+
+With the current launcher, the six-file Ubuntu SSH control passed 64,
+failed 8 (seven media subtests and their parent) and skipped 2 macOS
+checks. The first media timeout waited for non-silent samples. In a
+separate A B B A diagnostic using only the current launcher, both normal
+runs passed 4 of 12 media lifecycle checks. Both runs pointing PULSE_SERVER
+at a nonexistent Unix socket for the test process passed all 12. This
+isolates sensitivity to the audio environment without demonstrating
+working physical audio or a Chrome sandbox regression. An earlier incomplete
+test copy lacked the terminal harness and also saw a navigation race in
+an internal page test. The full copy included that harness.
+With that process-local PulseAudio override the full control passed 72
+with 2 macOS skips.
+
+### Real bcon console
+
+The foreground VT showed the bcon login prompt. After interactive login
+the process chain was systemd, bcon, login, bash, test shell. The service
+and login ran as root. The shell, Node and the successful Chrome processes
+ran as UID 1000. The shell had NoNewPrivs 0 and Seccomp 0. The Chrome 161
+probe from this PTY passed 3/3 for A and failed 3/3 for B with the same
+sandbox diagnostic as SSH. There was no B renderer to sample.
+
+I also ran the actual CLI on this PTY with separate temporary homes and
+the explicit path to the same Chrome 161. A displayed a local HTML page
+over shm and the focused field showed the four letters typed via the VM
+keyboard. Ctrl+Q returned to the shell. B exited with status 1 and
+"No usable sandbox!" before displaying the page. Use timeout --foreground
+for a terminal test. The initial harness used timeout without that option,
+which stopped the TTY readers in a background process group. Those trials
+were excluded.
