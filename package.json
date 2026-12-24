@@ -25,12 +25,22 @@
   },
   "keywords": [
     "browser",
-    "tty",
-    "terminal",
-    "kitty",
     "cdp",
+    "chrome",
+    "chromium",
+    "cli",
     "headless",
-    "chrome"
+    "headless-chrome",
+    "kitty",
+    "kitty-graphics-protocol",
+    "ssh",
+    "terminal",
+    "terminal-browser",
+    "tmux",
+    "tty",
+    "tui",
+    "web-browser",
+    "webgl"
   ],
   "repository": {
     "type": "git",

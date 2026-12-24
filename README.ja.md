@@ -6,13 +6,13 @@
 
 Kitty graphics protocol 対応の[端末](#環境別の設定)で、JavaScript や WebGL を使うページも操作できます。SSH 先の Web アプリにも X11 転送や VNC は不要です。
 
-🚀 **casty 2.0** なら、ターミナルで DOOM が遊べます！ [見どころを見る →](#casty-20-の見どころ)
+🚀 **casty 2.x** なら、ターミナルで DOOM が遊べます！ [見どころを見る →](#casty-2x-の見どころ)
 
 ![Ghostty 上で動作する casty](docs/screenshot-ghostty.png)
 
 [▶ ブラウザ操作 · 41秒](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13秒](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf)
 
-## casty 2.0 の見どころ
+## casty 2.x の見どころ
 
 <img align="right" width="38%" src="docs/casty-doom.gif" alt="kitty 上の casty で旋回しながら射撃する DOOM">
 
@@ -23,7 +23,7 @@ kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html)を遊ぶ
 - **部分転送** — 文字入力など、画面の一部だけが変わるときの転送量を抑えます。
 - **動的解像度** — 転送が追いつかないときに一時的に解像度を下げ、動きを滑らかにします（既定でオン）。
 
-本文中の ![NEW][new] は 2.0 の新機能を示します。
+本文中の ![NEW][new] は 2.x の新機能を示します。
 
 <br clear="right">
 
@@ -72,6 +72,8 @@ npm install -g @sanohiro/casty
 - [Kitty graphics protocol 対応端末](#環境別の設定)（[tmux の設定](#tmux)）
 - Node.js 22 以上（推奨は 24 または 26 LTS）と Bash
 - ブラウザの自動インストール用に、macOS と x64 Linux では `curl` と `unzip`、ARM64 Linux では `npx`
+
+**Linux（WSL 2 を含む）** では、互換性のため Chrome のサンドボックスを無効にしています（`--no-sandbox`）。その分、通常の Chrome よりセキュリティ上のリスクが高くなります。
 
 <details>
 <summary>アップデート・ソースからの起動</summary>
@@ -172,6 +174,7 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 | コマンド | 操作 |
 |---|---|
+| `/bookmark` | 現在の Web ページやファイルをタイトル付きで登録。登録済みの URL はスキップ。 |
 | `/b` | [ブックマーク](#ブックマーク)を開く |
 | `/b 検索語` | 名前か URL に検索語を含む最初のブックマークを開く |
 | `/stop` | 読み込みを中止 |
@@ -262,7 +265,7 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 ### ブックマーク
 
-`/b` または `casty://bookmarks` で一覧を開き、**Add bookmark** で登録します。保存先は `~/.casty/bookmarks.json` です。
+アドレスバーに `/bookmark` と入力すると、現在のページを登録できます。`/b` または `casty://bookmarks` で一覧を開くと、編集や別の URL の追加もできます。保存先は `~/.casty/bookmarks.json` です。
 
 <p><img src="docs/screenshot-bookmarks.png" alt="検索欄、保存したリンク、編集・削除ボタンが並ぶブックマーク画面" width="620"></p>
 

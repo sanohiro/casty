@@ -384,7 +384,7 @@ test('slash commands filter and wrap, with explicit selection before Enter', asy
   let result;
   withBar(80, LONG_URL, ({ bar, draw, done }) => {
     const list = draw(() => bar.handleInput('/'));
-    assert.match(list.text, /\/b .*\/zoom .*\/reload .*\/stop .*\/touch .*\/drop .*\/pdf .*\/shot .*\/mhtml/);
+    assert.match(list.text, /\/b .*\/zoom .*\/reload .*\/stop .*\/touch .*\/drop .*\/pdf .*\/shot .*\/mhtml .*\/bookmark/);
     assert.equal(list.col, 5);
     assert.match(list.text, /Up\/Down Tab/);
     assert.match(draw(() => bar.handleInput('\x1b[B')).text, /Open or search bookmarks/);
@@ -405,6 +405,24 @@ test('slash commands filter and wrap, with explicit selection before Enter', asy
     result = done;
   });
   assert.equal(await result, toURL('/s'));
+});
+
+test('the compact bookmark command is clickable and /b still opens the list', async () => {
+  let result;
+  withBar(80, '', ({ bar, draw, done }) => {
+    const row = draw(() => bar.handleInput('/'));
+    bar.handleClick(row.text.indexOf('/bookmark') + 1);
+    assert.equal(bar.text, '/bookmark');
+    bar.handleInput('\r');
+    result = done;
+  });
+  assert.deepEqual(await result, { command: 'bookmark' });
+  withBar(80, '', ({ bar, done }) => {
+    bar.insertText('/b');
+    bar.handleInput('\r');
+    result = done;
+  });
+  assert.equal(await result, 'casty://bookmarks');
 });
 
 test('click and Tab fill without navigating, zoom levels follow the keyboard steps', async () => {
@@ -430,10 +448,10 @@ test('narrow command lists stay in one row, follow selection and cancel without 
   withBar(15, '', ({ bar, draw, done }) => {
     bar.handleInput('/');
     const last = draw(() => bar.handleInput('\x1b[A'));
-    assert.match(last.text, /\/mhtml/);
+    assert.match(last.text, /\/bookmark/);
     assert.equal(last.text.length, 15);
     bar.handleInput('\t');
-    assert.equal(bar.text, '/mhtml');
+    assert.equal(bar.text, '/bookmark');
     bar.handleInput('\x1b');
     result = done;
   });
