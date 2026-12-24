@@ -59,7 +59,7 @@ if(job==='batch'){
       clearTimeout(timer);
       if(i>=9){times.push(da);input.push(ds);gaps.push(start-last);}
       last=start;
-      if(i<frames.length-1)await wait(Math.max(0,1000/60-(performance.now()-start)));
+      if(i<frames.length-1)await wait(Math.max(0,1000/(scene==='video'?24:60)-(performance.now()-start)));
     }
     if(trace){
       const lines=readFileSync(trace,'utf8').trim().split('\n');

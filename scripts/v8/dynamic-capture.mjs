@@ -9,6 +9,7 @@ const [lab,video]=process.argv.slice(2);
 const dir=resolve(lab,'dynamic');
 mkdirSync(dir,{mode:0o700});
 for(const [scene,url] of Object.entries({video:null,game:'https://play2048.co/',feed:'https://bsky.app/',photos:'https://commons.wikimedia.org/wiki/Main_Page'})){
+  if(process.env.VIDEO_ONLY && scene!=='video')continue;
   const profile=mkdtempSync(resolve(lab,'profile-'));
   const browser=await launchChrome({userDataDir:profile,args:['--mute-audio'],headlessShellPath:process.env.CASTY_TEST_HEADLESS_SHELL});
   let client;

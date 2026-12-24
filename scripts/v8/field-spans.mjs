@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 const lab=process.argv[2];
-for(const mode of ['base','four','packed','near','eight','combo','nearest']){
+for(const mode of (process.argv.length>3?process.argv.slice(3):['base','four','packed','near','eight','combo','nearest'])){
   const src=readFileSync(resolve(lab,mode+'.mjs'),'utf8');
   const prefix=Function('const maxPatches=3;return '+src.slice(src.indexOf('function prefix('),src.indexOf('function crop(')))();
   let state=93;
