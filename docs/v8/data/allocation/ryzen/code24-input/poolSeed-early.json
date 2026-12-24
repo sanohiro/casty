@@ -1,0 +1,14 @@
+{
+  "blocks": [
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 3980,
+      "loads": null
+    }
+  ],
+  "events": [
+    "[marking <address> <JSFunction input (sfi = <address>)> for optimization to TURBOFAN_JS, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction input (sfi = <address>)> (target TURBOFAN_JS), mode: ConcurrencyMode::kSynchronous]",
+    "[completed compiling <address> <JSFunction input (sfi = <address>)> (target TURBOFAN_JS)"
+  ]
+}
