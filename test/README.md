@@ -4866,3 +4866,75 @@ With the early check, median CLI private dirty memory at minutes
 10–15, 30–35 and 55–60 was 83.6, 88.6 and 88.1 MiB for shm and
 80.0, 84.1 and 84.9 MiB for inline. Host memory rose by 1.4 and
 1.0 MiB respectively between the first and last windows.
+
+### Public page frame experiments
+
+See [observations](../docs/v8/field.ja.md). These trials visit public
+sites in new, unsigned profiles. Use an existing Chrome headless shell,
+the pinned ws and absolute NODE24 and NODE26 paths. Chrome and site
+changes affect the inputs. Never commit the private lab directory.
+Run from the research branch. Capture 1 used the six sites below,
+capture 2 added animejs.com. Captures 3 and 4 added a 100 ms wait
+and geometry probes, with hidden scrollbars only in capture 3.
+FIELD_PROBE=0 skips these probes and their wait.
+
+```bash
+set -eu
+lab=$(mktemp -d)
+trap 'rm -rf -- "$lab"' EXIT
+git show b077496:lib/png-patch.js > "$lab/base.mjs"
+python3 -B scripts/v8/cdp-build.py "$lab"
+python3 -B scripts/v8/field-prefix.py "$lab"
+for i in 1 2 3 4; do
+  sites=wiki,docs,repo,news,css
+  if [ "$i" = 1 ]; then sites=$sites,motion; fi
+  if [ "$i" = 2 ]; then sites=$sites,motion,anime; fi
+  hide=0
+  if [ "$i" = 3 ]; then hide=1; fi
+  probe=1
+  if [ "$i" -le 2 ]; then probe=0; fi
+  FIELD_PROBE=$probe FIELD_SITES=$sites FIELD_HIDE=$hide "$NODE24" scripts/v8/field-capture.mjs "$lab/run$i" > "$lab/nav$i.jsonl"
+  "$NODE24" scripts/v8/field-stat.mjs "$lab/run$i" > "$lab/stat$i.jsonl"
+  "$NODE24" scripts/v8/field-worker.mjs "$lab/run$i" "$lab/base.mjs" > "$lab/worker$i.jsonl"
+  "$NODE24" scripts/v8/field-bound.mjs "$lab/run$i" "$lab/worker$i.jsonl" > "$lab/bound$i.jsonl"
+done
+"$NODE26" scripts/v8/field-worker.mjs "$lab/run1" "$lab/base.mjs" profile
+for binary in "$NODE24" "$NODE26"; do
+  export PATH="$(dirname "$binary"):$PATH"
+  node scripts/v8/cdp-loop.mjs "$lab/run1" base field-wiki profile
+  bash scripts/v8/field-run.sh "$lab/run1" "$lab/report1" wiki news repo
+  bash scripts/v8/field-run.sh "$lab/run2" "$lab/report2" wiki
+  bash scripts/v8/field-prefix.sh "$lab" "$lab/run1" "$lab/prefix"
+  bash scripts/v8/field-kernel.sh "$lab" "$lab/kernel"
+done
+python3 -B scripts/v8/field-code.py "$lab"
+python3 -B scripts/v8/field-report.py "$lab"
+```
+
+If a page fails, omit it from the replay list. Raw frames stay in the
+temporary directory until shell exit. The checked-in summaries can be
+read offline with `python3 -B scripts/v8/field-report.py docs/v8/data/field/m1`.
+
+For the moving-band and nearest-row controls, continue in the same
+temporary shell. Keep the synthetic PNGs identical across Node versions.
+The synthetic trials also work without Chrome in a fresh lab with
+base.mjs and field-prefix.py as above. field-near.sh skips absent visits.
+
+```bash
+"$NODE24" scripts/v8/field-bands.mjs "$lab"
+for binary in "$NODE24" "$NODE26"; do
+  export PATH="$(dirname "$binary"):$PATH"
+  node scripts/v8/field-spans.mjs "$lab"
+  bash scripts/v8/field-bands.sh "$lab" "$lab"
+  bash scripts/v8/field-near.sh "$lab" "$lab/near"
+  bash scripts/v8/field-combo.sh "$lab" "$lab/combo"
+  bash scripts/v8/field-nearest.sh "$lab" "$lab/nearest"
+  if [ -d "$lab/run2" ]; then bash scripts/v8/field-holdout.sh "$lab" "$lab/holdout"; fi
+done
+PATH="$(dirname "$NODE24"):$PATH" bash scripts/v8/field-count.sh "$lab" "$lab/counters"
+python3 -B scripts/v8/field-report.py "$lab"
+```
+
+Each timing variant runs in its own process. Do not append to an existing
+run. field-code.py lists selected ARM64 operations in each compilation,
+including cold paths. It does not measure instruction frequencies.

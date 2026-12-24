@@ -98,3 +98,35 @@ for op in ('+=','-='):
         for (let i = from; i < to; i++) dst[i] OP pixels[src + i];
       }'''.replace('OP',op))
 (root/'combo.mjs').write_text(combo)
+
+# Keep the candidate independent of unrelated changes on research branches.
+from difflib import unified_diff
+commented=combo.replace('    const prior = base.lastPrefix;', '''    // Up stores a difference from the row above. Start at the last
+    // reconstructed row only when it covers the entire missing span.
+    // A different base has its own cache, even at the same dimensions.
+    const prior = base.lastPrefix;''').replace('    if (reverse) {','''    // Moving up subtracts deltas. Group four rows before the byte store:
+    // truncation modulo 256 is equivalent after each add or after all four.
+    // Keep the direction check outside the inner loop.
+    if (reverse) {''')
+(root/'candidate.patch').write_text(''.join(unified_diff(src.splitlines(True),commented.splitlines(True),
+    fromfile='a/lib/png-patch.js',tofile='b/lib/png-patch.js',n=2)))
+
+# On alternating columns the most recent row may cover the other side.
+# Search only existing entries. Never use gaps from an incomplete span.
+begin=combo.index('    const prior = base.lastPrefix;')
+end=combo.index('      prior.row.bytes.copy',begin)
+nearest=combo[:begin]+'''    let best = y, source, origin;
+    for (const [height, candidate] of cache) {
+      const distance = Math.abs(height - y);
+      if (distance && distance < best &&
+          candidate.spans.some(span => span[0] <= from && span[1] >= to)) {
+        best = distance;
+        source = candidate;
+        origin = height;
+      }
+    }
+    if (source) {
+'''+combo[end:]
+nearest=nearest.replace('prior.row.bytes.copy','source.bytes.copy').replace('prior.y','origin')
+nearest=nearest.replace('  if (base.lastPrefix?.row !== row) base.lastPrefix = { y, row };\n','')
+(root/'nearest.mjs').write_text(nearest)

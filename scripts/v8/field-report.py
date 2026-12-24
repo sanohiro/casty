@@ -70,3 +70,24 @@ for folder in sorted((root/'combo').glob('*')):
             a,b=([measure(r) for r in g] for g in groups)
             print('combo',folder.name,v,label,round(median(a),2),round(median(b),2),
                   round(median(100*(y/x-1) for x,y in zip(a,b)),1),sum(y<x for x,y in zip(a,b)))
+if (root/'holdout').exists():
+    for v in (24,26):
+        groups=[rows(root/'holdout'/f'{m}{v}.jsonl') for m in ('base','unchanged','combo')]
+        assert all(len(g)==6 and all(len(r['latencies'])==r['counts'] for r in g) for g in groups)
+        assert len({r['counts'] for g in groups for r in g})==1
+        for label,measure in [('cpu',lambda r:sum(r['cpu'].values())/1000),('wall',lambda r:r['wall']),
+                              ('p95',lambda r:sorted(r['latencies'])[(r['counts']*95-1)//100])]:
+            a,b,c=([measure(r) for r in g] for g in groups)
+            print('holdout',v,label,[round(median(g),3) for g in (a,b,c)],
+                  [(round(median(100*(y/x-1) for x,y in zip(left,right)),1),sum(y<x for x,y in zip(left,right)))
+                   for left,right in ((a,b),(a,c),(b,c))])
+for folder in sorted((root/'nearest').glob('*')):
+    for v in (24,26):
+        groups=[rows(folder/f'{m}{v}.jsonl') for m in ('base','combo','nearest')]
+        assert all(len(g)==6 for g in groups)
+        assert len({r['counts'] for g in groups for r in g})==1
+        for label,measure in [('cpu',lambda r:sum(r['cpu'].values())/1000),('wall',lambda r:r['wall'])]:
+            a,b,c=([measure(r) for r in g] for g in groups)
+            print('nearest',folder.name,v,label,[round(median(g),2) for g in (a,b,c)],
+                  [(round(median(100*(y/x-1) for x,y in zip(left,right)),1),sum(y<x for x,y in zip(left,right)))
+                   for left,right in ((a,c),(b,c))])

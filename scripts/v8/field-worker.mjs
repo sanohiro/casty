@@ -11,7 +11,8 @@ const corpus=readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>[f,JSON.pars
 const worker=new Worker(resolve(source));
 await once(worker,'online');
 const prof=mode==='profile'?await worker.startCpuProfile({sampleInterval:1}):null;
-const timed=mode==='time';
+const timed=mode==='time'||mode==='latency';
+const latencies=[];
 const hash=mode==='check'?createHash('sha256'):null;
 let cpu,start,counts=0;
 let slot=new ArrayBuffer(2097152);
@@ -25,13 +26,14 @@ for(let i=0;i<(prof?5:timed?4:1);i++){
     const skip=!last || pos!==last.pos || data.length<32768;
     last={pos,data};
     if(skip){seed=data;continue;}
+    const sent=mode==='latency'?performance.now():0;
     const bytes=Buffer.from(slot);
     const size=bytes.write(data,'base64');
     assert.equal(size,Buffer.byteLength(data,'base64'));
     worker.postMessage({seed,data:bytes.subarray(0,size),local:true,cols:160,rows:40,wireSize:data.length},[slot]);
     const [{patch,buffer}]=await once(worker,'message');
     slot=buffer;seed=undefined;
-    if(timed){if(i)counts++;continue;}
+    if(timed){if(i)counts++;if(i && sent)latencies.push(performance.now()-sent);continue;}
     if(hash){
       assert.ok(Buffer.from(buffer,0,size).equals(Buffer.from(data,'base64')));
       for(const p of patch??[])hash.update(p.data);
@@ -44,7 +46,7 @@ for(let i=0;i<(prof?5:timed?4:1);i++){
 if(hash)console.log(hash.digest('hex'));
 if(timed){
   const wall=performance.now()-start;
-  console.log(JSON.stringify({counts,wall,cpu:process.cpuUsage(cpu)}));
+  console.log(JSON.stringify({counts,wall,cpu:process.cpuUsage(cpu),...(latencies.length?{latencies}:{})}));
 }
 if(prof){
   const tally={};

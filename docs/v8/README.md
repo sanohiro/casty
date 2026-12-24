@@ -1,6 +1,6 @@
 # A 3 × 24 cursor, a 960 × 540 PNG and a V8 bailout
 
-[Decision log (Japanese)](decisions.ja.md) · [CDP receive trials (Japanese)](cdp-receive.ja.md)
+[Public page and PNG prefix trials (Japanese)](field.ja.md) · [Decision log (Japanese)](decisions.ja.md) · [CDP receive trials (Japanese)](cdp-receive.ja.md)
 
 [Up filter experiments](up-proof.ja.md) · [Stream allocation and compressed samples](allocation.md) · [M1 results and Intel handoff](evaluation.md) · [Next eight studies and handoff](next.md) · [Detailed experiment design in Japanese](design.ja.md)
 
