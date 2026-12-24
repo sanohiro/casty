@@ -6,13 +6,13 @@ Run a real Chrome browser inside your terminal.
 
 Use your mouse and keyboard on interactive sites, including WebGL apps, in a [terminal with Kitty graphics support](#platform-and-terminal-setup). Browse over SSH without X11 forwarding or VNC.
 
-🚀 **casty 2.0** lets you play DOOM in your terminal! [See what’s new →](#whats-new-in-casty-20)
+🚀 **casty 2.x** lets you play DOOM in your terminal! [See what’s new →](#whats-new-in-casty-2x)
 
 ![casty running on Ghostty](docs/screenshot-ghostty.png)
 
 [▶ Browser demo · 41s](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13s](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf)
 
-## What's new in casty 2.0
+## What's new in casty 2.x
 
 <img align="right" width="38%" src="docs/casty-doom.gif" alt="Turning and firing together in DOOM with casty in kitty">
 
@@ -23,7 +23,7 @@ In kitty, you can turn and fire at the same time while playing [DOOM in the brow
 - **Partial updates** — Small changes such as typing can use less bandwidth.
 - **Adaptive resolution** — When transfers fall behind, casty briefly lowers resolution to keep motion smooth. Enabled by default.
 
-![NEW][new] marks features introduced in 2.0.
+![NEW][new] marks features introduced in 2.x.
 
 <br clear="right">
 
@@ -72,6 +72,8 @@ npm install -g @sanohiro/casty
 - [A terminal with Kitty graphics support](#platform-and-terminal-setup). [Set up passthrough for tmux](#tmux).
 - Bash and Node.js 22 or later (24 or 26 LTS recommended)
 - For automatic browser installation, `curl` and `unzip` on macOS and x64 Linux, or `npx` on ARM64 Linux
+
+On **Linux (including WSL 2)**, casty disables Chrome’s sandbox (`--no-sandbox`) for compatibility. This increases the security risk compared with Chrome’s default settings.
 
 <details>
 <summary>Update casty or run from source</summary>
@@ -263,7 +265,7 @@ When a site asks for a file, type or paste its path in the address bar, or drop 
 
 ### Bookmarks
 
-Open `/b` or `casty://bookmarks` in the address bar and select **Add bookmark**. Bookmarks are stored in `~/.casty/bookmarks.json`.
+Enter `/bookmark` in the address bar to save the current page. Open `/b` or `casty://bookmarks` to manage bookmarks or add another URL. Bookmarks are stored in `~/.casty/bookmarks.json`.
 
 <p><img src="docs/screenshot-bookmarks.png" alt="Bookmarks page with a search field, saved links, and Edit and Delete buttons" width="620"></p>
 
