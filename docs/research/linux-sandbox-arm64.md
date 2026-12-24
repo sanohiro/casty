@@ -168,3 +168,35 @@ on every restricted startup is costly and diagnostics vary. Never infer
 permission to reduce isolation from a generic startup failure. A visible
 compatibility policy and an explicit decision about failure handling
 are still needed.
+
+## Distribution options and macOS control
+
+Ubuntu 24.04.5 ARM64 offered chromium-browser 2:1snap1-0ubuntu2, a
+[transition to Snap](https://packages.ubuntu.com/noble/chromium-browser).
+The configured repositories offered no chromium-headless-shell package.
+I downloaded Canonical's ARM64 Chromium 159.0.8154.112 revision 3623 with
+snap download and inspected meta/snap.yaml and the file list with
+unsquashfs. No installation or execution. It contained the full browser,
+chrome-sandbox and ChromeDriver. Neither chrome-headless-shell nor
+headless_shell was present. The snap has strict confinement. The desktop
+browser's [headless mode](https://developer.chrome.com/docs/chromium/headless)
+is a different integration target. Debian's standalone shell worked on
+the tested Debian guest. This does not establish Ubuntu support.
+
+The [Ubuntu policy](https://documentation.ubuntu.com/release-notes/24.04/)
+can permit user namespace creation while restricting capabilities inside.
+An administrator could review a dedicated profile for a protected,
+system-managed executable. Do not grant an exception over a user-writable
+browser tree. The [older helper](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md)
+also requires a trusted privileged installation. Neither approach was
+tested or deployed. Neither is a transparent replacement for per-user
+browser updates.
+
+On macOS 27.2.1 ARM64, the unchanged launcher with managed Chrome Headless
+Shell 159.0.8154.112 produced a PNG in three fresh profiles. After setupPage
+at 800 by 600 and captureScreenshot, obtain PIDs via SystemInfo.getProcessInfo
+and query libsandbox.dylib sandbox_check(pid, NULL, 0). All three trials
+reported 1 for renderer and GPU and 0 for browser and network service.
+This local diagnostic does not verify individual policy rules. Chromium's
+[Seatbelt implementation](https://chromium.googlesource.com/chromium/src/+/main/sandbox/mac/README.md)
+uses macOS facilities and has no Linux namespace prerequisite.
