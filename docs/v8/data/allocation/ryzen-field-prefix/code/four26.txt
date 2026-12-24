@@ -1,0 +1,41 @@
+# expand TURBOFAN_JS instruction bytes, in print order: [2732, 2948, 1692, 2948, 1692]
+# Last block, selected loop excerpt. Hex offsets from code start.
+2e7 movzxbl rdi,[rdi+rcx*1]
+2eb REX.W movq r8,[rbp-0x60]
+2ef addl r8,rsi
+2f2 jo <address>  <+0x5e0>
+2f8 REX.W movsxlq r8,r8
+2fb REX.W cmpq r8,[rbp-0xa0]
+302 jnc <address>  <+0x60c>
+308 REX.W leaq r9,[r11+rdx*1]
+30c movzxbl r8,[r9+r8*1]
+311 REX.W movq rbx,[rbp-0x50]
+315 addl rbx,rsi
+317 jo <address>  <+0x610>
+31d REX.W movsxlq r9,rbx
+320 REX.W cmpq r9,[rbp-0xa0]
+327 jnc <address>  <+0x614>
+32d REX.W leaq r12,[r11+rdx*1]
+331 movzxbl r9,[r12+r9*1]
+336 REX.W movq r12,[rbp-0x68]
+33a addl r12,rsi
+33d jo <address>  <+0x618>
+343 REX.W movsxlq r12,r12
+346 REX.W cmpq r12,[rbp-0xa0]
+34d jnc <address>  <+0x61c>
+353 REX.W leaq rax,[r11+rdx*1]
+357 movzxbl r12,[rax+r12*1]
+35c REX.W movq rax,[rbp-0xb0]
+363 addl rax,rsi
+365 jo <address>  <+0x620>
+36b REX.W movsxlq rax,rax
+36e REX.W cmpq rax,[rbp-0xa0]
+375 jnc <address>  <+0x624>
+37b REX.W leaq rbx,[r11+rdx*1]
+37f movzxbl rax,[rbx+rax*1]
+383 addl r8,r9
+386 addl r8,r12
+389 addl r8,rax
+38c addl rdi,r8
+38f REX.W leaq r8,[r14+r15*1]
+393 movb [r8+rcx*1],dil
