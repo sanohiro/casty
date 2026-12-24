@@ -510,7 +510,7 @@ test('casty authorizes each requested device from its address bar', { skip: !hea
     press('v');
     await until(() => output.includes(origin + ' requests camera'));
     assert.equal((await f.counts()).starts, 1);
-    press('\x1b[<0;3;1M\x1b[<0;3;1m');
+    press('\x1b[<0;6;1M\x1b[<0;6;1m');
     await until(() => events.includes('video') && output.includes('[Mic+Cam]'));
     await until(async () => (await f.counts()).starts === 2);
     press('s');

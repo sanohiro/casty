@@ -26,6 +26,7 @@ function withBar(cols, url, run) {
     const initial = draw(() => { done = bar.startEditing(); });
     run({ bar, draw, initial, done });
   } finally {
+    bar.setHidden(true);
     bar.cancelEditing();
     process.stdout.write = originalWrite;
     if (originalColumns === undefined) delete process.stdout.columns;
@@ -71,7 +72,7 @@ test('dialog paging preserves wide text, fits the row, and resets for the next d
   withBar(58, LONG_URL, ({ bar, draw }) => {
     bar.cancelEditing();
     const message = '最初です。次の画面で設定を確認します。要件を読み終えました。最後です。';
-    const label = '[Enter] [Esc]  ';
+    const label = ' ! [Enter] [Esc]  ';
     const first = draw(() => bar.setDialog('confirm', message)).text;
     const middle = draw(() => bar.scrollDialog('\x1bOC')).text;
     const last = draw(() => bar.scrollDialog('\x1bOC')).text;
@@ -113,10 +114,10 @@ test('narrow dialogs identify their actions on every page of a Japanese message'
         let body = '';
         for (let page = 1; page <= total; page++) {
           const line = page === 1 ? first : draw(() => bar.scrollDialog('\x1b[C')).text;
-          assert.match(line, label);
+          assert.match(line.slice(bar.dialogInset), label);
           assert.ok(line.includes(page + '/' + total));
           assert.equal([...line].reduce((n, ch) => n + charWidth(ch.codePointAt(0)), 0), cols);
-          body += line.replace(label, '').replace(/^[←→\d/ ]+/, '').trimEnd();
+          body += line.slice(bar.dialogInset).replace(label, '').replace(/^[←→\d/ ]+/, '').trimEnd();
         }
         assert.equal(body, message);
       }
@@ -140,13 +141,13 @@ test('dialog click targets follow the visible key labels at each width', () => {
 });
 
 test('dialog page totals include the space taken by double-digit page numbers', () => {
-  withBar(47, LONG_URL, ({ bar, draw }) => {
+  withBar(50, LONG_URL, ({ bar, draw }) => {
     bar.cancelEditing();
     const first = draw(() => bar.setDialog('confirm', 'あ'.repeat(119) + '終')).text;
     assert.match(first, /\[Esc\]  1\/11 → +あ/);
     const last = draw(() => bar.scrollDialog('\x1b[F')).text;
     assert.match(last, /\[Esc\]  ← 11\/11 +あ+終 *$/);
-    process.stdout.columns = 59;
+    process.stdout.columns = 62;
     assert.match(draw(() => bar.render()).text, /← 7\/7 +あ+終 *$/);
   });
 });
@@ -515,5 +516,46 @@ test('history is a preview until accepted at the end of the input', async () => 
 test('combining and formatting marks do not move the address caret', () => {
   for (const ch of ['\u3099', '\u309a', '\u0651', '\u2060', '\ufeff', '\x7f', '\x90']) {
     assert.equal(charWidth(ch.codePointAt(0)), 0);
+  }
+});
+
+test('visible dialogs pulse only the spinner cell and restore loading after dismissal', async () => {
+  const bar = new UrlBar();
+  const write = process.stdout.write;
+  const output = [];
+  process.stdout.write = function(chunk, ...args) {
+    if (typeof chunk === 'string' && chunk.startsWith('\x1b')) {
+      output.push(chunk);
+      return true;
+    }
+    return write.call(this, chunk, ...args);
+  };
+  try {
+    bar.loading = true;
+    for (const type of ['alert', 'confirm', 'beforeunload', 'media', 'prompt', 'auth']) {
+      bar.setDialog(type, 'Continue?', '', cols => 'User > '.padEnd(cols));
+      assert.match(output.at(-1), /48;5;220m!/);
+      assert.equal(bar.dialogActionAt(2), undefined);
+      bar.setDialog(null);
+    }
+    bar.setDialog('prompt', 'Name', 'Guest');
+    const timer = bar._spinTimer;
+    bar.handleInput('x');
+    assert.equal(bar._spinTimer, timer);
+    await new Promise(resolve => setTimeout(resolve, 670));
+    assert.match(output.at(-1), /^\x1b7\x1b\[1;2H(?:\x1b\[[\d;]+m)+!\x1b\[0m\x1b8$/);
+    assert.doesNotMatch(output.at(-1), /220m/);
+    bar.setHidden(true);
+    assert.equal(bar._spinTimer, null);
+    bar.setHidden(false);
+    bar.render();
+    assert.match(output.at(-1), /220m!/);
+    bar.setDialog(null);
+    assert.match(output.at(-1), /⠋/);
+    bar.loading = false;
+    assert.equal(bar._spinTimer, null);
+  } finally {
+    bar.setHidden(true);
+    process.stdout.write = write;
   }
 });

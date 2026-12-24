@@ -394,7 +394,7 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   cli.stdin.write('\x1b[1;3A');
   const hints = await waitFor(() => output.slice(returnToDialog).match(/(\[Enter\] \[Esc\])  Release on another tab\?/),
     4000, 'return to dialog');
-  mouse(0, hints[1].indexOf('Esc') + 1, 1);
+  mouse(0, 3 + hints[1].indexOf('Esc') + 1, 1);
   await waitFor(() => visits.slice(held).includes('/answer?up=one'), 4000, 'release reaches the original page');
   assert.ok(visits.includes('/answer?press=false'));
   assert.ok(!visits.slice(held).includes('/answer?up=two'));
