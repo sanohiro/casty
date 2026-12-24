@@ -1,0 +1,30 @@
+{
+  "blocks": [
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 2168,
+      "loads": null
+    },
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 2344,
+      "loads": null
+    },
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 2380,
+      "loads": null
+    }
+  ],
+  "events": [
+    "[marking <address> <JSFunction upBound (sfi = <address>)> for optimization to TURBOFAN_JS, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS) OSR, mode: ConcurrencyMode::kSynchronous]",
+    "[completed compiling <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS) OSR",
+    "[marking dependent code <address> <Code TURBOFAN_JS> (<address> <SharedFunctionInfo upBound>) (opt id 10) for deoptimization, reason: dependent property cell changed]",
+    "[marking <address> <JSFunction upBound (sfi = <address>)> for optimization to TURBOFAN_JS, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS) OSR, mode: ConcurrencyMode::kSynchronous]",
+    "[completed compiling <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS) OSR",
+    "[compiling method <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS), mode: ConcurrencyMode::kSynchronous]",
+    "[completed compiling <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS)"
+  ]
+}

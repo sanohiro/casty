@@ -1,0 +1,7 @@
+{"w":256,"h":80,"cases":64}
+{"w":384,"h":120,"cases":64}
+{"w":1280,"h":720,"cases":64}
+{"w":16384,"h":80,"cases":64}
+{"w":256,"h":16360,"cases":64}
+{"red":false,"counts":[0,0,1408],"stops":[false,false,false,false,true],"patch":false}
+{"red":true,"counts":[2,0,1408],"stops":[false,false,false,false,false],"patch":false}
