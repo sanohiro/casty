@@ -325,7 +325,13 @@ test('Up crops retain exact pixels across row changes, gaps and reseeding', asyn
       worker.postMessage({ seed: frame(0, 0, 0) });
       // Seven-pixel cells exercise both directions and the scalar tail.
       for (const [row, x, w] of [[11, 8, 80], [14, 16, 48], [12, 24, 32],
-        [16, 8, 16], [16, 56, 16], [16, 8, 64], [13, 8, 64], [2, 8, 64]]) {
+        // Row 16 covers both ends but not the middle. Row 15 must
+        // reconstruct the whole span before it can fill the gap on 16.
+        [16, 8, 16], [16, 56, 16], [15, 8, 64], [16, 8, 64],
+        [13, 8, 64], [2, 8, 64],
+        // Leave a nearby, fully covering span for the next seed's first
+        // request. Reusing it across that boundary would corrupt row 11.
+        [9, 8, 80]]) {
         const data = frame(row * 7, x, w);
         worker.postMessage({ data, cols: 16, rows: 20, local: true });
         const [parts] = await once(worker, 'message');
