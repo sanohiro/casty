@@ -601,6 +601,6 @@ MIT
 
 ---
 
-[ソース構成と実装メモ](CLAUDE.md) · [テストの実行方法](test/README.md)
+[ソース構成と実装メモ](CLAUDE.md) · [テストの実行方法](test/README.md) · [V8 の実験ノート](docs/v8/README.ja.md)
 
 [new]: docs/new.svg
