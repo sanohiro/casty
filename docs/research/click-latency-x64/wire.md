@@ -8,7 +8,48 @@ Use the same commit and repeating local patch as the [first study](README.md). C
 
 With tracing enabled, record trial-write immediately before the ws.send call and trial-reply when the matching pending id is found in the WebSocket message handler. Compare log order even for equal millisecond timestamps. Check that the press and release IDs match their respective replies. These markers measure submission to the WebSocket library and response handling, without measuring kernel transmission or Chrome's internal processing order.
 
-In the first comparison C requested release before pointer-done on 20/20 clicks, but its release pointer-wire followed pointer-done on all 20. E issued both writes before receiving the press reply on 20/20 clicks. A separate untraced comparison measures the visible effect.
+## Ordering results
+
+[Per-click data](wire.csv) labels the traced run 0. Run one traced process per variant in order C E D F A B. Discard two warmup clicks. Each numerator counts events observed earlier than the specified press marker out of 20. The final two columns give arithmetic means in ms.
+
+| Variant | Release pointer-send before press pointer-done | Release pointer-wire before press pointer-done | Release trial-write before press trial-reply | Time between writes | Press write to both replies |
+|---|---:|---:|---:|---:|---:|
+| A | 0 | 0 | 0 | 1.20 | 2.15 |
+| B | 0 | 0 | 0 | 1.35 | 2.35 |
+| C | 20 | 0 | 0 | 1.10 | 2.05 |
+| D | 20 | 0 | 0 | 1.35 | 2.40 |
+| E | 20 | 20 | 20 | 0.25 | 1.50 |
+| F | 20 | 20 | 20 | 0.25 | 2.05 |
+
+In C and D, release requests waited 1.10 and 1.20 ms on average between pointer-send and trial-write. In E and F that interval averaged 0.05 ms each. The apparent wait for the release in the original C and D measurements included time in the queue behind the press.
+
+For traced copies only, set CASTY_TRACE_MOUSE=1 and CASTY_TRACE_DIR to a separate empty directory for each process. Immediately before this._ws.send in sendRaw, record the event type on the pending entry and log the ID.
+
+```js
+if (method === 'Input.dispatchMouseEvent') {
+  this._pending.get(id).edge = params.type;
+  traceMouse('trial-write', { type: params.type, id });
+}
+```
+
+Inside the WebSocket message handler, just before clearing the pending timer, add the following.
+
+```js
+if (p.edge) traceMouse('trial-reply', { type: p.edge, id: msg.id });
+```
+
+Group JSON lines by mousePressed pointer-send. Exclude the first two groups and compare line positions within each remaining group. Resolve equal timestamps by file order. For the untraced runs, omit both edits and unset both trace variables. Use the same measure.py command, one process per variant in order C E F D, then D F E C, with 20 measured clicks each. Blank ordering columns indicate that tracing was off.
+
+## Untraced click-to-pixel results
+
+| Variant | First median / P95 ms | Reverse median / P95 ms | Pooled median / P95 ms |
+|---|---:|---:|---:|
+| C serialized, picker check | 19.95 / 20.5 | 20.00 / 20.6 | 20.00 / 20.6 |
+| E paired, picker check | 19.45 / 20.1 | 19.80 / 20.4 | 19.60 / 20.4 |
+| D serialized, no check | 19.30 / 20.2 | 19.00 / 20.1 | 19.20 / 20.2 |
+| F paired, no check | 18.60 / 19.3 | 18.30 / 19.1 | 18.45 / 19.3 |
+
+All 120 traced and 160 untraced clicks matched the expected RGB at the sampled pixel. Use the contemporaneous C and D controls for these comparisons. Pairing reduced the pooled median by 0.40 ms with the check and 0.75 ms without it. Both orders favored pairing, but the sample comprises only two runs per condition and both differences are below the 1 ms polling interval. The ordering change is confirmed. The size and generality of a latency gain remain uncertain.
 
 ## Temporary experiment
 
