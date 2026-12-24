@@ -172,6 +172,7 @@ Right-click the address bar for Back, Forward, Reload and Home.
 
 | Command | Action |
 |---|---|
+| `/bookmark` | Bookmark the current web page or file using its title. An existing URL is skipped. |
 | `/b` | Open [bookmarks](#bookmarks) |
 | `/b query` | Open the first bookmark whose name or URL contains the query |
 | `/stop` | Stop loading the page |

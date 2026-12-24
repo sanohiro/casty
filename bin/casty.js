@@ -663,6 +663,16 @@ async function main() {
       () => tab === active && stream?.noteMotion(),
       { keyboardFlags, macOption, lineScroll: config.scrollStep === 'line' || (config.scrollStep === 'auto' && macOption), pages, initiallyActive: tab === active, ready: false, queryingSize: () => queryingSize, streamingMotion: () => tab === active && stream?.motion, tabs: { row: tabRow, hit: (col, middle) => strip.action(col, middle), act, releaseOwners,
         zoom: value => zoomTab(tab, value),
+        bookmark: async url => {
+          // Snapshot the title before yielding. The tab can navigate while
+          // loading the helper. Only the shared host writes the revision.
+          const title = tab.title;
+          const { bookmarkEdit } = await import('../lib/page-data.js');
+          const edit = bookmarkEdit(url, title);
+          if (!edit) return false;
+          await internalPageHandlers.save('bookmarks', edit);
+          return true;
+        },
         dialogChanged: () => drawTabs(),
         hasDialog: () => [...tabs.values()].some(item => item.input?.hasDialog),
         beginLink: background => peer.request('beginLink', { id, background }),
