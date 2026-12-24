@@ -49,7 +49,7 @@ if(timed){
   console.log(JSON.stringify({counts,wall,cpu:process.cpuUsage(cpu),...(latencies.length?{latencies}:{})}));
 }
 if(prof){
-  const tally={};
+  const tally=Object.create(null);
   for(const {hitCount,callFrame} of JSON.parse(await prof.stop()).nodes){
     const name=callFrame.functionName||'(anonymous)';
     if(hitCount)tally[name]=(tally[name]||0)+hitCount;
