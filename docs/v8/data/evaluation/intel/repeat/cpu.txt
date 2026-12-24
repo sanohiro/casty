@@ -1,0 +1,3 @@
+machdep.cpu.brand_string: Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz
+hw.logicalcpu: 4
+kern.hv_vmm_present: 1
