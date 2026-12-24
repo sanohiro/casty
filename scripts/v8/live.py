@@ -86,6 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
         '--eval-rgb': 'base rgbAlways rgbDetect rgbAuto',
         '--eval-chrome': 'base evalDensity',
         '--eval-large': 'base evalDensity evalLarge',
+        '--phase-trial': 'base evalDensity bytePhase edgePhase',
         '--allocation': 'base evalDensity poolSeed',
         '--evaluation': 'base evalBulk evalDensity evalLate',
         '--eval-cost': 'base evalLazy evalProbe evalDensity',
@@ -128,7 +129,7 @@ with tempfile.TemporaryDirectory() as tmp:
     patches.update(alwaysWhole=[],givenText=[],givenBytes=[])
     patches.update(eager=[], grace=[], reuseCrop=[], probeCrop=[], two=[], slots=[], cachedSlots=[])
     patches.update(history=['png', 'history'], sliced=['prefix'], window=['predict'])
-    evaluation=bool(options & {'--allocation','--eval-hybrid','--eval-chrome','--evaluation','--eval-large','--eval-cost'})
+    evaluation=bool(options & {'--phase-trial','--allocation','--eval-hybrid','--eval-chrome','--evaluation','--eval-large','--eval-cost'})
     continuation = evaluation or bool(options & {'--continue','--continue-step','--continue-refine','--continue-density'})
     for variant in variants:
         work = pathlib.Path(tmp) / variant
@@ -167,7 +168,9 @@ with tempfile.TemporaryDirectory() as tmp:
             # 'refine' already selects a different indexed decoder in this harness.
             assert variant not in full | raw | motion | restart | codecs
             if evaluation:
-                if '--allocation' in options and variant!='evalDensity':
+                if '--phase-trial' in options and variant!='evalDensity':
+                    from edge_phase import build
+                elif '--allocation' in options and variant!='evalDensity':
                     from allocation import build
                 else:
                     from evaluation import build
@@ -418,7 +421,7 @@ function rememberFrame(data, patches) {
             env['KITTY_PIXELS'] = '1'
     if replay:
         if '--lockstep' in options:
-            assert '--pixels' in options and options & {'--allocation','--eval-hybrid','--eval-rgb','--evaluation','--eval-large','--eval-cost','--eval-crops','--continue-density','--continue-refine','--continue-step','--continue','--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
+            assert '--pixels' in options and options & {'--phase-trial','--allocation','--eval-hybrid','--eval-rgb','--evaluation','--eval-large','--eval-cost','--eval-crops','--continue-density','--continue-refine','--continue-step','--continue','--front','--front-tight','--retention','--adaptive-crops','--reset-area','--carry-area','--prefix-area','--cell-proof','--arm-wide','--arm-block','--crop-plan','--cut','--recover','--cache-crops','--slots','--visible','--png-index',*experiments}
             env['LOCKSTEP']='1'
         if '--timeline' in options:
             assert '--parser' in options and '--decode' in options
