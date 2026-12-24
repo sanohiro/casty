@@ -96,3 +96,19 @@ for path in sorted(root.glob('board*/loop*.jsonl')):
     assert len({(r['n'],r['duplicates']) for r in rows})==1
     for g in groups[1:]:
         print(path.stem,g[0]['mode'],*[stats([groups[0],g],fn) for fn in (cpu,lambda r:r['wall'],lambda r:p95(r['latency']),lambda r:r['peak'])])
+if (root/'clicks.jsonl').exists():
+    rs=read(root/'clicks.jsonl')
+    assert len(rs)==16
+    assert len({r.get('jitter',False) for r in rs})==1
+    expected=48 if rs[0].get('jitter') else 24
+    for version in sorted({r['node'] for r in rs}):
+        groups=[[r for r in rs if r['node']==version and r['mode']==m] for m in ('base','trial')]
+        for g in groups:
+            assert [r['round'] for r in g]==[1,2,3,4]
+            for k in ('dispatch','page'):
+                assert all(len(r[k])==expected and None not in r[k] for r in g)
+                tails=[p95(r[k]) for r in g]
+                print(version,g[0]['mode'],k,'p95 ms',tails,'median',median(tails),
+                      'median of medians',median(median(r[k]) for r in g))
+            print('patches/frames',sum(r['patches'] for r in g),sum(r['frames'] for r in g),'backoffs',sum(r['backoffs'] for r in g))
+        print('sent/s',stats(groups,lambda r:1000*r['frames']/r['wall']))

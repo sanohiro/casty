@@ -4938,3 +4938,94 @@ python3 -B scripts/v8/field-report.py "$lab"
 Each timing variant runs in its own process. Do not append to an existing
 run. field-code.py lists selected ARM64 operations in each compilation,
 including cold paths. It does not measure instruction frequencies.
+
+### Dynamic pages and Kitty
+
+[Analysis and limits](../docs/v8/dynamic.ja.md). Use the Node paths from the
+field trial plus NODE22 (22.24.0). Tested on macOS with Kitty 0.45.0 and
+Chrome headless shell 159.0.8154.112. Fetch both refs before preparation.
+Use an empty temporary directory. Never publish the raw frame files or
+browser profiles. The Kitty scripts launch an isolated minimized instance
+and send test images and device queries only. Do not type into this window.
+Timing runs are sequential and append records, so start with a new lab.
+
+```bash
+set -eu
+lab=$(mktemp -d)
+trap 'rm -rf -- "$lab"' EXIT
+export PATH="$(dirname "$NODE24"):$PATH"
+git fetch origin research/up-prefix-candidate
+bash scripts/v8/dynamic-setup.sh "$lab"
+# Separate four-round blocks with fresh PTYs, not physical clicks.
+bash scripts/v8/dynamic-click.sh "$lab" "$lab" "$NODE24" "$NODE26"
+bash scripts/v8/dynamic-click.sh "$lab" "$lab/recheck" "$NODE24" "$NODE26"
+python3 -B scripts/v8/dynamic-report.py "$lab/recheck"
+# Same seeded intervals for each pair, 48 clicks instead of 24.
+PROBE_TIMING=jitter bash scripts/v8/dynamic-click.sh "$lab" "$lab/jitter" "$NODE24" "$NODE26"
+python3 -B scripts/v8/dynamic-report.py "$lab/jitter"
+python3 -B scripts/v8/dynamic-jobs.py "$lab" "$NODE22" "$NODE24" "$NODE26"
+bash scripts/v8/dynamic-kitty.sh "$lab"
+python3 -B scripts/v8/dynamic-audit.py "$lab"
+bash scripts/v8/dynamic-kitty.sh "$lab/trace"
+cp "$lab/trace/audit.jsonl" "$lab/"
+```
+
+Reuse the already generated evaluation corpus, including new.webm, and
+MIX_SCENES from the same video. To regenerate them, set corpus and mix
+to fresh absolute directories, run
+`bash scripts/v8/evaluation-scenes.sh "$corpus"` and
+`MIX_SCENES=1 node scripts/v8/scenes.mjs "$mix" "$corpus/new.webm"`.
+The noise clip is a synthetic FFmpeg test pattern. The public sites may
+change, require a login or not support a new browser version. Inspect nav
+and skip missing scenes. Video timing assumes a clip that changes throughout.
+
+```bash
+node scripts/v8/dynamic-capture.mjs "$lab" "$corpus/new.webm" > "$lab/nav.jsonl"
+node scripts/v8/field-stat.mjs "$lab/dynamic" > "$lab/stat.jsonl"
+node scripts/v8/field-worker.mjs "$lab/dynamic" "$lab/base.mjs" > "$lab/worker.jsonl"
+"$NODE26" scripts/v8/field-worker.mjs "$lab/dynamic" "$lab/base.mjs" profile > "$lab/profile.json"
+python3 -B scripts/v8/dynamic-rle.py "$lab"
+python3 -B scripts/v8/dynamic-fallback.py "$lab"
+mkdir "$lab/fallback"
+for binary in "$NODE22" "$NODE24" "$NODE26"; do
+  export PATH="$(dirname "$binary"):$PATH"
+  v=$(node -p 'process.versions.node.split(".")[0]')
+  bash scripts/v8/dynamic-worker.sh "$lab" "$lab/perf"
+  node scripts/v8/field-spans.mjs "$lab" combo fallback > "$lab/fallback/check$v.jsonl"
+  bash scripts/v8/dynamic-fallback.sh "$lab" "$lab/fallback"
+  if [ "$v" = 22 ]; then continue; fi
+  bash scripts/v8/dynamic-history.sh "$lab" "$corpus/normal" "$mix" "$lab/history"
+  node scripts/v8/dynamic-codec.mjs "$lab" "$corpus/normal" > "$lab/codec$v.jsonl"
+  node scripts/v8/dynamic-strips.mjs "$lab" > "$lab/strips$v.jsonl"
+  bash scripts/v8/dynamic-overlap.sh "$lab" "$lab/overlap"
+  bash scripts/v8/dynamic-rle.sh "$lab" "$lab/rle"
+done
+python3 -B scripts/v8/field-code.py "$lab" > "$lab/arm64.jsonl"
+python3 -B scripts/v8/dynamic-play.py "$lab" "$NODE24" "$NODE26"
+bash scripts/v8/dynamic-kitty.sh "$lab/play"
+bash scripts/v8/dynamic-short.sh "$lab"
+export PATH="$(dirname "$NODE24"):$PATH"
+node scripts/v8/dynamic-board.mjs "$lab" > "$lab/board.json"
+bash scripts/v8/dynamic-board.sh "$lab" "$lab/board" "$NODE24" "$NODE26"
+bash scripts/v8/dynamic-board-copy.sh "$lab" "$lab/board-copy" "$NODE24" "$NODE26"
+python3 -B scripts/v8/dynamic-report.py "$lab"
+```
+
+For the natural clip repeat the RLE trial with only the video stream
+of the local MDN flower fixture. Reuse the same prepared Workers.
+
+```bash
+mkdir "$lab/flower"
+ffmpeg -loglevel error -i "$bench/flower.webm" -map 0:v:0 -c copy -an "$lab/flower/only.webm"
+for f in trial runs.mjs guard.mjs; do ln -s "$lab/$f" "$lab/flower/$f"; done
+VIDEO_ONLY=1 "$NODE24" scripts/v8/dynamic-capture.mjs "$lab/flower" "$lab/flower/only.webm" > "$lab/flower/nav.jsonl"
+for binary in "$NODE24" "$NODE26"; do
+  PATH="$(dirname "$binary"):$PATH" bash scripts/v8/dynamic-rle.sh "$lab/flower" "$lab/flower/rle"
+done
+python3 -B scripts/v8/dynamic-report.py "$lab/flower"
+```
+
+Offline aggregation uses `python3 -B scripts/v8/dynamic-report.py docs/v8/data/dynamic/m1`
+and the same command with the flower, recheck and jitter subdirectories. CPU is in milliseconds
+per timed block. For each pair the script prints two medians, median paired
+percentage change and the number of lower observations in the second arm.

@@ -1,0 +1,4 @@
+{"scene":"video","stats":{"chars":0,"tiles":0,"posts":0,"images":0,"blocked":false,"height":720},"end":{"tiles":0,"posts":0,"played":3.227},"frames":73,"version":"HeadlessChrome/159.0.8154.112"}
+{"scene":"game","stats":{"chars":255,"tiles":0,"posts":0,"images":1,"blocked":false,"height":720},"end":{"tiles":0,"posts":0,"played":0},"frames":39,"version":"HeadlessChrome/159.0.8154.112"}
+{"scene":"feed","stats":{"chars":70,"tiles":0,"posts":0,"images":0,"blocked":false,"height":2122},"end":{"tiles":0,"posts":23,"played":0},"frames":49,"version":"HeadlessChrome/159.0.8154.112"}
+{"scene":"photos","stats":{"chars":4559,"tiles":0,"posts":0,"images":19,"blocked":false,"height":3186},"end":{"tiles":0,"posts":0},"frames":25,"version":"HeadlessChrome/159.0.8154.112"}
