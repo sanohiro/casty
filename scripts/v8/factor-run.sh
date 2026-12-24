@@ -7,7 +7,7 @@ out=$2
 v=$(node -p 'process.versions.node.split(".")[0]')
 rev=6400d39b36e59f302749d8f4bf6e9e66e20a4eb8
 git show "$rev:scripts/v8/release-check.mjs" > "$lab/check.mjs"
-git show "$rev:scripts/v8/release-run.mjs" | sed 's/seed:burst \&\& index/seed:(burst || load==="rare") \&\& index/' > "$lab/time.mjs"
+git show "$rev:scripts/v8/release-run.mjs" | sed 's/seed:burst \&\& index/seed:i!==-8 && (burst || load==="rare") \&\& index/' > "$lab/time.mjs"
 grep -q 'load==="rare"' "$lab/time.mjs"
 sed "s/'release'/'combinedRelease'/g" "$lab/check.mjs" > "$lab/check-combined.mjs"
 node "$lab/check-combined.mjs" "$lab" > "$out/factor-check$v.jsonl"
