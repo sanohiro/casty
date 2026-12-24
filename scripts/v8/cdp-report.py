@@ -32,3 +32,14 @@ for v in (24,26):
             a,b=([f(r) for r in g] for g in groups)
             print(v,'sample',scene,label,round(median(a),1),round(median(b),1),
                   round(median(100*(y/x-1) for x,y in zip(a,b)),1),sum(y<x for x,y in zip(a,b)))
+    live=root/f'paced{v}.jsonl'
+    if live.exists():
+        runs=list(map(json.loads,live.read_text().splitlines()))
+        assert len(runs)==24
+        for scene in ('same','burst','moving'):
+            groups=[[r for r in runs if r['mode']==mode and r['scene']==scene] for mode in ('base','sampleData')]
+            assert all([r['round'] for r in g]==list(range(1,5)) for g in groups)
+            for g in groups: print(v,scene,g[0]['mode'],[(r['frames'],r['same'],r['hits']) for r in g])
+            a,b=([sum(r['cpu'].values())/r['frames'] for r in g] for g in groups)
+            print(v,scene,'paced CPU us/frame',round(median(a),1),round(median(b),1),
+                  round(median(100*(y/x-1) for x,y in zip(a,b)),1),sum(y<x for x,y in zip(a,b)))

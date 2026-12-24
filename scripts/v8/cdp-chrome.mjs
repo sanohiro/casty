@@ -4,11 +4,12 @@ import {once} from 'node:events';
 import {readFileSync,mkdtempSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {launchChrome} from '../../lib/chrome.js';
-import {setupPage} from '../../lib/browser.js';
+
 import {setTimeout as delay} from 'node:timers/promises';
-const lab=process.argv[2];
+const [lab,mode='base',round='0']=process.argv.slice(2);
+const {setupPage}=await import(mode==='base'?'../../lib/browser.js':resolve(lab,mode,'lib/browser.js'));
 const src=readFileSync(resolve(lab,'normal/film/0.png'),'base64');
-for(const scene of ['idle','same','burst','switch','moving']){
+for(const scene of (round==='0'?['idle','same','burst','switch','moving']:['same','burst','moving'])){
   const browser=await launchChrome({userDataDir:mkdtempSync(resolve(lab,'profile-')),
     headlessShellPath:process.env.CASTY_TEST_HEADLESS_SHELL});
   let client;
@@ -36,6 +37,7 @@ for(const scene of ['idle','same','burst','switch','moving']){
     });
     await client.send('Page.startScreencast',{format:'png',maxWidth:4096,maxHeight:4096});
     await delay(250);
+    const start=performance.now(),usage=process.cpuUsage();
     capture=true;
     await run(`new Promise(resolve=>{
       let i=0;const mode='${scene}';
@@ -51,8 +53,9 @@ for(const scene of ['idle','same','burst','switch','moving']){
     })`);
     await delay(150);
     capture=false;
+    const cpu=process.cpuUsage(usage),elapsed=performance.now()-start;
     await client.send('Page.stopScreencast');
-    console.log(JSON.stringify({scene,frames,eligible,same,hits}));
+    console.log(JSON.stringify({mode,round:+round,scene,frames,eligible,same,hits,cpu,elapsed}));
   }finally{
     const exit=browser.proc.exitCode===null?once(browser.proc,'exit'):null;
     await client?.send('Browser.close').catch(()=>{});
