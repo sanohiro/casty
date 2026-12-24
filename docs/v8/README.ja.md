@@ -1,5 +1,7 @@
 # 3 × 24 のカーソルを動かすために、なぜ 960 × 540 の PNG を展開するのか
 
+[Ryzen x64 での展開バッファの早期解放](release-x64.ja.md)
+
 [Kitty と動的ページの実測](dynamic.ja.md) · [公開ページの更新と先頭行の復元](field.ja.md) · [採用判断と保留一覧](decisions.ja.md) · [CDP の受信コスト](cdp-receive.ja.md)
 
 [局所更新と再圧縮](local-cost.ja.md) · [Up フィルターの面積判定](up-proof.ja.md) · [途中展開のメモリと圧縮データの照合](allocation.ja.md) · [M1の追試結果とIntelへの一括依頼](evaluation.ja.md) · [次の8件の研究計画と引き継ぎ](next.ja.md) · [実験設計と検証条件](design.ja.md)

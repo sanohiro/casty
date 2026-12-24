@@ -1,0 +1,142 @@
+Node 24
+profile: scene method samples inflate compare deflate idle GC-self
+after14 base 1142 480 580 0 24 2
+allRows base 553 479 0 0 33 4
+topOnly base 880 440 100 237 35 4
+after14 evalDensity 1158 445 589 0 50 24
+allRows evalDensity 368 0 0 0 155 47
+topOnly evalDensity 845 409 107 238 49 0
+after14 release 1106 455 535 0 44 26
+allRows release 373 0 0 0 183 33
+topOnly release 860 397 110 243 39 9
+diag: scene method open skip capacity written detached prefix other IDAT seed (MiB/pair), replyMaxAB collectedAB replyMaxHeap (MiB), minor major gcMs
+allRows base 0 0 0.0 0.0 0.0 0.0 5.226 0.0 0.0 5.357 3.552 10.809 19 0 8.35
+allRows evalDensity 108 54 5.275 1.581 0.0 0.0 0.0 1.805 0.903 77.128 0.914 14.104 12 6 18.734
+allRows release 108 54 5.275 1.581 5.275 5.275 0.0 1.805 0.903 65.756 0.914 11.203 17 2 13.297
+after14 base 0 0 0.0 0.0 0.0 0.0 5.226 0.0 0.0 7.166 3.555 11.978 18 1 11.168
+after14 evalDensity 108 0 5.275 5.275 5.226 0.0 0.0 1.805 0.903 61.317 3.555 13.109 18 2 12.173
+after14 release 108 0 5.275 5.275 5.226 0.0 0.0 1.805 0.903 58.609 3.555 14.793 18 1 12.187
+topOnly base 0 0 0.0 0.0 0.0 0.0 5.226 0.0 0.0 9.78 7.424 11.886 19 0 10.403
+topOnly evalDensity 108 0 5.275 5.275 5.226 0.0 0.0 1.805 0.903 64.92 7.687 12.885 18 2 14.593
+topOnly release 108 0 5.275 5.275 5.226 0.0 0.0 1.805 0.903 64.654 7.687 12.779 18 2 13.87
+burst: scene method streams skips replyMaxAB(MiB)
+allRows base 0 0 5.357
+allRows evalDensity 138 69 80.738
+allRows release 138 69 69.366
+after14 base 0 0 6.264
+after14 evalDensity 6 0 12.581
+after14 release 6 0 12.581
+topOnly base 0 0 13.364
+topOnly evalDensity 6 0 20.05
+topOnly release 6 0 20.05
+timing: scene load method CPUms/pair reply50 reply95 wallMs/pair peakMiB afterMiB read95
+allRows idle base 5.627 5.034 5.676 5.315 174.967 160.188 -
+allRows idle evalDensity 3.998 2.41 3.454 2.742 204.461 169.0 -
+allRows idle release 4.012 2.449 3.2 2.76 191.07 169.641 -
+  release vs density peakKiB -7.42 % 5 /6 lower
+  release vs density cpuMs -2.62 % 4 /6 lower
+  release vs density elapsed -1.88 % 4 /6 lower
+allRows busy base 6.058 5.34 5.866 5.549 175.139 160.123 0.814
+allRows busy evalDensity 4.146 2.586 3.57 2.824 204.666 168.877 0.793
+allRows busy release 4.247 2.647 3.493 2.851 192.857 169.574 0.761
+allRows busy io 0.787 - - 0.563 138.619 138.744 0.238
+  release vs density peakKiB -6.76 % 6 /6 lower
+  release vs density cpuMs -0.56 % 3 /6 lower
+  release vs density elapsed -0.36 % 3 /6 lower
+after14 idle base 8.044 7.406 8.111 7.682 188.838 167.838 -
+after14 idle evalDensity 10.817 6.921 8.879 7.731 189.818 166.135 -
+after14 idle release 10.79 6.906 9.014 7.75 190.057 166.277 -
+  release vs density peakKiB 0.77 % 2 /6 lower
+  release vs density cpuMs -0.97 % 4 /6 lower
+  release vs density elapsed -0.74 % 5 /6 lower
+after14 busy base 8.516 7.756 8.349 7.967 187.283 166.889 0.844
+after14 busy evalDensity 11.043 7.328 9.271 7.903 192.637 169.135 0.868
+after14 busy release 10.992 7.311 8.921 7.834 192.447 169.117 0.809
+after14 busy io 0.789 - - 0.564 139.418 139.418 0.242
+  release vs density peakKiB 0.15 % 2 /6 lower
+  release vs density cpuMs 0.66 % 3 /6 lower
+  release vs density elapsed 0.83 % 3 /6 lower
+topOnly idle base 8.18 6.934 7.665 7.18 188.799 181.039 -
+topOnly idle evalDensity 9.851 6.084 8.065 6.449 199.469 189.361 -
+topOnly idle release 9.794 6.105 8.31 6.444 199.154 189.729 -
+  release vs density peakKiB 0.01 % 3 /6 lower
+  release vs density cpuMs 0.34 % 2 /6 lower
+  release vs density elapsed 0.74 % 2 /6 lower
+topOnly busy base 8.564 7.132 7.748 7.372 189.402 181.168 0.847
+topOnly busy evalDensity 10.32 6.402 8.419 6.726 199.719 180.002 0.873
+topOnly busy release 10.234 6.355 8.303 6.675 200.471 182.432 0.845
+topOnly busy io 0.791 - - 0.558 138.281 138.381 0.237
+  release vs density peakKiB 0.39 % 2 /6 lower
+  release vs density cpuMs -1.54 % 4 /6 lower
+  release vs density elapsed -1.31 % 4 /6 lower
+Node 26
+profile: scene method samples inflate compare deflate idle GC-self
+after14 base 1074 475 527 0 24 1
+allRows base 568 498 0 0 23 2
+topOnly base 998 445 30 282 39 4
+after14 evalDensity 1089 454 526 0 66 3
+allRows evalDensity 358 0 0 0 175 46
+topOnly evalDensity 885 406 106 276 51 6
+after14 release 1068 447 497 0 62 2
+allRows release 325 0 0 0 175 21
+topOnly release 904 411 104 276 60 9
+diag: scene method open skip capacity written detached prefix other IDAT seed (MiB/pair), replyMaxAB collectedAB replyMaxHeap (MiB), minor major gcMs
+allRows base 0 0 0.0 0.0 0.0 0.0 5.226 0.0 0.0 5.479 3.673 6.595 53 0 11.212
+allRows evalDensity 108 54 5.275 1.581 0.0 0.0 0.0 1.805 0.903 77.25 1.036 10.154 24 6 18.589
+allRows release 108 54 5.275 1.581 5.275 5.275 0.0 1.805 0.903 62.268 1.036 8.879 50 2 16.772
+after14 base 0 0 0.0 0.0 0.0 0.0 5.226 0.0 0.0 8.19 3.677 8.276 54 0 13.146
+after14 evalDensity 108 0 5.275 5.275 5.226 0.0 0.0 1.805 0.903 59.633 3.677 10.342 49 1 13.803
+after14 release 108 0 5.275 5.275 5.226 0.0 0.0 1.805 0.903 59.633 3.677 10.216 40 3 17.69
+topOnly base 0 0 0.0 0.0 0.0 0.0 5.226 0.0 0.0 13.425 7.248 8.211 53 0 13.044
+topOnly evalDensity 108 0 5.275 5.275 5.226 0.0 0.0 1.805 0.903 65.021 7.512 10.625 38 2 14.389
+topOnly release 108 0 5.275 5.275 5.226 0.0 0.0 1.805 0.903 56.312 7.512 10.847 20 4 17.833
+burst: scene method streams skips replyMaxAB(MiB)
+allRows base 0 0 5.479
+allRows evalDensity 138 69 138.261
+allRows release 138 69 69.488
+after14 base 0 0 5.483
+after14 evalDensity 6 0 9.995
+after14 release 6 0 9.995
+topOnly base 0 0 18.184
+topOnly evalDensity 6 0 21.926
+topOnly release 6 0 21.989
+timing: scene load method CPUms/pair reply50 reply95 wallMs/pair peakMiB afterMiB read95
+allRows idle base 5.21 4.443 4.874 4.858 163.652 152.725 -
+allRows idle evalDensity 4.723 2.342 3.96 2.724 226.482 183.684 -
+allRows idle release 3.621 2.024 2.931 2.324 218.316 188.338 -
+  release vs density peakKiB -3.83 % 6 /6 lower
+  release vs density cpuMs -23.75 % 6 /6 lower
+  release vs density elapsed -15.46 % 6 /6 lower
+allRows busy base 5.617 4.712 5.285 5.069 168.135 157.438 0.818
+allRows busy evalDensity 5.045 2.51 4.084 2.86 236.061 216.926 0.845
+allRows busy release 3.913 2.169 3.154 2.487 225.057 184.65 0.778
+allRows busy io 0.857 - - 0.656 133.582 133.582 0.256
+  release vs density peakKiB -4.3 % 6 /6 lower
+  release vs density cpuMs -21.96 % 6 /6 lower
+  release vs density elapsed -13.15 % 6 /6 lower
+after14 idle base 7.587 6.874 7.695 7.24 179.279 161.785 -
+after14 idle evalDensity 9.204 6.076 6.748 6.309 227.898 159.887 -
+after14 idle release 9.19 6.103 6.635 6.315 228.385 160.473 -
+  release vs density peakKiB 0.31 % 2 /6 lower
+  release vs density cpuMs -0.12 % 4 /6 lower
+  release vs density elapsed 0.13 % 2 /6 lower
+after14 busy base 8.169 7.37 7.964 7.582 182.15 165.381 0.828
+after14 busy evalDensity 9.657 6.341 7.032 6.616 233.826 167.053 0.826
+after14 busy release 9.613 6.331 7.101 6.561 233.77 174.658 0.884
+after14 busy io 0.868 - - 0.653 134.02 134.02 0.226
+  release vs density peakKiB 0.53 % 2 /6 lower
+  release vs density cpuMs -0.94 % 5 /6 lower
+  release vs density elapsed -0.6 % 4 /6 lower
+topOnly idle base 7.744 6.653 7.362 6.802 183.355 178.186 -
+topOnly idle evalDensity 9.708 5.813 7.259 6.132 236.994 227.941 -
+topOnly idle release 9.738 5.853 7.517 6.171 235.598 226.674 -
+  release vs density peakKiB -1.0 % 4 /6 lower
+  release vs density cpuMs -0.7 % 4 /6 lower
+  release vs density elapsed 0.88 % 2 /6 lower
+topOnly busy base 8.142 6.906 7.389 7.067 187.275 182.287 0.819
+topOnly busy evalDensity 9.889 5.986 7.053 6.297 238.928 225.729 0.815
+topOnly busy release 9.926 6.034 7.064 6.265 239.203 229.734 0.826
+topOnly busy io 0.85 - - 0.651 134.752 134.752 0.244
+  release vs density peakKiB 0.12 % 3 /6 lower
+  release vs density cpuMs 0.27 % 2 /6 lower
+  release vs density elapsed -0.41 % 4 /6 lower
