@@ -1,0 +1,817 @@
+0 push
+1 REX.W movq
+4 push
+5 push
+6 push
+7 REX.W subq
+b REX.W movq
+f REX.W leaq
+17 REX.W cmpq
+1b jna
+21 REX.W movq
+25 testb
+29 jz
+2f REX.W movq
+39 REX.W cmpq
+3d jnz
+43 REX.W movq
+47 REX.W movq
+4b movzxbl
+50 shrl
+54 subl
+58 REX.W movq
+62 movzxbl
+67 xorl
+6a testb
+70 REX.W cmovnzq
+74 REX.W shrq
+77 REX.W cmpq
+7e ja
+84 cmpl
+8b jl
+91 REX.W movq
+9b push
+9d push
+9f push
+a1 REX.W movq
+a8 movl
+ad REX.W movq
+b7 REX.W movq
+c1 movl
+c7 REX.W movq
+ce REX.W movq
+d1 shrl
+d4 shll
+d7 REX.W movq
+db call
+dd test
+df jz
+e5 REX.W movq
+ef REX.W cmpq
+f3 jnz
+f9 REX.W movq
+103 push
+105 push
+106 movl
+10b REX.W movq
+112 REX.W movq
+11c REX.W movq
+126 movl
+12c REX.W movq
+133 REX.W movq
+136 shrl
+139 shll
+13c REX.W movq
+140 call
+142 test
+144 jz
+14a REX.W cmpq
+151 jz
+157 REX.W cmpq
+15e jz
+164 REX.W cmpq
+16b jz
+171 REX.W cmpq
+178 jz
+17e REX.W cmpq
+185 jz
+18b REX.W movq
+18f REX.W cmpq
+196 jz
+19c REX.W cmpq
+1a3 jz
+1a9 REX.W movq
+1ad REX.W movq
+1b7 REX.W cmpq
+1bb jnz
+1c1 REX.W movq
+1c8 push
+1ca push
+1cc REX.W movq
+1d6 REX.W movq
+1dd movl
+1e2 REX.W movq
+1ec movl
+1f2 REX.W movq
+1f9 REX.W movq
+1fc shrl
+1ff shll
+202 REX.W movq
+206 call
+208 test
+20a jnz
+210 REX.W movq
+21a REX.W cmpq
+21d jz
+223 REX.W movq
+22a REX.W movq
+22e REX.W movq
+231 pop
+232 REX.W cmpq
+236 jg
+238 ret
+23b pop
+23d REX.W leaq
+241 push
+243 retl
+244 REX.W movq
+248 REX.W movq
+252 REX.W cmpq
+256 jnz
+25c REX.W movq
+266 push
+268 push
+26a REX.W movq
+271 movl
+276 REX.W movq
+280 REX.W movq
+28a movl
+290 REX.W movq
+297 REX.W movq
+29a shrl
+29d shll
+2a0 REX.W movq
+2a4 call
+2a6 test
+2a8 jnz
+2ae REX.W movq
+2b8 REX.W cmpq
+2bb jz
+2c1 REX.W movq
+2c8 jmp
+2cd REX.W movq
+2d1 REX.W movq
+2db REX.W cmpq
+2df jnz
+2e5 REX.W movq
+2ef push
+2f1 push
+2f3 REX.W movq
+2fa movl
+2ff REX.W movq
+309 REX.W movq
+313 movl
+319 REX.W movq
+320 REX.W movq
+323 shrl
+326 shll
+329 REX.W movq
+32d call
+32f test
+331 jnz
+337 REX.W movq
+33b testb
+33f jnz
+345 REX.W cmpq
+348 jz
+34e REX.W movq
+355 jmp
+35a REX.W movq
+35e REX.W movq
+368 REX.W cmpq
+36c jnz
+372 REX.W movq
+37c push
+37e push
+380 REX.W movq
+387 movl
+38c REX.W movq
+396 REX.W movq
+3a0 movl
+3a6 REX.W movq
+3ad REX.W movq
+3b0 shrl
+3b3 shll
+3b6 REX.W movq
+3ba call
+3bc test
+3be jnz
+3c4 REX.W movq
+3c8 testb
+3cc jnz
+3d2 REX.W cmpq
+3d5 jz
+3db REX.W movq
+3e2 jmp
+3e7 REX.W movq
+3eb REX.W movq
+3f5 REX.W cmpq
+3f9 jnz
+3ff REX.W movq
+409 push
+40b push
+40d REX.W movq
+414 movl
+419 REX.W movq
+423 REX.W movq
+42d movl
+433 REX.W movq
+43a REX.W movq
+43d shrl
+440 shll
+443 REX.W movq
+447 call
+449 test
+44b jnz
+451 REX.W movq
+45b REX.W cmpq
+45e jz
+464 REX.W movq
+46b jmp
+470 REX.W movq
+474 REX.W movq
+47e REX.W cmpq
+482 jnz
+488 REX.W movq
+48c REX.W movq
+490 REX.W movq
+494 REX.W movq
+498 testb
+49d jnz
+4a3 REX.W cmpq
+4a7 jna
+4ad cmpb
+4b3 jnz
+4b9 movzxbl
+4be shrl
+4c2 subl
+4c6 REX.W movq
+4cd movzxbl
+4d2 REX.W shrq
+4d5 REX.W movq
+4df REX.W movq
+4e9 REX.W cmpq
+4ed jnz
+4f3 movl
+4f6 REX.W shlq
+4fa REX.W cmpq
+501 jna
+507 vcvtqsi2sd
+50c REX.W movq
+510 REX.W leaq
+514 REX.W cmpq
+518 jna
+51e REX.W leaq
+522 REX.W movq
+526 REX.W addq
+52a REX.W movq
+531 REX.W movq
+535 vmovsd
+53b REX.W movq
+53e push
+540 push
+543 REX.W movq
+54a push
+54b movl
+550 REX.W movq
+55a movl
+560 REX.W movq
+567 REX.W movq
+56a shrl
+56d shll
+570 REX.W movq
+574 call
+576 REX.W movq
+57a REX.W movq
+57e REX.W movq
+588 REX.W cmpq
+58c jnz
+592 REX.W movq
+596 REX.W movq
+59a movl
+59f movzxbl
+5a4 shrl
+5a8 subl
+5ac REX.W movq
+5b3 movzxbl
+5b8 andl
+5bc REX.W movq
+5bf xorl
+5c1 testl
+5c4 REX.W cmovnzq
+5c8 REX.W shrq
+5cb REX.W cmpq
+5d2 ja
+5d8 cmpl
+5dc jge
+5e2 REX.W movq
+5e9 jmp
+5ee REX.W movq
+5f2 REX.W movq
+5f6 testl
+5f9 jnz
+5ff REX.W cmpq
+603 jna
+609 movzxbl
+60f REX.W cmpq
+613 jna
+619 movzxbl
+61e REX.W cmpq
+622 jna
+628 movzxbl
+62d REX.W cmpq
+631 jna
+637 movzxbl
+63d shll
+640 shll
+644 shll
+648 addl
+64b addl
+64e addl
+651 REX.W cmpq
+655 jna
+65b movzxbl
+661 REX.W cmpq
+665 jna
+66b movzxbl
+670 REX.W cmpq
+674 jna
+67a movzxbl
+67f REX.W cmpq
+683 jna
+689 movzxbl
+68f shll
+692 shll
+696 shll
+69a leal
+69e addl
+6a1 addl
+6a4 cmpl
+6ab jz
+6b1 cmpl
+6b8 jnz
+6be testl
+6c1 jl
+6c7 REX.W movq
+6ca addl
+6ce jo
+6d4 cmpl
+6d7 jl
+6dd REX.W movq
+6e0 addl
+6e4 jo
+6ea REX.W shlq
+6ee push
+6f0 REX.W movq
+6fa push
+6fc push
+6fe push
+701 push
+704 REX.W movq
+708 REX.W movq
+70c REX.W movq
+716 REX.W movq
+71d movl
+722 REX.W movq
+725 REX.W movq
+72f movl
+735 REX.W movq
+73c REX.W movq
+73f shrl
+742 shll
+745 REX.W movq
+749 call
+74b REX.W movq
+74f addl
+753 jo
+759 cmpb
+75e jz
+764 jmp
+769 nop
+772 nop
+77b nop
+780 REX.W movq
+784 REX.W movq
+788 REX.W movq
+78c REX.W movq
+790 addl
+794 jo
+79a REX.W movq
+7a4 REX.W cmpq
+7a8 jnz
+7ae REX.W movq
+7b2 REX.W movq
+7b6 movl
+7b9 movzxbl
+7be shrl
+7c1 subl
+7c4 REX.W movq
+7cb movzxbl
+7d0 andl
+7d3 xorl
+7d6 REX.W movq
+7d9 testl
+7db REX.W cmovnzq
+7df REX.W movq
+7e2 REX.W movq
+7e5 REX.W shrq
+7e8 REX.W cmpq
+7ef ja
+7f5 cmpl
+7f8 jg
+7fe REX.W movq
+802 REX.W movq
+806 testl
+808 jnz
+80e movl
+811 REX.W cmpq
+814 jnc
+81a REX.W movq
+81e REX.W leaq
+822 movzxbl
+826 addl
+829 jo
+82f REX.W cmpq
+832 jnc
+838 REX.W leaq
+83c movzxbl
+841 REX.W movq
+845 addl
+848 jo
+84e REX.W cmpq
+851 jnc
+857 REX.W leaq
+85b movzxbl
+860 addl
+863 jo
+869 REX.W cmpq
+86c jnc
+872 REX.W leaq
+876 movzxbl
+87b shll
+87f shll
+882 shll
+886 addl
+889 addl
+88c addl
+88f REX.W movq
+893 addl
+896 jo
+89c REX.W cmpq
+89f jnc
+8a5 REX.W leaq
+8a9 movzxbl
+8ae REX.W movq
+8b2 addl
+8b6 jo
+8bc REX.W cmpq
+8bf jnc
+8c5 REX.W leaq
+8c9 movzxbl
+8ce REX.W movq
+8d2 addl
+8d5 jo
+8db REX.W cmpq
+8de jnc
+8e4 REX.W leaq
+8e8 movzxbl
+8ed addl
+8f0 jo
+8f6 REX.W cmpq
+8f9 jnc
+8ff REX.W leaq
+903 movzxbl
+908 shll
+90c shll
+910 shll
+914 addl
+917 addl
+91a addl
+91d cmpl
+924 jz
+92a cmpl
+931 jnz
+937 testl
+93a jl
+940 addl
+943 jo
+949 cmpl
+94c jl
+952 REX.W movq
+956 REX.W shlq
+95a REX.W movq
+95e addl
+961 jo
+967 REX.W movq
+96a addl
+96d jo
+973 REX.W shlq
+977 REX.W shlq
+97b push
+97d push
+97e push
+980 push
+983 push
+986 REX.W movq
+98a REX.W movq
+991 movl
+996 REX.W movq
+9a0 REX.W movq
+9aa movl
+9b0 REX.W movq
+9b7 REX.W movq
+9ba shrl
+9bd shll
+9c0 REX.W movq
+9c4 call
+9c6 REX.W movq
+9ca addl
+9ce jo
+9d4 REX.W movq
+9d8 addl
+9dc jo
+9e2 addl
+9e6 jo
+9ec cmpb
+9f1 jz
+9f7 jmp
+9fc REX.W movq
+a03 jmp
+a08 REX.W movq
+a0f jmp
+a14 REX.W movq
+a18 REX.W shlq
+a1c movl
+a20 testl
+a23 jnz
+a29 REX.W movq
+a30 jmp
+a35 REX.W movq
+a39 testb
+a3d jz
+a43 REX.W movq
+a4d REX.W cmpq
+a51 jnz
+a57 REX.W movq
+a5b REX.W movq
+a5f xorl
+a61 testb
+a66 REX.W cmovnzq
+a6a REX.W movq
+a6e REX.W shrq
+a71 movl
+a74 REX.W shlq
+a78 REX.W movq
+a7c REX.W movq
+a80 REX.W cmpq
+a87 jna
+a8d vcvtqsi2sd
+a92 REX.W movq
+a96 REX.W leaq
+a9a REX.W cmpq
+a9e jna
+aa4 REX.W leaq
+aa8 REX.W movq
+aac REX.W addq
+ab0 REX.W movq
+ab7 REX.W movq
+abb vmovsd
+ac1 push
+ac3 push
+ac5 REX.W movq
+acc push
+acd REX.W movq
+ad1 movl
+ad6 REX.W movq
+ae0 REX.W movq
+aea movl
+af0 REX.W movq
+af7 REX.W movq
+afa shrl
+afd shll
+b00 REX.W movq
+b04 call
+b06 push
+b09 push
+b0c REX.W movq
+b13 push
+b14 REX.W movq
+b18 movl
+b1d REX.W movq
+b27 REX.W movq
+b31 movl
+b37 REX.W movq
+b3e REX.W movq
+b41 shrl
+b44 shll
+b47 REX.W movq
+b4b call
+b4d REX.W movq
+b51 REX.W movq
+b55 testb
+b59 jnz
+b5f REX.W movq
+b63 testb
+b67 jnz
+b6d REX.W cmpq
+b70 jl
+b76 REX.W movq
+b7e jmp
+b83 REX.W movq
+b86 REX.W sarq
+b8a movl
+b8d REX.W movq
+b90 REX.W sarq
+b94 movl
+b97 subl
+b9a jo
+ba0 REX.W movq
+ba4 REX.W movq
+bae REX.W movq
+bb2 REX.W cmpq
+bb7 jnz
+bbd push
+bbf REX.W movq
+bc9 push
+bcb REX.W movq
+bd5 push
+bd7 REX.W movq
+bde push
+bdf REX.W movq
+be9 movl
+bee REX.W movq
+bf8 call
+bfd REX.W movq
+c01 REX.W movq
+c0b REX.W movq
+c0f REX.W cmpq
+c13 jnz
+c19 REX.W movq
+c1d REX.W movq
+c21 xorl
+c24 testb
+c29 REX.W cmovnzq
+c2d REX.W cmpq
+c34 ja
+c3a movl
+c3d REX.W movq
+c41 REX.W sarq
+c45 movl
+c48 addl
+c4b jo
+c51 REX.W movq
+c55 REX.W shlq
+c59 REX.W movq
+c5c REX.W shlq
+c60 REX.W movq
+c64 REX.W movq
+c6e REX.W movq
+c78 REX.W movq
+c7c REX.W movq
+c7f REX.W movq
+c89 call
+c8e jmp
+c93 REX.W movq
+c9a jmp
+c9f REX.W movq
+ca6 jmp
+cab REX.W movq
+cb2 jmp
+cb7 REX.W movq
+cbe jmp
+cc3 REX.W movq
+cca jmp
+ccf REX.W movq
+cd9 push
+cdb REX.W movq
+ce5 REX.W movq
+cef movl
+cf4 call
+cf9 jmp
+cfe testl
+d05 jnz
+d0b jmp
+d0d vmovsd
+d12 vxorpd
+d16 vucomisd
+d1a jnz
+d20 jmp
+d22 REX.W testq
+d25 jz
+d27 jmp
+d2c movl
+d31 vmovsd
+d36 call
+d3b REX.W leaq
+d3f vmovsd
+d44 REX.W movq
+d48 REX.W movq
+d52 REX.W movq
+d59 REX.W movq
+d63 jmp
+d68 xorl
+d6a REX.W movq
+d74 REX.W movq
+d7e call
+d83 jmp
+d88 REX.W movq
+d8c REX.W movq
+d90 REX.W movq
+d97 xorl
+d99 REX.W movq
+da3 call
+da8 REX.W movq
+dac REX.W movq
+db0 jmp
+db5 movl
+dba vmovsd
+dbf call
+dc4 REX.W leaq
+dc8 REX.W movq
+dcc xorl
+dce REX.W movq
+dd8 movl
+ddc REX.W movq
+de0 vmovsd
+de5 REX.W movq
+de9 jmp
+dee nop
+def call
+df3 call
+df7 call
+dfb call
+dff call
+e03 call
+e07 call
+e0b call
+e0f call
+e13 call
+e17 call
+e1b call
+e1f call
+e23 call
+e27 call
+e2b call
+e2f call
+e33 call
+e37 call
+e3b call
+e3f call
+e43 call
+e47 call
+e4b call
+e4f call
+e53 call
+e57 call
+e5b call
+e5f call
+e63 call
+e67 call
+e6b call
+e6f call
+e73 call
+e77 call
+e7b call
+e7f call
+e83 call
+e87 call
+e8b call
+e8f call
+e93 call
+e97 call
+e9b call
+e9f call
+ea3 call
+ea7 call
+eab call
+eaf call
+eb3 call
+eb7 call
+ebb call
+ebf call
+ec3 call
+ec7 call
+ecb call
+ecf call
+ed3 call
+ed7 call
+edb call
+edf call
+ee3 call
+ee7 call
+eeb call
+eef call
+ef3 call
+ef7 call
+efb call
+eff call
+f03 call
+f07 call
+f0b call
+f0f call
+f13 call
+f17 call
+f1b call
+f1f call
+f23 call
+f27 call
+f2b call
+f2f call
+f33 call
+f37 call
+f3b call
+f3f call
+f43 call
+f47 call
+f4b call
+f4f nop

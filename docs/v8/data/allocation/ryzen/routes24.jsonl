@@ -1,0 +1,10 @@
+{"scene":"allRows","choices":[23,0,0],"skips":[23,23,23],"patches":0}
+{"scene":"topOnly","choices":[0,23,0],"skips":[0,0,0],"patches":23}
+{"scene":"after9","choices":[23,0,0],"skips":[23,23,23],"patches":0}
+{"scene":"after14","choices":[0,0,23],"skips":[0,0,23],"patches":0}
+{"scene":"after36","choices":[0,23,0],"skips":[0,0,0],"patches":23}
+{"scene":"banner","choices":[0,23,0],"skips":[0,0,0],"patches":23}
+{"scene":"center","choices":[0,13,10],"skips":[0,0,0],"patches":23}
+{"scene":"low","choices":[0,0,23],"skips":[0,0,23],"patches":0}
+{"scene":"split","choices":[0,23,0],"skips":[23,0,0],"patches":0}
+{"scene":"bottom","choices":[0,23,0],"skips":[0,0,0],"patches":23}
