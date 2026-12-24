@@ -1,10 +1,16 @@
 # Linux Chrome sandbox launch study
 
-[Issue 28](https://github.com/sanohiro/casty/issues/28) asks how Linux launch identity affects Chrome sandbox compatibility. With the Linux `--no-sandbox` argument removed, ordinary logins completed all 36 local probes, including 12 from a root-owned bcon service after login. All 12 direct root attempts stopped before CDP. One WSL2 window test timed out intermittently in the modified copy. These observations leave compatibility on namespace-restricted hosts open.
+[Issue 28](https://github.com/sanohiro/casty/issues/28) asks how Linux launch identity affects Chrome sandbox compatibility. With the Linux `--no-sandbox` argument removed, ordinary logins on the tested x64 systems completed all 36 local probes, including 12 from a root-owned bcon service after login. All 12 direct root attempts stopped before CDP. One WSL2 window test timed out intermittently in the modified copy. The [ARM64 follow-up](linux-sandbox-arm64.md) found startup failures for ordinary users on Ubuntu under Parallels (including a bcon login) and in Docker. Both systems ran the current launcher successfully.
+
+## Recommendation
+
+Keep the current launch arguments pending a compatibility decision. This leaves Chrome’s Linux sandbox disabled even on systems where it works. Browser updates do not replace process isolation. An unconditional switch or a root-only exception would break working installations. A future automatic policy would need to distinguish confirmed sandbox unavailability from unrelated crashes, surface any loss of isolation, and respect the lifetime of the shared browser. Recheck the intermittent WSL2 activation timeout before rollout.
+
+## x64 results
 
 ## Design and environment
 
-At `ccccdbbc56936086112d9a89180b92ffad161e12`, A is the unmodified launcher. In an independent B copy I removed only `'--no-sandbox', ` from the Linux argument push in `lib/chrome.js`. Both retained `--disable-dev-shm-usage`, Node 24.1.0 and ws 8.23.4. Each probe used a new Node process and temporary Chrome profile. Only this report is part of the PR.
+At `ccccdbbc56936086112d9a89180b92ffad161e12`, A is the unmodified launcher. In an independent B copy I removed only `'--no-sandbox', ` from the Linux argument push in `lib/chrome.js`. Both retained `--disable-dev-shm-usage`, Node 24.1.0 and ws 8.23.4. Each probe used a new Node process and temporary Chrome profile. The PR contains documentation only.
 
 - Ryzen 9 5950X, x86-64, WSL2 Linux 6.18.58.1-microsoft-standard-WSL2. UID 1000 could run `unshare -Ur true`. The user namespace limit was 418438. The unprivileged user namespace clone sysctl was absent.
 - Debian 13 QEMU/KVM guest, Linux 6.12.121+deb13-amd64, four vCPUs and 4 GiB RAM. User namespace limit 15515, `kernel.unprivileged_userns_clone=1`. Both SSH and bcon logins passed the same unshare check. Root probes used local data only inside this disposable guest with restricted networking.
