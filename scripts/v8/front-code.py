@@ -1,4 +1,4 @@
-"""Capture only the cell counter compiled inside a real comparison Worker."""
+"""Capture one function compiled inside a real comparison Worker."""
 import json
 import os
 from pathlib import Path
@@ -9,16 +9,19 @@ import sys
 lab=Path(sys.argv[1]).resolve()
 version=subprocess.check_output(['node','-p','process.versions.node.split(".")[0]'],text=True).strip()
 x64=subprocess.check_output(['node','-p','process.arch'],text=True).strip()=='x64'
-out=lab/f'code{version}'
+focus=os.getenv('FRONT_FUNCTION')
+assert focus in (None,'input','nearby')
+out=lab/(f'code{version}' if not focus else f'code{version}-{focus}')
 out.mkdir()
 variants=['tight','byte'] if len(sys.argv)==2 else sys.argv[2:]
 for variant in variants:
     target='lowerBound' if variant in ('step','word','wide','refine','density','evalDensity') else 'exceedsQuarter'
+    target=focus or target
     for tier,flags in [('normal',[]),('early',['--no-maglev','--no-concurrent-recompilation',
                                               '--invocation-count-for-turbofan=100'])]:
         log=subprocess.check_output(['node',*flags,'--trace-opt','--trace-deopt','--print-opt-code',
             '--print-opt-code-filter='+target,'scripts/v8/front-worker.mjs',lab/'test',lab/variant],
-            text=True,env=dict(os.environ,SCENES='pan,allRows,topOnly'))
+            text=True,env=dict(os.environ,SCENES='allRows,after9,topOnly,after14,after36' if focus else 'pan,allRows,topOnly'))
         blocks=[]
         for obj in log.split('--- Optimized code ---')[1:]:
             if not re.search(r'^name = '+target+r'$',obj,re.M):
