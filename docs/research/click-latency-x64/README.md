@@ -19,9 +19,23 @@ Run `--fine --patch --reps 20` once per process in orders ABDC, BCAD, CDBA, DACB
 
 Retain the RGB value of the pixel that satisfied the original red/blue threshold. Check each timed sample against the exact expected color, alternating ff2200 and 0088ff. This checks one location and the order of changes. It cannot detect every wrong pixel, incorrect event targeting or extra events. P95 uses the nearest rank, e.g. the 19th sorted observation out of 20. A run is the independent unit for comparing variants. Clicks within a run share process and scheduling state.
 
-## First round
+## Primary results
 
-The first 20 timed clicks per variant returned the expected pixel every time. A, B, C and D gave median / P95 of 19.50 / 21.3, 18.60 / 19.6, 19.15 / 19.8 and 18.65 / 20.0 ms respectively. This single round cannot establish the size of either effect.
+A bypass of the picker check saved about 0.9 ms with the original press handling. Releasing the queue immediately after submitting the press had little effect. Even the fastest condition had a higher pooled median than TWeb. All 320 timed casty clicks and 40 timed TWeb clicks matched the exact expected RGB at the sample point. The first TWeb process failed to show the initial blue marker within 28 seconds. A fresh display after round four supplied its replacement, labeled r1 in the data.
+
+The [individual samples](samples.csv) include times and RGB values. Each cell shows median / P95 in milliseconds. The last column recomputes both over all clicks, keeping the first timed click and all outliers. TWeb is a reference with half as many valid runs and no balanced position in the four-way design.
+
+| Variant | Round 1 | Round 2 | Round 3 | Round 4 | Pooled |
+|---|---:|---:|---:|---:|---:|
+| A original | 19.50 / 21.3 | 19.70 / 20.1 | 19.45 / 20.0 | 19.45 / 19.8 | 19.50 / 21.3 |
+| B skip picker check | 18.60 / 19.6 | 18.80 / 19.6 | 18.60 / 20.4 | 18.50 / 19.2 | 18.60 / 20.4 |
+| C overlap press and release | 19.15 / 19.8 | 19.40 / 19.7 | 19.90 / 20.7 | 19.25 / 19.9 | 19.40 / 20.7 |
+| D both | 18.65 / 20.0 | 18.80 / 19.4 | 18.65 / 19.6 | 19.00 / 19.6 | 18.80 / 20.0 |
+| T reference | 17.30 / 17.6 (retry) | — | 18.20 / 18.7 | — | 17.40 / 18.6 |
+
+Within each round, subtract the original median from the experimental median. B saved 0.90, 0.90, 0.85 and 0.95 ms. C saved 0.35, 0.30, −0.45 and 0.20 ms. Averaging the two picker contrasts (B−A and D−C) across rounds gives −0.775 ms. The corresponding press contrasts (C−A and D−B) average +0.025 ms. The interaction D−B−C+A ranged from −0.40 to +0.70 ms. These are descriptive contrasts. Four rounds and 1 ms polling give little support for a sub-millisecond interaction.
+
+An important exception is the first measured click after the two warmups. A took 26.6, 25.3, 26.5 and 31.0 ms. B took 33.5, 32.7, 32.6 and 32.5 ms. Removing those four observations leaves both pooled medians unchanged. A faster typical click does not guarantee a faster first transition. Investigate when placement reuse first becomes available before drawing conclusions about the tail.
 
 ## Reproduction
 
