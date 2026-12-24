@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as tmp:
         '--allocation': 'base evalDensity poolSeed',
         '--evaluation': 'base evalBulk evalDensity evalLate',
         '--eval-cost': 'base evalLazy evalProbe evalDensity',
-        '--eval-crops': 'base adaptiveCrops fourCrops',
+        '--eval-crops': 'base localMatch' if os.getenv('LOCAL_ENCODE') else 'base adaptiveCrops fourCrops',
         '--retention': 'base fourCrops combinedCrops',
         '--adaptive-crops': 'base adaptiveCrops',
         '--cycle-crops': 'base reuseCrop two',
@@ -198,6 +198,12 @@ with tempfile.TemporaryDirectory() as tmp:
             assert '--shm' in options and '--lockstep' in options and rounds == 1
             edit(work/'lib/mac-shm.js', ('function write(name, bytes) {',
                 'function write(name, bytes) { (globalThis.capture ??= new Map()).set(name, Buffer.from(bytes));'))
+        if variant=='localMatch':
+            # The prepared Worker is identical to the isolated timing candidate.
+            source=pathlib.Path(os.environ['LOCAL_ENCODE'])/'match/lib'
+            for module in ('png-patch.js','local-encode.mjs'):
+                (work/'lib'/module).write_bytes((source/module).read_bytes())
+            patches[variant]=[]
         if variant in ('adaptiveCrops','fourCrops','combinedCrops'):
             patches[variant] = []
             for module in ('kitty.js', 'png-patch.js'):

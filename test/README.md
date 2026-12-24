@@ -401,6 +401,32 @@ compares 46 pairs after eight warm-ups. The rare case sends an explicit
 seed every 23 updates. A skipped comparison can still cache the current
 compressed candidate, so an explicit seed count is not a stream count.
 
+### Local comparison and crop encoding
+
+[Results](../docs/v8/local-cost.ja.md). Use the fixtures, Node binaries and
+lab from the Up study below. Start with a new output directory. Run
+the isolated trials from 8e767c3. The paced replay also needs the
+local-replay script and matching live.py on this branch.
+
+```bash
+mkdir "$out/local"
+python3 -B scripts/v8/local-encode.py "$lab"
+for binary in "$NODE24" "$NODE26"; do
+  export PATH="$(dirname "$binary"):$PATH"
+  v=$(node -p 'process.versions.node.split(".")[0]')
+  bash scripts/v8/local-cost.sh "$lab" "$out/local"
+  bash scripts/v8/encode-run.sh "$lab" "$out/local"
+  node scripts/v8/encode-check.mjs "$lab" > "$out/local/check$v.jsonl"
+  bash scripts/v8/local-replay.sh "$lab" "$out/local"
+done
+python3 -B scripts/v8/local-report.py "$out/local"
+python3 -B scripts/v8/evaluation-report.py "$out/local"/replay{24,26}.jsonl
+```
+
+The offline copy is in docs/v8/data/allocation/m1/local. Profile runs
+retain a reference for 23 pairs. Local and encode timing processes send
+an explicit reference per pair. Do not compare their absolute times.
+
 ### Prove changes in Up-filtered PNGs
 
 [Results](../docs/v8/up-proof.ja.md). Start from the lab prepared for

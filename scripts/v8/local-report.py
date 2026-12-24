@@ -39,3 +39,15 @@ for v in (24,26):
         assert len(checks)==22
         for r in checks:
             if 'period' in r or any(r['changed']): print(v,r)
+    if (root/f'replay{v}.jsonl').exists():
+        sync=read('check-local')
+        assert len(sync)==2 and all(len(r)==6 and all(len(s['ready'])==s['outputs']==24 for s in list(r.values())[2:]) for r in sync)
+        runs=read('replay')
+        assert len(runs)==8
+        for scene in list(runs[0])[2:]:
+            groups=[[r[scene] for r in runs if r['variant']==name] for name in ('base','localMatch')]
+            assert all(len(g)==4 for g in groups)
+            assert all(s['outputs']==len(s['ready']) for g in groups for s in g)
+            cpu=[[s['cpuMs']+s['decodeMs'] for s in g] for g in groups]
+            print(v,scene,'total CPU',[round(median(a),2) for a in cpu],
+                  'wins',sum(b<a for a,b in zip(*cpu)),'outputs',[[s['outputs'] for s in g] for g in groups])

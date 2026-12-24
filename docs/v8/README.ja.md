@@ -1,6 +1,6 @@
 # 3 × 24 のカーソルを動かすために、なぜ 960 × 540 の PNG を展開するのか
 
-[Up フィルターの面積判定](up-proof.ja.md) · [途中展開のメモリと圧縮データの照合](allocation.ja.md) · [M1の追試結果とIntelへの一括依頼](evaluation.ja.md) · [次の8件の研究計画と引き継ぎ](next.ja.md) · [実験設計と検証条件](design.ja.md)
+[局所更新と再圧縮](local-cost.ja.md) · [Up フィルターの面積判定](up-proof.ja.md) · [途中展開のメモリと圧縮データの照合](allocation.ja.md) · [M1の追試結果とIntelへの一括依頼](evaluation.ja.md) · [次の8件の研究計画と引き継ぎ](next.ja.md) · [実験設計と検証条件](design.ja.md)
 
 [English](README.md) · [追試手順](../../test/README.md#replaying-the-v8-experiments) · [受信側まで含めた測定](receiver.ja.md) · [対話式の比較表](explorer.html) · [V8が生成したARM64命令を読む](arm64.ja.md)
 
