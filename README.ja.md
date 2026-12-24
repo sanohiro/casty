@@ -174,7 +174,7 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 | コマンド | 操作 |
 |---|---|
-| `/bookmark` | 現在の Web ページやファイルをタイトル付きで登録。登録済みの URL はスキップ。 |
+| `/bookmark` ![NEW][new] | 現在のページやファイルをタイトル付きで登録。重複 URL はスキップ |
 | `/b` | [ブックマーク](#ブックマーク)を開く |
 | `/b 検索語` | 名前か URL に検索語を含む最初のブックマークを開く |
 | `/stop` | 読み込みを中止 |
@@ -265,7 +265,9 @@ Mac の **Alt** は **Option** です。[Option の設定と SSH](#mac-の-optio
 
 ### ブックマーク
 
-アドレスバーに `/bookmark` と入力すると、現在のページを登録できます。`/b` または `casty://bookmarks` で一覧を開くと、編集や別の URL の追加もできます。保存先は `~/.casty/bookmarks.json` です。
+![NEW][new] **Alt+L** → `/bookmark` → **Enter** で現在のページを登録します。
+
+`/b` または `casty://bookmarks` で一覧を開いて編集できます。保存先は `~/.casty/bookmarks.json` です。
 
 <p><img src="docs/screenshot-bookmarks.png" alt="検索欄、保存したリンク、編集・削除ボタンが並ぶブックマーク画面" width="620"></p>
 

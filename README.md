@@ -174,7 +174,7 @@ Right-click the address bar for Back, Forward, Reload and Home.
 
 | Command | Action |
 |---|---|
-| `/bookmark` | Bookmark the current web page or file using its title. An existing URL is skipped. |
+| `/bookmark` ![NEW][new] | Bookmark the current page or file by title. Duplicate URLs are skipped. |
 | `/b` | Open [bookmarks](#bookmarks) |
 | `/b query` | Open the first bookmark whose name or URL contains the query |
 | `/stop` | Stop loading the page |
@@ -265,7 +265,9 @@ When a site asks for a file, type or paste its path in the address bar, or drop 
 
 ### Bookmarks
 
-Enter `/bookmark` in the address bar to save the current page. Open `/b` or `casty://bookmarks` to manage bookmarks or add another URL. Bookmarks are stored in `~/.casty/bookmarks.json`.
+![NEW][new] Press **Alt+L**, type `/bookmark` and press **Enter** to bookmark the current page.
+
+Use `/b` or `casty://bookmarks` to manage bookmarks stored in `~/.casty/bookmarks.json`.
 
 <p><img src="docs/screenshot-bookmarks.png" alt="Bookmarks page with a search field, saved links, and Edit and Delete buttons" width="620"></p>
 
