@@ -1,0 +1,3 @@
+{"mode":"streak","round":1,"scene":"same","frames":60,"eligible":60,"same":59,"hits":58,"cpu":{"user":103080,"system":32225},"elapsed":1135.5997080000002,"copies":1,"reuses":54}
+{"mode":"streak","round":1,"scene":"burst","frames":60,"eligible":60,"same":48,"hits":36,"cpu":{"user":145025,"system":30163},"elapsed":1138.6670840000002,"copies":0,"reuses":0}
+{"mode":"streak","round":1,"scene":"moving","frames":60,"eligible":60,"same":0,"hits":0,"cpu":{"user":108419,"system":28247},"elapsed":1123.822334,"copies":0,"reuses":0}

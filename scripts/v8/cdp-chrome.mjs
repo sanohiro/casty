@@ -24,11 +24,18 @@ for(const scene of (round==='0'?['idle','same','burst','switch','moving']:['same
       document.body.append(canvas); const ctx=canvas.getContext('2d');
       const image=new Image(); image.src='data:image/png;base64,${src}';
       image.decode().then(()=>ctx.drawImage(image,0,0))`);
+    let copies=0,reuses=0,lastBuffer;
     let capture=false,prior,runLength=0,frames=0,eligible=0,same=0,hits=0;
     client.on('Page.screencastFrame',({sessionId,data})=>{
       client.send('Page.screencastFrameAck',{sessionId}).catch(()=>{});
       if(!capture) return;
       frames++;
+      if(process.env.CDP_COUNT){
+        const bytes=client._streak?.bytes;
+        if(bytes && bytes!==lastBuffer) copies++;
+        if(bytes && bytes===lastBuffer) reuses++;
+        lastBuffer=bytes;
+      }
       if(data.length<262144 || data.length>2097152){prior=null;runLength=0;return;}
       eligible++;
       if(prior===data){same++;if(runLength>=2)hits++;runLength++;}
@@ -55,7 +62,7 @@ for(const scene of (round==='0'?['idle','same','burst','switch','moving']:['same
     capture=false;
     const cpu=process.cpuUsage(usage),elapsed=performance.now()-start;
     await client.send('Page.stopScreencast');
-    console.log(JSON.stringify({mode,round:+round,scene,frames,eligible,same,hits,cpu,elapsed}));
+    console.log(JSON.stringify({mode,round:+round,scene,frames,eligible,same,hits,cpu,elapsed,...(process.env.CDP_COUNT?{copies,reuses}:{})}));
   }finally{
     const exit=browser.proc.exitCode===null?once(browser.proc,'exit'):null;
     await client?.send('Browser.close').catch(()=>{});

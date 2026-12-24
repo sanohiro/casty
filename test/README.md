@@ -401,6 +401,52 @@ compares 46 pairs after eight warm-ups. The rare case sends an explicit
 seed every 23 updates. A skipped comparison can still cache the current
 compressed candidate, so an explicit seed count is not a stream count.
 
+### CDP loopback and canvas redraws
+
+[Results](../docs/v8/cdp-receive.ja.md). Use the Chrome and Node
+setup for the allocation studies. The lab below is a new disposable
+directory. Point the film link at the original corpus. The generators
+copy lib and link the repository's installed dependencies. No extra
+packages or external hosts are needed.
+
+```bash
+socketlab=$(mktemp -d)
+mkdir "$socketlab/normal" "$out/socket"
+ln -s "$lab/corpus/normal/film" "$socketlab/normal/film"
+python3 -B scripts/v8/cdp-build.py "$socketlab"
+"$NODE24" scripts/v8/cdp-chrome.mjs "$socketlab" > "$out/socket/chrome.jsonl"
+for binary in "$NODE24" "$NODE26";do
+  export PATH="$(dirname "$binary"):$PATH"
+  v=$(node -p 'process.versions.node.split(".")[0]')
+  bash scripts/v8/cdp-run.sh "$socketlab" "$out/socket"
+  bash scripts/v8/cdp-sample.sh "$socketlab" "$out/socket"
+  bash scripts/v8/cdp-paced.sh "$socketlab" "$out/socket"
+  bash scripts/v8/cdp-streak.sh "$socketlab" "$out/socket"
+  CDP_COUNT=1 node scripts/v8/cdp-chrome.mjs "$socketlab" streak 1 > "$out/socket/count$v.jsonl"
+  node scripts/v8/cdp-lifetime.mjs "$socketlab" > "$out/socket/lifetime$v.json"
+done
+PATH="$(dirname "$NODE26"):$PATH" bash scripts/v8/cdp-order.sh "$socketlab" "$out/socket"
+python3 -B scripts/v8/cdp-report.py "$out/socket"
+
+# Cross-machine control after generating window2 in the local crop trial.
+peer=$(mktemp -d)
+mkdir "$peer/normal" "$out/socket/peer"
+ln -s "$lab/test/window2" "$peer/normal/film"
+python3 -B scripts/v8/cdp-build.py "$peer"
+for binary in "$NODE24" "$NODE26";do
+  PATH="$(dirname "$binary"):$PATH" bash scripts/v8/cdp-sample.sh "$peer" "$out/socket/peer"
+done
+python3 -B scripts/v8/cdp-report.py "$out/socket/peer"
+```
+
+The offline results live under docs/v8/data/allocation/m1/socket.
+Loopback CPU covers the process running CDPClient and excludes the
+WebSocket server. Wall time includes both. Socket profiles are sampled
+self-hit totals grouped by function name. In the Chrome trial a single
+page is redrawn for 60 animation ticks after warm-up. Compare per-frame
+CPU and event counts. The listener checks for exact repeats and sends
+CDP acknowledgements. No terminal or PNG worker participates.
+
 ### Local comparison and crop encoding
 
 [Results](../docs/v8/local-cost.ja.md). Use the fixtures, Node binaries and

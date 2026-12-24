@@ -1,0 +1,5 @@
+{"scene":"idle","frames":0,"eligible":0,"same":0,"hits":0}
+{"scene":"same","frames":60,"eligible":60,"same":59,"hits":58}
+{"scene":"burst","frames":60,"eligible":60,"same":48,"hits":36}
+{"scene":"switch","frames":60,"eligible":60,"same":29,"hits":28}
+{"scene":"moving","frames":60,"eligible":60,"same":0,"hits":0}

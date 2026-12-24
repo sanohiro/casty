@@ -36,3 +36,13 @@ if not (dest/'node_modules').exists():
 shutil.copy('lib/trace.js',dest/'lib')
 source=Path('lib/cdp.js').read_text().replace(old,"msg.params.data = payload(root,data,start,end);")
 (dest/'lib/cdp.js').write_text(source+'\n'+Path('scripts/v8/cdp-sample.mjs').read_text())
+dest=root/'streak'
+shutil.copytree('lib',dest/'lib',dirs_exist_ok=True)
+(dest/'package.json').write_text('{"type":"module"}')
+if not (dest/'node_modules').exists():
+    (dest/'node_modules').symlink_to(Path('node_modules').resolve())
+source=Path('lib/cdp.js').read_text().replace(old,"msg.params.data = msg.sessionId ? data.toString('latin1',start,end) : payload(root,data,start,end);")
+source=source.replace("    this._ws.on('close', () => {","""    this._ws.on('close', () => {
+      if(this._streak?.timer) clearTimeout(this._streak.timer);
+      this._streak=null;""")
+(dest/'lib/cdp.js').write_text(source+'\n'+Path('scripts/v8/cdp-streak.mjs').read_text())
