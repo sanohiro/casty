@@ -6,6 +6,8 @@ This experiment uses synthetic local pages only. The shortcuts in the temporary 
 
 See also the [early synchronized output trial](sync.md), which keeps both input checks intact.
 
+The [button timing study](phase.md) compares the unchanged product with TWeb and isolates text selection during warmup.
+
 ## Question
 
 How much of the gap to TWeb can be explained by checking for a native picker before mouse down and waiting for Chrome to acknowledge mouse down before sending mouse up? In the [original harness](../../../scripts/e2e/compare.py) both button edges are flushed together. A user can hold a button long enough for both operations to finish before release.
