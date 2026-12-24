@@ -27,3 +27,28 @@ for path in sorted(root.glob('report*/replay*.jsonl')):
             delta=[100*(metric(y)/metric(x)-1) for x,y in zip(*groups)]
             print(round(median(delta),1),sum(v<0 for v in delta),end=' ')
         print()
+for trial in ('kernel','prefix'):
+    for v in (24,26):
+        folder=root/trial
+        files=[folder/f'{mode}{v}.jsonl' for mode in ('base','four','packed')]
+        if not all(f.exists() for f in files):continue
+        records=list(map(rows,files))
+        for width in sorted({r.get('width',0) for r in records[0]}):
+            groups=[[r for r in rs if r.get('width',0)==width] for rs in records]
+            assert all(len(g)==6 for g in groups)
+            assert len({(r.get('counts'),r.get('sink')) for g in groups for r in g})==1
+            for label,measure in [('cpu',lambda r:sum(r['cpu'].values())/1000),('wall',lambda r:r['wall'])]:
+                a,b,c=([measure(r) for r in g] for g in groups)
+                print(trial,v,width,label,round(median(a),2),
+                      [(round(median(100*(y/x-1) for x,y in zip(a,g)),1),sum(y<x for x,y in zip(a,g))) for g in (b,c)])
+for period in (1,5):
+    for v in (24,26):
+        folder=root/f'bands{period}'
+        paths=[folder/f'{m}{v}.jsonl' for m in ('base','four')]
+        if not all(p.exists() for p in paths):continue
+        groups=list(map(rows,paths))
+        assert all(len(g)==6 and all(r['counts']==240 for r in g) for g in groups)
+        for label,measure in [('cpu',lambda r:sum(r['cpu'].values())/1000),('wall',lambda r:r['wall'])]:
+            a,b=([measure(r) for r in g] for g in groups)
+            print('bands',period,v,label,round(median(a),2),round(median(b),2),
+                  round(median(100*(y/x-1) for x,y in zip(a,b)),1),sum(y<x for x,y in zip(a,b)))

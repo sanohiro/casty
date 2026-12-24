@@ -39,11 +39,12 @@ for(const [site,url] of Object.entries(pages)){
     // Diagnostic intervention only. Hiding scrollbars can affect layout.
     const geometry=async()=> (await send('Runtime.evaluate',{returnByValue:true,
       expression:'[innerWidth,document.documentElement.clientWidth,document.documentElement.scrollHeight]'})).result.value;
-    const before=await geometry();
+    const probe=process.env.FIELD_PROBE!=='0';
+    const before=probe?await geometry():undefined;
     const hidden=process.env.FIELD_HIDE==='1';
     if(hidden)await send('Emulation.setScrollbarsHidden',{hidden:true});
-    await wait(100);
-    const after=await geometry();
+    if(probe)await wait(100);
+    const after=probe?await geometry():undefined;
     let phase='idle';
     const frames=[];
     client.on('Page.screencastFrame',({sessionId,data,metadata:m})=>{
