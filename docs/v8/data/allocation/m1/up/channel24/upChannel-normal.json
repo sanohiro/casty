@@ -1,0 +1,39 @@
+{
+  "blocks": [
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 1804,
+      "loads": 13
+    },
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 1896,
+      "loads": 13
+    },
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 2232,
+      "loads": 13
+    }
+  ],
+  "events": [
+    "[marking <address> <JSFunction upBound (sfi = <address>)> for optimization to MAGLEV, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction upBound (sfi = <address>)> (target MAGLEV) OSR, mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction upBound (sfi = <address>)> (target MAGLEV) OSR",
+    "[compiling method <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS) OSR, mode: ConcurrencyMode::kConcurrent]",
+    "[marking dependent code <address> <Code MAGLEV> (<address> <SharedFunctionInfo upBound>) (opt id 14) for deoptimization, reason: dependent property cell changed]",
+    "[aborted optimizing <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS) OSR because: Bailed out due to dependency change",
+    "[marking <address> <JSFunction upBound (sfi = <address>)> for optimization to MAGLEV, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction upBound (sfi = <address>)> (target MAGLEV) OSR, mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction upBound (sfi = <address>)> (target MAGLEV) OSR",
+    "[compiling method <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS) OSR, mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS) OSR",
+    "[completed optimizing <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS) OSR]",
+    "[compiling method <address> <JSFunction upBound (sfi = <address>)> (target MAGLEV), mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction upBound (sfi = <address>)> (target MAGLEV)",
+    "[marking <address> <JSFunction upBound (sfi = <address>)> for optimization to TURBOFAN_JS, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS), mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS)",
+    "[completed optimizing <address> <JSFunction upBound (sfi = <address>)> (target TURBOFAN_JS)]"
+  ]
+}

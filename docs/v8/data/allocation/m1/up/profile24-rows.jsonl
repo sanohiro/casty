@@ -1,0 +1,3 @@
+{"scene":"quarter2","count":69,"samples":1934,"other":64,"idle":61,"compare":177,"deflate":1336,"inflate":296,"batch":24,"rounds":3}
+{"scene":"wide2","count":0,"samples":653,"other":121,"idle":505,"compare":27,"batch":24,"rounds":3}
+{"scene":"wideLight2","count":0,"samples":453,"other":120,"idle":283,"compare":50,"batch":24,"rounds":3}

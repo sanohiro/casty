@@ -1,0 +1,14 @@
+{"scene":"ad0","patches":23,"stops":[0,0,0,0],"lengths":[0,0,0,0]}
+{"scene":"ad2","patches":23,"stops":[0,0,0,0],"lengths":[0,0,0,0]}
+{"scene":"window0","patches":23,"stops":[0,0,0,0],"lengths":[0,0,0,0]}
+{"scene":"window2","patches":23,"stops":[0,0,0,0],"lengths":[0,0,0,0]}
+{"scene":"quarter0","patches":23,"stops":[0,0,0,0],"lengths":[0,0,0,0]}
+{"scene":"quarter2","patches":23,"stops":[0,0,0,0],"lengths":[0,0,0,0]}
+{"scene":"edges0","patches":23,"stops":[0,0,0,0],"lengths":[0,0,0,0]}
+{"scene":"edges2","patches":23,"stops":[0,0,0,0],"lengths":[0,0,0,0]}
+{"scene":"footer0","patches":23,"stops":[0,0,0,0],"lengths":[0,0,0,0]}
+{"scene":"footer2","patches":23,"stops":[0,0,0,0],"lengths":[0,0,0,0]}
+{"scene":"wide0","patches":0,"stops":[23,23,23,23],"lengths":[55479349,55479349,55479349,55479349]}
+{"scene":"wide2","patches":0,"stops":[0,23,23,23],"lengths":[0,76400651,76400651,55533111]}
+{"scene":"wideLight0","patches":0,"stops":[23,23,23,23],"lengths":[64654972,64654972,64654972,64654972]}
+{"scene":"wideLight2","patches":0,"stops":[0,23,23,23],"lengths":[0,79565612,79565612,64770604]}

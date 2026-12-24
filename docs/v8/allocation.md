@@ -46,3 +46,16 @@ The variants run in temporary Workers. No product changes.
   crop sizes. Geometry and pixels matched. The build reporting system
   zlib decoded faster but encoded a fixed band more slowly. Other
   build differences prevent attribution to a single library.
+
+### Following a color difference through Up rows
+
+[ARM64 evidence and detailed results](up-proof.ja.md) · [Ryzen review](https://github.com/sanohiro/casty/pull/112)
+
+A flat change can leave identical residuals below its first row.
+Reconstruct one channel per cell column, count each cell only once and
+take the larger of the two independent lower bounds. An improved count
+can move the next checkpoint too early. Preserve a scheduled checkpoint
+unless rejection is already certain. In a four-scene color transition
+test, the red-channel variant cut complete sender decodes from 36 to 24.
+On 49 other Chrome scenes, it found no additional early stops. CPU gains
+on the color transitions did not generalize to film and HUD controls.

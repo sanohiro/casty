@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
         '--eval-rgb': 'base rgbAlways rgbDetect rgbAuto',
         '--eval-chrome': 'base evalDensity',
         '--eval-large': 'base evalDensity evalLarge',
-        '--factor': {'fade':'base evalDensity upHint upBand', 'copy':'base release reseed', 'predict':'base reseed predictFull'}.get(
+        '--factor': {'paired':'evalDensity upBand', 'fade':'base evalDensity upHint upBand', 'copy':'base release reseed', 'predict':'base reseed predictFull'}.get(
             os.getenv('RESEED_TRIAL'), 'base evalDensity release poolSeed combinedRelease'),
         '--phase-trial': 'base evalDensity bytePhase edgePhase',
         '--allocation': 'base evalDensity poolSeed',

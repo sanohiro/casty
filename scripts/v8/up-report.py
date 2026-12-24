@@ -27,3 +27,67 @@ for v in ('24','26'):
     for r in scenes:
         changed=[p for p in r['results'] if p['sizes'][0]!=p['sizes'][1]]
         if changed: print(v,r['scene'],len(changed),sum(p['sizes'][0]-p['sizes'][1] for p in changed))
+    for r in read('compare-next'+v):
+        for key in ('cpu','samples'):
+            _,old,new,rows=r[key]
+            assert len(old)==len(new)==len(rows)==8
+            print(v,'next',r['scene'],key,
+                  round(median(100*(b/a-1) for a,b in zip(old,new)),1),sum(b<a for a,b in zip(old,new)))
+    for variant in ('columns','rows','nextColumn'):
+        prefix='next'+v if variant=='nextColumn' else 'code'+v+'-upBound'
+        path=root/prefix/(variant+'-normal')
+        code=json.loads(path.with_suffix('.json').read_text())
+        instructions=Counter(line.split()[1] for line in path.with_suffix('.txt').read_text().splitlines())
+        print(v,variant,code['blocks'][-1],instructions['udiv'],instructions['msub'],
+              sum(e.startswith('[bailout') for e in code['events']))
+    for name in ('check-fade','fade'):
+        runs=read(name+v)
+        assert len(runs)==(4 if name=='check-fade' else 16)
+        for r in runs:
+            assert len(r)==6
+            assert all(len(s['ready'])==s['outputs'] and 0<s['outputs']<=24 for s in list(r.values())[2:])
+            total=sum(s['outputs'] for s in list(r.values())[2:])
+            if name=='check-fade': assert total==96
+            if total!=96: print('displaced',v,r['run'],r['variant'],96-total)
+            assert r['fadeLimit']['patches']==23
+    for mode in ('base','evalDensity','upHint','upBand'):
+        group=[r for r in runs if r['variant']==mode]
+        assert len(group)==4
+        print(v,mode,'stops by scene',
+              {s:sum(e.get('route')==2 for r in group for e in r[s]['events']) for s in list(group[0])[2:]})
+    band=read('band'+v)
+    assert len(band)==53
+    for group in [band[:49],band[49:]]:
+        entries=[e for s in group for e in s['results']]
+        print(v,'band',len(entries),Counter(tuple(e['stops']) for e in entries),
+              sum(e['sizes'][0]!=e['sizes'][1] for e in entries))
+    paired=read('paired'+v)
+    assert len(paired)==8
+    for scope in ('fade','control','all'):
+        groups=[]
+        for method in ('evalDensity','upBand'):
+            runs=[]
+            for r in paired:
+                if r['variant']!=method: continue
+                scenes=[s for k,s in list(r.items())[2:] if scope=='all' or k.startswith('fade')==(scope=='fade')]
+                assert len(scenes)==dict(fade=4,control=2,all=6)[scope]
+                total=lambda key:sum(s[key] for s in scenes)
+                runs.append((total('outputs'),total('inflates'),total('cpuMs'),total('cpuMs')+total('decodeMs')))
+            assert len(runs)==4
+            groups.append(runs)
+            print(v,scope,method,[r[0] for r in runs],[round(median(col),2) for col in zip(*runs)])
+        print(v,scope,'wins',[sum(y[i]<x[i] for x,y in zip(*groups)) for i in (2,3)])
+    review=read('review'+v)
+    assert len(review)==27
+    cases={r['name']:r for r in review if 'name' in r}
+    assert cases['limit']['patch'] and not any(cases['limit']['stops'])
+    assert cases['schedule']['stops']==[True,True,True,False,True]
+    assert not any(cases['different']['stops'])
+    assert all(cases[k]['stops'][-1] for k in ('green','blue','mixed','plusOne'))
+    channels=read('compare-channel'+v)
+    assert len(channels)==9
+    for r in channels:
+        base,density,hint,channel=r['cpu']
+        assert len(base)==len(density)==len(hint)==len(channel)==8
+        print(v,'channel',r['scene'],[round(median(100*(b/a-1) for a,b in zip(group,channel)),1)
+                                      for group in (base,density,hint)])

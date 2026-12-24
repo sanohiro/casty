@@ -401,6 +401,51 @@ compares 46 pairs after eight warm-ups. The rare case sends an explicit
 seed every 23 updates. A skipped comparison can still cache the current
 compressed candidate, so an explicit seed count is not a stream count.
 
+### Prove changes in Up-filtered PNGs
+
+[Results](../docs/v8/up-proof.ja.md). Start from the lab prepared for
+[stream allocation](#stream-allocation-and-compressed-samples), including
+the fixed Chrome corpus. Use fresh output directories. Fetch PR 110
+for the pinned input generator. Node 24 builds the exact same PNGs for
+both runtimes. Revision 5844127 contains the two traversal orders and
+the first-scanline hint. Revision 80fe057 adds the Chrome color tests.
+
+```bash
+git fetch origin refs/pull/110/head
+git fetch origin refs/pull/112/head
+mkdir "$out/up"
+python3 -B scripts/v8/up.py "$lab"
+"$NODE24" "$lab/up-input.mjs" "$lab/test"
+python3 -B scripts/v8/up-next.py "$lab"
+python3 -B scripts/v8/up-channel.py "$lab"
+FADE_TEST=1 "$NODE24" scripts/v8/scenes.mjs "$lab/FADE_TEST" "$lab/corpus/new.webm"
+(cd "$lab"; shasum -a 256 FADE_TEST/*/*.png) > "$out/up/fade.sha256"
+"$NODE24" scripts/v8/phase-audit.mjs "$lab/FADE_TEST" > "$out/up/fade.jsonl"
+"$NODE24" scripts/v8/up-audit.mjs "$lab" "$out/up/fade.jsonl" > "$out/up/fade-proof.jsonl"
+for binary in "$NODE24" "$NODE26"; do
+  export PATH="$(dirname "$binary"):$PATH"
+  v=$(node -p 'process.versions.node.split(".")[0]')
+  node scripts/v8/up-invariants.mjs
+  bash scripts/v8/up-run.sh "$lab" "$out/up"
+  bash scripts/v8/up-hint.sh "$lab" "$out/up"
+  node scripts/v8/up-audit.mjs "$lab" "$out"/{audit,panels}.jsonl > "$out/up/chrome$v.jsonl"
+  bash scripts/v8/fade-run.sh "$lab" "$out/up"
+  bash scripts/v8/up-band-audit.sh "$lab" "$out"
+  bash scripts/v8/up-next.sh "$lab" "$out/up"
+  bash scripts/v8/up-paired.sh "$lab" "$out/up"
+  bash scripts/v8/channel-run.sh "$lab" "$out/up"
+done
+python3 -B scripts/v8/up-report.py "$out/up"
+python3 -B scripts/v8/evaluation-report.py "$out/up"/fade{24,26}.jsonl
+```
+
+Use docs/v8/data/allocation/m1/up for offline analysis. Each forced
+comparison records the product first. The subsequent columns in
+compare-up are evalDensity, columns and rows. In compare-hint they are
+evalDensity, rows and upHint. In compare-next they are columns,
+nextColumn and rows. Timed replays include the detection cost and
+use the normal cooldown. Profiles and instruction traces are separate.
+
 ### Compare Node builds on the same ARM64 host
 
 Use the lab prepared above, Homebrew and npm binaries for Node 26.15.1

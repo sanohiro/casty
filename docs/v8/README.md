@@ -1,6 +1,6 @@
 # A 3 × 24 cursor, a 960 × 540 PNG and a V8 bailout
 
-[Stream allocation and compressed samples](allocation.md) · [M1 results and Intel handoff](evaluation.md) · [Next eight studies and handoff](next.md) · [Detailed experiment design in Japanese](design.ja.md)
+[Up filter experiments](up-proof.ja.md) · [Stream allocation and compressed samples](allocation.md) · [M1 results and Intel handoff](evaluation.md) · [Next eight studies and handoff](next.md) · [Detailed experiment design in Japanese](design.ja.md)
 
 [日本語](README.ja.md) · [Reproduce the experiments](../../test/README.md#replaying-the-v8-experiments) · [Measuring the receiving terminal](receiver.md) · [Offline comparison](explorer.html#en) · [Reading V8’s ARM64 output](arm64.md)
 

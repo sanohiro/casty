@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 const [lab,...files]=process.argv.slice(2);
-const modules=await Promise.all(['evalDensity','upHint'].map(m=>import(resolve(lab,m,'lib/continue.mjs'))));
+const modules=await Promise.all(['evalDensity',process.env.PROOF_BAND?'upBand':'upHint'].map(m=>import(resolve(lab,m,'lib/continue.mjs'))));
 for(const file of files) for(const row of readFileSync(file,'utf8').trim().split('\n').map(JSON.parse)){
   if(row.group==='test') continue;
   const read=i=>readFileSync(resolve(lab,row.group==='normal'?'corpus/normal':row.group,row.scene,i+'.png'));
