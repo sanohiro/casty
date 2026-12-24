@@ -1,0 +1,14 @@
+{"mode":"serial","queued":9}
+{"mode":"gated","queued":9}
+{"mode":"stream","queued":9}
+{"mode":"bulk","queued":9}
+{"mode":"word","queued":9}
+{"mode":"wide","queued":9}
+{"mode":"step","queued":9}
+{"mode":"refine","queued":9}
+{"mode":"density","queued":9}
+{"mode":"evalDensity","queued":9}
+{"mode":"halfOutput","queued":9}
+{"mode":"poolIDAT","queued":9}
+{"mode":"poolSeed","queued":9}
+{"mode":"halfPool","queued":9}

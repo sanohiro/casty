@@ -1,0 +1,3 @@
+{"scene":"after14","count":0,"samples":547,"other":120,"idle":426,"compare":1}
+{"scene":"allRows","count":0,"samples":259,"other":92,"idle":167}
+{"scene":"topOnly","count":69,"samples":1086,"other":36,"inflate":550,"compare":115,"deflate":368,"idle":17}

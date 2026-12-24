@@ -70,7 +70,7 @@ async function init(src) {
     } else if (scene.startsWith('badge') || scene.startsWith('panel') || ['film', 'embedded', 'feed', 'pause', 'mini', 'topvideo', 'bottomvideo', 'ticker'].includes(scene)) {
       await new Promise(done => {
         v.onseeked = done;
-        v.currentTime = 0.2 + Math.min(i, scene === 'pause' ? 11 : scene.startsWith('badge') ? 95 : 30) / 24;
+        v.currentTime = (scene.startsWith('panelTest') ? 2.65 : 0.2) + Math.min(i, scene === 'pause' ? 11 : scene.startsWith('badge') ? 95 : 30) / 24;
       });
     }
     if (scene.startsWith('long')) {
@@ -179,12 +179,19 @@ async function init(src) {
       box('#302050',i*6,690,45,14);
     } else if (scene.startsWith('panel')) {
       const [w,h,x,y] = {
+        panelTestLeft:[448,252,0,0], panelTestRight:[512,288,768,0],
+        panelTestAd:[544,306,0,0], panelTestPhoto:[576,324,32,0],
+        panelTestBanner:[960,144,0,0], panelTestScore:[384,216,0,0],
         panelSmall:[480,270,0,0], panelExact:[640,360,320,180],
         panelOffset:[640,360,321,181], panelWide:[800,450,240,126],
         panelLarge:[960,540,160,90], panelBadge:[640,360,320,180]
       }[scene];
-      article(0);
-      ctx.drawImage(v,x,y,w,h);
+      if(scene==='panelTestPhoto') ctx.drawImage(photo,0,0,1280,720);
+      else article(0);
+      // Changing detail inside a fixed ad slot can alter compression
+      // without expanding the affected rectangle.
+      if(scene==='panelTestAd' && i%3===0) box('#235',x,y,w,h);
+      else ctx.drawImage(v,x,y,w,h);
       if (scene==='panelBadge') box(i%2?'red':'#333',60,20,1,1);
     } else if (scene === 'settle' || scene === 'score') {
       ctx.drawImage(photo, 6*Math.min(i,11), 0, 768, 432, 0, 0, 1280, 720);
@@ -305,7 +312,9 @@ try {
     if (zoom!==1) throw Error('The map test uses 1280 by 720.');
     await run('('+freshScene+')('+!!process.env.HARBOR_MAP+','+!!process.env.EDGE_MAP+','+!!process.env.RIDGE_MAP+')');
   }
-  const scenes = process.env.RIDGE_MAP ? ridgeNames : process.env.EDGE_MAP ? edgeNames : process.env.HARBOR_MAP ? harborNames : process.env.FRESH_MAP ? freshNames
+  const scenes = process.env.PANEL_TEST
+    ? ['Left','Right','Ad','Photo','Banner','Score'].map(k=>'panelTest'+k)
+    : process.env.RIDGE_MAP ? ridgeNames : process.env.EDGE_MAP ? edgeNames : process.env.HARBOR_MAP ? harborNames : process.env.FRESH_MAP ? freshNames
     : process.env.LONG_MOTION ? ['longMovie','longPause','longCycle','longWidget']
     : process.env.MIX_SCENES ? ['mixRead','mixFeed','mixMap','mixWalk','mixFlash','mixCut','mixWide','mixNarrow']
     : process.env.HOLD_PHASES ? ['phaseTop','phaseMiddle','phaseLate','phaseInset','phaseResume','phaseFeed','phaseFilm','phaseLogo']

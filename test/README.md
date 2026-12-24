@@ -324,6 +324,83 @@ second. To use a kit directly, replace `kit/` in the commands above
 with the path to that directory. The research branches include
 the field notes, archived runs and experiment sources.
 
+### Stream allocation and compressed samples
+
+[Findings](../docs/v8/allocation.ja.md). Use a full clone with the inputs
+and runtime setup from [the eight studies](#evaluate-the-eight-studies).
+The source for each series matters. 7566160 contains the stream trials,
+988cfc1 adds five None-filter counterexamples and shifted samples, 5232c81
+adds the border trials and 840cd10 fixes the two-factor warm-up. Fetch the
+pinned x64 harness from PR 108 before running the latter. The archived
+timings used the probe at 840cd10 before the Base64 length correction.
+Use that revision for reproducing those timings. Use the corrected version
+for the adjacent-pair audit. Use 26591a3 for the four-way replay
+and on-demand seed trial, 397a5ac for the prediction and gap trials,
+and the research branch tip for all analysis scripts. Run one timing
+job at a time with fresh output paths. Keep the inputs fixed between
+methods. Fresh browser captures can differ from the archived hashes.
+
+```bash
+git fetch origin refs/pull/108/head
+lab=$(mktemp -d)
+out="$lab/results"
+mkdir "$out"
+# For a standalone portable run in a disposable directory, use
+# bash scripts/v8/allocation-lab.sh "$out" "$NODE24" "$NODE26"
+# For a full run keep the fixtures for subsequent steps.
+for builder in continue_lab evaluation allocation phase edge_phase factor; do
+  python3 -B "scripts/v8/$builder.py" "$lab"
+done
+python3 -B scripts/v8/front-fixtures.py --portable "$lab/test"
+python3 -B scripts/v8/continue-fixtures.py "$lab/test"
+"$NODE24" scripts/v8/phase-fixtures.mjs "$lab/test"
+(cd "$lab/test" && shasum -a 256 */*.png) > "$out/inputs.sha256"
+
+# Reuse a fixed corpus if available. Otherwise create it once.
+bash scripts/v8/evaluation-scenes.sh "$lab/corpus"
+bash scripts/v8/phase-audit.sh "$lab" "$out"
+node scripts/v8/tail-audit.mjs "$lab" "$out/audit.jsonl" > "$out/tail.jsonl"
+FRAME_GAPS=1 node scripts/v8/phase-audit.mjs "$lab"/{corpus/normal,CROPS,PANELS,MIX_SCENES,HOLD_PHASES} > "$out/gaps.jsonl"
+node scripts/v8/distance-audit.mjs "$lab" "$out"/{audit,gaps}.jsonl > "$out/distance.jsonl"
+bash scripts/v8/panel-check.sh "$lab" "$out"
+for binary in "$NODE24" "$NODE26"; do
+  export PATH="$(dirname "$binary"):$PATH"
+  v=$(node -p 'process.versions.node.split(".")[0]')
+  for mode in "$PWD/kit/base" "$lab"/{evalDensity,poolSeed,phaseLate}; do
+    PROFILE_FRONT=1 SCENES=allRows,topOnly,after14 PROFILE_WORKER="$mode/lib/png-patch.js" \
+      node scripts/v8/profile-scenes.mjs "$lab/test" "$out/prof$v-${mode##*/}" > "$out/profile$v-${mode##*/}.jsonl"
+  done
+  bash scripts/v8/allocation-run.sh "$lab" "$out"
+  bash scripts/v8/allocation-replay.sh "$lab" "$out"
+  bash scripts/v8/phase-run.sh "$lab" "$out"
+  FRONT_FUNCTION=input python3 -B scripts/v8/front-code.py "$lab" evalDensity poolSeed
+  FRONT_FUNCTION=nearby python3 -B scripts/v8/front-code.py "$lab" phaseLate
+  mv "$lab"/code"$v"-* "$out/"
+  bash scripts/v8/edge-run.sh "$lab" "$out"
+  bash scripts/v8/factor-run.sh "$lab" "$out"
+  bash scripts/v8/factor-replay.sh "$lab" "$out"
+  bash scripts/v8/reseed-run.sh "$lab" "$out"
+  bash scripts/v8/predict-run.sh "$lab" "$out"
+done
+```
+
+To recompute summaries without running a benchmark, use the following.
+
+```bash
+out=docs/v8/data/allocation/m1
+python3 -B scripts/v8/allocation-check.py
+python3 -B scripts/v8/allocation-report.py "$out"
+python3 -B scripts/v8/factor-report.py "$out"
+python3 -B scripts/v8/evaluation-report.py "$out"/{broad,mix,compare-edge,combined,reseed,predict}{24,26}.jsonl
+```
+
+The comparison columns follow the argument order in allocation-run.sh,
+phase-run.sh and edge-run.sh after kit/base. For the four combinations
+use evalDensity, release, poolSeed and combinedRelease. Each timed process
+compares 46 pairs after eight warm-ups. The rare case sends an explicit
+seed every 23 updates. A skipped comparison can still cache the current
+compressed candidate, so an explicit seed count is not a stream count.
+
 ### Evaluate the eight studies
 
 [Observations](../docs/v8/evaluation.md) and [Intel handoff](../docs/v8/evaluation.ja.md).

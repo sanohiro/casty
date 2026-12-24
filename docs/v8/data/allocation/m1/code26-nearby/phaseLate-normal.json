@@ -1,0 +1,8 @@
+{
+  "blocks": [],
+  "events": [
+    "[marking <address> <JSFunction nearby (sfi = <address>)> for optimization to MAGLEV, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction nearby (sfi = <address>)> (target MAGLEV), mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction nearby (sfi = <address>)> (target MAGLEV)"
+  ]
+}

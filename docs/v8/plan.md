@@ -48,3 +48,21 @@ Keep each result directory intact. Look in `environment.json` for CPU, OS, Node,
 Record the hypothesis, revision, input, environment, one change, correctness checks, measurements and counterexamples, interpretation, open questions and commands. Keep earlier evidence and explain why later results change the recommendation.
 
 **Before claiming a limit**, count bytes inflated including [rereads](arm64.md#did-the-worker-savings-survive-replay). Compare predecoded input, [independent crops](receiver.md#what-if-the-sender-received-independently-encoded-crops) and full PNGs. Account for Chrome work and actual presentation before assigning the remaining cost to JS, Node zlib or CDP.
+
+## Compressed input and output lifetime
+
+See [allocation trials](allocation.md) for the two-factor test and
+[the measurements](allocation.ja.md) for counterexamples. Keep the
+area proof as the reference for further streaming work. Separate the
+following questions in future comparisons.
+
+1. Does less allocation reduce process CPU and peak RSS with normal
+   cooldown and competing file reads on both architectures?
+2. Does a proposed full-transfer shortcut survive local motion on
+   textured backgrounds and older references? Count lost crops and
+   excess bytes before timing the surviving cases.
+3. Do savings on actual eligible comparisons survive in whole-run CPU
+   and acknowledgement latency? Include detection, misses and switches.
+   Check visible latency separately on a real terminal.
+
+No implementation or version-specific switch is selected by this study.

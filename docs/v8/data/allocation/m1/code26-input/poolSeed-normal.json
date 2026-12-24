@@ -1,0 +1,18 @@
+{
+  "blocks": [
+    {
+      "tier": "TURBOFAN_JS",
+      "size": 3744,
+      "loads": 25
+    }
+  ],
+  "events": [
+    "[marking <address> <JSFunction input (sfi = <address>)> for optimization to MAGLEV, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction input (sfi = <address>)> (target MAGLEV), mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction input (sfi = <address>)> (target MAGLEV)",
+    "[marking <address> <JSFunction input (sfi = <address>)> for optimization to TURBOFAN_JS, ConcurrencyMode::kConcurrent, reason: hot and stable]",
+    "[compiling method <address> <JSFunction input (sfi = <address>)> (target TURBOFAN_JS), mode: ConcurrencyMode::kConcurrent]",
+    "[completed compiling <address> <JSFunction input (sfi = <address>)> (target TURBOFAN_JS)",
+    "[completed optimizing <address> <JSFunction input (sfi = <address>)> (target TURBOFAN_JS)]"
+  ]
+}
