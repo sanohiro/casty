@@ -601,6 +601,6 @@ MIT
 
 ---
 
-[Source layout and implementation notes](CLAUDE.md) · [Running the tests](test/README.md)
+[Source layout and implementation notes](CLAUDE.md) · [Running the tests](test/README.md) · [V8 experiments](docs/v8/README.md)
 
 [new]: docs/new.svg

@@ -1785,3 +1785,24 @@ With the early check, median CLI private dirty memory at minutes
 10–15, 30–35 and 55–60 was 83.6, 88.6 and 88.1 MiB for shm and
 80.0, 84.1 and 84.9 MiB for inline. Host memory rose by 1.4 and
 1.0 MiB respectively between the first and last windows.
+
+## PNG Up replay
+
+Run the pixel regression from the product checkout after installing dependencies.
+
+```sh
+node --test --test-name-pattern='Up crops retain exact pixels' test/kitty.test.js
+```
+
+For the original measurements use a separate checkout of
+[archive/v8-2.0.1-results](https://github.com/sanohiro/casty/tree/61c1077967e45303fa18e31c740a5485d2253594). Keep the baseline and PR 119 commits
+available. See [the Kitty and dynamic replay procedure](https://github.com/sanohiro/casty/blob/61c1077967e45303fa18e31c740a5485d2253594/test/README.md#dynamic-pages-and-kitty)
+and [the visible input control](https://github.com/sanohiro/casty/blob/61c1077967e45303fa18e31c740a5485d2253594/docs/v8/visible.md). The latter opens
+Kitty windows and injects clicks into private PTYs. Local replay needs
+macOS, Kitty and Chrome. Public page contents change between visits.
+For offline checks from the archive root, run the following.
+
+```sh
+python3 -B scripts/v8/dynamic-report.py docs/v8/data/dynamic/m1
+python3 -B scripts/v8/visible-report.py < docs/v8/data/dynamic/m1/visible.jsonl
+```

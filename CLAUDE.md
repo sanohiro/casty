@@ -10,6 +10,18 @@ Remote desktop-like architecture: Chrome renders everything, casty bridges scree
 - Keep code concise and idiomatic
 - Prefer performance and readability
 
+## JavaScript performance
+
+Measure a reproducible baseline and profile the busy V8 process or Worker.
+Identify native, terminal and I/O costs before changing the JavaScript.
+For hot loops, compare generated code in the actual caller, recording the
+compiler tier on ARM64 and x64 across Node versions. Time separate processes
+without tracing. Include detection, misses, transitions and unaffected inputs.
+Check exact pixels and input responsiveness. Report CPU, bytes, throughput
+and latency separately. Prefer one implementation across versions and CPUs.
+Record revisions, reproduction steps, counterexamples and decisions in
+[V8 experiments](docs/v8/README.md).
+
 ## README guidelines
 
 - Keep README.md and README.ja.md concise and in sync. Write for users deciding whether casty works for them, how to set it up, and how to fix problems.
@@ -367,7 +379,10 @@ Send the original PNG above 50% combined cell-aligned area inline or
 25% over file/shm (37.5% when the image does not divide evenly into
 the grid and the last full reply took at least 16 ms), or if estimated savings fall below 10% including
 96 bytes per image. Reconstruct only the first row of each crop using
-cached spans of up to three preceding base rows. Reuse the decode buffer
+cached spans of up to three preceding base rows. For Up, reuse the last
+row only when it covers the whole missing span on the same base and is
+closer than the top. Add or subtract four rows at a time modulo 256.
+Reuse the decode buffer
 for packing crops. Transfer the resulting PNG buffers directly to the
 file/shm writer and encode only inline patches as base64.
 
