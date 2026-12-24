@@ -308,6 +308,42 @@ test('PNG Up comparisons preserve changes through unchanged filtered rows', asyn
   } finally { await worker.terminate(); }
 });
 
+test('Up crops retain exact pixels across row changes, gaps and reseeding', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  const width = 128, height = 140, stride = width * 3 + 1;
+  try {
+    for (const id of [42, 91]) {
+      const frame = (y, x, w) => noisePng(id, width, height, bytes => {
+        for (let j = 0; j < height; j++) bytes[j * stride] = 2;
+        // Change one scanline and cancel it on the next. The crop's
+        // first row still needs the full history above the changed line.
+        for (let i = x * 3; i < (x + w) * 3; i++) {
+          bytes[y * stride + 1 + i] += 173;
+          bytes[(y + 1) * stride + 1 + i] -= 173;
+        }
+      });
+      worker.postMessage({ seed: frame(0, 0, 0) });
+      // Seven-pixel cells exercise both directions and the scalar tail.
+      for (const [row, x, w] of [[11, 8, 80], [14, 16, 48], [12, 24, 32],
+        [16, 8, 16], [16, 56, 16], [16, 8, 64], [13, 8, 64], [2, 8, 64]]) {
+        const data = frame(row * 7, x, w);
+        worker.postMessage({ data, cols: 16, rows: 20, local: true });
+        const [parts] = await once(worker, 'message');
+        assert.equal(parts?.length, 1);
+        const crop = decodePng(Buffer.from(parts[0].data));
+        const full = decodePng(Buffer.from(data, 'base64'));
+        assert.deepEqual([parts[0].col, parts[0].row, crop.width, crop.height], [x / 8, row, w, 7]);
+        for (let dy = 0; dy < 7; dy++) {
+          for (let dx = 0; dx < w; dx++) assert.deepEqual(crop.px(dx, dy), full.px(x + dx, row * 7 + dy));
+        }
+      }
+    }
+  } finally {
+    worker.postMessage({ close: true });
+    await once(worker, 'exit');
+  }
+});
+
 test('PNG crops respect the local and inline area limits after cell alignment', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   const seed = noisePng(42, 400, 200);
