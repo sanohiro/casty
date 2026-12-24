@@ -8,21 +8,25 @@ import {WebSocketServer} from 'ws';
 import assert from 'node:assert/strict';
 import {Session} from 'node:inspector/promises';
 const [root,mode,scenario,round]=process.argv.slice(2);
-const frames=Array.from({length:8},(_,i)=>readFileSync(resolve(root,'film',i+'.png'),'base64'));
+const field=scenario.startsWith('field-');
+const frames=field?JSON.parse(readFileSync(resolve(root,scenario.slice(6)+'.json'))).map(f=>f.data):Array.from({length:8},(_,i)=>readFileSync(resolve(root,'film',i+'.png'),'base64'));
 // Simulate equal lengths and late changes without decoding an image.
 // The CDP client must preserve all data and fresh metadata.
 if(scenario==='tail') for(let i=1;i<8;i++) frames[i]=frames[0].slice(0,-8)+String(i).repeat(8);
 if(scenario==='blind') for(let i=1;i<8;i++) frames[i]=frames[0].slice(0,2048)+String(i)+frames[0].slice(2049);
 const method='Page.screencastFrame';
-const select=i=>scenario==='same'?0:scenario==='burst'?Math.floor(i/5)%8:scenario==='switch'&&i%32<16?0:i%8;
-const warm=24,n=128;
+const select=i=>field?i:scenario==='same'?0:scenario==='burst'?Math.floor(i/5)%8:scenario==='switch'&&i%32<16?0:i%8;
+const cycle=field?frames.length:32;
+// Replay complete visits so an arbitrary cut cannot exaggerate repeats.
+const warm=field?cycle:24,n=field?cycle*Math.ceil(400/cycle):128;
+let previous,duplicates=0;
 if(mode==='server'){
   const server=new WebSocketServer({host:'127.0.0.1',port:0,perMessageDeflate:false});
   await once(server,'listening');
-  const messages=Array.from({length:32},(_,i)=>Buffer.from(JSON.stringify({method,params:{data:frames[select(i)],metadata:{offsetTop:i},sessionId:i}})));
+  const messages=Array.from({length:cycle},(_,i)=>Buffer.from(JSON.stringify({method,params:{data:frames[select(i)],metadata:{offsetTop:i},sessionId:i}})));
   server.on('connection',ws=>{
     let i=0;
-    ws.on('message',()=>ws.send(messages[i++%32],{binary:false}));
+    ws.on('message',()=>ws.send(messages[i++%cycle],{binary:false}));
     ws.on('close',()=>server.close());
   });
   process.send(server.address().port);
@@ -46,12 +50,16 @@ if(mode==='server'){
     client.on(method,params=>{
       const now=performance.now();
       if(i>=warm) latency.push(now-sent[i]);
-      const index=select(i%32);
-      assert.equal(params.sessionId,i%32);
-      assert.equal(params.metadata.offsetTop,i%32);
+      const index=select(i%cycle);
+      assert.equal(params.sessionId,i%cycle);
+      assert.equal(params.metadata.offsetTop,i%cycle);
       assert.equal(params.data.length,frames[index].length);
       if(round==='verify') assert.equal(params.data,frames[index]);
-      retained[index]=params.data;
+      if(field){
+        if(params.data===previous && i>=warm)duplicates++;
+        previous=params.data;
+      }
+      if(!field || round==='verify')retained[index]=params.data;
       if(++i===warm+n){
         wall=now-start;
         cpu=process.cpuUsage(usage);
@@ -83,5 +91,5 @@ if(mode==='server'){
       if(node.hitCount) tally[name]=(tally[name]||0)+node.hitCount;
     }
     console.log(JSON.stringify({mode,scenario,tally}));
-  }else console.log(JSON.stringify({mode,scenario,round:+round,n,wall,cpu,latency,peak:process.resourceUsage().maxRSS}));
+  }else console.log(JSON.stringify({mode,scenario,round:+round,n,...(field?{duplicates}:{}),wall,cpu,latency,peak:process.resourceUsage().maxRSS}));
 }
