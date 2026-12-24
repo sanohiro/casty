@@ -33,3 +33,68 @@ for name,body in [('four','''    // Four independent rows share a destination. T
       for (; i < to; i++) dst[i] += pixels[src+i];
     }''')]:
     (root/(name+'.mjs')).write_text(src[:a]+body+src[b:])
+
+# Restrict reuse to spans entirely materialized on the same decoded base.
+# The last row is enough to follow downwards AND upwards motion without
+# growing the cache. Subtract Up deltas when moving towards the top.
+near=src[:a]+'''    const dst = row.bytes;
+    let first = 0, last = y, reverse = false;
+    const prior = base.lastPrefix;
+    if (prior && prior.y !== y && Math.abs(prior.y - y) < y &&
+        prior.row.spans.some(span => span[0] <= from && span[1] >= to)) {
+      prior.row.bytes.copy(dst, from, from, to);
+      first = Math.min(prior.y, y);
+      last = Math.max(prior.y, y);
+      reverse = prior.y > y;
+    }
+    if (reverse) {
+      for (let line = first; line < last; line++) {
+        const src = line * stride + 1;
+        for (let i = from; i < to; i++) dst[i] -= pixels[src + i];
+      }
+    } else {
+      for (let line = first; line < last; line++) {
+        const src = line * stride + 1;
+        for (let i = from; i < to; i++) dst[i] += pixels[src + i];
+      }
+    }'''+src[b:]
+near=near.replace('  return row.bytes;', '''  if (base.lastPrefix?.row !== row) base.lastPrefix = { y, row };
+  return row.bytes;''')
+(root/'near.mjs').write_text(near)
+(root/'eight.mjs').write_text(src.replace('cache.size === maxPatches','cache.size === 8'))
+# Keep the counters out of timed Workers. Count requested byte additions,
+# including gaps that cannot be served by the previous materialized span.
+counted=near.replace('let base;', '''const stats = {requests:0,gaps:0,hits:0,reverse:0,baseline:0,actual:0,copied:0};
+process.on('exit', () => console.log(JSON.stringify(stats)));
+let base;''').replace('  const cache = base.prefixes', '''  stats.requests++;
+  const cache = base.prefixes''').replace('    if (reverse) {','''    stats.gaps++;
+    stats.baseline += (to - from) * y;
+    stats.actual += (to - from) * (last - first);
+    if (first) {
+      stats.hits++;
+      stats.copied += to - from;
+      if (reverse) stats.reverse++;
+    }
+    if (reverse) {''')
+(root/'counted.mjs').write_text(counted)
+# Combine the two changes without a direction branch inside the byte loop.
+# A cached row must cover the whole gap. Copying only partial spans could
+# silently carry uninitialized values into the reconstructed first row.
+combo=near
+for op in ('+=','-='):
+    plain='''      for (let line = first; line < last; line++) {
+        const src = line * stride + 1;
+        for (let i = from; i < to; i++) dst[i] OP pixels[src + i];
+      }'''.replace('OP',op)
+    assert combo.count(plain)==1
+    combo=combo.replace(plain,'''      let line = first;
+      for (; line + 4 <= last; line += 4) {
+        const a = line * stride + 1, b = a + stride, c = b + stride, d = c + stride;
+        for (let i = from; i < to; i++)
+          dst[i] OP pixels[a+i] + pixels[b+i] + pixels[c+i] + pixels[d+i];
+      }
+      for (; line < last; line++) {
+        const src = line * stride + 1;
+        for (let i = from; i < to; i++) dst[i] OP pixels[src + i];
+      }'''.replace('OP',op))
+(root/'combo.mjs').write_text(combo)

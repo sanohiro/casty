@@ -52,3 +52,21 @@ for period in (1,5):
             a,b=([measure(r) for r in g] for g in groups)
             print('bands',period,v,label,round(median(a),2),round(median(b),2),
                   round(median(100*(y/x-1) for x,y in zip(a,b)),1),sum(y<x for x,y in zip(a,b)))
+for folder in sorted((root/'near').glob('*')):
+    for v in (24,26):
+        groups=[rows(folder/f'{m}{v}.jsonl') for m in ('base','near','eight')]
+        assert all(len(g)==6 for g in groups)
+        assert len({r['counts'] for g in groups for r in g})==1
+        for label,measure in [('cpu',lambda r:sum(r['cpu'].values())/1000),('wall',lambda r:r['wall'])]:
+            a,b,c=([measure(r) for r in g] for g in groups)
+            print('near',folder.name,v,label,round(median(a),2),
+                  [(round(median(100*(y/x-1) for x,y in zip(a,g)),1),sum(y<x for y,x in zip(g,a))) for g in (b,c)])
+for folder in sorted((root/'combo').glob('*')):
+    for v in (24,26):
+        groups=[rows(folder/f'{m}{v}.jsonl') for m in ('base','combo')]
+        assert all(len(g)==6 for g in groups)
+        assert len({r['counts'] for g in groups for r in g})==1
+        for label,measure in [('cpu',lambda r:sum(r['cpu'].values())/1000),('wall',lambda r:r['wall'])]:
+            a,b=([measure(r) for r in g] for g in groups)
+            print('combo',folder.name,v,label,round(median(a),2),round(median(b),2),
+                  round(median(100*(y/x-1) for x,y in zip(a,b)),1),sum(y<x for x,y in zip(a,b)))

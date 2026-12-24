@@ -17,8 +17,10 @@ for(let r=0;r<height;r++) {
 function png(i,period){
   const f=Buffer.from(raw);
   if(i>=0){
-    const pos=(504+36*(i%period))*stride+1+3*120;
-    for(let k=0;k<3072;k++) { f[pos+k]+=101+i; f[pos+24*stride+k]-=101+i; }
+    // Alternating horizontal halves force misses even on adjacent rows.
+    const miss=period===11;
+    const pos=(miss?288+18*(i%11):period===23?216+18*(i%period):504+36*(i%period))*stride+1+3*(miss?(i%2?672:32):120);
+    for(let k=0;k<(miss?1536:3072);k++) { f[pos+k]+=101+i; f[pos+24*stride+k]-=101+i; }
   }
   const bytes=deflateSync(f,{level:1});
   const h=Buffer.alloc(41);
@@ -31,7 +33,7 @@ function png(i,period){
   return Buffer.concat([h,bytes,crc,Buffer.from('0000000049454e44ae426082','hex')]);
 }
 
-for(const period of [1,5]){
+for(const period of [1,5,23,11]){
   const folder=resolve(lab,'bands'+period);
   mkdirSync(folder,{recursive:true});
   const frames=Array.from({length:81},(_,i)=>({
