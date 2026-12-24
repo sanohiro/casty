@@ -298,7 +298,7 @@ test('page dialogs can be read and answered while page input is blocked', () => 
       input('\\x1b[<0;10;5M');
       await turn();
       output = '';
-      client.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'はじめ' + '本文'.repeat(40) + 'おわり' });
+      client.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'はじめ' + '本文'.repeat(42) + 'おわり' });
       assert.match(output, /\\[Enter\\/Esc\\]  1\\/\\d+ → +はじめ/);
       assert.ok(!output.includes('おわり'));
       input('\\x1b[<0;5;1M\\x1b[<0;5;1m');
@@ -315,7 +315,7 @@ test('page dialogs can be read and answered while page input is blocked', () => 
     }
     assert.deepEqual(answers, [false, true, true, true]);
     const report = (col, edge, button = 0) => '\\x1b[<' + button + ';' + col + ';1' + edge;
-    for (const [type, col, accept] of [['alert', 5, true], ['confirm', 3, true], ['confirm', 10, false]]) {
+    for (const [type, col, accept] of [['alert', 5, true], ['confirm', 6, true], ['confirm', 13, false]]) {
       mouse.length = 0;
       const before = answers.length;
       input('\\x1b[<0;10;5M');

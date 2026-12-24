@@ -226,7 +226,7 @@ Mouse side buttons go back and forward. A horizontal swipe or tilt-wheel over th
 
 ### Dialogs and menus
 
-Click buttons in the address bar or use the keys below. Scroll long messages with **← / →**.
+A flashing **!** in the address bar means casty is waiting for a response. Click buttons in the address bar or use the keys below. Scroll long messages with **← / →**.
 
 | Dialog | Enter | Esc |
 |--------|-------|-----|
@@ -234,6 +234,8 @@ Click buttons in the address bar or use the keys below. Scroll long messages wit
 | Confirmation | OK | Cancel |
 | Text input | Submit the edited text | Cancel |
 | Unsaved changes | Leave the page | Stay on the page |
+
+![NEW][new] For HTTP Basic authentication, check the host in the address bar. Enter your username and password in turn, pressing **Enter** after each. **Esc** cancels. On HTTP, credentials travel unencrypted.
 
 ![NEW][new] On supported Chrome versions, single-select menus open inside the page.
 

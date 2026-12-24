@@ -1081,3 +1081,81 @@ test('a blocked middle-click release lets the address bar open while the link ha
   await turn();
   assert.equal(ended, 1);
 }));
+
+test('Basic authentication owns input during navigation and never echoes the password', () => terminal(async () => {
+  const { client, events, bar, text } = tab();
+  await bar.enableAuth();
+  bar.waitForDocument(true);
+  const ask = { requestId: 'same', resourceType: 'Document', frameId: 'main',
+    request: { url: 'https://site.test/path' },
+    authChallenge: { source: 'Server', scheme: 'Basic', origin: 'https://site.test', realm: 'untrusted' } };
+  const answers = () => events.filter(e => e.authChallengeResponse).map(e => e.authChallengeResponse);
+  client.emit('Fetch.authRequired', ask);
+  input('not-a-user\nnot-a-password');
+  input('hiro\x16\r');
+  client.emit('Page.javascriptDialogOpening', { type: 'prompt', message: 'Password' });
+  client.emit('Page.javascriptDialogClosed', { result: false });
+  assert.deepEqual(events.filter(e => e.method === 'Page.handleJavaScriptDialog'),
+    [{ method: 'Page.handleJavaScriptDialog', accept: false }]);
+  input('\x1b]52;c;' + Buffer.from('stale').toString('base64') + '\x07');
+  input('\x1b[200~invalid\nline\x1b[201~');
+  input('\x1b[200~ fixture:secret \x1b[201~');
+  input('\x1bc');
+  assert.doesNotMatch(output, /fixture|secret|untrusted|\x1b\]52;c;[^?]/);
+  assert.equal(bar.text, '');
+  input('\r');
+  assert.deepEqual(answers(), [{ response: 'ProvideCredentials', username: 'hiro', password: ' fixture:secret ' }]);
+  client.emit('Fetch.authRequired', ask);
+  input('name\rsecret');
+  client.emit('Page.frameStoppedLoading', { frameId: 'main' });
+  input('tail\r');
+  assert.equal(text(), '');
+  assert.equal(answers()[1].response, 'CancelAuth');
+  assert.equal(bar.hasDialog, true);
+  input('\x03');
+  assert.equal(bar.hasDialog, false);
+  assert.equal(answers().length, 2);
+}));
+
+test('Basic only prompts for the current server document and cancels on tab change', () => terminal(async () => {
+  const { client, events, bar } = tab({ initiallyActive: false });
+  await bar.enableAuth();
+  const ask = { requestId: 'a', resourceType: 'Document', frameId: 'main',
+    request: { url: 'https://site.test/path' },
+    authChallenge: { source: 'Server', scheme: 'basic', origin: 'https://site.test' } };
+  for (const change of [{ frameId: 'child' }, { resourceType: 'XHR' },
+    { authChallenge: { ...ask.authChallenge, source: 'Proxy' } },
+    { authChallenge: { ...ask.authChallenge, scheme: 'digest' } },
+    { request: { url: 'https://site.test:8443' } }]) client.emit('Fetch.authRequired', { ...ask, ...change });
+  assert.equal(bar.hasDialog, false);
+  client.emit('Fetch.authRequired', ask);
+  assert.doesNotMatch(output, /User >/);
+  bar.setActive(true);
+  assert.match(output, /site.test  User >/);
+  input('user\rnot-printed');
+  bar.setActive(false);
+  assert.equal(bar.hasDialog, false);
+  assert.deepEqual(events.filter(e => e.authChallengeResponse).map(e => e.authChallengeResponse.response),
+    ['Default', 'Default', 'Default', 'Default', 'CancelAuth', 'CancelAuth']);
+  assert.doesNotMatch(output, /not-printed/);
+}));
+
+test('Basic auth checks terminal width before accepting Enter during resize', () => terminal(async () => {
+  const { client, events, bar } = tab();
+  await bar.enableAuth();
+  client.emit('Fetch.authRequired', {
+    requestId: 'resize', resourceType: 'Document', frameId: 'main',
+    request: { url: 'https://site.test/' },
+    authChallenge: { source: 'Server', scheme: 'basic', origin: 'https://site.test' },
+  });
+  input('user\rtest');
+  process.stdout.columns = 12;
+  input('\r');
+  assert.equal(events.some(e => e.authChallengeResponse), false);
+  assert.match(output, /Resize/);
+  process.stdout.columns = 80;
+  bar.render();
+  input('\r');
+  assert.deepEqual(events.at(-1).authChallengeResponse,
+    { response: 'ProvideCredentials', username: 'user', password: 'test' });
+}));

@@ -475,7 +475,7 @@ async function main() {
       });
       if (result.value !== requestId || tab !== active) return false;
       await stream?.noteMotion();
-      await tab.client.send('Page.navigate', { url });
+      await tab.input.navigateTo(url);
       return true;
     },
   };
@@ -722,6 +722,9 @@ async function main() {
     if (shuttingDown) throw new Error('Window closed');
     // A paused link target can delay the media reply until setupPage resumes it.
     const appearance = scheme && applyScheme(client, scheme).catch(() => {});
+    // The host resumes new link targets on a different CDP session. Install
+    // interception first so the initial document can already ask for Basic.
+    await tab.input.enableAuth();
     const prepared = await setupPage(browser, {
       width: geometry.width, height: pixels, zoom: geometry.zoom,
       nativeScale: browser.nativeScale, targetId: id, mediaPort: browser.mediaPort, mediaTab,
@@ -1019,6 +1022,7 @@ async function main() {
     shuttingDown = true;
     stopWatchingPane?.();
     onSignal = () => process.exit(0);
+    for (const tab of tabs.values()) tab.input?.cancelAuth();
     pages.close();
     void stopStream().catch(() => {});
     await finishFrames();

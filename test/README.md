@@ -6,6 +6,15 @@ Use Node.js 22 or later. Run `npm install` from the repository root, then run th
 npm test
 ```
 
+For [HTTP Basic authentication](../docs/http-basic-auth.md), run the following
+with a disposable browser profile created by the test. The loopback server
+checks cancellation, a redirect, and a new tab that submits a form and
+retries with the original POST body.
+
+```sh
+CASTY_TEST_HEADLESS_SHELL=/path/to/chrome-headless-shell node --test test/http-auth.test.js test/input-transitions.test.js test/urlbar.test.js
+```
+
 Run `python3 scripts/e2e/tty-input.py` on Linux or macOS to simulate slow
 inline output. It sends 512 KiB through a PTY drained by up to 4096 bytes
 every 2 ms, injects input after output starts and checks ordering during
