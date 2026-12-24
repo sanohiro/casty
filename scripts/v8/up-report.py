@@ -91,3 +91,26 @@ for v in ('24','26'):
         assert len(base)==len(density)==len(hint)==len(channel)==8
         print(v,'channel',r['scene'],[round(median(100*(b/a-1) for a,b in zip(group,channel)),1)
                                       for group in (base,density,hint)])
+    colors=read('colors'+v)
+    lockstep=read('check-colors'+v)
+    assert len(lockstep)==2 and len(colors)==8
+    for run in lockstep:
+        assert all(s['outputs']==len(s['ready'])==24 for s in list(run.values())[2:])
+    for label,names in [('color',['fadeBlue','fadeGreen']),('others',['fadeLimit','hud']),
+                        ('overall',['fadeBlue','fadeGreen','fadeLimit','hud'])]:
+        results=[]
+        for method in ('evalDensity','upChannel'):
+            samples=[]
+            for r in colors:
+                if r['variant']!=method: continue
+                scenes=[r[name] for name in names]
+                total=lambda key:sum(s[key] for s in scenes)
+                assert all(len(s['ready'])==s['outputs'] for s in scenes)
+                p95=sum(sorted(s['ready'])[(95*len(s['ready'])-1)//100] for s in scenes)/len(names)
+                stops=sum(e.get('route')==2 for s in scenes for e in s['events'])
+                samples.append([total('outputs'),total('inflates'),stops,total('cpuMs'),
+                                total('cpuMs')+total('decodeMs'),p95])
+            assert len(samples)==4
+            print(v,label,method,[r[0] for r in samples],[round(median(c),2) for c in zip(*samples)])
+            results.append(samples)
+        print(v,label,'wins',[sum(b[i]<a[i] for a,b in zip(*results)) for i in [3,4,5]])

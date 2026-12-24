@@ -66,3 +66,21 @@ following questions in future comparisons.
    Check visible latency separately on a real terminal.
 
 No implementation or version-specific switch is selected by this study.
+
+## Up-filter checkpoints
+
+[Follow-up measurements](up-proof.ja.md) cover a flat color transition,
+a pinned toolbar and a checkpoint scheduling counterexample from the
+Ryzen review. Keep three decisions separate.
+
+1. A cheap cue may start a more accurate count. Count distinct changed
+   cells only. A partial scan can establish a lower bound.
+2. If the bound exceeds the limit, send the original frame. Otherwise
+   protect any later checkpoint that the existing policy scheduled.
+3. Test the complete policy under pacing. Include cases where the cue
+   never fires. Measure total CPU and output count alongside sender
+   time. Keep the original worker as a control on both architectures.
+
+The normal queue still needs independent terminal measurements before
+any product decision. Record the Node distribution and linked zlib
+with each result, even if Node and V8 version strings match.

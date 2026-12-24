@@ -419,6 +419,8 @@ python3 -B scripts/v8/up.py "$lab"
 python3 -B scripts/v8/up-next.py "$lab"
 python3 -B scripts/v8/up-channel.py "$lab"
 FADE_TEST=1 "$NODE24" scripts/v8/scenes.mjs "$lab/FADE_TEST" "$lab/corpus/new.webm"
+CHANNEL_TEST=1 "$NODE24" scripts/v8/scenes.mjs "$lab/CHANNEL_TEST" "$lab/corpus/new.webm"
+(cd "$lab"; shasum -a 256 CHANNEL_TEST/*/*.png) > "$out/up/colors.sha256"
 (cd "$lab"; shasum -a 256 FADE_TEST/*/*.png) > "$out/up/fade.sha256"
 "$NODE24" scripts/v8/phase-audit.mjs "$lab/FADE_TEST" > "$out/up/fade.jsonl"
 "$NODE24" scripts/v8/up-audit.mjs "$lab" "$out/up/fade.jsonl" > "$out/up/fade-proof.jsonl"
@@ -434,6 +436,7 @@ for binary in "$NODE24" "$NODE26"; do
   bash scripts/v8/up-next.sh "$lab" "$out/up"
   bash scripts/v8/up-paired.sh "$lab" "$out/up"
   bash scripts/v8/channel-run.sh "$lab" "$out/up"
+  bash scripts/v8/channel-live.sh "$lab" "$out/up"
 done
 python3 -B scripts/v8/up-report.py "$out/up"
 python3 -B scripts/v8/evaluation-report.py "$out/up"/fade{24,26}.jsonl
