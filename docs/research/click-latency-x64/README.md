@@ -4,6 +4,8 @@ This experiment uses synthetic local pages only. The shortcuts in the temporary 
 
 **Correction.** In the original four variants, pointer-send marks an application request. The viewport queue serializes mouse commands in all four. The original experiment did not test overlapping CDP writes. See the [wire follow-up](wire.md) for the separate experiment.
 
+See also the [early synchronized output trial](sync.md), which keeps both input checks intact.
+
 ## Question
 
 How much of the gap to TWeb can be explained by checking for a native picker before mouse down and waiting for Chrome to acknowledge mouse down before sending mouse up? In the [original harness](../../../scripts/e2e/compare.py) both button edges are flushed together. A user can hold a button long enough for both operations to finish before release.
