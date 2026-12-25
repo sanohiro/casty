@@ -63,6 +63,19 @@
       </div>
       <p id="cache-status" role="status"></p>
     </section>
+    <section class="cache">
+      <h2>Site data</h2>
+      <p>Applies across all casty windows. Close the site first so it cannot save data again.</p>
+      <label>Site URL<input id="site-url" type="url" placeholder="https://example.com" autocomplete="off" spellcheck="false"></label>
+      <label class="check"><input id="site-storage" type="checkbox" checked autocomplete="off">Stored data for this origin (local storage, IndexedDB, offline files and service workers)</label>
+      <label class="check"><input id="site-cookies" type="checkbox" autocomplete="off">Host-only cookies (all ports). Shared domain cookies are kept.</label>
+      <button id="review-site" aria-expanded="false" aria-controls="site-confirm">Clear site data…</button>
+      <div id="site-confirm" class="inline-confirm" hidden>
+        <span id="site-summary"></span>
+        <button id="cancel-site" data-cancel-confirmation>Cancel</button><button id="confirm-site" class="danger">Clear site data</button>
+      </div>
+      <p id="site-status" role="status"></p>
+    </section>
   </main>
 </body>
 </html>

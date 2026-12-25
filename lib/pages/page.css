@@ -56,6 +56,7 @@ footer { justify-content: flex-end; margin-top: 1rem; }
 .field-error { color: var(--danger); font-size: .80rem; font-weight: 450; }
 .field-error:empty, #cache-status:empty { display: none; }
 [aria-invalid=true] { border-color: var(--danger) !important; }
+.inline-confirm span, #site-status { overflow-wrap: anywhere; }
 .inline-confirm { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 #defaults, #cache-status:not(:empty) { margin-top: .8rem; }
 #status button { margin-left: .7rem; padding: .1rem .45rem; }

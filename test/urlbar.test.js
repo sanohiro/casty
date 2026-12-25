@@ -559,3 +559,10 @@ test('visible dialogs pulse only the spinner cell and restore loading after dism
     process.stdout.write = write;
   }
 });
+
+test('explicit web addresses with spaces never fall through to search', () => {
+  assert.equal(toURL('http://devbox/review draft'), 'http://devbox/review%20draft');
+  assert.equal(toURL('https://host.test/path?q=staff only'), 'https://host.test/path?q=staff%20only');
+  assert.throws(() => toURL('http://bad host/path'), /Invalid web address/);
+  assert.equal(toURL('devbox:3000/app'), 'http://devbox:3000/app');
+});

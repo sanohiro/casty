@@ -50,6 +50,13 @@ test('management URLs and validation', async t => {
   assert.equal(pages.display(url), 'casty://bookmarks');
   assert.equal(await pages.resolve('https://example.com'), 'https://example.com');
   assert.equal((await fetch(new URL('/settings', url))).status, 404);
+  const clearSite = (origin, site) => fetch(new URL('api/clear-site', url), {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ origin: site, cookies: true, storage: true }),
+  });
+  assert.equal((await clearSite('https://example.com', 'https://site.test')).status, 403);
+  for (const site of ['file:///tmp', 'https://x.test/path', 'https://user@x.test', '*', 'null'])
+    assert.equal((await clearSite(new URL(url).origin, site)).status, 400);
   assert.equal((await fetch(new URL('api/clear-cache', url), { method: 'POST' })).status, 403);
   assert.equal((await fetch(new URL('api/clear-cache', url), {
     method: 'POST', headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' }, body: '{}',
@@ -275,6 +282,40 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
 
   address('casty://settings');
   await page('Settings');
+  await fill('#site-url', base + '/example?ignored');
+  await click('#review-site');
+  await focused('#cancel-site');
+  assert.ok((await js("document.querySelector('#site-summary').textContent")).includes(base + '?'));
+  cli.stdin.write('\x1b');
+  await focused('#site-url');
+  await js("localStorage.setItem('untouched', 'other port')");
+  await click('#review-site');
+  await click('#confirm-site');
+  await until(() => js("document.querySelector('#site-status').textContent.includes('Cleared')"), 'site cleared');
+  assert.equal(await js("localStorage.getItem('untouched')"), 'other port');
+  address('/b Example');
+  await pathIs('/');
+  assert.equal(await js('document.cookie'), 'signed=1');
+  assert.equal(await js("localStorage.getItem('kept')"), null);
+  assert.equal(await js("caches.has('kept')"), false);
+  assert.equal(await js("indexedDB.databases().then(list=>list.length)"), 0);
+  await js("localStorage.setItem('keep-after-logout', 'yes')");
+  address('casty://settings');
+  await page('Settings');
+  await fill('#site-url', base);
+  await click('#site-storage');
+  await click('#site-cookies');
+  await click('#review-site');
+  assert.match(await js("document.querySelector('#site-summary').textContent"), /all ports/);
+  await click('#confirm-site');
+  await until(() => js("document.querySelector('#site-status').textContent.includes('Cleared')"), 'cookies cleared');
+  assert.equal(await js('document.cookie'), '');
+  address('/b Example');
+  await pathIs('/');
+  assert.equal(await js("localStorage.getItem('keep-after-logout')"), 'yes');
+  address('casty://settings');
+  await page('Settings');
+  assert.equal(await js("localStorage.getItem('untouched')"), 'other port');
   await until(async () => !(await disabled('#defaults')), 'settings ready');
   assert.equal(await js(adaptive), false);
   await click('#defaults');
