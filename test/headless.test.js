@@ -758,10 +758,11 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       three.onbeforeinput = e => e.preventDefault(); three.focus()`);
     await paste('blocked');
     assert.deepEqual(await evaluate('[three.value, pastes]'), ['a b 日本語!', 1]);
-    await evaluate('three.type = "password"; three.onbeforeinput = null; three.value = ""; three.focus()');
+    await evaluate(`three.type = "password"; three.onbeforeinput = null; three.value = "";
+      three.parentElement.contentEditable = "true"; three.focus()`);
     await paste('password');
     assert.deepEqual(await evaluate('[three.value, pastes]'), ['password', 1]);
-    await evaluate('three.type = "text"; three.focus()');
+    await evaluate('three.parentElement.contentEditable = "false"; three.type = "text"; three.focus()');
     let checks = 0;
     await pasteText(client, frameTree.frame.id, 'canceled', () => ++checks === 1);
     await client.send('Input.insertText', { text: 'x' });
