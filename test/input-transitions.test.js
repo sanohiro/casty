@@ -1224,3 +1224,25 @@ test('navigation errors match only the failed loader across both CDP sockets', (
   fail('link');
   assert.doesNotMatch(bar._displayLine(80), /ERR_|Load failed/);
 }));
+
+test('a late Network.enable rejection cannot stop a newer navigation', () => terminal(async () => {
+  let rejectFirst;
+  const { client, events, bar } = tab({}, method => {
+    if (method === 'Network.enable' && !rejectFirst)
+      return new Promise((_, reject) => { rejectFirst = reject; });
+    return {};
+  });
+  await bar.enableAuth();
+  const pause = requestId => client.emit('Fetch.requestPaused', { frameId:'main', resourceType:'Document', requestId });
+  const count = method => events.filter(e => e.method === method).length;
+  pause('first');
+  assert.equal(count('Fetch.continueRequest'), 1);
+  client.emit('Page.frameStoppedLoading', { frameId:'main' });
+  pause('second');
+  assert.equal(count('Fetch.continueRequest'), 2);
+  rejectFirst(new Error('CDP timeout'));
+  await turn();
+  assert.equal(count('Network.disable'), 1);
+  client.emit('Network.responseReceived', { type:'Document', frameId:'main' });
+  assert.equal(count('Network.disable'), 2);
+}));
