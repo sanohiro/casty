@@ -57,10 +57,51 @@ test('management URLs and validation', async t => {
   assert.equal((await clearSite('https://example.com', 'https://site.test')).status, 403);
   for (const site of ['file:///tmp', 'https://x.test/path', 'https://user@x.test', '*', 'null'])
     assert.equal((await clearSite(new URL(url).origin, site)).status, 400);
+  for (const route of ['cookie-sites', 'clear-cookies']) {
+    const endpoint = new URL('api/' + route, url);
+    assert.equal((await fetch(endpoint)).status, 405);
+    assert.equal((await fetch(endpoint, {
+      method: 'POST', headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' }, body: '{}',
+    })).status, 403);
+  }
   assert.equal((await fetch(new URL('api/clear-cache', url), { method: 'POST' })).status, 403);
   assert.equal((await fetch(new URL('api/clear-cache', url), {
     method: 'POST', headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' }, body: '{}',
   })).status, 403);
+});
+
+test('cookie controls expose counts only and recheck the selected domain before deleting', async t => {
+  const cookies = [
+    { name: 'session', value: 'private', path: '/signin', domain: 'demo.test' },
+    { name: 'id', value: 'private', path: '/', domain: '.demo.test', partitionKeyOpaque: true },
+  ];
+  let active = true;
+  const calls = [];
+  const client = { async send(method, params) {
+    calls.push([method, params]);
+    if (method === 'Storage.getCookies') return { cookies };
+  } };
+  const pages = createInternalPages({ getSettingsClient() {
+    if (!active) throw new Error('Settings closed');
+    return client;
+  } });
+  t.after(() => pages.close());
+  const url = new URL(await pages.resolve('casty://settings'));
+  const post = (route, edit = {}) => fetch(new URL('api/' + route, url), {
+    method: 'POST', headers: { Origin: url.origin, 'Content-Type': 'application/json' }, body: JSON.stringify(edit),
+  });
+  await fetch(url);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await (await post('cookie-sites')).json(), [
+    { domain: 'demo.test', count: 1 }, { domain: '.demo.test', count: 1 },
+  ]);
+  assert.equal((await post('clear-cookies', { domain: '', count: 0 })).status, 400);
+  for (const edit of [{ domain: 'demo.test', count: 2 }, { domain: '*', count: 1 }, { domain: '.demo.test', count: 1 }])
+    assert.equal((await post('clear-cookies', edit)).status, 409);
+  active = false;
+  assert.equal((await post('cookie-sites')).status, 500);
+  assert.equal((await post('clear-cookies', { domain: 'demo.test', count: 1 })).status, 500);
+  assert.ok(calls.every(([method]) => method === 'Storage.getCookies'));
 });
 
 const shell = process.env.CASTY_TEST_HEADLESS_SHELL;
@@ -316,6 +357,49 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   address('casty://settings');
   await page('Settings');
   assert.equal(await js("localStorage.getItem('untouched')"), 'other port');
+  const putCookie = (domain, extra) => client.send('Network.setCookie', {
+    domain, name: 'session', value: 'secret', httpOnly: true, path: '/', ...extra,
+  });
+  const domains = async () => (await client.send('Storage.getCookies')).cookies.map(c => c.domain).sort();
+  for (const domain of ['demo.test', '.demo.test', 'a.demo.test', 'other.test']) await putCookie(domain);
+  await putCookie('.demo.test', { path: '/account' });
+  await putCookie('.demo.test', { secure: true, partitionKey: { topLevelSite: 'https://other.test', hasCrossSiteAncestor: true } });
+  const rows = () => js("Array.from(document.querySelectorAll('#cookie-list li:not([hidden]) strong'), el => el.textContent)");
+  const cookieStatus = () => js("document.querySelector('#cookie-status').textContent");
+  await click('#cookie-sites summary');
+  await focused('#cookie-filter');
+  await until(async () => (await rows()).length === 4, 'cookie domains');
+  await fill('#cookie-filter', 'missing');
+  assert.match(await cookieStatus(), /No matching/);
+  await fill('#cookie-filter', ' DEMO ');
+  assert.deepEqual(await rows(), ['a.demo.test', 'demo.test', '.demo.test']);
+  assert.doesNotMatch(await js("document.querySelector('#cookie-list').textContent"), /secret|session|account/);
+  const shared = '[aria-label="Delete cookies for .demo.test"]';
+  await click(shared);
+  await focused('#cancel-cookies');
+  assert.match(await js("document.querySelector('#cookie-summary').textContent"), /3 cookies.*subdomains.*demo\.test/);
+  cli.stdin.write('\x1b');
+  await focused(shared);
+  assert.equal((await domains()).length, 6);
+  await click(shared);
+  await putCookie('.demo.test', { path: '/new' });
+  await click('#confirm-cookies');
+  await until(async () => (await cookieStatus()).includes('changed'), 'stale cookie count');
+  assert.equal((await domains()).length, 7);
+  await click('#refresh-cookies');
+  await until(async () => (await rows()).length === 3, 'refreshed cookie domains');
+  await click(shared);
+  await click('#confirm-cookies');
+  await until(async () => (await cookieStatus()).includes('Deleted'), 'shared cookies deleted');
+  assert.deepEqual(await domains(), ['a.demo.test', 'demo.test', 'other.test']);
+  assert.deepEqual(await rows(), ['a.demo.test', 'demo.test']);
+  await click('[aria-label="Delete cookies for demo.test"]');
+  await click('#confirm-cookies');
+  await until(async () => (await rows()).length === 1, 'host-only cookies deleted');
+  assert.deepEqual(await domains(), ['a.demo.test', 'other.test']);
+  await click('#cookie-sites summary');
+  await until(async () => !(await rows()).length, 'cookie list dismissed');
+  assert.equal(await js("document.querySelector('#cookie-filter').value"), '');
   await until(async () => !(await disabled('#defaults')), 'settings ready');
   assert.equal(await js(adaptive), false);
   await click('#defaults');

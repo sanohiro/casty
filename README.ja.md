@@ -311,7 +311,7 @@ HTTPS または localhost などのループバックアドレスが対象です
 
 **Clear cache…** はキャッシュだけを削除します。ログイン情報やブックマークは残ります。
 
-![NEW][new] **Site data** では URL を入力し、保存データと Cookie を個別に選んで削除できます。全ウィンドウが対象です。保存データは同じスキーム・ホスト・ポートに限り、ホスト専用 Cookie は全ポートから削除します。ドメイン共有 Cookie は残ります。
+![NEW][new] **Site data** では、指定した URL の保存データ（同じスキーム・ホスト・ポート）とホスト専用 Cookie（全ポート）を選んで削除できます。**Cookies by domain** では一覧を絞り込み、ホスト専用とサブドメイン共有の Cookie を分けて削除できます。どちらも全ウィンドウが対象です。
 
 <details>
 <summary>設定ファイルの項目と既定値（<code>~/.casty/config.json</code>）</summary>

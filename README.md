@@ -311,7 +311,7 @@ Open `casty://settings` in the address bar and click **Save changes** after edit
 
 **Clear cache…** removes cached files while keeping your logins and bookmarks.
 
-![NEW][new] Under **Site data**, enter a URL and choose stored data, host-only cookies or both. Changes apply across all windows. Storage is limited to one origin (scheme, host and port). Host-only cookies apply across ports. Shared domain cookies remain.
+![NEW][new] **Site data** clears stored data for one origin (scheme, host and port), host-only cookies across ports, or both. **Cookies by domain** lets you filter the list and delete host-only or shared cookies separately. Both controls affect all casty windows.
 
 <details>
 <summary>Settings and defaults in <code>~/.casty/config.json</code></summary>

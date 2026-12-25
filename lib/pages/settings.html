@@ -76,6 +76,22 @@
       </div>
       <p id="site-status" role="status"></p>
     </section>
+    <details id="cookie-sites">
+      <summary>Cookies by domain</summary>
+      <p class="hint">Deleting cookies may sign you out in all casty windows. Shared cookies also affect subdomains.</p>
+      <div id="cookie-browser">
+        <div class="row-actions">
+          <input id="cookie-filter" type="search" placeholder="Filter by domain" aria-label="Filter by domain" autocomplete="off" spellcheck="false">
+          <button id="refresh-cookies">Refresh</button>
+        </div>
+        <p id="cookie-status" class="hint" role="status"></p>
+        <ul id="cookie-list" aria-label="Cookies by domain"></ul>
+      </div>
+      <div id="cookie-confirm" class="inline-confirm" hidden>
+        <span id="cookie-summary"></span>
+        <button id="cancel-cookies" data-cancel-confirmation>Cancel</button><button id="confirm-cookies" class="danger">Delete cookies</button>
+      </div>
+    </details>
   </main>
 </body>
 </html>
