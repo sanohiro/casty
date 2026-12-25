@@ -55,7 +55,7 @@ test('management URLs and validation', async t => {
     body: JSON.stringify({ origin: site, cookies: true, storage: true }),
   });
   assert.equal((await clearSite('https://example.com', 'https://site.test')).status, 403);
-  for (const site of ['file:///tmp', 'https://x.test/path', 'https://user@x.test', '*', 'null'])
+  for (const site of ['file:///tmp', 'https://x.test/path', 'https://user@x.test', 'https://.demo.test', '*', 'null'])
     assert.equal((await clearSite(new URL(url).origin, site)).status, 400);
   for (const route of ['cookie-sites', 'clear-cookies']) {
     const endpoint = new URL('api/' + route, url);
@@ -364,6 +364,15 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   for (const domain of ['demo.test', '.demo.test', 'a.demo.test', 'other.test']) await putCookie(domain);
   await putCookie('.demo.test', { path: '/account' });
   await putCookie('.demo.test', { secure: true, partitionKey: { topLevelSite: 'https://other.test', hasCrossSiteAncestor: true } });
+  await putCookie('demo.test', { secure: true, partitionKey: { topLevelSite: 'https://other.test', hasCrossSiteAncestor: true } });
+  await fill('#site-url', 'https://demo.test:4000');
+  await click('#site-cookies');
+  await click('#site-storage');
+  await click('#review-site');
+  await click('#confirm-site');
+  await until(() => js("document.querySelector('#site-status').textContent.includes('Cleared')"), 'all host cookies cleared');
+  assert.deepEqual(await domains(), ['.demo.test', '.demo.test', '.demo.test', 'a.demo.test', 'other.test']);
+  await putCookie('demo.test');
   const rows = () => js("Array.from(document.querySelectorAll('#cookie-list li:not([hidden]) strong'), el => el.textContent)");
   const cookieStatus = () => js("document.querySelector('#cookie-status').textContent");
   await click('#cookie-sites summary');

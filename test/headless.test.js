@@ -744,6 +744,28 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await evaluate('three.onpaste = () => two.focus()');
     await paste('do not redirect');
     assert.equal(await evaluate('two.value'), '23456');
+    await evaluate('three.focus(); three.onpaste = () => queueMicrotask(() => two.focus())');
+    await paste('deferred focus change');
+    assert.deepEqual(await evaluate('[three.value, two.value]'), ['a b 日本語', '23456']);
+    await evaluate(`three.focus(); three.onpaste = () => {
+        window.moved = new Promise(resolve => setTimeout(() => { two.focus(); resolve(); }, 0));
+      };
+      three.onbeforeinput = e => { window.trusted = e.isTrusted; }`);
+    await paste('!');
+    assert.ok(await evaluate('moved.then(() => document.activeElement === two)'));
+    assert.deepEqual(await evaluate('[three.value, two.value, trusted]'), ['a b 日本語!', '23456', true]);
+    await evaluate(`window.pastes = 0; three.onpaste = () => pastes++;
+      three.onbeforeinput = e => e.preventDefault(); three.focus()`);
+    await paste('blocked');
+    assert.deepEqual(await evaluate('[three.value, pastes]'), ['a b 日本語!', 1]);
+    await evaluate('three.type = "password"; three.onbeforeinput = null; three.value = ""; three.focus()');
+    await paste('password');
+    assert.deepEqual(await evaluate('[three.value, pastes]'), ['password', 1]);
+    await evaluate('three.type = "text"; three.focus()');
+    let checks = 0;
+    await pasteText(client, frameTree.frame.id, 'canceled', () => ++checks === 1);
+    await client.send('Input.insertText', { text: 'x' });
+    assert.equal(await evaluate('pastes'), 1);
   });
 
   await t.test('a file chooser asks for a path in the address bar and uploads it', async () => {
