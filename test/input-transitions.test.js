@@ -1246,3 +1246,13 @@ test('a late Network.enable rejection cannot stop a newer navigation', () => ter
   client.emit('Network.responseReceived', { type:'Document', frameId:'main' });
   assert.equal(count('Network.disable'), 2);
 }));
+
+test('only /reload! bypasses the cache', () => terminal(async () => {
+  const { events } = tab();
+  for (const command of ['/reload', '/reload!']) {
+    input('\x1bl' + command + '\r');
+    await turn();
+  }
+  assert.deepEqual(events.filter(e => e.method === 'Page.reload'),
+    [{ method:'Page.reload' }, { method:'Page.reload', ignoreCache:true }]);
+}));

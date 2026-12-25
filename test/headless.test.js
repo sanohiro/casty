@@ -724,6 +724,51 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.deepEqual(await evaluate('[innerWidth, innerHeight]'), [800, 600]);
   });
 
+  await t.test('paste handlers can distribute codes or leave normal insertion to Chrome', async () => {
+    const { pasteText } = await import('../lib/page-events.js');
+    await navigate();
+    const { frameTree } = await client.send('Page.getFrameTree');
+    const paste = text => pasteText(client, frameTree.frame.id, text, () => true);
+    await evaluate(`document.body.innerHTML='<input id=one maxlength=1><input id=two><input id=three>';
+      one.onpaste = e => {
+        e.preventDefault();
+        const code = e.clipboardData.getData('text/plain');
+        one.value = code[0]; two.value = code.slice(1);
+      };
+      one.focus()`);
+    await paste('123456');
+    assert.deepEqual(await evaluate('[one.value, two.value]'), ['1', '23456']);
+    await evaluate('three.focus()');
+    await paste('a b 日本語');
+    assert.equal(await evaluate('three.value'), 'a b 日本語');
+    await evaluate('three.onpaste = () => two.focus()');
+    await paste('do not redirect');
+    assert.equal(await evaluate('two.value'), '23456');
+    await evaluate('three.focus(); three.onpaste = () => queueMicrotask(() => two.focus())');
+    await paste('deferred focus change');
+    assert.deepEqual(await evaluate('[three.value, two.value]'), ['a b 日本語', '23456']);
+    await evaluate(`three.focus(); three.onpaste = () => {
+        window.moved = new Promise(resolve => setTimeout(() => { two.focus(); resolve(); }, 0));
+      };
+      three.onbeforeinput = e => { window.trusted = e.isTrusted; }`);
+    await paste('!');
+    assert.ok(await evaluate('moved.then(() => document.activeElement === two)'));
+    assert.deepEqual(await evaluate('[three.value, two.value, trusted]'), ['a b 日本語!', '23456', true]);
+    await evaluate(`window.pastes = 0; three.onpaste = () => pastes++;
+      three.onbeforeinput = e => e.preventDefault(); three.focus()`);
+    await paste('blocked');
+    assert.deepEqual(await evaluate('[three.value, pastes]'), ['a b 日本語!', 1]);
+    await evaluate(`three.type = "password"; three.onbeforeinput = null; three.value = "";
+      three.parentElement.contentEditable = "true"; three.focus()`);
+    await paste('password');
+    assert.deepEqual(await evaluate('[three.value, pastes]'), ['password', 1]);
+    await evaluate('three.parentElement.contentEditable = "false"; three.type = "text"; three.focus()');
+    let checks = 0;
+    await pasteText(client, frameTree.frame.id, 'canceled', () => ++checks === 1);
+    await client.send('Input.insertText', { text: 'x' });
+    assert.equal(await evaluate('pastes'), 1);
+  });
+
   await t.test('a file chooser asks for a path in the address bar and uploads it', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'casty-upload-test-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
@@ -768,9 +813,12 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       bar.receive('\r');
       await until(async () => (await evaluate('got'))?.join() === 'one file.txt5,two.txt2', 'a wildcard selects several files');
 
+      await evaluate('window.cancelCount = 0; f.oncancel = () => cancelCount++');
       await choose();
       bar.receive('\x1b');
       await until(() => !bar.hasDialog, 'Esc cancels');
+      await until(async () => await evaluate('cancelCount') === 1, 'page receives cancel');
+      assert.equal(await evaluate('f.files.length'), 2);
     } finally {
       bar.setActive(false);
       process.stdin.pause();

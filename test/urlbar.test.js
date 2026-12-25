@@ -466,6 +466,7 @@ test('address history is recent, bounded and excludes private URL components', (
   assert.equal(history.suggest('pr'), undefined);
   history.visit('https://ex.test/Docs?key=secret#fragment');
   history.visit('http://example.test:1234/Path');
+  assert.deepEqual(history.origins(), ['http://example.test:1234', 'https://ex.test']);
   assert.equal(history.suggest('EX').address, 'http://example.test:1234/');
   assert.equal(history.suggest('https://ex').address, 'https://ex.test/');
   assert.equal(history.suggest('ex.test/'), undefined);
@@ -473,6 +474,9 @@ test('address history is recent, bounded and excludes private URL components', (
   assert.deepEqual(history.suggest('ex.test/D'), { address: 'https://ex.test/Docs', suffix: 'ocs' });
   history.visit('https://ex.test/Docs');
   assert.equal(history.suggest('ex').address, 'https://ex.test/');
+  history.visit('http://example.test:5678/');
+  history.visit('https://ex.test/another-path');
+  assert.deepEqual(history.origins(), ['https://ex.test', 'http://example.test:5678', 'http://example.test:1234']);
   for (let i = 0; i < 100; i++) history.visit('https://site' + i + '.test/');
   assert.equal(history.suggest('ex'), undefined);
   assert.equal(new AddressHistory().suggest('site'), undefined);
@@ -558,4 +562,11 @@ test('visible dialogs pulse only the spinner cell and restore loading after dism
     bar.setHidden(true);
     process.stdout.write = write;
   }
+});
+
+test('explicit web addresses with spaces never fall through to search', () => {
+  assert.equal(toURL('http://devbox/review draft'), 'http://devbox/review%20draft');
+  assert.equal(toURL('https://host.test/path?q=staff only'), 'https://host.test/path?q=staff%20only');
+  assert.throws(() => toURL('http://bad host/path'), /Invalid web address/);
+  assert.equal(toURL('devbox:3000/app'), 'http://devbox:3000/app');
 });

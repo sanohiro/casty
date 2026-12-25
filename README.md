@@ -131,7 +131,7 @@ Press **Alt+L**, type a URL or search query and press **Enter**. Press **Ctrl+Q*
 | Ctrl+T / Ctrl+W | Open / close a [tab](#tabs) |
 | Alt+↑ / Alt+↓ | Previous / next tab (also Ctrl+PageUp / Ctrl+PageDown) |
 | Alt+C / Ctrl+V | Copy selection / [paste](#ctrlv-does-not-paste) |
-| Ctrl+Q | Close the window |
+| Ctrl+Q | Close the window without checking for unsaved changes |
 | Ctrl+C | Cancel the address bar, search, hints, menu or dialog. Otherwise close the window. |
 
 On macOS, use **Option** for **Alt**. [Option settings and SSH](#option-key-on-mac)
@@ -158,6 +158,8 @@ You can also bind `search`, `zoom_in`, `zoom_out` and `zoom_reset`. Open a new w
 
 ### Address bar
 
+For single-label intranet hosts, include the scheme, as in `http://devbox/`, to avoid a search.
+
 Press **Alt+L**. Use **→** or **Tab** to accept a suggested URL, or **Enter** to use only what you typed.
 
 Suggestions come from this window’s history. URLs with credentials are excluded. Queries and fragments are stripped.
@@ -179,6 +181,7 @@ Right-click the address bar for Back, Forward, Reload and Home.
 | `/b query` | Open the first bookmark whose name or URL contains the query |
 | `/stop` | Stop loading the page |
 | `/reload` | Reload the page, including after a tab crash |
+| `/reload!` | Reload without using the HTTP cache |
 | `/touch` | Toggle touch mode in this tab. Click to tap, drag to swipe. |
 | `/zoom`, `/zoom 125` | Show or set tab zoom (50–200%) |
 | `/zoom +`, `/zoom -`, `/zoom reset` | Zoom in, out or reset to 100% |
@@ -307,6 +310,10 @@ Open `casty://settings` in the address bar and click **Save changes** after edit
 | Other settings | When you open a new window. Opening a tab is not enough. |
 
 **Clear cache…** removes cached files while keeping your logins and bookmarks.
+
+![NEW][new] In **Site data**, enter a URL or filter **Recent sites** from this window. A visit doesn’t mean the site stored data. Clear storage for one origin (scheme, host and port), host-only cookies across ports, or both.
+
+**Cookies by domain** lists cookie counts. Filter by domain to delete host-only or shared cookies separately. Both controls affect all casty windows.
 
 <details>
 <summary>Settings and defaults in <code>~/.casty/config.json</code></summary>
@@ -489,7 +496,7 @@ keys = [
 
 ## Troubleshooting
 
-![NEW][new] Run `casty doctor` in the affected terminal or pane. It checks the terminal and settings and shows the installed Chrome version for managed downloads. A running session may still use an older version. `unconfirmed` means the terminal didn’t confirm support.
+![NEW][new] Run `casty doctor` in the affected terminal or pane. It checks the terminal and settings and shows the installed Chrome version and last successful update check for managed downloads. A running session may still use an older version. `unconfirmed` means the terminal didn’t confirm support.
 
 <br>
 

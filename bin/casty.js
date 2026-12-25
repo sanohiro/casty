@@ -60,7 +60,7 @@ Address bar:
   /b               Open casty://bookmarks
   /b query         Open the first matching bookmark
   /zoom 125        Set tab zoom (50–200%, +, -, reset)
-  casty://settings  Open settings and clear the browser cache
+  casty://settings  Open settings, clear cache or manage site data
 
 Config: ~/.casty/config.json
 Keys:   ~/.casty/keys.json
@@ -460,9 +460,15 @@ async function main() {
   const screenshotFormat = selectCaptureFormat(config.format);
   // Lazy-load internal-pages.js (and node:http) only when a casty:// URL is actually opened.
   let realPages = null, loadingPages = null;
+  function settingsTab() {
+    if (active?.url !== 'casty://settings' || shuttingDown) throw new Error('Settings closed');
+    return active;
+  }
   const internalPageHandlers = {
     getSettings: cached => cached ? settings : peer.request('readSettings'),
     save: (kind, edit) => peer.request('save', { kind, edit }),
+    getSettingsClient: () => settingsTab().client,
+    recentSites: () => settingsTab().input.history.origins(),
     clearCache: () => {
       if (!active?.client || shuttingDown) throw new Error('Window closed');
       return active.client.send('Network.clearBrowserCache');
