@@ -515,6 +515,7 @@ To try a fresh profile and default settings, close all windows and rename `~/.ca
 
 ### Only the address bar appears
 
+- **Red `!`** — Check the error beside the URL. For `ERR_NAME_NOT_RESOLVED`, check the hostname and DNS. For `ERR_CONNECTION_REFUSED`, check the server and port.
 - **`ERR_CERT_…`** — Chrome rejected the site's certificate. Check the hostname and system clock. casty has no certificate bypass.
 - **tmux** — Try outside tmux first. If the page appears, check [passthrough](#tmux). [Reattached over SSH?](#tmux-and-ssh)
 - **WezTerm on Windows** — [Update ConPTY](#blank-pages-in-wezterm-on-windows).
