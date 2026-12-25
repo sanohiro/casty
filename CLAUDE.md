@@ -463,7 +463,15 @@ when a narrower PTY leaves extra space.
 
 ### Input
 
-- Headless Shell can commit a blank Chrome error document. Observe
+- Headless Shell can commit a blank Chrome error document. Match
+  `Page.navigate` errors and document `Network.loadingFailed` events to
+  the failed loader, even when the host and page sockets deliver them in
+  reverse order. Chrome uses the loader ID as the navigation request ID.
+  Before continuing an existing top-level Fetch pause, enable Network on
+  the direct socket without awaiting a reply. Stop at response headers or
+  when loading stops. This also covers link clicks without collecting
+  ongoing page traffic. Leave requests, DNS and proxy settings unchanged.
+- For certificate diagnostics on shells without Network events, observe
   `Security.certificateError` on the host's Page session and match the
   top-level loader and failed URL for display only. The event identifies
   neither the presented certificate nor whether Chrome would allow an

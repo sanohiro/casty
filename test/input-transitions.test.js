@@ -1187,3 +1187,40 @@ test('certificate errors belong to the failed document, never to editable URLs o
   client.emit('Page.frameNavigated', { frame:{ id:'main', url } });
   assert.doesNotMatch(bar._displayLine(80), /ERR_CERT|Load failed|!/);
 }));
+
+test('navigation errors match only the failed loader across both CDP sockets', () => terminal(async () => {
+  const { client, bar, events } = tab({}, method => method === 'Page.navigate'
+    ? { loaderId: 'typed', errorText: 'net::ERR_NAME_NOT_RESOLVED' } : {});
+  await bar.enableAuth();
+  const url = 'http://missing.invalid/';
+  const commit = loaderId => client.emit('Page.frameNavigated', {
+    frame: { id:'main', loaderId, url:'chrome-error://chromewebdata/', unreachableUrl:url },
+  });
+  const fail = (requestId, extra) => client.emit('Network.loadingFailed',
+    { requestId, type:'Document', errorText:'net::ERR_CONNECTION_REFUSED', ...extra });
+  const paused = frameId => client.emit('Fetch.requestPaused', { resourceType:'Document', frameId, requestId:'1' });
+  paused('subframe');
+  assert.ok(!events.some(e => e.method === 'Network.enable'));
+  paused('main');
+  assert.deepEqual(events.slice(-2).map(e => e.method), ['Network.enable','Fetch.continueRequest']);
+  client.emit('Network.responseReceived', { type:'Document', frameId:'main' });
+  assert.equal(events.at(-1).method, 'Network.disable');
+  await bar.navigateTo(url);
+  commit('typed');
+  assert.match(bar._displayLine(80), /ERR_NAME_NOT_RESOLVED/);
+  fail('earlier');
+  commit('later');
+  fail('later', { canceled:true });
+  fail('later', { errorText:'net::ERR_ABORTED' });
+  fail('later', { type:'Image' });
+  fail('later', { errorText:'net::ERR_BAD\x1b[2J' });
+  assert.match(bar._displayLine(80), /Load failed/);
+  fail('later');
+  assert.match(bar._displayLine(80), /ERR_CONNECTION_REFUSED/);
+  fail('link');
+  commit('link');
+  assert.match(bar._displayLine(80), /ERR_CONNECTION_REFUSED/);
+  client.emit('Page.frameNavigated', { frame:{ id:'main', url } });
+  fail('link');
+  assert.doesNotMatch(bar._displayLine(80), /ERR_|Load failed/);
+}));

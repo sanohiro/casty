@@ -21,6 +21,15 @@ retries with the original POST body.
 CASTY_TEST_HEADLESS_SHELL=/path/to/chrome-headless-shell node --test test/http-auth.test.js test/input-transitions.test.js test/urlbar.test.js
 ```
 
+For navigation failures, run the following with a disposable profile.
+A loopback HTTP server closes the connection on a link click. The test
+checks the error, Back, a blocked port entered in the address bar and a
+successful return to the local page. The HTTPS test needs OpenSSL.
+
+```sh
+CASTY_TEST_HEADLESS_SHELL=/path/to/chrome-headless-shell node --test test/navigation-errors.test.js test/certificate.test.js test/input-transitions.test.js
+```
+
 Run `python3 scripts/e2e/tty-input.py` on Linux or macOS to simulate slow
 inline output. It sends 512 KiB through a PTY drained by up to 4096 bytes
 every 2 ms, injects input after output starts and checks ordering during
