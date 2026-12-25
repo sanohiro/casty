@@ -466,6 +466,7 @@ test('address history is recent, bounded and excludes private URL components', (
   assert.equal(history.suggest('pr'), undefined);
   history.visit('https://ex.test/Docs?key=secret#fragment');
   history.visit('http://example.test:1234/Path');
+  assert.deepEqual(history.origins(), ['http://example.test:1234', 'https://ex.test']);
   assert.equal(history.suggest('EX').address, 'http://example.test:1234/');
   assert.equal(history.suggest('https://ex').address, 'https://ex.test/');
   assert.equal(history.suggest('ex.test/'), undefined);
@@ -473,6 +474,9 @@ test('address history is recent, bounded and excludes private URL components', (
   assert.deepEqual(history.suggest('ex.test/D'), { address: 'https://ex.test/Docs', suffix: 'ocs' });
   history.visit('https://ex.test/Docs');
   assert.equal(history.suggest('ex').address, 'https://ex.test/');
+  history.visit('http://example.test:5678/');
+  history.visit('https://ex.test/another-path');
+  assert.deepEqual(history.origins(), ['https://ex.test', 'http://example.test:5678', 'http://example.test:1234']);
   for (let i = 0; i < 100; i++) history.visit('https://site' + i + '.test/');
   assert.equal(history.suggest('ex'), undefined);
   assert.equal(new AddressHistory().suggest('site'), undefined);

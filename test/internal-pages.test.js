@@ -57,7 +57,7 @@ test('management URLs and validation', async t => {
   assert.equal((await clearSite('https://example.com', 'https://site.test')).status, 403);
   for (const site of ['file:///tmp', 'https://x.test/path', 'https://user@x.test', 'https://.demo.test', '*', 'null'])
     assert.equal((await clearSite(new URL(url).origin, site)).status, 400);
-  for (const route of ['cookie-sites', 'clear-cookies']) {
+  for (const route of ['recent-sites', 'cookie-sites', 'clear-cookies']) {
     const endpoint = new URL('api/' + route, url);
     assert.equal((await fetch(endpoint)).status, 405);
     assert.equal((await fetch(endpoint, {
@@ -323,6 +323,19 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
 
   address('casty://settings');
   await page('Settings');
+  await click('#show-sites');
+  await focused('#site-url');
+  await until(() => js("!!document.querySelector('#site-options button')"), 'recent sites');
+  await fill('#site-url', 'not-a-match');
+  assert.equal(await js("document.querySelector('#site-options button:not([hidden])')"), null);
+  await fill('#site-url', '127.0.0.1');
+  assert.deepEqual(await js("Array.from(document.querySelectorAll('#site-options button:not([hidden])'), el=>el.textContent)"), [base]);
+  await click('#site-options button:not([hidden])');
+  assert.equal(await js("document.querySelector('#site-url').value"), base);
+  assert.equal(await js("document.querySelector('#site-confirm').hidden"), true);
+  await click('#show-sites');
+  cli.stdin.write('\x1b');
+  await until(() => js("document.querySelector('#recent-sites').hidden"), 'dismiss recent sites');
   await fill('#site-url', base + '/example?ignored');
   await click('#review-site');
   await focused('#cancel-site');

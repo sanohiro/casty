@@ -58,6 +58,10 @@ footer { justify-content: flex-end; margin-top: 1rem; }
 [aria-invalid=true] { border-color: var(--danger) !important; }
 .inline-confirm span, #site-status { overflow-wrap: anywhere; }
 .inline-confirm { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+#show-sites { white-space: nowrap; }
+#site-options { max-height: 10rem; overflow: auto; }
+#site-options button { display: block; width: 100%; text-align: start; overflow-wrap: anywhere; border: 0; background: transparent; }
+#site-options button:hover, #site-options button:focus { background: var(--tint); outline-offset: -2px; }
 #cookie-list { max-height: 20rem; overflow: auto; margin: .65rem 0 0; }
 #cookie-list li { padding: .45rem .3rem; flex-wrap: nowrap; }
 #cookie-list strong, #cookie-status { overflow-wrap: anywhere; }

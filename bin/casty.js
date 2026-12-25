@@ -460,13 +460,15 @@ async function main() {
   const screenshotFormat = selectCaptureFormat(config.format);
   // Lazy-load internal-pages.js (and node:http) only when a casty:// URL is actually opened.
   let realPages = null, loadingPages = null;
+  function settingsTab() {
+    if (active?.url !== 'casty://settings' || shuttingDown) throw new Error('Settings closed');
+    return active;
+  }
   const internalPageHandlers = {
     getSettings: cached => cached ? settings : peer.request('readSettings'),
     save: (kind, edit) => peer.request('save', { kind, edit }),
-    getSettingsClient() {
-      if (active?.url !== 'casty://settings' || shuttingDown) throw new Error('Settings closed');
-      return active.client;
-    },
+    getSettingsClient: () => settingsTab().client,
+    recentSites: () => settingsTab().input.history.origins(),
     clearCache: () => {
       if (!active?.client || shuttingDown) throw new Error('Window closed');
       return active.client.send('Network.clearBrowserCache');

@@ -66,7 +66,17 @@
     <section class="cache">
       <h2>Site data</h2>
       <p>Applies across all casty windows. Close the site first so it cannot save data again.</p>
-      <label>Site URL<input id="site-url" type="url" placeholder="https://example.com" autocomplete="off" spellcheck="false"></label>
+      <div id="site-picker">
+        <label for="site-url">Site URL</label>
+        <div class="row-actions">
+          <input id="site-url" type="url" placeholder="https://example.com" autocomplete="off" spellcheck="false">
+          <button id="show-sites" aria-expanded="false" aria-controls="recent-sites">Recent sites</button>
+        </div>
+        <div id="recent-sites" hidden>
+          <p id="recent-hint" role="status"></p>
+          <div id="site-options"></div>
+        </div>
+      </div>
       <label class="check"><input id="site-storage" type="checkbox" checked autocomplete="off">Stored data for this origin (local storage, IndexedDB, offline files and service workers)</label>
       <label class="check"><input id="site-cookies" type="checkbox" autocomplete="off">Host-only cookies (all ports). Shared domain cookies are kept.</label>
       <button id="review-site" aria-expanded="false" aria-controls="site-confirm">Clear site data…</button>
