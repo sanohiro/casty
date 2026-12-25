@@ -12,6 +12,11 @@ Remote desktop-like architecture: Chrome renders everything, casty bridges scree
 
 ## JavaScript performance
 
+Keep rendering thresholds unchanged unless a reproducible performance problem
+justifies revisiting them. Explore new ideas on research branches. Before
+changing a threshold in production, demonstrate the improvement on ARM64
+and x64 and check for regressions on unaffected workloads and transports.
+
 Measure a reproducible baseline and profile the busy V8 process or Worker.
 Identify native, terminal and I/O costs before changing the JavaScript.
 For hot loops, compare generated code in the actual caller, recording the

@@ -1,0 +1,40 @@
+name: Linux Chrome compatibility
+
+on:
+  pull_request:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', 'lts/*']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+          package-manager-cache: false
+      - run: npm install --ignore-scripts --omit=optional
+      - name: Install latest stable Chrome Headless Shell
+        shell: bash
+        run: |
+          # Use the production installer with a fresh home on every run.
+          export HOME="$(mktemp -d)"
+          CASTY_ENSURE_CHROME=1 ./bin/casty
+          shell=$(node --input-type=module -e "import { findChrome } from './lib/chrome.js'; console.log(findChrome().bin)")
+          version=$("$shell" --version)
+          echo "Node $(node --version) / $version" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "CASTY_TEST_HEADLESS_SHELL=$shell" >> "$GITHUB_ENV"
+      - run: npm test

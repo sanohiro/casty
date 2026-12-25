@@ -6,6 +6,12 @@ Use Node.js 22 or later. Run `npm install` from the repository root, then run th
 npm test
 ```
 
+[Linux Chrome compatibility](../.github/workflows/linux-chrome.yml) runs on
+pull requests, every Monday at 03:23 UTC and on manual dispatch. Each job
+uses the managed installer to fetch the latest stable Chrome Headless Shell
+on Linux x64 and runs the suite on Node.js 22 or the latest LTS. The job
+summary records both versions. Native Kitty and macOS tests remain separate.
+
 For [HTTP Basic authentication](../docs/http-basic-auth.md), run the following
 with a disposable browser profile created by the test. The loopback server
 checks cancellation, a redirect, and a new tab that submits a form and
