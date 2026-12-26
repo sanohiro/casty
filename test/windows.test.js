@@ -178,6 +178,64 @@ test('a window that disconnects during activation cannot claim tabs without an o
   await second.peer.request('leave');
 });
 
+test('a background link stays in its window when its navigation event arrives late', { skip: !shell, timeout: 15000 }, async t => {
+  const server = createServer((req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end('<style>body{margin:0}a{display:block;height:200px}</style><a href="/next">next</a>');
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const home = mkdtempSync(join(tmpdir(), 'casty-late-link-'));
+  const source = `
+    import { CDPClient } from './lib/cdp.js';
+    const receive = CDPClient.prototype.receiveEvent;
+    CDPClient.prototype.receiveEvent = function(method, params) {
+      if (method === 'Page.frameRequestedNavigation') setTimeout(() => receive.call(this, method, params), 300);
+      else receive.call(this, method, params);
+    };
+    await import('./lib/window-host.js');
+  `;
+  const host = spawn(process.execPath, ['--input-type=module', '-e', source], {
+    env: { ...process.env, HOME: home }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
+  const exit = once(host, 'exit'), peers = [];
+  t.after(async () => {
+    if (host.connected) host.disconnect();
+    for (const peer of peers) peer.socket.destroy();
+    await exit;
+    server.close();
+    server.closeAllConnections();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const [endpoint] = await once(host, 'message');
+  async function joinWindow() {
+    const socket = createConnection(endpoint);
+    await once(socket, 'connect');
+    const peer = new WindowConnection(socket);
+    peers.push(peer);
+    peer.opened = [];
+    peer.on('opened', event => peer.opened.push(event));
+    await peer.request('join', { protocol: windowProtocol, zoom: 1, headlessShellPath: shell });
+    return { peer, id: await peer.request('create') };
+  }
+  const { peer, id } = await joinWindow();
+  const command = (method, params = {}) => peer.request('pageCommand', { id, method, params });
+  await command('Page.enable');
+  await command('Runtime.runIfWaitingForDebugger');
+  const loaded = new Promise(resolve => peer.on('pageEvent', event => { if (event.method === 'Page.loadEventFired') resolve(); }));
+  await command('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/' });
+  await loaded;
+  // The most recently used window must not receive the tab.
+  const other = await joinWindow();
+  await peer.request('beginLink', { id, background: true });
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await command('Input.dispatchMouseEvent', { type, x: 20, y: 20, button: 'middle', clickCount: 1 });
+  await peer.request('endLink', { id });
+  await waitFor(() => peer.opened.length + other.peer.opened.length, 4000, 'tab from the link');
+  assert.deepEqual([peer.opened.map(event => event.background), other.peer.opened.length], [[true], 0]);
+  await other.peer.request('leave');
+  await peer.request('leave');
+});
+
 test('closing the last window during media startup releases the host and deferred downloads', { skip: !shell, timeout: 15000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), 'casty-media-start-'));
   const data = join(home, '.casty'), browsers = join(data, 'browsers');
