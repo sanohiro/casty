@@ -63,21 +63,11 @@ test('background rendering is isolated per terminal and resumes on activation', 
   assert.ok(result.value > before);
 });
 
-test('a failed target close is retried when its window leaves the shared browser', { skip: !shell, timeout: 15000 }, async t => {
-  const home = mkdtempSync(join(tmpdir(), 'casty-window-leave-'));
+async function startTestHost(t, setup) {
+  const home = mkdtempSync(join(tmpdir(), 'casty-host-test-'));
   const source = `
     import { CDPClient } from './lib/cdp.js';
-    let failId;
-    process.on('message', id => { failId = id; process.send('armed'); });
-    const send = CDPClient.prototype.send;
-    CDPClient.prototype.send = function(method, params, ...rest) {
-      if (method === 'Target.closeTarget' && params.targetId === failId) {
-        failId = null;
-        process.send('interrupted');
-        return Promise.reject(new Error('close interrupted'));
-      }
-      return send.call(this, method, params, ...rest);
-    };
+    ${setup}
     await import('./lib/window-host.js');
   `;
   const host = spawn(process.execPath, ['--input-type=module', '-e', source], {
@@ -96,12 +86,31 @@ test('a failed target close is retried when its window leaves the shared browser
     await once(socket, 'connect');
     const peer = new WindowConnection(socket);
     peers.push(peer);
+    const opened = [];
+    peer.on('opened', event => opened.push(event));
     const { port } = await peer.request('join', { protocol: windowProtocol, zoom: 1, headlessShellPath: shell });
-    return { peer, port, id: await peer.request('create') };
+    const id = await peer.request('create');
+    const command = (method, params = {}) => peer.request('pageCommand', { id, method, params });
+    return { peer, port, id, opened, command };
   }
+  return { host, joinWindow };
+}
+
+test('a failed target close is retried when its window leaves the shared browser', { skip: !shell, timeout: 15000 }, async t => {
+  const { host, joinWindow } = await startTestHost(t, `
+    let failId;
+    process.on('message', id => { failId = id; process.send('armed'); });
+    const send = CDPClient.prototype.send;
+    CDPClient.prototype.send = function(method, params, ...rest) {
+      if (method === 'Target.closeTarget' && params.targetId === failId) {
+        failId = null;
+        process.send('interrupted');
+        return Promise.reject(new Error('close interrupted'));
+      }
+      return send.call(this, method, params, ...rest);
+    };
+  `);
   const first = await joinWindow(), second = await joinWindow();
-  const opened = [];
-  second.peer.on('opened', event => opened.push(event.info.targetId));
   const armed = once(host, 'message');
   host.send(first.id); await armed;
   const interrupted = once(host, 'message');
@@ -115,15 +124,13 @@ test('a failed target close is retried when its window leaves the shared browser
     await new Promise(resolve => setTimeout(resolve, 25));
   }
   assert.ok(!remaining.includes(first.id) && remaining.includes(second.id));
-  assert.ok(!opened.includes(first.id));
+  assert.ok(!second.opened.some(event => event.info.targetId === first.id));
   await second.peer.request('leave');
 });
 
 test('a window that disconnects during activation cannot claim tabs without an opener', { skip: !shell, timeout: 15000 }, async t => {
-  const home = mkdtempSync(join(tmpdir(), 'casty-window-activate-'));
-  const source = `
+  const { host, joinWindow } = await startTestHost(t, `
     import { once } from 'node:events';
-    import { CDPClient } from './lib/cdp.js';
     let heldId;
     process.on('message', id => { if (id) { heldId = id; process.send('armed'); } });
     const send = CDPClient.prototype.send;
@@ -137,27 +144,7 @@ test('a window that disconnects during activation cannot claim tabs without an o
       }
       return result;
     };
-    await import('./lib/window-host.js');
-  `;
-  const host = spawn(process.execPath, ['--input-type=module', '-e', source], {
-    env: { ...process.env, HOME: home }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-  });
-  const exit = once(host, 'exit'), peers = [];
-  t.after(async () => {
-    if (host.connected) host.disconnect();
-    for (const peer of peers) peer.socket.destroy();
-    await exit;
-    rmSync(home, { recursive: true, force: true });
-  });
-  const [endpoint] = await once(host, 'message');
-  async function joinWindow() {
-    const socket = createConnection(endpoint);
-    await once(socket, 'connect');
-    const peer = new WindowConnection(socket);
-    peers.push(peer);
-    const { port } = await peer.request('join', { protocol: windowProtocol, zoom: 1, headlessShellPath: shell });
-    return { peer, port, id: await peer.request('create') };
-  }
+  `);
   const first = await joinWindow(), second = await joinWindow();
   const targets = async () => (await (await fetch('http://127.0.0.1:' + second.port + '/json/list')).json()).map(tab => tab.id);
   const armed = once(host, 'message');
@@ -184,41 +171,15 @@ test('a background link stays in its window when its navigation event arrives la
     res.end('<style>body{margin:0}a{display:block;height:200px}</style><a href="/next">next</a>');
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const home = mkdtempSync(join(tmpdir(), 'casty-late-link-'));
-  const source = `
-    import { CDPClient } from './lib/cdp.js';
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const { joinWindow } = await startTestHost(t, `
     const receive = CDPClient.prototype.receiveEvent;
     CDPClient.prototype.receiveEvent = function(method, params) {
       if (method === 'Page.frameRequestedNavigation') setTimeout(() => receive.call(this, method, params), 300);
       else receive.call(this, method, params);
     };
-    await import('./lib/window-host.js');
-  `;
-  const host = spawn(process.execPath, ['--input-type=module', '-e', source], {
-    env: { ...process.env, HOME: home }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-  });
-  const exit = once(host, 'exit'), peers = [];
-  t.after(async () => {
-    if (host.connected) host.disconnect();
-    for (const peer of peers) peer.socket.destroy();
-    await exit;
-    server.close();
-    server.closeAllConnections();
-    rmSync(home, { recursive: true, force: true });
-  });
-  const [endpoint] = await once(host, 'message');
-  async function joinWindow() {
-    const socket = createConnection(endpoint);
-    await once(socket, 'connect');
-    const peer = new WindowConnection(socket);
-    peers.push(peer);
-    peer.opened = [];
-    peer.on('opened', event => peer.opened.push(event));
-    await peer.request('join', { protocol: windowProtocol, zoom: 1, headlessShellPath: shell });
-    return { peer, id: await peer.request('create') };
-  }
-  const { peer, id } = await joinWindow();
-  const command = (method, params = {}) => peer.request('pageCommand', { id, method, params });
+  `);
+  const { peer, id, opened, command } = await joinWindow();
   await command('Page.enable');
   await command('Runtime.runIfWaitingForDebugger');
   const loaded = new Promise(resolve => peer.on('pageEvent', event => { if (event.method === 'Page.loadEventFired') resolve(); }));
@@ -230,11 +191,56 @@ test('a background link stays in its window when its navigation event arrives la
   for (const type of ['mousePressed', 'mouseReleased'])
     await command('Input.dispatchMouseEvent', { type, x: 20, y: 20, button: 'middle', clickCount: 1 });
   await peer.request('endLink', { id });
-  await waitFor(() => peer.opened.length + other.peer.opened.length, 4000, 'tab from the link');
-  assert.deepEqual([peer.opened.map(event => event.background), other.peer.opened.length], [[true], 0]);
+  await waitFor(() => opened.length + other.opened.length, 4000, 'tab from the link');
+  assert.deepEqual([opened.map(event => event.background), other.opened.length], [[true], 0]);
   await other.peer.request('leave');
   await peer.request('leave');
 });
+
+for (const interruption of ['leave', 'dialog', 'destroy']) {
+  test(`an interrupted link cannot claim a waiting tab without an opener (${interruption})`, { skip: !shell, timeout: 15000 }, async t => {
+    const { host, joinWindow } = await startTestHost(t, `
+      const receive = CDPClient.prototype.receiveEvent;
+      CDPClient.prototype.receiveEvent = function(method, params) {
+        receive.call(this, method, params);
+        if (method === 'Target.attachedToTarget') process.send(params.targetInfo.targetId);
+      };
+    `);
+    const attached = new Set();
+    host.on('message', id => attached.add(id));
+    const first = await joinWindow(), second = await joinWindow();
+    const { peer, id, command } = first;
+    await command('Page.enable');
+    await command('Runtime.runIfWaitingForDebugger');
+    await peer.request('beginLink', { id, background: true });
+    const tab = await (await fetch('http://127.0.0.1:' + second.port + '/json/new?about:blank', { method: 'PUT' })).json();
+    await waitFor(() => attached.has(tab.id), 3000, 'pending tab attached');
+    assert.equal(first.opened.length + second.opened.length, 0);
+
+    if (interruption === 'leave') await peer.request('leave');
+    if (interruption === 'destroy') {
+      const destroyed = once(peer, 'destroyed');
+      await peer.request('closeTab', { id });
+      await destroyed;
+    }
+    if (interruption === 'dialog') {
+      const opened = new Promise(resolve => peer.on('pageEvent', event => {
+        if (event.method === 'Page.javascriptDialogOpening') resolve();
+      }));
+      const alert = command('Runtime.evaluate', { expression: 'alert("pause")' });
+      await opened;
+      await command('Page.handleJavaScriptDialog', { accept: true });
+      await alert;
+      await peer.request('endLink', { id });
+    }
+
+    // The next link must be able to start after the pending tab is routed.
+    await second.peer.request('beginLink', { id: second.id }, 3000);
+    assert.deepEqual(first.opened, []);
+    assert.deepEqual(second.opened.map(e => [e.info.targetId, e.background]), [[tab.id, false]]);
+    await second.peer.request('endLink', { id: second.id });
+  });
+}
 
 test('closing the last window during media startup releases the host and deferred downloads', { skip: !shell, timeout: 15000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), 'casty-media-start-'));
