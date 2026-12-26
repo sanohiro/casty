@@ -1,10 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { waitFor } from '../scripts/e2e/harness.mjs';
 import { watchConfig } from '../lib/watch-config.js';
+
+test('config changes are detected even when directory notifications are lost', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'casty-silent-'));
+  const config = join(root, 'config.json'), target = join(root, 'target');
+  const watch = fs.watch;
+  const hook = t.mock.method(fs, 'watch', (dir, options) => watch(dir, options, () => {}));
+  syncBuiltinESMExports();
+  const seen = [];
+  const close = watchConfig(config, () => seen.push(readFileSync(config, 'utf8')), assert.fail);
+  t.after(() => {
+    close();
+    hook.mock.restore();
+    syncBuiltinESMExports();
+    rmSync(root, { recursive: true, force: true });
+  });
+  writeFileSync(config, 'first');
+  await waitFor(() => seen.includes('first'), 3000, 'missed creation');
+  writeFileSync(target, 'other');
+  symlinkSync(target, config + '.tmp');
+  renameSync(config + '.tmp', config);
+  await waitFor(() => seen.includes('other'), 3000, 'missed replacement');
+  writeFileSync(target, 'third');
+  await waitFor(() => seen.includes('third'), 3000, 'missed target edit');
+  assert.deepEqual(seen, ['first', 'other', 'third']);
+});
 
 test('external config edits follow atomic saves, retargeted links and recreated files', async t => {
   const root = mkdtempSync(join(tmpdir(), 'casty-watch-'));
