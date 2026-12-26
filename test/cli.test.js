@@ -109,7 +109,7 @@ test('an explicit executable wins over managed downloads; invalid paths fail', (
     const bin = join(dir, 'custom headless shell');
     writeFileSync(bin, '#!/bin/sh\nexit 0\n');
     chmodSync(bin, 0o755);
-    assert.equal(findChrome(bin).bin, bin);
+    assert.equal(findChrome(bin), bin);
     chmodSync(bin, 0o644);
     assert.throws(() => findChrome(bin), /not executable/);
     assert.throws(() => findChrome(dir), /not executable/);

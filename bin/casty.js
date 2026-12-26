@@ -100,7 +100,7 @@ const {
 const config = loadConfig();
 let headlessShellPath = options.headlessShellPath ?? config.headlessShellPath;
 try {
-  if (!options.doctor && headlessShellPath !== '') headlessShellPath = findChrome(headlessShellPath).bin;
+  if (!options.doctor && headlessShellPath !== '') headlessShellPath = findChrome(headlessShellPath);
 } catch (err) { diagnostic(`casty: ${err.message}`); process.exit(1); }
 
 // Disconnect this window and restore its terminal even on an early exit.

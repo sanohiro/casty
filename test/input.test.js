@@ -235,6 +235,33 @@ test('same-document navigation during dragOver cancels file delivery', () => {
   execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
 });
 
+test('an unavailable /drop still redraws the page after address editing', () => {
+  const source = `
+    import assert from 'node:assert/strict';
+    import { EventEmitter } from 'node:events';
+    import { setImmediate as turn } from 'node:timers/promises';
+    import { startInputHandling } from ${JSON.stringify(new URL('../lib/input.js', import.meta.url).href)};
+    process.stdout.write = () => true;
+    process.stdin.setRawMode = () => {};
+    const client = new EventEmitter();
+    client.send = async () => ({ entries: [] });
+    const redraws = [];
+    const bar = startInputHandling(client, 10, 20, 1, {'alt+l':'url_bar'}, () => {}, options => { if (options?.redraw) redraws.push(bar._status); });
+    client.emit('Page.frameNavigated', { frame: { id: 'main', url: 'https://example.org/' } });
+    // The page button is still held when the command is confirmed.
+    for (const token of ['\\x1b[<0;20;10M', '\\x1bl', ...'/drop', '\\r']) { bar.receive(token); await turn(); }
+    await turn();
+    assert.deepEqual(redraws, [null]);
+    bar.receive('\\x1b[<0;20;10m'); await turn();
+    for (const token of ['\\x1bl', ...'/drop', '\\r']) { bar.receive(token); await turn(); }
+    await turn();
+    assert.equal(redraws.length, 2);
+    assert.match(redraws[1], /drop target/);
+    process.exit(0);
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '-e', source], { timeout: 5000, stdio: 'pipe' });
+});
+
 test('page dialogs can be read and answered while page input is blocked', () => {
   const source = `
     import assert from 'node:assert/strict';

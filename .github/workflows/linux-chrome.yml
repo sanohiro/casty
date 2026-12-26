@@ -33,7 +33,7 @@ jobs:
           # Use the production installer with a fresh home on every run.
           export HOME="$(mktemp -d)"
           CASTY_ENSURE_CHROME=1 ./bin/casty
-          shell=$(node --input-type=module -e "import { findChrome } from './lib/chrome.js'; console.log(findChrome().bin)")
+          shell=$(node --input-type=module -e "import { findChrome } from './lib/chrome.js'; console.log(findChrome())")
           version=$("$shell" --version)
           echo "Node $(node --version) / $version" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "CASTY_TEST_HEADLESS_SHELL=$shell" >> "$GITHUB_ENV"

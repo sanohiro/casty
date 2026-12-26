@@ -105,8 +105,10 @@ test('a resize holds the display until the first frame, or a timeout without one
   });
 });
 
-test('frame output preserves a visible prompt cursor and cleanup releases the cached frame', async () => {
+test('frame output preserves a visible prompt cursor and cleanup releases the cached frame and timer', async t => {
   await withKitty({}, kitty => {
+    const timers = t.mock.method(globalThis, 'setTimeout');
+    const cleared = t.mock.method(globalThis, 'clearTimeout');
     captureStdout(() => kitty.showCursor());
     const output = captureStdout(() => kitty.sendFrame('frame'));
     assert.ok(output.startsWith('\x1b7' + CURSOR_HOME));
@@ -114,6 +116,8 @@ test('frame output preserves a visible prompt cursor and cleanup releases the ca
     kitty.frameAcknowledged();
     assert.equal(captureStdout(() => kitty.sendFrame('frame')), '');
     kitty.cleanup();
+    const expiry = timers.mock.calls.find(call => call.arguments[1] === 5000).result;
+    assert.ok(cleared.mock.calls.some(call => call.arguments[0] === expiry));
     assert.notEqual(captureStdout(() => kitty.sendFrame('frame')), '');
     kitty.cleanup();
   });
@@ -959,6 +963,37 @@ test('an identical frame does not extend comparison backoff', async t => {
   });
 });
 
+test('a cache reset without another frame still releases the decode buffer', () => {
+  const source = `
+    import { mock } from 'node:test';
+    import { enableTimers } from './scripts/mock-timers.mjs';
+    enableTimers(mock, { apis: ['setTimeout', 'Date'] });
+    process.stdout.write = () => true;
+    const kitty = await import('./lib/kitty.js');
+    // Freed buffers leave the count on the next turn.
+    const held = async () => { gc(); await new Promise(setImmediate); gc(); return process.memoryUsage().arrayBuffers; };
+    kitty.setDisplaySize(40, 10);
+    const before = await held();
+    kitty.sendFrame(Buffer.alloc(4 << 20, 1).toString('base64'));
+    kitty.resetFrameCache();
+    const reset = await held();
+    mock.timers.tick(5000);
+    const after = await held();
+    kitty.cleanup();
+    process.stderr.write(JSON.stringify({ reset: reset - before, after: after - before }));
+    process.exit(0);
+  `;
+  const { TMUX, TMUX_PANE, SSH_CONNECTION, SSH_CLIENT, SSH_TTY, ...env } = process.env;
+  const child = spawnSync(process.execPath, ['--expose-gc', '--no-warnings', '--input-type=module', '-e', source], {
+    cwd: dirname(dirname(new URL(import.meta.url).pathname)), encoding: 'utf8', timeout: 10000,
+    env: { ...env, CASTY_TRANSPORT: 'file', CASTY_PARTIAL: '0' },
+  });
+  assert.equal(child.status, 0, child.stderr);
+  const { reset, after } = JSON.parse(child.stderr);
+  assert.ok(reset > 4 << 20, 'the buffer is reused by the next frame');
+  assert.ok(after < 1 << 20, 'the idle timer releases it');
+});
+
 test('a small change immediately after viewport movement can use a patch', async () => {
   await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
     kitty.setDisplaySize(40, 10);
@@ -981,7 +1016,7 @@ test('a multi-image tmux update uses the outer pane position for each part', asy
       for (const position of ['6;9', '12;21', '6;43']) assert.ok(output.includes('\x1b\x1b[' + position + 'H'));
       assert.ok(output.endsWith(tmuxWrap(DA1)));
       const cleared = captureStdout(() => kitty.clearPageFrame());
-      for (const id of [1, 3, 5, 7]) assert.ok(cleared.includes(`a=d,d=i,i=${kitty.windowImageId(id)},`));
+      assert.equal(cleared, tmuxWrap([3, 5, 7, 1].map(id => `\x1b_Ga=d,d=i,i=${kitty.windowImageId(id)},q=2;\x1b\\`).join('')));
     } finally { kitty.cleanup(); }
   });
 });
