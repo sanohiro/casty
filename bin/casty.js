@@ -1008,6 +1008,7 @@ async function main() {
   hideCursor();
   enableMouse();
   await changeView(() => openPage(firstTab, url));
+  firstTab = null; // Window callbacks would otherwise retain the initial tab after it closes.
   if (shuttingDown) return;
 
   function refreshPane(returned = false) {
