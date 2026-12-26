@@ -309,11 +309,14 @@ HTTPS または localhost などのループバックアドレスが対象です
 | カメラ・マイク、Chrome Headless Shell のパス | 全ウィンドウを閉じて再起動したとき |
 | その他の設定 | 新しいウィンドウを開いたとき（新規タブには反映されません） |
 
-**Clear cache…** はキャッシュだけを削除します。ログイン情報やブックマークは残ります。
+![NEW][new] **Site data** では URL を入力するか、**Recent sites** でこのウィンドウの閲覧履歴から選びます。
 
-![NEW][new] **Site data** では URL を入力するか、**Recent sites** でこのウィンドウの閲覧履歴を絞り込んで選びます。候補には保存データのないサイトも含まれます。保存データ（同じスキーム・ホスト・ポート）とホスト専用 Cookie（全ポート）を選んで削除できます。
-
-**Cookies by domain** では Cookie の件数を確認し、ドメインで絞り込んでホスト専用とサブドメイン共有の Cookie を分けて削除できます。どちらも全ウィンドウが対象です。
+| 操作 | 削除範囲の例（全ウィンドウ共通） |
+|---|---|
+| **Clear cache…** | キャッシュのみ。ログイン情報とブックマークは残ります。 |
+| **Site data** → **Stored data** | `https://www.example.com:8080` の保存データのみ |
+| **Site data** → **Cookies** | `www.example.com` 専用の Cookie（全ポート） |
+| **Cookies by domain** | `example.com` 専用の Cookie とサブドメイン共有の Cookie を別々に選択 |
 
 <details>
 <summary>設定ファイルの項目と既定値（<code>~/.casty/config.json</code>）</summary>

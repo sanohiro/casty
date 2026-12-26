@@ -65,7 +65,7 @@
     </section>
     <section class="cache">
       <h2>Site data</h2>
-      <p>Applies across all casty windows. Close the site first so it cannot save data again.</p>
+      <p>Choose what to delete across all casty windows. Close the site first to keep it from saving data again.</p>
       <div id="site-picker">
         <label for="site-url">Site URL</label>
         <div class="row-actions">
@@ -77,8 +77,16 @@
           <div id="site-options"></div>
         </div>
       </div>
-      <label class="check"><input id="site-storage" type="checkbox" checked autocomplete="off">Stored data for this origin (local storage, IndexedDB, offline files and service workers)</label>
-      <label class="check"><input id="site-cookies" type="checkbox" autocomplete="off">Host-only cookies (all ports). Shared domain cookies are kept.</label>
+      <label class="check site-choice"><input id="site-storage" type="checkbox" checked autocomplete="off">
+        <span>Stored data for <strong id="storage-target">this site</strong>
+          <small>Local storage, IndexedDB, offline files and service workers. Other ports are unaffected.</small>
+        </span>
+      </label>
+      <label class="check site-choice"><input id="site-cookies" type="checkbox" autocomplete="off">
+        <span>Cookies for <strong id="cookie-target">this host</strong> only
+          <small>All ports. Cookies shared with subdomains are kept.</small>
+        </span>
+      </label>
       <button id="review-site" aria-expanded="false" aria-controls="site-confirm">Clear site data…</button>
       <div id="site-confirm" class="inline-confirm" hidden>
         <span id="site-summary"></span>
@@ -88,7 +96,7 @@
     </section>
     <details id="cookie-sites">
       <summary>Cookies by domain</summary>
-      <p class="hint">Deleting cookies may sign you out in all casty windows. Shared cookies also affect subdomains.</p>
+      <p class="hint">Choose one group to delete. You may be signed out in all casty windows.</p>
       <div id="cookie-browser">
         <div class="row-actions">
           <input id="cookie-filter" type="search" placeholder="Filter by domain" aria-label="Filter by domain" autocomplete="off" spellcheck="false">

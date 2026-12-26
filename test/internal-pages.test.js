@@ -336,6 +336,12 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await click('#show-sites');
   cli.stdin.write('\x1b');
   await until(() => js("document.querySelector('#recent-sites').hidden"), 'dismiss recent sites');
+  const preview = () => js("['storage-target', 'cookie-target'].map(id => document.getElementById(id).textContent)");
+  assert.deepEqual(await preview(), [base, '127.0.0.1']);
+  await fill('#site-url', 'https://www.demo.test:8080/page?q=test');
+  assert.deepEqual(await preview(), ['https://www.demo.test:8080', 'www.demo.test']);
+  await fill('#site-url', 'https://user:pass@demo.test');
+  assert.deepEqual(await preview(), ['this site', 'this host']);
   await fill('#site-url', base + '/example?ignored');
   await click('#review-site');
   await focused('#cancel-site');
@@ -382,8 +388,12 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await click('#site-cookies');
   await click('#site-storage');
   await click('#review-site');
+  const hostScope = 'cookies for demo.test only (all ports)';
+  assert.equal(await js("document.querySelector('#site-summary').textContent"),
+    'Delete ' + hostScope + '? You may lose work or be signed out.');
   await click('#confirm-site');
   await until(() => js("document.querySelector('#site-status').textContent.includes('Cleared')"), 'all host cookies cleared');
+  assert.equal(await js("document.querySelector('#site-status').textContent"), 'Cleared ' + hostScope + '.');
   assert.deepEqual(await domains(), ['.demo.test', '.demo.test', '.demo.test', 'a.demo.test', 'other.test']);
   await putCookie('demo.test');
   const rows = () => js("Array.from(document.querySelectorAll('#cookie-list li:not([hidden]) strong'), el => el.textContent)");
@@ -394,12 +404,13 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await fill('#cookie-filter', 'missing');
   assert.match(await cookieStatus(), /No matching/);
   await fill('#cookie-filter', ' DEMO ');
-  assert.deepEqual(await rows(), ['a.demo.test', 'demo.test', '.demo.test']);
+  const sharedScope = 'demo.test (shared with subdomains)';
+  assert.deepEqual(await rows(), ['a.demo.test only', 'demo.test only', sharedScope]);
   assert.doesNotMatch(await js("document.querySelector('#cookie-list').textContent"), /secret|session|account/);
-  const shared = '[aria-label="Delete cookies for .demo.test"]';
+  const shared = '[aria-label="Delete cookies for ' + sharedScope + '"]';
   await click(shared);
   await focused('#cancel-cookies');
-  assert.match(await js("document.querySelector('#cookie-summary').textContent"), /3 cookies.*subdomains.*demo\.test/);
+  assert.equal(await js("document.querySelector('#cookie-summary').textContent"), 'Delete 3 cookies for ' + sharedScope + '?');
   cli.stdin.write('\x1b');
   await focused(shared);
   assert.equal((await domains()).length, 6);
@@ -413,9 +424,10 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await click(shared);
   await click('#confirm-cookies');
   await until(async () => (await cookieStatus()).includes('Deleted'), 'shared cookies deleted');
+  assert.equal(await cookieStatus(), 'Deleted cookies for ' + sharedScope + '.');
   assert.deepEqual(await domains(), ['a.demo.test', 'demo.test', 'other.test']);
-  assert.deepEqual(await rows(), ['a.demo.test', 'demo.test']);
-  await click('[aria-label="Delete cookies for demo.test"]');
+  assert.deepEqual(await rows(), ['a.demo.test only', 'demo.test only']);
+  await click('[aria-label="Delete cookies for demo.test only"]');
   await click('#confirm-cookies');
   await until(async () => (await rows()).length === 1, 'host-only cookies deleted');
   assert.deepEqual(await domains(), ['a.demo.test', 'other.test']);
