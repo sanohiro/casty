@@ -65,7 +65,10 @@ footer { justify-content: flex-end; margin-top: 1rem; }
 #cookie-list { max-height: 20rem; overflow: auto; margin: .65rem 0 0; }
 #cookie-list li { padding: .45rem .3rem; flex-wrap: nowrap; }
 #cookie-list strong, #cookie-status { overflow-wrap: anywhere; }
-#cookie-list small { display: block; color: var(--muted); }
+#cookie-list small, .site-choice small { display: block; color: var(--muted); font-size: .85rem; font-weight: 400; }
+.site-choice { align-items: start; margin: .9rem 0; overflow-wrap: anywhere; }
+.site-choice input { margin-top: .25rem; }
+.site-choice strong { color: var(--accent); }
 #cookie-status:empty { display: none; }
 #defaults, #cache-status:not(:empty) { margin-top: .8rem; }
 #status button { margin-left: .7rem; padding: .1rem .45rem; }
