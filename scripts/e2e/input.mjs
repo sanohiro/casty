@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { launchChrome, findChrome } from '../../lib/chrome.js';
+import { launchChrome } from '../../lib/chrome.js';
 import { setupPage, startScreencast, stopScreencast } from '../../lib/browser.js';
 import { startInputHandling } from '../../lib/input.js';
 import { stats } from './metrics.mjs';
@@ -13,8 +13,7 @@ import { stats } from './metrics.mjs';
 const profile = await mkdtemp(join(tmpdir(), 'casty-input-'));
 let browser, client, capture, bar;
 try {
-  const shell = findChrome(process.env.CASTY_TEST_HEADLESS_SHELL).bin;
-  browser = await launchChrome({ userDataDir: profile, headlessShellPath: shell });
+  browser = await launchChrome({ userDataDir: profile, headlessShellPath: process.env.CASTY_TEST_HEADLESS_SHELL });
   const viewport = { width: 1280, height: 720 };
   ({ client } = await setupPage(browser, viewport));
   const evaluate = async expression => {

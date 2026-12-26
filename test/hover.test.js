@@ -342,7 +342,7 @@ if (process.argv.includes('--run-pipe')) {
   try { await runHoverTrial(); process.exit(0); }
   catch (error) { process.stderr.write(error.stack + '\n'); process.exit(1); }
 } else {
-  const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL || findChrome()?.bin;
+  const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL || findChrome();
   for (const mouseFormat of ['pixels', 'cells']) {
     test(`real headless ${mouseFormat} hover reaches Kitty frames without clicks across font-size changes`, {
       skip: !headlessShellPath,
