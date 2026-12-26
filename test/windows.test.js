@@ -172,7 +172,18 @@ test('a background link stays in its window when its navigation event arrives la
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => { server.close(); server.closeAllConnections(); });
-  const { joinWindow } = await startTestHost(t, `
+  const { host, joinWindow } = await startTestHost(t, `
+    import { once } from 'node:events';
+    const send = CDPClient.prototype.send;
+    let creates = 0;
+    CDPClient.prototype.send = async function(method, ...args) {
+      const result = await send.call(this, method, ...args);
+      if (method === 'Target.createTarget' && ++creates === 3) {
+        process.send('created');
+        await once(process, 'message');
+      }
+      return result;
+    };
     const receive = CDPClient.prototype.receiveEvent;
     CDPClient.prototype.receiveEvent = function(method, params) {
       if (method === 'Page.frameRequestedNavigation') setTimeout(() => receive.call(this, method, params), 300);
@@ -187,18 +198,32 @@ test('a background link stays in its window when its navigation event arrives la
   await loaded;
   // The most recently used window must not receive the tab.
   const other = await joinWindow();
-  await peer.request('beginLink', { id, background: true });
-  for (const type of ['mousePressed', 'mouseReleased'])
-    await command('Input.dispatchMouseEvent', { type, x: 20, y: 20, button: 'middle', clickCount: 1 });
-  await peer.request('endLink', { id });
-  await waitFor(() => opened.length + other.opened.length, 4000, 'tab from the link');
-  assert.deepEqual([opened.map(event => event.background), other.opened.length], [[true], 0]);
+  for (const overlap of [false, true]) {
+    let creating;
+    if (overlap) {
+      // Hold the other window's create reply until after the mouse release.
+      const created = once(host, 'message');
+      creating = other.peer.request('create');
+      await created;
+    }
+    await peer.request('beginLink', { id, background: true });
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await command('Input.dispatchMouseEvent', { type, x: 20, y: 20, button: 'middle', clickCount: 1 });
+    await peer.request('endLink', { id });
+    if (creating) {
+      host.send('release');
+      await creating;
+    }
+    await waitFor(() => opened.length + other.opened.length, 4000, 'tab from the link');
+    assert.deepEqual([opened.map(event => event.background), other.opened.length], [[true], 0]);
+    opened.length = 0;
+  }
   await other.peer.request('leave');
   await peer.request('leave');
 });
 
-for (const interruption of ['leave', 'dialog', 'destroy']) {
-  test(`an interrupted link cannot claim a waiting tab without an opener (${interruption})`, { skip: !shell, timeout: 15000 }, async t => {
+for (const action of ['leave', 'dialog', 'destroy', 'non-link']) {
+  test(`a click without navigation cannot claim a waiting tab without an opener (${action})`, { skip: !shell, timeout: 15000 }, async t => {
     const { host, joinWindow } = await startTestHost(t, `
       const receive = CDPClient.prototype.receiveEvent;
       CDPClient.prototype.receiveEvent = function(method, params) {
@@ -212,18 +237,24 @@ for (const interruption of ['leave', 'dialog', 'destroy']) {
     const { peer, id, command } = first;
     await command('Page.enable');
     await command('Runtime.runIfWaitingForDebugger');
+    const mouse = type => command('Input.dispatchMouseEvent', { type, x: 10, y: 10, button: 'middle', clickCount: 1 });
+    if (action === 'non-link') await mouse('mousePressed');
     await peer.request('beginLink', { id, background: true });
     const tab = await (await fetch('http://127.0.0.1:' + second.port + '/json/new?about:blank', { method: 'PUT' })).json();
     await waitFor(() => attached.has(tab.id), 3000, 'pending tab attached');
     assert.equal(first.opened.length + second.opened.length, 0);
 
-    if (interruption === 'leave') await peer.request('leave');
-    if (interruption === 'destroy') {
+    if (action === 'non-link') {
+      await mouse('mouseReleased');
+      await peer.request('endLink', { id });
+    }
+    if (action === 'leave') await peer.request('leave');
+    if (action === 'destroy') {
       const destroyed = once(peer, 'destroyed');
       await peer.request('closeTab', { id });
       await destroyed;
     }
-    if (interruption === 'dialog') {
+    if (action === 'dialog') {
       const opened = new Promise(resolve => peer.on('pageEvent', event => {
         if (event.method === 'Page.javascriptDialogOpening') resolve();
       }));
