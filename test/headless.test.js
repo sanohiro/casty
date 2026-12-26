@@ -21,6 +21,14 @@ import { saveMhtml, savePdf, saveShot } from '../lib/save-page.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
 test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 }, async t => {
+  const listenerWarnings = [];
+  function onWarning(warning) {
+    if (warning.name === 'MaxListenersExceededWarning' && warning.emitter instanceof CDPClient)
+      listenerWarnings.push(warning.message);
+  }
+  process.on('warning', onWarning);
+  t.after(() => process.off('warning', onWarning));
+
   let finishSlowDownload;
   const server = createServer((req, res) => {
     if (req.url === '/stalled-icon') return;
@@ -57,16 +65,34 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
   });
   browser = await launchChrome({ userDataDir: profile, headlessShellPath, args: ['--force-device-scale-factor=1.25'] });
   ({ client } = await setupPage(browser, { width: 1000, height: 750, zoom: 1.25 }));
-  const evaluate = async expression => {
-    const { result, exceptionDetails } = await client.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    assert.equal(exceptionDetails, undefined);
-    return result?.value;
-  };
-  const navigate = async () => {
-    const loaded = once(client, 'Page.loadEventFired');
-    await client.send('Page.navigate', { url });
-    await loaded;
-  };
+  function pageTools(client) {
+    const evaluate = async expression => {
+      const { result, exceptionDetails } = await client.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      assert.equal(exceptionDetails, undefined);
+      return result?.value;
+    };
+    const navigate = async () => {
+      const loaded = once(client, 'Page.loadEventFired');
+      await client.send('Page.navigate', { url });
+      await loaded;
+    };
+    return { evaluate, navigate };
+  }
+  const { evaluate, navigate } = pageTools(client);
+
+  // Input handlers live for the lifetime of a tab. Deactivation keeps their
+  // listeners for background events, so give each input test its own tab.
+  async function inputPage(t) {
+    const { client, targetId } = await setupPage(browser, {
+      width: 2000, height: 1500, zoom: 2.5, nativeScale: 1.25,
+    });
+    t.after(async () => {
+      try { await client.send('Target.closeTarget', { targetId }); }
+      finally { client.close(); }
+    });
+    return { client, ...pageTools(client) };
+  }
+
   const within = async (promise, ms) => {
     let timer;
     try {
@@ -493,7 +519,8 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { await stopScreencast(client, capture.cleanup); }
   });
 
-  await t.test('page copy buttons transfer text once per trusted click to the active terminal', async () => {
+  await t.test('page copy buttons transfer text once per trusted click to the active terminal', async t => {
+    const { client, evaluate, navigate } = await inputPage(t);
     await navigate();
     process.stdin.setRawMode ??= () => {};
     const write = process.stdout.write;
@@ -550,7 +577,8 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
-  await t.test('clicks see the final hover and canceled pointer capture releases without clicking', async () => {
+  await t.test('clicks see the final hover and canceled pointer capture releases without clicking', async t => {
+    const { client, evaluate, navigate } = await inputPage(t);
     await navigate();
     await evaluate('window.points=[]; onmousemove=e=>points.push(["move",e.clientX]); onmousedown=e=>points.push(["down",e.clientX]); onmouseup=()=>points.push(["up"])');
     process.stdin.setRawMode ??= () => {};
@@ -589,7 +617,8 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
-  await t.test('Shift+Enter inserts a newline and Ctrl+Enter reaches the page as a shortcut', async () => {
+  await t.test('Shift+Enter inserts a newline and Ctrl+Enter reaches the page as a shortcut', async t => {
+    const { client, evaluate } = await inputPage(t);
     await evaluate(`document.body.innerHTML = '<textarea></textarea>';
       window.enters = [];
       const area = document.querySelector('textarea');
@@ -612,7 +641,8 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
-  await t.test('Kitty holds two keys, repeats text and releases the remaining key on blur', async () => {
+  await t.test('Kitty holds two keys, repeats text and releases the remaining key on blur', async t => {
+    const { client, evaluate } = await inputPage(t);
     await evaluate(`document.body.innerHTML = '<textarea></textarea>';
       window.keys = [];
       const field = document.querySelector('textarea');
@@ -644,7 +674,8 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
-  await t.test('Alt+S searches the page incrementally and Ctrl+G returns to the start', async () => {
+  await t.test('Alt+S searches the page incrementally and Ctrl+G returns to the start', async t => {
+    const { client, evaluate } = await inputPage(t);
     const loaded = once(client, 'Page.loadEventFired');
     await client.send('Page.navigate', { url: 'data:text/html,<p>alpha</p><div style="height:3000px"></div><p>Beta one</p><p>beta two</p>' });
     await loaded;
@@ -769,7 +800,8 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(await evaluate('pastes'), 1);
   });
 
-  await t.test('a file chooser asks for a path in the address bar and uploads it', async () => {
+  await t.test('a file chooser asks for a path in the address bar and uploads it', async t => {
+    const { client, evaluate } = await inputPage(t);
     const dir = await mkdtemp(join(tmpdir(), 'casty-upload-test-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
     await writeFile(join(dir, 'one file.txt'), 'hello');
@@ -826,7 +858,8 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     }
   });
 
-  await t.test('touch and file drops use page coordinates and cancel across tab or document changes', async () => {
+  await t.test('touch and file drops use page coordinates and cancel across tab or document changes', async t => {
+    const { client, evaluate, navigate } = await inputPage(t);
     await navigate();
     await client.setViewport({ width: 800, height: 600, zoom: 2.5, nativeScale: 1.25 });
     await evaluate(`window.events = [];
@@ -904,4 +937,5 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       process.stdout.write = write;
     }
   });
+  assert.deepEqual(listenerWarnings, []);
 });
