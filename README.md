@@ -309,11 +309,14 @@ Open `casty://settings` in the address bar and click **Save changes** after edit
 | Camera and microphone, Chrome Headless Shell path | After you close all casty windows and restart |
 | Other settings | When you open a new window. Opening a tab is not enough. |
 
-**Clear cache…** removes cached files while keeping your logins and bookmarks.
+![NEW][new] In **Site data**, enter a URL or use **Recent sites** to pick one from this window’s history.
 
-![NEW][new] In **Site data**, enter a URL or filter **Recent sites** from this window. A visit doesn’t mean the site stored data. Clear storage for one origin (scheme, host and port), host-only cookies across ports, or both.
-
-**Cookies by domain** lists cookie counts. Filter by domain to delete host-only or shared cookies separately. Both controls affect all casty windows.
+| Action | Example of what gets cleared across all windows |
+|---|---|
+| **Clear cache…** | Cached files only. Logins and bookmarks stay intact. |
+| **Site data** → **Stored data** | Data stored by `https://www.example.com:8080` only |
+| **Site data** → **Cookies** | Cookies for `www.example.com` only, across all ports |
+| **Cookies by domain** | Choose cookies for `example.com` alone or those shared with its subdomains. |
 
 <details>
 <summary>Settings and defaults in <code>~/.casty/config.json</code></summary>
