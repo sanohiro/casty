@@ -119,6 +119,65 @@ test('a failed target close is retried when its window leaves the shared browser
   await second.peer.request('leave');
 });
 
+test('a window that disconnects during activation cannot claim tabs without an opener', { skip: !shell, timeout: 15000 }, async t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-window-activate-'));
+  const source = `
+    import { once } from 'node:events';
+    import { CDPClient } from './lib/cdp.js';
+    let heldId;
+    process.on('message', id => { if (id) { heldId = id; process.send('armed'); } });
+    const send = CDPClient.prototype.send;
+    CDPClient.prototype.send = async function(method, params, ...rest) {
+      const result = await send.call(this, method, params, ...rest);
+      if (method === 'Target.activateTarget' && params.targetId === heldId) {
+        // Chrome has activated the tab, but the host has not seen the reply.
+        heldId = null;
+        process.send('activated');
+        await once(process, 'message');
+      }
+      return result;
+    };
+    await import('./lib/window-host.js');
+  `;
+  const host = spawn(process.execPath, ['--input-type=module', '-e', source], {
+    env: { ...process.env, HOME: home }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
+  const exit = once(host, 'exit'), peers = [];
+  t.after(async () => {
+    if (host.connected) host.disconnect();
+    for (const peer of peers) peer.socket.destroy();
+    await exit;
+    rmSync(home, { recursive: true, force: true });
+  });
+  const [endpoint] = await once(host, 'message');
+  async function joinWindow() {
+    const socket = createConnection(endpoint);
+    await once(socket, 'connect');
+    const peer = new WindowConnection(socket);
+    peers.push(peer);
+    const { port } = await peer.request('join', { protocol: windowProtocol, zoom: 1, headlessShellPath: shell });
+    return { peer, port, id: await peer.request('create') };
+  }
+  const first = await joinWindow(), second = await joinWindow();
+  const targets = async () => (await (await fetch('http://127.0.0.1:' + second.port + '/json/list')).json()).map(tab => tab.id);
+  const armed = once(host, 'message');
+  host.send(first.id); await armed;
+  const activated = once(host, 'message');
+  first.peer.request('activate', { id: first.id }).catch(() => {});
+  assert.equal((await activated)[0], 'activated');
+  first.peer.socket.destroy();
+  // Its tab is closed once the host has processed the disconnect.
+  while ((await targets()).includes(first.id)) await new Promise(resolve => setTimeout(resolve, 25));
+  host.send(0);
+  await second.peer.request('readSettings');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const opened = once(second.peer, 'opened', { signal: AbortSignal.timeout(3000) });
+  const created = await (await fetch('http://127.0.0.1:' + second.port + '/json/new?about:blank', { method: 'PUT' })).json();
+  assert.equal((await opened)[0].info.targetId, created.id);
+  assert.ok((await targets()).includes(created.id));
+  await second.peer.request('leave');
+});
+
 test('closing the last window during media startup releases the host and deferred downloads', { skip: !shell, timeout: 15000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), 'casty-media-start-'));
   const data = join(home, '.casty'), browsers = join(data, 'browsers');
