@@ -105,8 +105,10 @@ test('a resize holds the display until the first frame, or a timeout without one
   });
 });
 
-test('frame output preserves a visible prompt cursor and cleanup releases the cached frame', async () => {
+test('frame output preserves a visible prompt cursor and cleanup releases the cached frame and timer', async t => {
   await withKitty({}, kitty => {
+    const timers = t.mock.method(globalThis, 'setTimeout');
+    const cleared = t.mock.method(globalThis, 'clearTimeout');
     captureStdout(() => kitty.showCursor());
     const output = captureStdout(() => kitty.sendFrame('frame'));
     assert.ok(output.startsWith('\x1b7' + CURSOR_HOME));
@@ -114,6 +116,8 @@ test('frame output preserves a visible prompt cursor and cleanup releases the ca
     kitty.frameAcknowledged();
     assert.equal(captureStdout(() => kitty.sendFrame('frame')), '');
     kitty.cleanup();
+    const expiry = timers.mock.calls.find(call => call.arguments[1] === 5000).result;
+    assert.ok(cleared.mock.calls.some(call => call.arguments[0] === expiry));
     assert.notEqual(captureStdout(() => kitty.sendFrame('frame')), '');
     kitty.cleanup();
   });
