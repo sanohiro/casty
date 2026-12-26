@@ -1,6 +1,6 @@
 {
   "name": "@sanohiro/casty",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "TTY web browser using raw CDP and Kitty graphics protocol",
   "main": "bin/casty.js",
   "bin": {
