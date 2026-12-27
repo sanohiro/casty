@@ -31,7 +31,7 @@ function terminal(run) {
     process.exit(0);
   `;
   execFileSync(process.execPath, ['--input-type=module', '-e', source], {
-    timeout: 6000, env: { ...process.env, TERM_PROGRAM: 'kitty', TMUX: '' },
+    timeout: 6000, env: { ...process.env, TERM_PROGRAM: 'kitty', TMUX: '', CASTY_IMAGE_LAYER: 'auto' },
   });
 }
 
@@ -1286,9 +1286,12 @@ test('late split terminal foreground replies never reach page text', () => termi
 
 test('a late image layer reply after an expired introducer stays out of page text', () => terminal(async () => {
   const { text } = tab();
-  input('\x1b_');
-  await wait(80);
-  input('Gz=-1073741826,e=T,i=510554;OK\x1b\\typed');
-  await turn();
-  assert.equal(text(), 'typed');
+  for (const keys of ['z=-1073741826,e=T,', 'e=T,z=-1073741826,']) {
+    input('\x1b_');
+    await wait(80);
+    input('G' + keys);
+    input('i=510554;OK\x1b\\typed');
+    await turn();
+  }
+  assert.equal(text(), 'typedtyped');
 }));

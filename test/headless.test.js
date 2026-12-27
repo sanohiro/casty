@@ -16,8 +16,8 @@ import { dispatchClick } from '../lib/click.js';
 import { HintMode } from '../lib/hints.js';
 import { printableKey, dispatchKey, startInputHandling } from '../lib/input.js';
 import { observeHorizontalWheel } from '../lib/swipe.js';
-import { watchCaret } from '../lib/ime.js';
-import { pageIcon } from '../lib/tabbar.js';
+import { nextCaret, watchCaret } from '../lib/ime.js';
+import { nextTabMetadata, pageIcon } from '../lib/tabbar.js';
 import { saveMhtml, savePdf, saveShot } from '../lib/save-page.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
@@ -125,6 +125,32 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       assert.equal(await blur, null);
     } finally { active = false; }
     await watching;
+  });
+
+  await t.test('pending caret and metadata watches survive repeated document.open() and settle on pagehide', async () => {
+    const watch = () => Promise.all([
+      evaluate(`(${nextCaret})(null)`),
+      evaluate(`(${nextTabMetadata})({title:'',icon:''})`),
+    ]);
+    async function replace() {
+      await evaluate(`document.open(); document.open();
+        document.write('<input style="position:absolute;left:100px;top:40px;height:20px;border:0;padding:0">');
+        document.close()`);
+      // Let any check scheduled by the replacement run before changing focus.
+      await evaluate('new Promise(resolve => setTimeout(resolve, 0))');
+    }
+    try {
+      const changes = watch();
+      await replace();
+      await replace();
+      await evaluate('document.querySelector("input").focus(); document.title = "Changed"');
+      assert.deepEqual(await within(changes, 1500), [[100, 50], { title: 'Changed', icon: '' }]);
+      await replace();
+      const leaving = watch();
+      await replace();
+      await evaluate('window.dispatchEvent(new Event("pagehide"))');
+      assert.deepEqual(await within(leaving, 1500), [false, null]);
+    } finally { await navigate(); }
   });
 
   await t.test('single selects stay in the page and native pickers are recognized before clicking', async () => {

@@ -204,7 +204,8 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
   const cli = spawn(process.execPath, ['--input-type=module', '-e',
     "process.stdin.setRawMode = () => {}; process.argv.splice(1, 0, 'bin/casty.js'); await import('./bin/casty.js')",
     '--', '--no-mac-option', '--headless-shell', shell, base + '/one'], {
-    env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline' }, stdio: 'pipe',
+    env: { ...process.env, HOME: home, TMUX: '', TERM_PROGRAM: 'bcon', CASTY_TRANSPORT: 'inline', CASTY_IMAGE_LAYER: 'auto' },
+    stdio: 'pipe',
   });
   const exited = once(cli, 'exit');
   t.after(async () => { if (cli.exitCode === null) cli.kill(); await exited; });

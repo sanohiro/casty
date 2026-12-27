@@ -81,20 +81,25 @@ async function startTestHost(t, setup) {
     rmSync(home, { recursive: true, force: true });
   });
   const [endpoint] = await once(host, 'message');
-  async function joinWindow() {
+  async function joinWindow(protocol = windowProtocol) {
     const socket = createConnection(endpoint);
     await once(socket, 'connect');
     const peer = new WindowConnection(socket);
     peers.push(peer);
     const opened = [];
     peer.on('opened', event => opened.push(event));
-    const { port } = await peer.request('join', { protocol: windowProtocol, zoom: 1, headlessShellPath: shell });
+    const { port } = await peer.request('join', { protocol, zoom: 1, headlessShellPath: shell });
     const id = await peer.request('create');
     const command = (method, params = {}) => peer.request('pageCommand', { id, method, params });
     return { peer, port, id, opened, command };
   }
   return { host, joinWindow };
 }
+
+test('windows without the image layer setting must restart before sharing settings', { timeout: 5000 }, async t => {
+  const { joinWindow } = await startTestHost(t, '');
+  await assert.rejects(joinWindow(2), /Close the existing casty windows before switching versions/);
+});
 
 test('a failed target close is retried when its window leaves the shared browser', { skip: !shell, timeout: 15000 }, async t => {
   const { host, joinWindow } = await startTestHost(t, `

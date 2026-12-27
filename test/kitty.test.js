@@ -33,7 +33,9 @@ async function withKitty(env, fn) {
   const saved = { ...process.env };
   try {
     apply({ TERM_PROGRAM: 'kitty', ...env });
-    return await fn(await import(`${moduleUrl.href}?test=${Date.now()}-${Math.random()}`));
+    const kitty = await import(`${moduleUrl.href}?test=${Date.now()}-${Math.random()}`);
+    kitty.configureImageLayer('auto');
+    return await fn(kitty);
   } finally { apply(saved); }
 }
 
@@ -564,22 +566,24 @@ test('inline diagnostics time the two outstanding frames in order and keep the n
 test('restoring the base by removing overlays records a zero-byte frame', t => {
   const dir = mkdtempSync(join(tmpdir(), 'casty-restore-trace-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const base = separatedPng();
+  // Large synchronous stdin transfers can stall on macOS with Node 24.
+  const base = separatedPng(), input = join(dir, 'frames.json');
+  writeFileSync(input, JSON.stringify([base, separatedPng(3)]));
   const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     import { readFileSync } from 'node:fs';
     import * as kitty from '${moduleUrl.href}';
     ${frameOutput}
     kitty.setDisplaySize(40, 10);
-    const [base, edit] = JSON.parse(readFileSync(0, 'utf8'));
+    const [base, edit] = JSON.parse(readFileSync(process.argv[1], 'utf8'));
     for (const frame of [base, edit, base]) await frameOutput(kitty, frame);
     kitty.cleanup();
-  `], {
-    input: JSON.stringify([base, separatedPng(3)]),
+  `, input], {
+    timeout: 10000,
     env: { ...process.env, TMUX: '', CASTY_PARTIAL: '1', CASTY_TRANSPORT: 'inline',
       CASTY_TRACE_MOUSE: '1', CASTY_TRACE_DIR: dir },
   });
-  assert.equal(child.status, 0, child.stderr.toString());
+  assert.equal(child.status, 0, child.stderr.toString() || child.error?.message);
   const events = readFileSync(join(dir, readdirSync(dir).find(f => f.endsWith('.jsonl'))), 'utf8')
     .trim().split('\n').map(line => JSON.parse(line));
   const frames = events.filter(e => e.event === 'frame-sent');
@@ -2092,5 +2096,30 @@ test('page preedit borrows the terminal foreground only when it can restore it',
     assert.equal(kitty.setImeCursor(0, 0), '');
     kitty.setImeCursor(4, 7);
     assert.equal(kitty.setImeCursor(0, 0), reply + '\x1b\\');
+  });
+});
+
+test('page preedit restores the new foreground across terminal theme changes', async () => {
+  await withKitty({}, kitty => {
+    const white = '\x1b]10;rgb:ff/ff/ff\x1b\\', black = '\x1b]10;rgb:00/00/00\x1b\\';
+    const tint = '\x1b]10;#757575\x1b\\';
+    const refresh = () => assert.equal(captureStdout(kitty.refreshForeground), kitty.imeForegroundQuery);
+    const reply = value => captureStdout(() => kitty.foregroundReply(value));
+    kitty.readForeground(white);
+    refresh();
+    assert.equal(kitty.setImeCursor(4, 7), '\x1b[4;7H', 'delay a new tint until the reply');
+    assert.equal(reply(black), tint);
+    assert.equal(kitty.setImeCursor(0, 0), black);
+    kitty.setImeCursor(4, 7);
+    refresh();
+    assert.equal(reply(white), tint);
+    refresh();
+    assert.equal(reply('\x1b]10;rgb:7575/7575/7575\x07'), '', 'never save our own tint');
+    refresh();
+    assert.equal(kitty.setImeCursor(0, 0), white, 'exit before a reply still restores the last known color');
+    assert.equal(reply(black), black, 'a late reply corrects a blur during the query');
+    assert.equal(reply(white), '', 'ignore unsolicited replies');
+    kitty.setImeCursor(4, 7);
+    assert.equal(kitty.setImeCursor(0, 0), black);
   });
 });
