@@ -813,18 +813,28 @@ test('window messages keep line separators from page text inside one line', asyn
   }
 });
 
-test('SSH inside tmux measures the outer pane offset and keeps keyboard modes local', { skip: !shell, timeout: 15000 }, async t => {
-  const home = mkdtempSync(join(tmpdir(), 'casty-ssh-tmux-'));
+function terminalProbe(t, env, doctor = false, options = []) {
+  const home = mkdtempSync(join(tmpdir(), 'casty-probe-'));
   const source = `
     process.stdin.isTTY = true;
     process.stdin.setRawMode = () => {};
+    process.stdout.isTTY = true;
+    process.stdout.columns = 80;
     process.argv.splice(1, 0, 'bin/casty.js');
     await import('./bin/casty.js');
+    if (process.argv.includes('doctor')) {
+      const { imageShiftX } = await import('./lib/terminal-input.js');
+      console.log('imageShiftX=' + imageShiftX);
+    }
   `;
-  const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', '--headless-shell', shell, 'about:blank'], {
-    env: { ...process.env, HOME: home, TMUX: '', ZELLIJ: '', HERDR_PANE_ID: '', TERM_PROGRAM: 'ghostty', SSH_TTY: '/dev/pts/1' },
+  const args = doctor ? ['doctor', '--headless-shell', process.execPath] : ['--headless-shell', shell, 'about:blank'];
+  const cli = spawn(process.execPath, ['--input-type=module', '-e', source, '--', ...args, ...options], {
+    env: {
+      ...process.env, HOME: home, TMUX: '', TMUX_PANE: '', ZELLIJ: '', HERDR_PANE_ID: '',
+      TERM_PROGRAM: '', SSH_TTY: '', SSH_CLIENT: '', SSH_CONNECTION: '', CASTY_TRANSPORT: 'inline', CASTY_IMAGE_LAYER: 'auto', ...env,
+    },
   });
-  const exit = once(cli, 'exit');
+  const exit = once(cli, 'close');
   t.after(async () => {
     if (cli.exitCode === null && cli.signalCode === null) cli.kill();
     await exit;
@@ -833,18 +843,190 @@ test('SSH inside tmux measures the outer pane offset and keeps keyboard modes lo
   let screen = '';
   cli.stdout.setEncoding('utf8').on('data', bytes => { screen += bytes; });
   cli.stderr.resume();
-  await waitFor(() => screen.includes('\x1b[>0q'), 3000, 'version query');
+  return { cli, exit, screen: () => screen };
+}
+
+test('doctor honors --image-layer ahead of the environment and skips unused probes', async t => {
+  for (const mode of ['normal', 'background', 'auto']) {
+    const { cli, exit, screen } = terminalProbe(t, {
+      CASTY_IMAGE_LAYER: mode === 'normal' ? 'background' : 'normal',
+    }, true, ['--image-layer', mode]);
+    await waitFor(() => screen().includes('\x1b[c'), 3000, 'startup sentinel');
+    assert.equal(screen().includes('e=T,z='), mode === 'auto');
+    cli.stdin.write('\x1b[6;18;9t\x1bP>|' + (mode === 'background' ? 'Rio 0.6.0' : 'kitty(0.41.1)') + '\x1b\\\x1b[?62;c');
+    await waitFor(() => screen().includes('a=q,t=d'), 3000, 'inline probe');
+    cli.stdin.write('\x1b[?62;c');
+    assert.equal((await exit)[0], 0);
+    const expected = mode === 'auto' ? 'background (automatic)' : mode + ' (configured)';
+    assert.ok(screen().includes('Page image layer'.padEnd(19) + expected));
+  }
+});
+
+test('doctor retains early keyboard flags and inline confirmation through a long reply', async t => {
+  const { cli, exit, screen } = terminalProbe(t, {}, true);
+  await waitFor(() => screen().includes('\x1b[16t'), 3000, 'cell query');
+  cli.stdin.write('\x1b[6;18;9t\x1b[?0u\x1b[?62;c');
+  await waitFor(() => screen().includes('\x1b[>31u'), 3000, 'keyboard flags');
+  const tail = 'x'.repeat(550) + '\x1b[?62;c';
+  cli.stdin.write('\x1b[?31u' + tail);
+  const probe = await waitFor(() => screen().match(/a=q,t=d,[^;]*,i=(\d+);/), 3000, 'inline probe');
+  cli.stdin.write('\x1b_Gi=' + probe[1] + ';OK\x1b\\');
+  await new Promise(resolve => setTimeout(resolve, 10));
+  cli.stdin.write(tail);
+  assert.equal((await exit)[0], 0);
+  assert.match(screen(), /Kitty keyboard +flags 31/);
+  assert.match(screen(), /Kitty graphics +confirmed/);
+});
+
+function layerReplies(query) {
+  const requests = [...query.matchAll(/\x1b_Ga=q,i=(\d+),e=T,z=(-?\d+)\x1b\\/g)];
+  assert.deepEqual(requests.map(m => +m[2]).sort((a, b) => a - b), [-1073741826, -1073741825]);
+  // Feature replies can arrive in either order, with the keys reordered.
+  return requests.reverse().map(([, id, z], i) => '\x1b_Gi=' + id +
+    (i ? ',e=T,z=' + z : ',z=' + z + ',e=T') + ';OK\x1b\\');
+}
+
+test('doctor accepts split image layer feature replies before the startup DA1', async t => {
+  const { cli, exit, screen } = terminalProbe(t, {}, true);
+  await waitFor(() => screen().includes('\x1b[c'), 3000, 'startup sentinel');
+  const [a, b] = layerReplies(screen().split('\x1b[c')[0]);
+  cli.stdin.write('\x1b[6;18;9t\x1bP>|unknown 1.0\x1b\\' + a);
+  for (const part of [b.slice(0, 1), b.slice(1, 2), b.slice(2, -1)]) {
+    cli.stdin.write(part);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.ok(!screen().includes('a=q,t=d'), 'the size grace cannot interrupt a split reply');
+  }
+  cli.stdin.write(b.slice(-1) + '\x1b[?62;c');
+  const probe = await waitFor(() => screen().match(/a=q,t=d,[^;]*,i=(\d+);/), 3000, 'inline probe');
+  cli.stdin.write('\x1b_Gi=' + probe[1] + ';OK\x1b\\\x1b[?62;c');
+  assert.equal((await exit)[0], 0);
+  assert.match(screen(), /Page image layer +background \(automatic\)/);
+  assert.equal(screen().split('\x1b[c').length, 3, 'only startup and inline sentinels');
+});
+
+for (const outer of [true, false]) {
+  test('doctor through remote tmux ' + (outer ? 'uses outer layer support' : 'ignores inner layer support'), async t => {
+    const { cli, exit, screen } = terminalProbe(t, { SSH_TTY: '/dev/pts/1' }, true);
+    await waitFor(() => screen().includes('\x1b[c'), 3000, 'startup sentinel');
+    const inner = layerReplies(screen().split('\x1b[c')[0]);
+    cli.stdin.write('\x1b[6;18;9t\x1bP>|tmux 3.7c\x1b\\' + (outer ? '' : inner.join('')) + '\x1b[?62;c');
+    await waitFor(() => screen().includes('\x1b\x1b[c'), 3000, 'outer sentinel');
+    const wrapped = [...screen().matchAll(/\x1bPtmux;((?:\x1b\x1b|[^\x1b])*)\x1b\\/g)];
+    const query = wrapped.map(m => m[1].replaceAll('\x1b\x1b', '\x1b')).join('').split('\x1b[c')[0];
+    const replies = layerReplies(query);
+    const probe = query.match(/a=q,t=d,[^;]*,i=(\d+);/);
+    assert.ok(probe);
+    cli.stdin.write((outer ? replies.join('') : '') + '\x1b_Gi=' + probe[1] + ';OK\x1b\\\x1b[?62;c');
+    assert.equal((await exit)[0], 0);
+    assert.match(screen(), outer ? /Page image layer +background \(automatic\)/ : /Page image layer +normal \(automatic\)/);
+    assert.match(screen(), /Kitty graphics +confirmed/);
+    assert.equal(screen().split('\x1b[c').length, 3, 'only startup and inline sentinels');
+  });
+}
+
+test('doctor identifies the graphics terminal through remote tmux with its inline query', async t => {
+  const { cli, exit, screen } = terminalProbe(t, { TERM_PROGRAM: 'tmux', SSH_TTY: '/dev/pts/1' }, true);
+  await waitFor(() => screen().includes('\x1b[>0q'), 3000, 'version query');
+  cli.stdin.write('\x1b[6;18;9t\x1bP>|tmux 3.7c\x1b\\\x1b[?62;c');
+  const probe = await waitFor(() => screen().match(/a=q,t=d,[^;]*,i=(\d+);/), 3000, 'inline probe');
+  assert.ok(screen().includes('\x1bPtmux;\x1b\x1b[>0q\x1b\\'));
+  cli.stdin.write('\x1bP>|kitty(0.41.1)\x1b\\\x1b_Gi=' + probe[1] + ';OK\x1b\\\x1b[?62;c');
+  assert.equal((await exit)[0], 0);
+  assert.match(screen(), /Page image layer +background \(automatic\)/);
+  assert.match(screen(), /Kitty graphics +confirmed/);
+});
+
+function localTmux(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'casty-tmux-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'tmux'), `#!/bin/sh
+[ "$1" = display ] || exit 1
+if [ -f "$HOME/attached" ]; then
+  echo '0 0 on bottom 1 0 1 21 Rio 0.5.32'
+else
+  touch "$HOME/attached"
+  echo '0 0 on bottom 1 0 1 20 kitty(0.41.1)'
+fi
+`, { mode: 0o755 });
+  return { TMUX: '/tmp/casty-test,1,0', PATH: dir + ':' + process.env.PATH };
+}
+
+test('a tmux pane size alone releases startup without waiting out the outer deadline', async t => {
+  const { cli, exit, screen } = terminalProbe(t, localTmux(t), true);
+  await waitFor(() => screen().includes('\x1b[16t'), 3000, 'cell query');
+  cli.stdin.write('\x1b[6;18;9t');
+  await waitFor(() => screen().includes('a=q,t=d'), 600, 'doctor inline probe');
+  cli.stdin.write('\x1b[?62;c');
+  assert.equal((await exit)[0], 0);
+  assert.match(screen(), /Page image layer +background \(automatic\)/, 'tmux identifies the client without XTVERSION');
+});
+
+test('a tmux client replaced during browser launch does not inherit startup layers', { skip: !shell, timeout: 15000 }, async t => {
+  const { cli, exit, screen } = terminalProbe(t, localTmux(t));
+  await waitFor(() => screen().includes('\x1b[>0q'), 3000, 'version query');
+  cli.stdin.write('\x1b[6;18;9t\x1bP>|kitty(0.41.1)\x1b\\\x1b[?62;c');
+  const frame = await waitFor(() => screen().match(/_Ga=T,[^;]*;/), 6000, 'first frame for Rio');
+  assert.doesNotMatch(frame[0], /,z=/);
+  cli.stdin.write('\x1b[?62;c\x11');
+  assert.equal((await exit)[0], 0);
+});
+
+for (const [version, shift] of [['3.7.9', 10], ['3.7.10', 0]]) {
+  test('point-based click alignment with a delayed iTerm2 ' + version + ' reply', async t => {
+    const { cli, exit, screen } = terminalProbe(t, {}, true);
+    await waitFor(() => screen().includes('\x1b[>0q'), 3000, 'version query');
+    cli.stdin.write('\x1b]1337;ReportCellSize=18;9;2\x07\x1b[6;18;9t\x1b[4;414;730t');
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert.ok(!screen().includes('a=q,t=d'));
+    cli.stdin.write('\x1bP>|iTerm2 ' + version + '\x1b\\\x1b[?62;c');
+    await waitFor(() => screen().includes('a=q,t=d'), 3000, 'doctor inline probe');
+    cli.stdin.write('\x1b[?62;c');
+    assert.equal((await exit)[0], 0);
+    assert.ok(screen().includes('imageShiftX=' + shift));
+  });
+}
+
+for (const tmux of [false, true]) {
+  test('a split Rio XTVERSION overrides stale TERM_PROGRAM ' + (tmux ? 'through local tmux' : 'on a direct connection'),
+    { skip: !shell, timeout: 15000 }, async t => {
+      const { cli, exit, screen } = terminalProbe(t, {
+        TERM_PROGRAM: 'ghostty', TMUX: tmux ? '/tmp/casty-test,1,0' : '', CASTY_TRANSPORT: tmux ? 'auto' : 'inline',
+      });
+      const query = tmux ? '\x1bPtmux;\x1b\x1b[>0q\x1b\\' : '\x1b[>0q';
+      await waitFor(() => screen().includes(query), 3000, 'graphics terminal version query');
+      const probe = screen().match(/_Ga=q,t=[sf],f=100,i=(\d+);/);
+      if (tmux) assert.ok(probe);
+      cli.stdin.write('\x1b[6;18;9t' + (probe ? '\x1b_Gi=' + probe[1] + ';OK\x1b\\' : ''));
+      // Start the size grace, then split the version across its deadline.
+      await new Promise(resolve => setTimeout(resolve, 10));
+      cli.stdin.write('\x1bP>|Rio 0.');
+      await new Promise(resolve => setTimeout(resolve, 120));
+      cli.stdin.write('5.32\x1b\\\x1b[?62;4;6;22;52c');
+      const frame = await waitFor(() => screen().match(/_Ga=T,[^;]*;/), 6000, 'visible Rio page');
+      assert.doesNotMatch(frame[0], /,z=/);
+      if (tmux) assert.match(frame[0], /,t=[sf],/);
+      assert.equal(screen().split('\x1b[>0q').length, 2);
+      cli.stdin.write('\x1b[?62;c\x11');
+      assert.equal((await exit)[0], 0);
+    });
+}
+
+test('SSH inside tmux measures the outer pane offset and keeps keyboard modes local', { skip: !shell, timeout: 15000 }, async t => {
+  const { cli, exit, screen } = terminalProbe(t, { TERM_PROGRAM: 'ghostty', SSH_TTY: '/dev/pts/1' });
+  await waitFor(() => screen().includes('\x1b[>0q'), 3000, 'version query');
   cli.stdin.write('\x1b]1337;ReportCellSize=18;9;2\x07\x1b[6;18;9t\x1bP>|tmu');
   cli.stdin.write('x 3.7c\x1b\\\x1b[?1;2;4c');
   const probe = '\x1bPtmux;\x1b\x1b[6n\x1b\\';
-  await waitFor(() => screen.split(probe).length === 3, 2000, 'two outer cursor reports');
-  assert.equal(screen.split('\x1b[>0q').length, 2, 'only one SSH version query');
-  cli.stdin.write('\x1b[3;37R\x1b[4;38R');
-  await waitFor(() => screen.includes('\x1bPtmux;\x1b\x1b[3;37H\x1b\x1b_Ga=T'), 6000, 'positioned image');
-  assert.ok(screen.includes('\x1b[>4;1m\x1b[?1004h'));
-  assert.ok(!screen.includes('\x1b[?1016h'));
-  assert.ok(!screen.includes('\x1b[>1u') && !screen.includes('\x1b[>31u'));
+  await waitFor(() => screen().split(probe).length === 3, 2000, 'two outer cursor reports');
+  assert.equal(screen().split('\x1b[>0q').length, 3, 'one query each for tmux and its outer terminal');
+  assert.ok(screen().includes('\x1bPtmux;\x1b\x1b[>0q\x1b\\' + probe));
+  cli.stdin.write('\x1bP>|Rio 0.6.0\x1b\\\x1b[3;37R\x1b[4;38R');
+  await waitFor(() => screen().includes('\x1bPtmux;\x1b\x1b[3;37H\x1b\x1b_Ga=T'), 6000, 'positioned image');
+  assert.doesNotMatch(screen(), /_Ga=T,[^;]*,z=/);
+  assert.ok(screen().includes('\x1b[>4;1m\x1b[?1004h'));
+  assert.ok(!screen().includes('\x1b[?1016h'));
+  assert.ok(!screen().includes('\x1b[>1u') && !screen().includes('\x1b[>31u'));
   cli.stdin.write('\x1b[?62;c\x11');
   assert.equal((await exit)[0], 0);
-  assert.ok(screen.includes('\x1b[?1004l\x1b[>4m'));
+  assert.ok(screen().includes('\x1b[?1004l\x1b[>4m'));
 });

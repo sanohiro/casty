@@ -45,6 +45,8 @@ test('management URLs and validation', async t => {
   assert.ok(settingError('scrollStep', 17));
   assert.equal(settingError('adaptiveResolution', false), '');
   assert.ok(settingError('adaptiveResolution', 'false'));
+  for (const layer of ['auto', 'normal', 'background']) assert.equal(settingError('imageLayer', layer), '');
+  assert.ok(settingError('imageLayer', 'inline'));
   assert.equal(settingError('homeUrl', 'casty://settings'), '');
   const url = await pages.resolve('casty://BOOKMARKS/');
   assert.equal(pages.display(url), 'casty://bookmarks');
@@ -237,6 +239,8 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await click('summary');
   const adaptive = 'document.forms.settings.adaptiveResolution.checked';
   assert.equal(await js(adaptive), true);
+  assert.equal(await js('document.forms.settings.imageLayer.value'), 'auto');
+  await fill('[name=imageLayer]', 'normal');
   await fill('[name=appearance]', 'dark');
   await click('[name=adaptiveResolution]');
   assert.equal(await js('document.forms.settings.minimizeBackgroundTabs.checked'), false);
@@ -254,6 +258,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(read('config').language, 'ja-JP');
   assert.equal(read('config').media, true);
   assert.equal(read('config').appearance, 'dark');
+  assert.equal(read('config').imageLayer, 'normal');
   assert.equal(read('config').adaptiveResolution, false);
   assert.equal(read('config').minimizeBackgroundTabs, true);
 

@@ -302,10 +302,18 @@ never fall back. Forced shm requires a successful probe before Chrome starts.
 On macOS load only the architecture-specific optional Koffi prebuild when
 probing shm. Never invoke a compiler during install.
 
-SSH inside tmux: the startup size query includes XTVERSION when SSH is
-detected without a local tmux socket. A tmux reply enables passthrough for
-graphics and clipboard writes. Keep inline transfer and pane-local keyboard
-negotiation. At startup and resize, sample the outer cursor through passthrough
+Include XTVERSION in the startup size query to identify the terminal that
+draws images, even if WSL or SSH lost TERM_PROGRAM. Use passthrough for
+this query and the layer probes in local tmux. Keep the usual 50 ms size
+grace, including when tmux is the only responder. For a split version or
+graphics reply, or a point-based cell measurement outside tmux awaiting
+XTVERSION, keep the original 1 s deadline until the reply or sentinel.
+Over SSH without a local tmux socket, a tmux
+reply enables passthrough for graphics and clipboard writes. Ask for the
+outer terminal version and layers with the first cursor probe at startup
+(with the inline probe in doctor). Ignore the inner layer replies.
+Keep inline transfer and pane-local keyboard negotiation. At startup
+and resize, sample the outer cursor through passthrough
 after moving the pane cursor to two known positions. Accept the offset only
 if the outer cursor follows both moves. This requires the active pane.
 
@@ -316,8 +324,10 @@ pages). Each frame carries its own cursor move inside the passthrough, in outer
 coordinates from local `tmux display` or the SSH probe (pane offset, top status line), refreshed on
 resize. Equal-sized pane swaps can skip SIGWINCH. With a local tmux socket
 and pane ID, poll the pane coordinates and window activity asynchronously
-every 500 ms. Repaint on movement or return from a hidden window. This
-requires no tmux hooks. OSC 52 writes also go
+every 500 ms. Include client PID and terminal type in the same poll.
+Repaint on movement, return from a hidden window or client replacement.
+Reevaluate layers on a new client, even without a resize. This requires
+no tmux hooks. OSC 52 writes also go
 through passthrough (tmux drops them by default); reads stay plain, since tmux
 consumes the outer reply. With `set-clipboard on`, tmux 3.3–3.6 returns its paste
 buffer. On tmux 3.7+, add `get-clipboard request` to query the outer terminal.
@@ -468,12 +478,24 @@ when a narrower PTY leaves extra space.
   and scrolling in the top document. Only coordinates cross CDP. Native
   controls use estimated text widths, so wrapping and complex layouts can
   shift the anchor. A selected URL anchors at the start of the edit area.
-- On all terminals, keep the base (-1073741826) and crops (-1073741825)
-  below non-default cell backgrounds (strictly below -2^30), including
-  reused placements. This preserves kitty’s contrasting preedit background.
+- Each window chooses its page layers at startup. `--image-layer` takes
+  precedence over `CASTY_IMAGE_LAYER`, then the saved `imageLayer`.
+  In `auto`, send [Kitty feature queries](https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-for-protocol-features)
+  for the base (-1073741826) and crop (-1073741825) before the existing
+  DA1. Require matching IDs, actions and z values for transmit and display
+  (`e=T`) and, with confirmed shm outside tmux, placement (`e=p`).
+  An explicit but incomplete feature report selects `normal`. If no action
+  was echoed, fall back to XTVERSION then TERM_PROGRAM. A transfer OK
+  alone cannot confirm the drawing order. The fallback selects `background`
+  for kitty, Ghostty, iTerm2, WezTerm and bcon to keep non-default cell
+  backgrounds, including kitty’s contrasting preedit background, visible.
+  For other terminals, including Rio 0.5.32 and 0.6.0, use `normal` (default z for the
+  base and z=1 for crops). Restore the hidden cursor at the first URL
+  cell while a page field has focus so the page cannot cover preedit.
+  Both modes apply to reused placements too.
   bcon paints an opaque preedit background, so keep its own foreground.
   On other terminals outside tmux, query OSC 10 at startup. With a valid
-  RGB reply, use #757575 for the default foreground while a page field has
+  RGB reply in background mode, use #757575 for the default foreground while a page field has
   a visible caret. Restore the saved color on blur, address editing, dialogs
   and exit. The gray contrasts with black and white but can blend into
   midtone backgrounds.

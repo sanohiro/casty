@@ -331,6 +331,7 @@ Open `casty://settings` in the address bar and click **Save changes** after edit
 | `media` | Allow camera and microphone requests (experimental) | `false` |
 | `headlessShellPath` | Path to a standalone Headless Shell | Empty (automatic download) |
 | `transport` | [Image transfer](#image-transfer) | `auto` |
+| `imageLayer` | [Page image layer](#ime-text-appears-on-the-address-bar) | `auto` |
 | `format` | `auto`, `png` or `jpeg`. JPEG is available during motion in bcon with `file` or `shm`. | `auto` |
 | `adaptiveResolution` ![NEW][new] | Temporarily reduce resolution when transfers fall behind at terminal scales of 1.5× or higher | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | Reduce background rendering (experimental). May pause video, calls or games. | `false` |
@@ -369,7 +370,7 @@ If your terminal needs extra setup, follow the links in the **Setup and limitati
 |---|---|---|
 | Ghostty | macOS, Linux | [If Ctrl+Enter toggles fullscreen](#shiftenter-or-ctrlenter-does-not-work) |
 | kitty | macOS, Linux | [Key mappings for tmux](#tmux) |
-| Rio 0.5 | macOS, Linux, WSL 2 | No extra setup on Windows |
+| Rio | macOS (0.5), Linux (0.5.32, 0.6.0), WSL 2 (0.5.32) | [IME text appears on the address bar](#ime-text-appears-on-the-address-bar) |
 | WezTerm 20240203 | macOS, Linux, WSL 2 | [Update ConPTY](#blank-pages-in-wezterm-on-windows) on Windows. [Shift+Enter and Ctrl+Enter settings](#shiftenter-or-ctrlenter-does-not-work) |
 | iTerm2 3.7 | macOS | — |
 | bcon | Linux | Middle-click for a background tab. Ctrl-click copies the URL. |
@@ -529,7 +530,14 @@ To try a fresh profile and default settings, close all windows and rename `~/.ca
 - **`ERR_CERT_…`** — Chrome rejected the site's certificate. Check the hostname and system clock. casty has no certificate bypass.
 - **tmux** — Try outside tmux first. If the page appears, check [passthrough](#tmux). [Reattached over SSH?](#tmux-and-ssh)
 - **WezTerm on Windows** — [Update ConPTY](#blank-pages-in-wezterm-on-windows).
+- **Page image layer** — Try `casty --image-layer normal`. If the page appears, save **Normal** under **Advanced settings → Page image layer**.
 - **Local terminal** — Try `CASTY_TRANSPORT=inline casty`. If that works, save **Inline** under [Image transfer](#image-transfer) and open a new window.
+
+<br>
+
+### IME text appears on the address bar
+
+Committed text goes to the focused field. To compose there, try `casty --image-layer background`. If the page and text both appear, save **Background** under **Advanced settings → Page image layer**.
 
 <br>
 

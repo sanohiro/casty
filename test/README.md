@@ -625,6 +625,27 @@ By default each desktop terminal runs twice. The runner checks casty's
 `auto` run on these Linux images expects `shm`.
 An unexpected fallback fails the test. The interaction test checks a form
 submission, the HTTP request and back navigation using QEMU screen captures.
+For a Rio release check, run `bash scripts/qemu/run.sh file shm auto inline --term rio`.
+Check the red form and blue result on screen. The URL and HTTP request
+can change while the page stays blank. With Japanese input, check the
+uncommitted text separately from the candidate popup and the final field
+value on both light and dark fields. Repeat with TERM_PROGRAM unset.
+
+Run `casty doctor` and check **Page image layer**. With `auto`, a terminal
+can report both background z values via Kitty feature queries. Check
+kitty 0.51.1 for explicit support and kitty 0.41.1 and WezTerm 20240203
+for the terminal-name fallback. Check that `--image-layer normal` wins
+over `CASTY_IMAGE_LAYER=background` and leaves saved settings unchanged.
+
+In `auto`, Rio 0.5.32 and 0.6.0 should use `normal` and show composition
+on the address bar. Linux Vulkan and Windows wgpu can omit images below
+cell backgrounds. Windows wgpu also covers grid text with images at z=-2.
+To test field composition on Windows Rio 0.5.32, use an isolated Rio
+configuration with `use-cpu = true` under `[renderer]` and start
+`casty --image-layer background`. Check the preedit background in
+kitty too. In local tmux with inline transfer, switch the attached client
+between kitty and Rio at the same size and check the page after each switch.
+
 The benchmark uses the same numbered video as the console test. Desktop
 terminals use PNG, so the bcon-specific JPEG replay is omitted. Results in
 `work/qemu-*/<terminal>/` include the version, terminal grid, selected

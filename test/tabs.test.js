@@ -189,7 +189,9 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
         if (e.key === 't') document.title = '更新' + String.fromCharCode(7) + '済';
         if (e.key === 'd') fetch('/answer?' + confirm('Keep going?'));
         if (e.key === 'x') window.close();
-      }</script>`);
+      };
+      if (location.pathname === '/leaving') fetch('/loaded?leaving');
+      </script>`);
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -458,6 +460,8 @@ test('Chrome tabs preserve frames, input ownership and first-document behavior',
     } else await waitFor(() => output.slice(dialogOffset).includes('/leaving'), 4000, 'leave the page');
   }
 
+  // The URL can update before the new document installs its key handler.
+  await waitFor(() => visits.includes('/loaded?leaving'), 4000, 'leaving page ready for input');
   cli.stdin.write('u');
   await waitFor(() => visits.includes('/answer?armed=one'), 3000, 'last tab has unsaved changes');
   const lastCloseAt = output.length;

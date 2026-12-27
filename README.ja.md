@@ -331,6 +331,7 @@ HTTPS または localhost などのループバックアドレスが対象です
 | `media` | カメラとマイクの使用を許可できるようにする（実験的） | `false` |
 | `headlessShellPath` | 単体の Headless Shell のパス | 空（自動取得） |
 | `transport` | [画像転送方式](#画像転送方式の選択) | `auto` |
+| `imageLayer` | [ページ画像の描画順](#ime-の変換中の文字がアドレスバーに出る) | `auto` |
 | `format` | `auto`、`png`、`jpeg`。JPEG は bcon の `file`・`shm` で画面が動いている間のみ | `auto` |
 | `adaptiveResolution` ![NEW][new] | 表示倍率1.5倍以上で、転送が遅れると一時的に解像度を下げる | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | 非表示タブの描画を抑える（実験的）。動画・通話・ゲームが止まる場合あり | `false` |
@@ -369,7 +370,7 @@ casty が Chrome の画面を画像として端末に送る方法を選びます
 |---|---|---|
 | Ghostty | macOS、Linux | [Ctrl+Enter で全画面になる場合](#shiftenterctrlenter-が効かない) |
 | kitty | macOS、Linux | [tmux でのキー設定](#tmux) |
-| Rio 0.5 | macOS、Linux、WSL 2 | Windows 版はそのまま使えます |
+| Rio | macOS（0.5）、Linux（0.5.32、0.6.0）、WSL 2（0.5.32） | [IME の変換中の文字はアドレスバーに表示](#ime-の変換中の文字がアドレスバーに出る) |
 | WezTerm 20240203 | macOS、Linux、WSL 2 | Windows 版は [ConPTY の更新](#windows-版-wezterm-でページが表示されない)が必要です。[Shift+Enter・Ctrl+Enter の設定](#shiftenterctrlenter-が効かない) |
 | iTerm2 3.7 | macOS | — |
 | bcon | Linux | 背景タブで開くには中クリック。Ctrl+クリックは URL コピー |
@@ -529,7 +530,14 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 - **`ERR_CERT_…`** — Chrome がサイトの証明書を拒否しました。ホスト名と端末の時計を確認してください。casty では証明書エラーを無視できません。
 - **tmux** — まず tmux の外で試します。表示できたら[パススルーの設定](#tmux)を確認します。[SSH で再接続した場合](#tmux-と-ssh)
 - **Windows 版 WezTerm** — [ConPTY の更新手順](#windows-版-wezterm-でページが表示されない)を確認します。
+- **画像の描画順** — `casty --image-layer normal` でページを表示できたら、**Advanced settings → Page image layer** で **Normal** を選んで保存します。
 - **ローカル端末** — `CASTY_TRANSPORT=inline casty` を試します。表示できたら[画像転送方式](#画像転送方式の選択)に **Inline** を保存し、新しいウィンドウを開きます。
+
+<br>
+
+### IME の変換中の文字がアドレスバーに出る
+
+確定した文字はページの入力欄に入ります。入力欄で変換したい場合は `casty --image-layer background` を試し、ページと変換中の文字が両方見えたら **Advanced settings → Page image layer** で **Background** を選んで保存します。
 
 <br>
 
