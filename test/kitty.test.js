@@ -1898,8 +1898,17 @@ test('page layers stay below cell backgrounds across terminals', async () => {
   }
 });
 
+test('bcon keeps its native preedit colors and follows the page caret', async () => {
+  await withKitty({ TERM_PROGRAM: 'bcon' }, kitty => {
+    assert.equal(kitty.imeForegroundQuery, '');
+    assert.equal(kitty.setImeCursor(4, 7), '\x1b[4;7H');
+    assert.equal(kitty.setImeCursor(0, 0), '');
+  });
+});
+
 test('page preedit borrows the terminal foreground only when it can restore it', async () => {
   await withKitty({}, kitty => {
+    assert.equal(kitty.imeForegroundQuery, '\x1b]10;?\x1b\\');
     const move = '\x1b[4;7H';
     const reply = '\x1b]10;rgb:eeee/dddd/cccc';
     kitty.readForeground(reply + ';extra\x07');
