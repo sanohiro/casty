@@ -566,22 +566,24 @@ test('inline diagnostics time the two outstanding frames in order and keep the n
 test('restoring the base by removing overlays records a zero-byte frame', t => {
   const dir = mkdtempSync(join(tmpdir(), 'casty-restore-trace-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const base = separatedPng();
+  // Large synchronous stdin transfers can stall on macOS with Node 24.
+  const base = separatedPng(), input = join(dir, 'frames.json');
+  writeFileSync(input, JSON.stringify([base, separatedPng(3)]));
   const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     import { readFileSync } from 'node:fs';
     import * as kitty from '${moduleUrl.href}';
     ${frameOutput}
     kitty.setDisplaySize(40, 10);
-    const [base, edit] = JSON.parse(readFileSync(0, 'utf8'));
+    const [base, edit] = JSON.parse(readFileSync(process.argv[1], 'utf8'));
     for (const frame of [base, edit, base]) await frameOutput(kitty, frame);
     kitty.cleanup();
-  `], {
-    input: JSON.stringify([base, separatedPng(3)]),
+  `, input], {
+    timeout: 10000,
     env: { ...process.env, TMUX: '', CASTY_PARTIAL: '1', CASTY_TRANSPORT: 'inline',
       CASTY_TRACE_MOUSE: '1', CASTY_TRACE_DIR: dir },
   });
-  assert.equal(child.status, 0, child.stderr.toString());
+  assert.equal(child.status, 0, child.stderr.toString() || child.error?.message);
   const events = readFileSync(join(dir, readdirSync(dir).find(f => f.endsWith('.jsonl'))), 'utf8')
     .trim().split('\n').map(line => JSON.parse(line));
   const frames = events.filter(e => e.event === 'frame-sent');
