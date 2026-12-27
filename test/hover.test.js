@@ -351,7 +351,7 @@ if (process.argv.includes('--run-pipe')) {
         timeout: 45000, stdio: ['ignore', 'pipe', 'pipe'],
         env: {
           ...process.env, TERM_PROGRAM: mouseFormat === 'pixels' ? 'ghostty' : 'kitty', TMUX: '',
-          CASTY_TEST_HEADLESS_SHELL: headlessShellPath,
+          CASTY_IMAGE_LAYER: 'auto', CASTY_TEST_HEADLESS_SHELL: headlessShellPath,
           CASTY_TEST_MOUSE_FORMAT: mouseFormat,
         },
       });

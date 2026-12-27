@@ -757,7 +757,7 @@ async function main() {
     });
     client.on('Page.documentOpened', ({ frame }) => {
       if (frame.parentId) return;
-      tab.metadataWatch = null;
+      // document.open() keeps the execution context and its pending watches.
       void watchMetadata(tab);
       if (tab === active) {
         resetFrameCache();
@@ -1043,6 +1043,7 @@ async function main() {
     onThemeChange(value => {
       if (value === scheme || shuttingDown) return;
       scheme = value;
+      kitty.refreshForeground();
       drawTabs();
       for (const tab of tabs.values()) {
         if (!tab.client) continue;

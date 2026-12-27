@@ -478,6 +478,9 @@ when a narrower PTY leaves extra space.
   and scrolling in the top document. Only coordinates cross CDP. Native
   controls use estimated text widths, so wrapping and complex layouts can
   shift the anchor. A selected URL anchors at the start of the edit area.
+  `document.open()` clears window listeners but preserves pending evaluations
+  and mutation observers. Reuse the caret and metadata watches and reattach
+  their listeners when the document root changes.
 - Each window chooses its page layers at startup. `--image-layer` takes
   precedence over `CASTY_IMAGE_LAYER`, then the saved `imageLayer`.
   In `auto`, send [Kitty feature queries](https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-for-protocol-features)
@@ -496,7 +499,9 @@ when a narrower PTY leaves extra space.
   bcon paints an opaque preedit background, so keep its own foreground.
   On other terminals outside tmux, query OSC 10 at startup. With a valid
   RGB reply in background mode, use #757575 for the default foreground while a page field has
-  a visible caret. Restore the saved color on blur, address editing, dialogs
+  a visible caret. Refresh the saved color when the terminal reports a new
+  color scheme. If the terminal still reports the tint or does not respond,
+  keep the last known color. Restore it on blur, address editing, dialogs
   and exit. The gray contrasts with black and white but can blend into
   midtone backgrounds.
 - Headless Shell can commit a blank Chrome error document. Match

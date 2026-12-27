@@ -33,7 +33,9 @@ async function withKitty(env, fn) {
   const saved = { ...process.env };
   try {
     apply({ TERM_PROGRAM: 'kitty', ...env });
-    return await fn(await import(`${moduleUrl.href}?test=${Date.now()}-${Math.random()}`));
+    const kitty = await import(`${moduleUrl.href}?test=${Date.now()}-${Math.random()}`);
+    kitty.configureImageLayer('auto');
+    return await fn(kitty);
   } finally { apply(saved); }
 }
 
@@ -2092,5 +2094,30 @@ test('page preedit borrows the terminal foreground only when it can restore it',
     assert.equal(kitty.setImeCursor(0, 0), '');
     kitty.setImeCursor(4, 7);
     assert.equal(kitty.setImeCursor(0, 0), reply + '\x1b\\');
+  });
+});
+
+test('page preedit restores the new foreground across terminal theme changes', async () => {
+  await withKitty({}, kitty => {
+    const white = '\x1b]10;rgb:ff/ff/ff\x1b\\', black = '\x1b]10;rgb:00/00/00\x1b\\';
+    const tint = '\x1b]10;#757575\x1b\\';
+    const refresh = () => assert.equal(captureStdout(kitty.refreshForeground), kitty.imeForegroundQuery);
+    const reply = value => captureStdout(() => kitty.foregroundReply(value));
+    kitty.readForeground(white);
+    refresh();
+    assert.equal(kitty.setImeCursor(4, 7), '\x1b[4;7H', 'delay a new tint until the reply');
+    assert.equal(reply(black), tint);
+    assert.equal(kitty.setImeCursor(0, 0), black);
+    kitty.setImeCursor(4, 7);
+    refresh();
+    assert.equal(reply(white), tint);
+    refresh();
+    assert.equal(reply('\x1b]10;rgb:7575/7575/7575\x07'), '', 'never save our own tint');
+    refresh();
+    assert.equal(kitty.setImeCursor(0, 0), white, 'exit before a reply still restores the last known color');
+    assert.equal(reply(black), black, 'a late reply corrects a blur during the query');
+    assert.equal(reply(white), '', 'ignore unsolicited replies');
+    kitty.setImeCursor(4, 7);
+    assert.equal(kitty.setImeCursor(0, 0), black);
   });
 });
