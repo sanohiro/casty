@@ -106,7 +106,7 @@ function playback(output) {
       // Track base placements. The center of a focus-ring patch is not
       // the center of the page, and a patch cannot keep the base alive.
       if (fields.a === 'T') {
-        image = fields.f === '100' && fields.z !== '1' ? fields.i : null;
+        image = fields.f === '100' && fields.z === '-1073741826' ? fields.i : null;
         data = '';
       }
       if (!image) continue;

@@ -80,7 +80,7 @@ test('sendFrame emits raw inline kitty graphics outside tmux', async () => {
   await withKitty({}, (kitty) => {
     kitty.setDisplaySize(10, 5);
     const output = captureStdout(() => kitty.sendFrame('abc'));
-    assert.equal(output, `${CURSOR_HOME}\x1b_Ga=T,f=100,q=2,C=1,i=1,c=10,r=5;abc\x1b\\${DA1}`);
+    assert.equal(output, `${CURSOR_HOME}\x1b_Ga=T,f=100,q=2,C=1,i=1,c=10,r=5,z=-1073741826;abc\x1b\\${DA1}`);
   });
 });
 
@@ -128,7 +128,7 @@ test('sendFrame wraps chunked inline kitty graphics for tmux', async () => {
     kitty.setDisplaySize(10, 5);
     const payload = 'a'.repeat(5000);
     const sequence = [
-      `\x1b_Ga=T,f=100,q=2,C=1,i=${kitty.windowImageId(1)},c=10,r=5,m=1;${payload.slice(0, 4096)}\x1b\\`,
+      `\x1b_Ga=T,f=100,q=2,C=1,i=${kitty.windowImageId(1)},c=10,r=5,z=-1073741826,m=1;${payload.slice(0, 4096)}\x1b\\`,
       `\x1b_Gm=0;${payload.slice(4096)}\x1b\\`,
     ].join('');
 
@@ -146,7 +146,7 @@ test('sendFrame wraps file transfer mode for tmux', async () => {
 
     assert.equal(
       output,
-      `${CURSOR_HOME}${tmuxWrap(`\x1b_Ga=T,f=100,t=f,q=2,C=1,i=${kitty.windowImageId(1)},c=10,r=5;${tmpPathB64}\x1b\\`)}${tmuxWrap(DA1)}`,
+      `${CURSOR_HOME}${tmuxWrap(`\x1b_Ga=T,f=100,t=f,q=2,C=1,i=${kitty.windowImageId(1)},c=10,r=5,z=-1073741826;${tmpPathB64}\x1b\\`)}${tmuxWrap(DA1)}`,
     );
     // Frame file is private and holds the decoded image bytes
     assert.ok(tmpPath.startsWith(tmpdir()) || (process.platform === 'linux' && tmpPath.startsWith('/dev/shm/')));
@@ -461,7 +461,7 @@ test('a late comparison yields to the latest frame and reuses its worker with a 
       kitty.frameAcknowledged();
       await discarded;
       const edit = noisePng(13, 400, 200, pixels => { pixels[1] ^= 1; });
-      assert.match(await frameOutput(kitty, edit), /z=1/);
+      assert.match(await frameOutput(kitty, edit), /z=-1073741825/);
       assert.equal(post.mock.calls.at(-1).this, worker);
       assert.equal(post.mock.calls.at(-1).arguments[0].seed, next);
     } finally { kitty.cleanup(); }
@@ -492,16 +492,16 @@ test('an isolated late comparison retries immediately, repeated misses back off 
     try {
       await send();
       await miss();
-      assert.match(await send(), /z=1/);
+      assert.match(await send(), /z=-1073741825/);
       for (let i = 0; i < 3; i++) await miss();
       // Keep the source active throughout the 500 ms interval.
       for (let i = 0; i < 3; i++) {
-        assert.doesNotMatch(await send(), /z=1/);
+        assert.doesNotMatch(await send(), /z=-1073741825/);
         now += 120;
       }
-      assert.match(await send(), /z=1/);
+      assert.match(await send(), /z=-1073741825/);
       await miss();
-      assert.match(await send(), /z=1/);
+      assert.match(await send(), /z=-1073741825/);
     } finally { kitty.cleanup(); }
   });
 });
@@ -514,7 +514,7 @@ test('inline patches keep a full reply budget even after removing the last overl
     const edit = i => noisePng(17, 200, 100, pixels => { pixels[1] = i; });
     try {
       await frameOutput(kitty, edit(0), false, () => { now += 100; });
-      assert.match(await frameOutput(kitty, edit(1)), /z=1/);
+      assert.match(await frameOutput(kitty, edit(1)), /z=-1073741825/);
       assert.doesNotMatch(await frameOutput(kitty, edit(0)), /a=T/);
       assert.equal(captureStdout(() => {
         kitty.sendFrame(edit(2));
@@ -716,7 +716,7 @@ for (const mode of ['inline', 'file', 'shm']) {
         for (const ids of [[3, 5, 7], [4, 6, 8]]) {
           packet = await frameOutput(kitty, separatedPng(ids[0]));
           assert.equal(packet.split(DA1).length, 2);
-          const images = [...packet.matchAll(/a=T,f=100,([^;]*)i=(\d+),c=1,r=1,z=1;([^\x1b]+)/g)];
+          const images = [...packet.matchAll(/a=T,f=100,([^;]*)i=(\d+),c=1,r=1,z=-1073741825;([^\x1b]+)/g)];
           assert.deepEqual(images.map(m => +m[2]), ids);
           if (mode !== 'inline') {
             for (const [, control, , encoded] of images) {
@@ -749,10 +749,10 @@ test('reusing one shm crop preserves its base and retries the whole PNG on evict
       const edit = x => noisePng(42, 400, 200, pixels => { pixels[40 * 1201 + 1 + 3 * x] ^= 1; });
       const base = noisePng(42, 400, 200), left = edit(10), right = edit(390);
       await frameOutput(kitty, base);
-      assert.match(await frameOutput(kitty, left), /i=3,c=1,r=1,z=1/);
-      assert.match(await frameOutput(kitty, right), /i=4,c=1,r=1,z=1/);
+      assert.match(await frameOutput(kitty, left), /i=3,c=1,r=1,z=-1073741825/);
+      assert.match(await frameOutput(kitty, right), /i=4,c=1,r=1,z=-1073741825/);
       const place = captureStdout(() => kitty.sendFrame(left));
-      assert.ok(place.startsWith('\x1b[4;2H\x1b_Ga=p,i=3,p=1,C=1,c=1,r=1,z=1;'));
+      assert.ok(place.startsWith('\x1b[4;2H\x1b_Ga=p,i=3,p=1,C=1,c=1,r=1,z=-1073741825;'));
       assert.ok(place.includes('d=i,i=4,') && !place.includes('d=i,i=1,'));
       kitty.placementAcknowledged('i=3,p=1;OK');
       assert.equal(captureStdout(kitty.frameAcknowledged), '');
@@ -761,7 +761,7 @@ test('reusing one shm crop preserves its base and retries the whole PNG on evict
       assert.ok(restore.includes('d=i,i=3,') && !restore.includes('a=T'));
       assert.ok(captureStdout(() => kitty.sendFrame(left)).includes('a=p,i=3,p=2'));
       const retry = captureStdout(kitty.frameAcknowledged);
-      assert.match(retry, /a=T,f=100,t=s,.*i=2,c=40,r=10;/);
+      assert.match(retry, /a=T,f=100,t=s,.*i=2,c=40,r=10,z=-1073741826;/);
       assert.ok(retry.includes('d=i,i=3,') && retry.includes('d=i,i=1,'));
     } finally { kitty.cleanup(); }
   });
@@ -814,11 +814,11 @@ test('fast file replies skip sustained PNG comparisons until motion settles', as
         now += 16;
         // Vary the edits so the last frame cannot use a cached return.
         const packet = await frameOutput(kitty, i === 6 ? base : separatedPng(i));
-        if (i === 1) assert.match(packet, /z=1/);
-        if (i === 6) assert.match(packet, /c=40,r=10;/);
+        if (i === 1) assert.match(packet, /z=-1073741825/);
+        if (i === 6) assert.match(packet, /c=40,r=10,z=-1073741826;/);
       }
       now += 250;
-      assert.match(await frameOutput(kitty, edit), /z=1/);
+      assert.match(await frameOutput(kitty, edit), /z=-1073741825/);
     } finally { kitty.cleanup(); }
   });
 });
@@ -855,7 +855,7 @@ test('queued patches and overlay removal do not signal full-frame pressure', asy
         assert.equal(kitty.sendFrame(edit(3)), false);
       });
       assert.equal(out.split(DA1).length, 3);
-      assert.match(out, /z=1/);
+      assert.match(out, /z=-1073741825/);
       assert.match(out, /a=d,d=i/);
     } finally { kitty.cleanup(); }
   });
@@ -889,7 +889,7 @@ test('slow inline replies keep comparison backoff until the source goes idle', a
       kitty.frameAcknowledged();
 
       now += 150; // 250 ms since the last arrival, only 150 ms since the write.
-      assert.ok((await frameOutput(kitty, edit(5))).includes('z=1'));
+      assert.ok((await frameOutput(kitty, edit(5))).includes('z=-1073741825'));
     } finally { kitty.cleanup(); }
   });
 });
@@ -903,9 +903,9 @@ test('a stable PNG prefix reopens exact comparisons on slow inline output', asyn
     const edit = n => noisePng(11, 400, 200, pixels => { pixels[120101] = n; });
     try {
       await send(noisePng(10, 400, 200));
-      assert.doesNotMatch(await send(edit(0)), /z=1/);
-      assert.match(await send(edit(1)), /z=1/);
-      assert.match(await send(edit(2)), /z=1/);
+      assert.doesNotMatch(await send(edit(0)), /z=-1073741825/);
+      assert.match(await send(edit(1)), /z=-1073741825/);
+      assert.match(await send(edit(2)), /z=-1073741825/);
     } finally { kitty.cleanup(); }
   });
 });
@@ -919,7 +919,7 @@ test('a timed probe resumes top-row changes without a matching prefix', async t 
     try {
       for (let seed = 10; seed < 18; seed++) await send(noisePng(seed, 400, 200));
       const changed = noisePng(17, 400, 200, pixels => { pixels[1] ^= 1; });
-      assert.match(await send(changed), /z=1/);
+      assert.match(await send(changed), /z=-1073741825/);
     } finally { kitty.cleanup(); }
   });
 });
@@ -934,9 +934,9 @@ test('a missed timed probe preserves the original deadline for top-row edits', a
     try {
       for (let seed = 10; seed < 18; seed++) await send(noisePng(seed, 400, 200));
       // Broad comparisons at 1100 and 1600, then one early miss at 1800.
-      assert.doesNotMatch(await send(edit(0)), /z=1/);
-      for (let i = 1; i < 8; i++) assert.doesNotMatch(await send(edit(i)), /z=1/);
-      assert.match(await send(edit(8)), /z=1/);
+      assert.doesNotMatch(await send(edit(0)), /z=-1073741825/);
+      for (let i = 1; i < 8; i++) assert.doesNotMatch(await send(edit(i)), /z=-1073741825/);
+      assert.match(await send(edit(8)), /z=-1073741825/);
     } finally { kitty.cleanup(); }
   });
 });
@@ -958,7 +958,7 @@ test('an identical frame does not extend comparison backoff', async t => {
       assert.equal(captureStdout(() => kitty.sendFrame(base)), '');
       assert.equal(captureStdout(() => kitty.holdFrames(false)), '');
       now += 50;
-      assert.ok((await frameOutput(kitty, separatedPng(2))).includes('z=1'));
+      assert.ok((await frameOutput(kitty, separatedPng(2))).includes('z=-1073741825'));
     } finally { kitty.cleanup(); }
   });
 });
@@ -999,8 +999,8 @@ test('a small change immediately after viewport movement can use a patch', async
     kitty.setDisplaySize(40, 10);
     try {
       await frameOutput(kitty, separatedPng());
-      assert.doesNotMatch(await frameOutput(kitty, separatedPng(2), true), /z=1/);
-      assert.match(await frameOutput(kitty, separatedPng(3)), /z=1/);
+      assert.doesNotMatch(await frameOutput(kitty, separatedPng(2), true), /z=-1073741825/);
+      assert.match(await frameOutput(kitty, separatedPng(3)), /z=-1073741825/);
     } finally { kitty.cleanup(); }
   });
 });
@@ -1072,7 +1072,7 @@ test('inline patches replace each other over one base and retire on reset', asyn
         assert.ok((await send(base)).includes(`i=${id(1)},c=40,r=10`));
         const first = await send(change(60));
         assert.ok(first.includes(tmux ? '\x1b\x1b[6;12H' : '\x1b[4;7H'));
-        assert.ok(first.includes(`i=${id(3)},c=1,r=1,z=1;`));
+        assert.ok(first.includes(`i=${id(3)},c=1,r=1,z=-1073741825;`));
         assert.ok(first.length < 500);
         const restore = captureStdout(() => kitty.sendFrame(base));
         kitty.frameAcknowledged();
@@ -1081,11 +1081,11 @@ test('inline patches replace each other over one base and retire on reset', asyn
         assert.equal(captureStdout(() => kitty.sendFrame(change(60))), first);
         kitty.frameAcknowledged();
         const second = await send(change(390));
-        assert.ok(second.includes(`i=${id(4)},c=1,r=1,z=1;`));
+        assert.ok(second.includes(`i=${id(4)},c=1,r=1,z=-1073741825;`));
         assert.ok(second.includes(`a=d,d=i,i=${id(3)},`));
         const replay = captureStdout(() => kitty.sendFrame(change(60)));
         kitty.frameAcknowledged();
-        assert.ok(replay.includes(`i=${id(3)},c=1,r=1,z=1;`));
+        assert.ok(replay.includes(`i=${id(3)},c=1,r=1,z=-1073741825;`));
         assert.ok(replay.includes(`a=d,d=i,i=${id(4)},`));
         assert.equal(captureStdout(() => kitty.sendFrame(change(390))), second);
         kitty.frameAcknowledged();
@@ -1602,7 +1602,7 @@ test('a previous shm frame needs a matching placement reply before DA1', {
           assert.match(send(a, true), /a=T,f=100,t=s/);
           return;
         }
-        assert.ok(send(a).includes('a=p,i=1,p=1,C=1,c=8,r=4'));
+        assert.ok(send(a).includes('a=p,i=1,p=1,C=1,c=8,r=4,z=-1073741826;'));
         kitty.placementAcknowledged('i=1,p=1;OK');
         assert.equal(captureStdout(kitty.frameAcknowledged), '');
         assert.ok(send(b).includes('a=p,i=2,p=2'));
@@ -1821,7 +1821,7 @@ test('only a complete tmux XTVERSION reply enables remote passthrough over SSH',
     const id = kitty.windowImageId(1);
     assert.notEqual(id, 1);
     const payload = 'a'.repeat(4096);
-    const image = `\x1b_Ga=T,f=100,q=2,C=1,i=${id},c=35,r=20,m=1;${payload}\x1b\\\x1b_Gm=0;bbbb\x1b\\`;
+    const image = `\x1b_Ga=T,f=100,q=2,C=1,i=${id},c=35,r=20,z=-1073741826,m=1;${payload}\x1b\\\x1b_Gm=0;bbbb\x1b\\`;
     const frame = captureStdout(() => kitty.sendFrame(payload + 'bbbb'));
     assert.equal(frame, CURSOR_HOME + tmuxWrap('\x1b[3;37H' + image) + tmuxWrap(DA1));
     kitty.frameAcknowledged();
@@ -1873,4 +1873,44 @@ test('a slow local full reply permits wider strips only on fractional grids', as
       }
     }
   } finally { worker.postMessage({ close: true }); }
+});
+
+test('frames restore the hidden IME cursor until the field loses focus', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setImeCursor(9, 25);
+    assert.ok((await frameOutput(kitty, 'AAAA')).endsWith('\x1b[9;25H' + DA1));
+    kitty.setImeCursor(0, 0);
+    assert.ok(!(await frameOutput(kitty, 'BBBB')).includes('\x1b[9;25H'));
+  });
+});
+
+test('page layers stay below cell backgrounds across terminals', async () => {
+  for (const TERM_PROGRAM of ['kitty', 'iTerm.app', 'ghostty', 'bcon']) {
+    await withKitty({ TERM_PROGRAM, CASTY_TRANSPORT: 'inline' }, async kitty => {
+      try {
+        kitty.setDisplaySize(40, 10);
+        const base = noisePng(42, 400, 200);
+        const edit = noisePng(42, 400, 200, pixels => { pixels[40 * 1201 + 31] ^= 1; });
+        assert.match(await frameOutput(kitty, base), /c=40,r=10,z=-1073741826,/);
+        assert.match(await frameOutput(kitty, edit), /c=1,r=1,z=-1073741825;/);
+      } finally { kitty.cleanup(); }
+    });
+  }
+});
+
+test('page preedit borrows the terminal foreground only when it can restore it', async () => {
+  await withKitty({}, kitty => {
+    const move = '\x1b[4;7H';
+    const reply = '\x1b]10;rgb:eeee/dddd/cccc';
+    kitty.readForeground(reply + ';extra\x07');
+    kitty.readForeground(reply);
+    assert.equal(kitty.setImeCursor(4, 7), move);
+    kitty.readForeground(reply + '\x07');
+    assert.equal(kitty.setImeCursor(4, 7), '\x1b]10;#757575\x1b\\' + move);
+    assert.equal(kitty.setImeCursor(4, 8), '\x1b[4;8H');
+    assert.equal(kitty.setImeCursor(1, 4), reply + '\x1b\\\x1b[1;4H');
+    assert.equal(kitty.setImeCursor(0, 0), '');
+    kitty.setImeCursor(4, 7);
+    assert.equal(kitty.setImeCursor(0, 0), reply + '\x1b\\');
+  });
 });

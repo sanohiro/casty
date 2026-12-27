@@ -1256,3 +1256,30 @@ test('only /reload! bypasses the cache', () => terminal(async () => {
   assert.deepEqual(events.filter(e => e.method === 'Page.reload'),
     [{ method:'Page.reload' }, { method:'Page.reload', ignoreCache:true }]);
 }));
+
+test('the page IME position respects zoom, inactive tabs and address editing', () => terminal(async () => {
+  const { bar } = tab();
+  const background = tab().bar;
+  background.setActive(false);
+  bar.setPageCaret([80, 60]);
+  assert.ok(output.endsWith('\x1b[5;9H'));
+  output = '';
+  background.setPageCaret([100, 100]);
+  assert.equal(output, '');
+  bar.startEditing();
+  assert.ok(output.endsWith('\x1b[1;4H'));
+  output = '';
+  bar.updateCellSize(10, 20, 2);
+  assert.equal(output, '');
+  bar.cancelEditing();
+  assert.ok(output.endsWith('\x1b[8;17H'));
+}));
+
+test('late split terminal foreground replies never reach page text', () => terminal(async () => {
+  const { text } = tab();
+  input('\x1b]10;rgb:ffff/');
+  input('eeee/dddd\x1b');
+  input('\\日本語');
+  await turn();
+  assert.equal(text(), '日本語');
+}));
