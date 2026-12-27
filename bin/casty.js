@@ -345,7 +345,7 @@ function queryTermSize({ keepAlive = false } = {}) {
       fallbackTimer = setTimeout(() => finish(windowSize), TERM_PIXEL_FALLBACK_DELAY);
     }
   };
-  const foregroundQuery = !keepAlive && !options.doctor && !tmux ? '\x1b]10;?\x1b\\' : '';
+  const foregroundQuery = !keepAlive && !options.doctor && !tmux ? kitty.imeForegroundQuery : '';
   const appearanceQuery = !keepAlive && followTheme ? themeQuery : '';
   const timeout = setTimeout(() => finish(cellSize || windowSize), TERM_QUERY_TIMEOUT);
   process.stdin.on('data', onData);

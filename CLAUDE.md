@@ -471,11 +471,12 @@ when a narrower PTY leaves extra space.
 - On all terminals, keep the base (-1073741826) and crops (-1073741825)
   below non-default cell backgrounds (strictly below -2^30), including
   reused placements. This preserves kitty’s contrasting preedit background.
-  Some terminals draw preedit directly over the page. Outside tmux, query
-  OSC 10 at startup. Only with a valid RGB reply, temporarily use #757575
-  for the default foreground while a page field has a visible caret. Restore
-  the saved color on blur, address editing, dialogs and exit. The gray
-  contrasts with black and white but can blend into midtone backgrounds.
+  bcon paints an opaque preedit background, so keep its own foreground.
+  On other terminals outside tmux, query OSC 10 at startup. With a valid
+  RGB reply, use #757575 for the default foreground while a page field has
+  a visible caret. Restore the saved color on blur, address editing, dialogs
+  and exit. The gray contrasts with black and white but can blend into
+  midtone backgrounds.
 - Headless Shell can commit a blank Chrome error document. Match
   `Page.navigate` errors and document `Network.loadingFailed` events to
   the failed loader, even when the host and page sockets deliver them in
