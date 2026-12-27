@@ -16,6 +16,7 @@ import { dispatchClick } from '../lib/click.js';
 import { HintMode } from '../lib/hints.js';
 import { printableKey, dispatchKey, startInputHandling } from '../lib/input.js';
 import { observeHorizontalWheel } from '../lib/swipe.js';
+import { watchCaret } from '../lib/ime.js';
 import { pageIcon } from '../lib/tabbar.js';
 import { saveMhtml, savePdf, saveShot } from '../lib/save-page.js';
 
@@ -102,6 +103,30 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { clearTimeout(timer); }
   };
   await navigate();
+  await t.test('terminal IME follows a search field through focus, composition commits, selection and blur', async () => {
+    await evaluate(`document.body.innerHTML = '<input type="search" style="position:absolute;left:120px;top:80px;height:40px;border:0;padding:0">'`);
+    let active = true, receive;
+    const next = () => within(new Promise(resolve => { receive = resolve; }), 1500);
+    const focus = next();
+    const watching = watchCaret(client, () => active, point => receive(point));
+    try {
+      await evaluate('document.querySelector("input").focus()');
+      const start = await focus;
+      assert.deepEqual(start, [120, 100]);
+      const typed = next();
+      await client.send('Input.insertText', { text: '日本語' });
+      const end = await typed;
+      assert.ok(end[0] > start[0]);
+      const selected = next();
+      await evaluate('document.activeElement.select()');
+      assert.deepEqual(await selected, start);
+      const blur = next();
+      await evaluate('document.activeElement.blur()');
+      assert.equal(await blur, null);
+    } finally { active = false; }
+    await watching;
+  });
+
   await t.test('single selects stay in the page and native pickers are recognized before clicking', async () => {
     await evaluate(`document.body.innerHTML = '<select id="choice"><option>A</option><option>A longer choice</option></select><input id="day" type="date"><button onclick="day.showPicker()">Show</button>';
       window.rect = el => {const r=el.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]};

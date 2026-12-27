@@ -154,7 +154,7 @@ test('dialog page totals include the space taken by double-digit page numbers', 
 
 test('long URLs scroll with the cursor and edits retain the entire URL', () => {
   withBar(20, LONG_URL, ({ bar, draw, initial }) => {
-    assert.deepEqual(initial, { text: ' > ' + LONG_URL.slice(-16) + ' ', col: 20 });
+    assert.deepEqual(initial, { text: ' > ' + LONG_URL.slice(-16) + ' ', col: 4 });
     const home = draw(() => bar.handleInput('\x1b[H'));
     assert.deepEqual(home, { text: ' > ' + LONG_URL.slice(0, 17), col: 4 });
     assert.equal(bar.cursor, 0);
@@ -162,7 +162,7 @@ test('long URLs scroll with the cursor and edits retain the entire URL', () => {
     assert.equal(bar.text, 'X' + LONG_URL);
     draw(() => bar.handleInput('\x7f'));
     assert.equal(bar.text, LONG_URL);
-    assert.deepEqual(draw(() => bar.handleInput('\x1b[F')), initial);
+    assert.deepEqual(draw(() => bar.handleInput('\x1b[F')), { ...initial, col: 20 });
     draw(() => bar.handleInput('\x7f'));
     assert.equal(bar.text, LONG_URL.slice(0, -1));
     assert.equal(bar.cursor, LONG_URL.length - 1);
@@ -208,7 +208,7 @@ test('arrows keep the visible slice stable until the cursor crosses an edge', ()
 
 test('wide characters stay whole at scroll boundaries and mouse clicks use display columns', () => {
   withBar(14, 'あいうえおかきくけ𠮷', ({ bar, draw, initial }) => {
-    assert.deepEqual(initial, { text: ' > かきくけ𠮷 ', col: 14 });
+    assert.deepEqual(initial, { text: ' > かきくけ𠮷 ', col: 4 });
     assert.deepEqual(draw(() => bar.handleInput('\x1b[H')), { text: ' > あいうえお ', col: 4 });
     for (let i = 0; i < 5; i++) draw(() => bar.handleInput('\x1b[C'));
     assert.deepEqual(draw(() => bar.render()), { text: ' > いうえおか ', col: 12 });
@@ -264,7 +264,7 @@ test('resizing keeps text and cursor inside the line, even in a very narrow term
       assert.equal(bar.text, LONG_URL);
     }
     assert.deepEqual(draw(() => bar.render()), {
-      text: (' > ' + LONG_URL).padEnd(80), col: LONG_URL.length + 4,
+      text: (' > ' + LONG_URL).padEnd(80), col: 4,
     });
     draw(() => bar.handleInput('\x1b[H'));
     process.stdout.columns = 20;

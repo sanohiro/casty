@@ -316,6 +316,7 @@ function queryTermSize({ keepAlive = false } = {}) {
     }
     const window = buf.match(/\x1b\[4;(\d+);(\d+)t/);
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
+    if (foregroundQuery) kitty.readForeground(buf);
     if (appearanceQuery) scheme = reportedScheme(buf) || scheme || backgroundScheme(buf);
     if (version) {
       kitty.detectRemoteTmux(buf);
@@ -344,6 +345,7 @@ function queryTermSize({ keepAlive = false } = {}) {
       fallbackTimer = setTimeout(() => finish(windowSize), TERM_PIXEL_FALLBACK_DELAY);
     }
   };
+  const foregroundQuery = !keepAlive && !options.doctor && !tmux ? '\x1b]10;?\x1b\\' : '';
   const appearanceQuery = !keepAlive && followTheme ? themeQuery : '';
   const timeout = setTimeout(() => finish(cellSize || windowSize), TERM_QUERY_TIMEOUT);
   process.stdin.on('data', onData);
@@ -352,7 +354,7 @@ function queryTermSize({ keepAlive = false } = {}) {
   const keyboard = keepAlive ? '' : '\x1b[?u';
   const sentinel = !useSentinel ? '' : tmux ? wrapKitty('\x1b[c') : '\x1b[c';
   // Answered by iTerm2 and WezTerm, ignored elsewhere
-  process.stdout.write(`${appearanceQuery}\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${version}${keyboard}${sentinel}`);
+  process.stdout.write(`${foregroundQuery}${appearanceQuery}\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${version}${keyboard}${sentinel}`);
   return promise;
 }
 
@@ -396,6 +398,7 @@ async function main() {
     { enableMouse, disableMouse: resetMouse, deferResizeDuringPaste, downloadSaved, mouseMode, mouseFormat, startInputHandling },
     { internalAddress },
     { connectWindow, WindowPage },
+    { watchCaret },
     { TabBar, nextTabMetadata, pageIcon, windowTitle },
     { loadKeyBindings },
     { mouseTraceFile, traceMouse },
@@ -406,6 +409,7 @@ async function main() {
     import('../lib/input.js'),
     import('../lib/pages/validation.js'),
     import('../lib/window-session.js'),
+    import('../lib/ime.js'),
     import('../lib/tabbar.js'),
     import('../lib/keys.js'),
     import('../lib/trace.js'),
@@ -573,9 +577,12 @@ async function main() {
   async function watchMetadata(tab) {
     if (tab.metadataWatch) return;
     const watch = tab.metadataWatch = {};
+    const current = () => tabs.has(tab.id) && tab.metadataWatch === watch && !shuttingDown;
+    tab.input.setPageCaret(null);
+    void watchCaret(tab.client, current, tab.input.setPageCaret);
     let previous, lastUpdate = 0;
     try {
-      while (tabs.has(tab.id) && tab.metadataWatch === watch && !shuttingDown) {
+      while (current()) {
         const { result } = await tab.client.send('Runtime.evaluate', {
           expression: `(${nextTabMetadata})(${JSON.stringify(previous)})`, awaitPromise: true, returnByValue: true,
         }, 0);
@@ -704,7 +711,10 @@ async function main() {
       drawTabs();
     });
     client.on('Page.documentOpened', ({ frame }) => {
-      if (!frame.parentId && tab === active) {
+      if (frame.parentId) return;
+      tab.metadataWatch = null;
+      void watchMetadata(tab);
+      if (tab === active) {
         resetFrameCache();
         delayedCapture();
       }
@@ -975,7 +985,7 @@ async function main() {
       onThemeChange(null);
       process.stdout.write('\x1b[?2031l');
     }
-    process.stdout.write('\x1b[?1004l');
+    process.stdout.write(kitty.setImeCursor(0, 0) + '\x1b[?1004l');
     if (keyboardFlags) process.stdout.write('\x1b[<u');
     else if (tmuxKeys) process.stdout.write('\x1b[>4m');
     strip.draw(tabs, active, geometry.cols, 0);
