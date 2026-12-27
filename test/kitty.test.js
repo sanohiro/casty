@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import childProcess, { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
@@ -32,7 +32,7 @@ async function withKitty(env, fn) {
   }
   const saved = { ...process.env };
   try {
-    apply(env);
+    apply({ TERM_PROGRAM: 'kitty', ...env });
     return await fn(await import(`${moduleUrl.href}?test=${Date.now()}-${Math.random()}`));
   } finally { apply(saved); }
 }
@@ -1839,12 +1839,70 @@ test('only a complete tmux XTVERSION reply enables remote passthrough over SSH',
 test('tmux hides only detached windows or panes obscured by zoom', async () => {
   const { parseOrigin } = await import(moduleUrl);
   const pane = flags => parseOrigin('3 12 on top ' + flags);
-  assert.deepEqual(pane('2 0 0'), { top: 4, left: 12, hidden: false });
+  assert.deepEqual(pane('2 0 0 42 Rio 0.5.32'), {
+    top: 4, left: 12, hidden: false, client: '42', terminal: 'Rio 0.5.32',
+  });
   assert.equal(pane('0 0 1').hidden, true);
   assert.equal(pane('1 1 0').hidden, true);
   assert.equal(pane('1 1 1').hidden, false);
   assert.equal(pane('').hidden, false);
   assert.equal(parseOrigin(''), '');
+});
+
+test('same-size tmux reattaches repaint with the new client’s image layers', async t => {
+  enableTimers(t.mock, { apis: ['setTimeout'] });
+  let client = '20 xterm-256color';
+  const display = (cmd, args) => {
+    assert.equal(cmd, 'tmux');
+    assert.match(args.at(-1), /#\{client_pid\} #\{client_termtype\}/);
+    return '0 0 on bottom 1 0 1 ' + client;
+  };
+  const sync = t.mock.method(childProcess, 'spawnSync', (...args) => ({ stdout: client ? display(...args) : '' }));
+  const poll = t.mock.method(childProcess, 'execFile', (cmd, args, opts, cb) => cb(null, display(cmd, args)));
+  try {
+    syncBuiltinESMExports();
+    const env = { TMUX: '/tmp/tmux-test,1,0', TMUX_PANE: '%7', TERM_PROGRAM: 'tmux', SSH_TTY: '/dev/pts/1' };
+    await withKitty(env, kitty => {
+      kitty.setImageLayers('kitty(0.41.1)');
+      kitty.setDisplaySize(80, 25);
+      assert.equal(kitty.imageLayer, 'background', 'startup XTVERSION takes priority');
+      const layers = [];
+      const stop = kitty.watchFrameOrigin(() => {
+        assert.ok(kitty.refreshFrameOrigin());
+        layers.push(kitty.imageLayer);
+      });
+      for (client of ['21 Rio 0.5.32', '21 Rio 0.5.32', '22 Rio 0.5.32', '23', '23 kitty(0.41.1)']) {
+        t.mock.timers.tick(500);
+      }
+      stop();
+      assert.deepEqual(layers, ['normal', 'normal', 'normal', 'background']);
+    });
+    await withKitty(env, kitty => {
+      kitty.setDisplaySize(80, 25);
+      assert.equal(kitty.imageLayer, 'background', 'tmux identifies the client if XTVERSION is missing');
+    });
+    await withKitty(env, kitty => {
+      client = '30 unknown';
+      kitty.setImageLayers(undefined, true);
+      kitty.setDisplaySize(80, 25);
+      assert.equal(kitty.imageLayer, 'background', 'a feature reply can identify support without XTVERSION');
+      client = '31 unknown';
+      kitty.refreshFrameOrigin();
+      assert.equal(kitty.imageLayer, 'normal', 'feature replies belong only to the original client');
+    });
+    await withKitty(env, kitty => {
+      client = '';
+      kitty.setImageLayers('kitty(0.41.1)');
+      kitty.setDisplaySize(80, 25);
+      client = '32 Rio 0.5.32';
+      kitty.refreshFrameOrigin();
+      assert.equal(kitty.imageLayer, 'normal', 'a failed first poll cannot pin the original terminal');
+    });
+  } finally {
+    sync.mock.restore();
+    poll.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 test('a slow local full reply permits wider strips only on fractional grids', async () => {
@@ -1884,8 +1942,54 @@ test('frames restore the hidden IME cursor until the field loses focus', async (
   });
 });
 
-test('page layers stay below cell backgrounds across terminals', async () => {
-  for (const TERM_PROGRAM of ['kitty', 'iTerm.app', 'ghostty', 'bcon']) {
+test('auto layers require both matching z values and actions, not just a successful transfer', async () => {
+  await withKitty({ TERM_PROGRAM: undefined, CASTY_TRANSPORT: 'inline' }, kitty => {
+    const check = (name, answers) => {
+      const probe = kitty.imageLayerProbe();
+      const ids = [...probe.query.matchAll(/i=(\d+),e=T,z=/g)].map(m => m[1]);
+      assert.equal(ids.length, 2);
+      for (const [index, keys] of answers.entries()) probe.read('\x1b_Gi=' + ids[index] + keys + '\x1b\\');
+      kitty.setImageLayers(name, probe.result());
+      return kitty.imageLayer;
+    };
+    const base = ',e=T,z=-1073741826;OK', patch = ',e=T,z=-1073741825;OK';
+    assert.equal(check(undefined, [base, patch]), 'background');
+    assert.equal(check('unknown', [base]), 'normal');
+    assert.equal(check('unknown', [patch, base]), 'normal');
+    assert.equal(check('unknown', [base, patch.replace('T', 'p')]), 'normal');
+    assert.equal(check('unknown', [base, patch.replace('OK', 'EINVAL')]), 'normal');
+    assert.equal(check('unknown', [base.replace(',e=T', ''), patch]), 'normal');
+    assert.equal(check('kitty', [base, ',e=T;OK']), 'normal');
+    assert.equal(check('WezTerm', [';OK', ';OK']), 'background');
+    assert.equal(check('Rio 0.6.0', [';OK', ';OK']), 'normal');
+    assert.equal(check('Rio 0.5.32', [';EINVAL: dimensions required']), 'normal');
+  });
+});
+
+test('auto layers check placement support when shared memory is confirmed', {
+  skip: process.platform !== 'linux' || !existsSync('/dev/shm'),
+}, async () => {
+  await withKitty({ CASTY_TRANSPORT: 'auto' }, kitty => {
+    try {
+      const query = kitty.fileProbeQuery();
+      const probe = kitty.imageLayerProbe();
+      const replies = [...probe.query.matchAll(/a=q,(i=\d+,e=[Tp],z=-\d+)/g)].map(m => '\x1b_G' + m[1] + ';OK\x1b\\');
+      assert.equal(replies.length, 4);
+      probe.read(replies.slice(0, 2).join(''));
+      assert.equal(probe.result(), true, 'only transmit and display is needed without shm');
+      const id = query.match(/t=s,f=100,i=(\d+);/)[1];
+      kitty.checkFileProbeReply('\x1b_Gi=' + id + ';OK\x1b\\');
+      assert.equal(probe.result(), false);
+      probe.read(replies[2]);
+      assert.equal(probe.result(), false);
+      probe.read(replies[3]);
+      assert.equal(probe.result(), true);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('verified terminals keep page layers below cell backgrounds', async () => {
+  for (const TERM_PROGRAM of ['kitty', 'iTerm.app', 'ghostty', 'bcon', 'WezTerm']) {
     await withKitty({ TERM_PROGRAM, CASTY_TRANSPORT: 'inline' }, async kitty => {
       try {
         kitty.setDisplaySize(40, 10);
@@ -1898,9 +2002,76 @@ test('page layers stay below cell backgrounds across terminals', async () => {
   }
 });
 
+test('unknown terminals keep the original layer order and compose above the page', async () => {
+  await withKitty({ TERM_PROGRAM: undefined, CASTY_TRANSPORT: 'inline' }, async kitty => {
+    try {
+      kitty.setDisplaySize(40, 10);
+      assert.equal(kitty.imageLayer, 'normal');
+      kitty.readForeground('\x1b]10;rgb:ee/dd/cc\x07');
+      assert.equal(kitty.setImeCursor(7, 23), '\x1b[1;4H');
+      const base = noisePng(42, 400, 200);
+      const edit = noisePng(42, 400, 200, pixels => { pixels[40 * 1201 + 31] ^= 1; });
+      const frame = await frameOutput(kitty, base);
+      assert.match(frame, /c=40,r=10,m=1;/);
+      assert.ok(frame.endsWith('\x1b[1;4H' + DA1));
+      const patch = await frameOutput(kitty, edit);
+      assert.match(patch, /c=1,r=1,z=1;/);
+      assert.ok(patch.endsWith('\x1b[1;4H' + DA1));
+      assert.equal(kitty.setImeCursor(1, 12), '\x1b[1;12H');
+      assert.equal(kitty.setImeCursor(0, 0), '');
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('outer terminal identity overrides the environment and updates a focused field', async () => {
+  await withKitty({ TERM_PROGRAM: 'kitty', CASTY_TRANSPORT: 'inline' }, async kitty => {
+    kitty.setImeCursor(5, 11);
+    for (const name of ['Rio 0.5.32', 'other', 'kitty-like', 'ghostty2']) {
+      kitty.setImageLayers(name);
+      assert.equal(kitty.imageLayer, 'normal');
+    }
+    assert.ok((await frameOutput(kitty, 'AAAA')).endsWith('\x1b[1;4H' + DA1));
+    for (const name of ['kitty(0.41.1)', 'iTerm2 3.7.10', 'WezTerm 20240203', 'ghostty 1.4.0']) {
+      kitty.setImageLayers(name);
+      assert.equal(kitty.imageLayer, 'background');
+    }
+    assert.ok((await frameOutput(kitty, 'BBBB')).endsWith('\x1b[5;11H' + DA1));
+  });
+});
+
+test('normal layers apply to full frames and crops, including reused placements', {
+  skip: process.platform !== 'linux' || !existsSync('/dev/shm'),
+}, async t => {
+  t.mock.method(Date, 'now', () => 1000);
+  await withKitty({ TERM_PROGRAM: 'rio', CASTY_TRANSPORT: 'shm' }, async kitty => {
+    try {
+      const id = kitty.fileProbeQuery().match(/i=(\d+);/)[1];
+      kitty.checkFileProbeReply('\x1b_Gi=' + id + ';OK\x1b\\');
+      kitty.finishTransportProbe();
+      kitty.setDisplaySize(40, 10);
+      const base = noisePng(42, 400, 200);
+      const edit = x => noisePng(42, 400, 200, pixels => { pixels[40 * 1201 + 1 + 3 * x] ^= 1; });
+      assert.match(await frameOutput(kitty, base), /c=40,r=10;/);
+      assert.match(await frameOutput(kitty, edit(10)), /c=1,r=1,z=1;/);
+      await frameOutput(kitty, edit(390));
+      const reused = await frameOutput(kitty, edit(10), false, () => kitty.placementAcknowledged('i=3,p=1;OK'));
+      assert.match(reused, /a=p,[^;]*,z=1;/);
+      kitty.resetFrameCache();
+      for (const seed of [1, 2]) await frameOutput(kitty, noisePng(seed));
+      assert.match(captureStdout(() => kitty.sendFrame(noisePng(1))), /a=p,[^;]*,c=40,r=10;/);
+    } finally { kitty.cleanup(); }
+  });
+});
+
 test('bcon keeps its native preedit colors and follows the page caret', async () => {
   await withKitty({ TERM_PROGRAM: 'bcon' }, kitty => {
     assert.equal(kitty.imeForegroundQuery, '');
+    assert.equal(kitty.setImeCursor(4, 7), '\x1b[4;7H');
+    assert.equal(kitty.setImeCursor(0, 0), '');
+  });
+  await withKitty({ TERM_PROGRAM: undefined }, kitty => {
+    kitty.readForeground('\x1b]10;rgb:ee/dd/cc\x07');
+    kitty.setImageLayers('bcon 1.11.0');
     assert.equal(kitty.setImeCursor(4, 7), '\x1b[4;7H');
     assert.equal(kitty.setImeCursor(0, 0), '');
   });

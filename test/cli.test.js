@@ -55,6 +55,16 @@ test('--mac-option is a flag before or after the URL', () => {
   assert.deepEqual(parseArgs(['--no-mac-option', 'example.com']), { macOption: false, url: 'example.com' });
 });
 
+test('--image-layer accepts a mode before or after a URL and with doctor', () => {
+  assert.deepEqual(parseArgs(['--image-layer', 'normal', 'example.com']), { imageLayer: 'normal', url: 'example.com' });
+  assert.deepEqual(parseArgs(['example.com', '--image-layer=background']), { url: 'example.com', imageLayer: 'background' });
+  assert.deepEqual(parseArgs(['doctor', '--image-layer=auto']), { doctor: true, imageLayer: 'auto' });
+  assert.deepEqual(parseArgs(['--', '--image-layer=normal']), { url: '--image-layer=normal' });
+  for (const args of [['--image-layer'], ['--image-layer='], ['--image-layer', 'other'], ['--image-layer', '--help']]) {
+    assert.throws(() => parseArgs(args), /--image-layer requires auto, normal or background/);
+  }
+});
+
 test('startup validates hand-edited settings and honors locale overrides', t => {
   const home = mkdtempSync(join(tmpdir(), 'casty-config-test-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -70,6 +80,30 @@ test('startup validates hand-edited settings and honors locale overrides', t => 
   assert.equal(config.mouseMode, 1002);
   assert.equal(config.format, 'auto');
   assert.equal(config.videoDevice, 0);
+});
+
+test('image layer overrides apply to one window and survive terminal identification', t => {
+  const home = mkdtempSync(join(tmpdir(), 'casty-layer-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, '.casty'));
+  const path = join(home, '.casty/config.json');
+  function read(layer) {
+    return execFileSync(process.execPath, ['--input-type=module', '-e', `
+      import * as kitty from './lib/kitty.js';
+      kitty.setImageLayers('unknown 1.0');
+      const unknown = kitty.imageLayer;
+      kitty.setImageLayers('kitty(0.41.1)');
+      console.log(unknown, kitty.imageLayer);
+    `], { encoding: 'utf8', env: { ...process.env, HOME: home, CASTY_IMAGE_LAYER: layer, TMUX: '' } }).trim();
+  }
+  assert.equal(read(), 'normal background');
+  writeFileSync(path, JSON.stringify({ imageLayer: 'invalid' }));
+  assert.equal(read(), 'normal background');
+  writeFileSync(path, JSON.stringify({ imageLayer: 'background' }));
+  assert.equal(read('invalid'), 'background background');
+  assert.equal(read('auto'), 'normal background');
+  assert.equal(read('normal'), 'normal normal');
+  assert.equal(read(), 'background background');
 });
 
 test('adaptive resolution defaults on and each window can override the saved boolean', t => {

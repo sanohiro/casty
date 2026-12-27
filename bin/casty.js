@@ -41,6 +41,7 @@ Options:
   --help, -h       Show this help
   --version, -v    Show version
   --headless-shell PATH  Use an external headless shell (overrides config)
+  --image-layer MODE     Page image layer for this window (auto, normal, background)
   --mac-option     Treat Option as Alt over SSH from a Mac
   --no-mac-option  Type Option characters directly on a Mac
 
@@ -98,6 +99,7 @@ const {
 } = kitty;
 
 const config = loadConfig();
+if (options.imageLayer) kitty.configureImageLayer(options.imageLayer);
 let headlessShellPath = options.headlessShellPath ?? config.headlessShellPath;
 try {
   if (!options.doctor && headlessShellPath !== '') headlessShellPath = findChrome(headlessShellPath);
@@ -159,24 +161,48 @@ function calcZoom(cellWidth) {
 const macOption = options.macOption ?? (process.platform === 'darwin');
 
 
+const VERSION_QUERY = '\x1b[>0q';
 const XT_VERSION = /\x1bP>\|([^\x1b]{1,64})\x1b\\/;
+const PARTIAL_VERSION = /\x1bP(?:>(?:\|[^\x1b]{0,64}\x1b?)?)?$/;
+// A read can stop inside the ESC _ G introducer or the ESC \ terminator.
+const PARTIAL_GRAPHICS = /\x1b(?:_(?:G[^\x1b]*)?)?$/;
 let gridAligned = false;
 let sideMargin = 0; // iTerm2 side margin in device px, see queryTermSize
 const DA1 = /\x1b\[\?[\d;]*c/;
 
+// Probe the terminal drawing the page, which can be outside tmux.
+function graphicsProbe() {
+  const layers = kitty.imageLayerProbe();
+  let complete = false;
+  return {
+    query: (layers?.query ?? '') + wrapKitty(VERSION_QUERY),
+    read(buf) {
+      this.version ??= XT_VERSION.exec(buf)?.[1];
+      if (!layers || complete) return;
+      const end = buf.search(DA1);
+      complete = end >= 0;
+      layers.read(complete ? buf.slice(0, end) : buf);
+    },
+    apply() {
+      kitty.setImageLayers(this.version, layers?.result());
+    },
+  };
+}
+
 // Read through DA1 so late replies do not reach the next probe or the shell.
-function probeTerminal(query, pattern, sentinel = '\x1b[c') {
+function probeTerminal(query, onReply, sentinel = '\x1b[c') {
   return new Promise(resolve => {
-    let buf = '', reply;
+    let buf = '';
     const finish = () => {
       clearTimeout(timeout);
       process.stdin.off('data', read);
-      resolve(reply);
+      resolve();
     };
     const read = data => {
-      buf = (buf + data).slice(-512);
-      reply ??= pattern.exec(buf);
+      buf += data;
+      onReply(buf);
       if (DA1.test(buf)) finish();
+      buf = buf.slice(-512);
     };
     const timeout = setTimeout(finish, TERM_QUERY_TIMEOUT);
     process.stdin.on('data', read);
@@ -186,27 +212,33 @@ function probeTerminal(query, pattern, sentinel = '\x1b[c') {
 
 // Probe on a temporary stack entry and restore it in the same write.
 async function probeKeyboardFlags() {
-  const reply = await probeTerminal('\x1b[>31u\x1b[?u\x1b[<u', /\x1b\[\?(\d+)u/);
+  let reply;
+  await probeTerminal('\x1b[>31u\x1b[?u\x1b[<u', buf => { reply ??= /\x1b\[\?(\d+)u/.exec(buf); });
   return selectKeyboardFlags(Number(reply?.[1] ?? 1));
 }
 
 let inlineConfirmed = false;
-async function probeInline() {
+async function probeInline(outer) {
   // Query a single RGB pixel without placing an image. Remote tmux is
   // known only after XTVERSION, so wrap both requests after startup.
   const id = 0x7ca56;
   const query = wrapKitty(`\x1b_Ga=q,t=d,f=24,s=1,v=1,i=${id};AAAA\x1b\\`);
   const ok = new RegExp(`\x1b_Gi=${id};OK\x1b\\\\`);
-  return !!await probeTerminal(query, ok, wrapKitty('\x1b[c'));
+  await probeTerminal(query + (outer?.query ?? ''), buf => {
+    inlineConfirmed ||= ok.test(buf);
+    outer?.read(buf);
+  }, wrapKitty('\x1b[c'));
 }
 
 // Without access to tmux display, compare two known pane positions with the
 // outer cursor. Let tmux redraw before requesting each position. An inactive
 // pane cannot move the outer cursor, so reject replies that do not track both.
-function queryRemoteOrigin() {
+function queryRemoteOrigin(outer) {
   return new Promise(resolve => {
     let buf = '';
     const report = wrapKitty('\x1b[6n');
+    // The first XTVERSION identified tmux. Ask the graphics terminal
+    // through passthrough alongside the first cursor report.
     const finish = origin => {
       // A failed measurement after a pane move invalidates the old coordinates.
       kitty.setRemoteOrigin(origin);
@@ -218,17 +250,19 @@ function queryRemoteOrigin() {
       resolve();
     };
     const read = data => {
-      buf = (buf + data).slice(-512);
+      buf += data;
+      outer?.read(buf);
       let a;
       for (const b of buf.matchAll(/\x1b\[(\d+);(\d+)R/g)) {
         if (a && +a[1] >= 2 && +a[2] >= 1 && +b[1] === +a[1] + 1 && +b[2] === +a[2] + 1)
           return finish({ top: +a[1] - 2, left: +a[2] - 1 });
         a = b;
       }
+      buf = buf.slice(-512);
     };
     process.stdin.on('data', read);
     process.stdout.write('\x1b7\x1b[2;1H');
-    const first = setTimeout(() => process.stdout.write(report + '\x1b[3;2H'), 40);
+    const first = setTimeout(() => process.stdout.write((outer?.query ?? '') + report + '\x1b[3;2H'), 40);
     const second = setTimeout(() => process.stdout.write(report), 80);
     const timeout = setTimeout(finish, TERM_QUERY_TIMEOUT);
   });
@@ -254,10 +288,7 @@ function queryTermSize({ keepAlive = false } = {}) {
     process.stdin.removeListener('data', onData);
     // CSI 14t (points) covers the side margins too: half the rest is one margin
     const points = size?.points;
-    if (points && !keepAlive && !kitty.tmux && !version) {
-      const reply = await probeTerminal('\x1b[>0q', XT_VERSION);
-      gridAligned = imagesUseGridMargin(reply?.[1]);
-    }
+    if (!keepAlive && !kitty.tmux) gridAligned = imagesUseGridMargin(graphics.version);
     if (points && !gridAligned) {
       const cols = process.stdout.columns || 0;
       const shift = windowSize ? (windowSize.width - cols * points.width) / 2 : -1;
@@ -267,8 +298,14 @@ function queryTermSize({ keepAlive = false } = {}) {
       size.imageShiftX = sideMargin;
     }
     if (!keepAlive && keyboardFlags) keyboardFlags = await probeKeyboardFlags();
-    if (options.doctor && !kitty.transportConfirmed) inlineConfirmed = await probeInline();
-    if (!options.doctor && kitty.tmux && !process.env.TMUX) await queryRemoteOrigin();
+    const remoteTmux = kitty.tmux && !process.env.TMUX;
+    const outer = remoteTmux && !keepAlive ? graphicsProbe() : null;
+    if (options.doctor && !kitty.transportConfirmed) await probeInline(outer);
+    else if (remoteTmux && !options.doctor) await queryRemoteOrigin(outer);
+    (outer ?? graphics)?.apply();
+    // Bind the replies to this tmux client before a slow browser launch.
+    // The first paint checks again in case another client attached.
+    if (!keepAlive && process.env.TMUX) refreshFrameOrigin();
     holdFrames(false);
     if (!keepAlive) {
       // Keep echo off until the input handler takes over. A late DA1 can
@@ -292,8 +329,9 @@ function queryTermSize({ keepAlive = false } = {}) {
   // to the outer terminal, after the transfer probes it orders (startup only).
   const tmux = kitty.tmux;
   const useSentinel = !tmux || !keepAlive;
-  // The Kitty transfer probes ride on the same sentinel (startup only)
-  const version = !keepAlive && !tmux && kitty.terminalContext === 'ssh' ? '\x1b[>0q' : '';
+  // WSL and SSH can lose TERM_PROGRAM. Query the terminal that draws
+  // the images before the existing DA1, without another round trip.
+  const graphics = keepAlive ? null : graphicsProbe();
   const probe = useSentinel && !keepAlive ? fileProbeQuery() : '';
   let buf = '', sawDa1 = false;
   let frameReplies = holdFrames(true, keepAlive && useSentinel);
@@ -318,10 +356,9 @@ function queryTermSize({ keepAlive = false } = {}) {
     if (window && +window[1] > 0 && +window[2] > 0) windowSize ??= { height: +window[1], width: +window[2] };
     if (foregroundQuery) kitty.readForeground(buf);
     if (appearanceQuery) scheme = reportedScheme(buf) || scheme || backgroundScheme(buf);
-    if (version) {
-      kitty.detectRemoteTmux(buf);
-      // SSH already requests XTVERSION for remote tmux detection.
-      gridAligned ||= imagesUseGridMargin(XT_VERSION.exec(buf)?.[1]);
+    if (graphics) {
+      if (!tmux) kitty.detectRemoteTmux(buf);
+      graphics.read(buf);
     }
     if (probe) checkFileProbeReply(buf);
     if (!keepAlive && /\x1b\[\?\d+u/.test(buf)) keyboardFlags = 1;
@@ -331,6 +368,14 @@ function queryTermSize({ keepAlive = false } = {}) {
     sawDa1 ||= da1;
     buf = buf.slice(-256);
     if (useSentinel) {
+      // A split reply can outlast the grace timer started by the cell
+      // size. Point-based iTerm2 also needs the version for click alignment.
+      if (graphics && !sawDa1 && (PARTIAL_GRAPHICS.test(buf) ||
+          (!graphics.version && (PARTIAL_VERSION.test(buf) || (!tmux && cellSize?.points))))) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = undefined;
+        return;
+      }
       if (da1 && cellSize) finish(cellSize);
       else if (da1 || cellSize) grace();
       // Window size only and no DA1: same fallback delay as without the sentinel
@@ -354,7 +399,7 @@ function queryTermSize({ keepAlive = false } = {}) {
   const keyboard = keepAlive ? '' : '\x1b[?u';
   const sentinel = !useSentinel ? '' : tmux ? wrapKitty('\x1b[c') : '\x1b[c';
   // Answered by iTerm2 and WezTerm, ignored elsewhere
-  process.stdout.write(`${foregroundQuery}${appearanceQuery}\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${version}${keyboard}${sentinel}`);
+  process.stdout.write(`${foregroundQuery}${appearanceQuery}\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${graphics?.query ?? ''}${keyboard}${sentinel}`);
   return promise;
 }
 
