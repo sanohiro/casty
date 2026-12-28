@@ -27,22 +27,47 @@ On Node 24 the title workload went from 4,546 to 20,392 draws/s in this harness.
 
 ## Reproduction
 
-Run from the candidate checkout with its normal dependencies. Use a fresh directory under the repository so both versions resolve the same dependencies. Repeat with each Node executable on PATH.
+Run the commands below in one shell from a checkout with full Git history and the normal dependencies installed. Extract only the application files into a fresh directory in the checkout so all revisions use the same dependencies. Repeat with each Node executable on PATH.
+
+For CLI timings and browser tests, set `CASTY_TEST_HEADLESS_SHELL` to the absolute path of an installed Chrome Headless Shell or let the command below find a managed installation. Without an executable, the browser tests skip and the CLI benchmark cannot run.
 
 ```sh
+CASTY_TEST_HEADLESS_SHELL=$(node --input-type=module -e "import { findChrome } from './lib/chrome.js'; console.log(findChrome(process.env.CASTY_TEST_HEADLESS_SHELL) || '')")
+export CASTY_TEST_HEADLESS_SHELL
 mkdir -p work
 d=$(mktemp -d work/ui.XXXXXXXX)
-git archive f699713fe24f53257b07e0f11d138c41aa42e1ef lib bin package.json | tar -xf - -C "$d"
-node scripts/v8/compare-ui.mjs "$d" . 8 > "$d/results.json"
-CASTY_BENCH_REPEAT=16 node scripts/v8/compare-ui.mjs "$d" . 8 '^dialog/short$'
-node --test test/urlbar.test.js test/tabs.test.js test/bookmarks.test.js test/save-upload.test.js
-for root in "$d" .; do
-  node --cpu-prof --cpu-prof-dir="$d" scripts/v8/ui.mjs "$root" >/dev/null
-  node --trace-opt --trace-deopt --print-opt-code scripts/v8/ui.mjs "$root" > "$d/$(basename "$root").trace"
+for rev in f699713 9a82cdd f842c77 5bc15ab; do
+  mkdir "$d/$rev"
+  git archive "$rev" lib bin package.json | tar -xf - -C "$d/$rev"
+done
+base="$d/f699713"
+first="$d/9a82cdd"
+second="$d/f842c77"
+third="$d/5bc15ab"
+
+# Compare the first 24 workloads, then all changes against the original.
+ui='^(tabs|arrows|insert|dialog)/'
+node scripts/v8/compare-ui.mjs "$base" "$first" 8 "$ui" > "$d/first.json"
+node scripts/v8/compare-ui.mjs "$base" . 8 > "$d/cumulative.json"
+CASTY_BENCH_REPEAT=16 node scripts/v8/compare-ui.mjs "$base" "$first" 8 '^dialog/short$'
+node --test test/v8-ui.test.js test/urlbar.test.js test/tabs.test.js test/bookmarks.test.js test/save-upload.test.js
+for root in "$base" "$first"; do
+  node --cpu-prof --cpu-prof-dir="$d" scripts/v8/ui.mjs "$root" "$ui" >/dev/null
+  node --trace-opt --trace-deopt --print-opt-code scripts/v8/ui.mjs "$root" "$ui" > "$root.trace"
 done
 ```
 
-The comparison alternates order and includes changed titles, switches, resizes, emoji, paste and narrow edits. `us` and `cpu` are elapsed and process CPU time per operation, `rate` is the reciprocal of elapsed time, and `ratio` is the median of paired time ratios. The final optimized listings for `layoutTabs`, `_editLine` and `handleInput` used TurboFan on all three versions for arm64 and x64. On Node 24, `_editLine` went from 3,984 to 3,072 instruction bytes on arm64 and 4,416 to 3,432 on x64. Rosetta was used only for x64 code inspection and output comparisons. No native x64 timing is available.
+The current comparison driver first replays each workload in separate untimed processes. It compares SHA-256 digests of the ordered operations, including the type, length and contents of each terminal write and paste. Timed runs alternate process order and still check operation counts, byte totals and write counts. `us` and `cpu` are elapsed and process CPU time per operation, `rate` is the reciprocal of elapsed time, and `ratio` is the median of paired time ratios. Paired summaries list the baseline first.
+
+The CLI uses temporary profiles and reports µs from the key write through receipt of the complete address row.
+
+```sh
+node scripts/v8/cli.mjs "$base" "$first" arrows 5
+```
+
+The commands here and below cover the three timing tables and the cursor measurements. The separate CDP, PNG and prototype investigations are historical observations. Browser tests check behavior without collecting those timings.
+
+The final optimized listings for `layoutTabs`, `_editLine` and `handleInput` used TurboFan on all three versions for arm64 and x64. On Node 24, `_editLine` went from 3,984 to 3,072 instruction bytes on arm64 and 4,416 to 3,432 on x64. Rosetta was used only for x64 code inspection and output comparisons. No native x64 timing is available.
 
 ## Follow-up on the same machine
 
@@ -64,10 +89,12 @@ The baseline for this pass already contains the changes above, including the fir
 
 The optimized `_commands`, `read` and `layoutTabs` listings used TurboFan for all six Node/CPU combinations. On Node 24 `_commands` shrank from 12,624 to 11,528 instruction bytes on arm64 and 14,784 to 13,528 on x64. The arm64 `read` grew from 10,752 to 10,832. No x64 timing was used.
 
-For an incremental comparison use a copy of the first pass as BASE. The local experiment archive includes that snapshot and the exact workloads. The following focused workloads also work against the original checkout above for a cumulative comparison.
+Use the [first pass](https://github.com/sanohiro/casty/commit/9a82cddb543295aa2bfef3fbf2cab3a3ebeb72a7) and [second pass](https://github.com/sanohiro/casty/commit/f842c77737d75e7d44ddeb9a76287af4f3e71e08) extracted [above](#reproduction). `paste/edit` includes input dispatch and the next event-loop turn. The glob benchmark creates 3,072 temporary files and alternates batches of six lookups between two warm processes. It checks every list of matching paths and reports milliseconds per lookup.
 
 ```sh
-node scripts/v8/compare-ui.mjs "$BASE" . 8 '^(command|paste)/'
+node scripts/v8/compare-ui.mjs "$first" "$second" 8 '^(command|paste)/'
+node scripts/v8/glob.mjs "$first" "$second" 12
+node scripts/v8/cli.mjs "$first" "$second" arrows 5
 node --test test/input-transitions.test.js test/headless.test.js test/windows.test.js test/tabs.test.js test/urlbar.test.js test/save-upload.test.js
 ```
 
@@ -89,9 +116,11 @@ Chrome 159 ran a local page. We measured stdin write to complete address row on 
 - For title-only notifications omit an unchanged nonempty icon URL from the reply. The request still carries it. With a 65,536-character data URL, replies shrank from 65,621 to 75 B. A pending watch on Node 24 and Chrome 159 took 710 → 258 µs. At 38 characters it took 167 → 168 µs. Reuse the last line start while counting textarea line breaks and skip the newline search for single-line inputs. At 65,536 characters caret measurement took 475 → 434 µs on Chrome 159. All 885 coordinate and text cases matched on each browser.
 - Keep the PNG Worker unchanged. On 92 recorded updates, stopping failed splits early helped only 8 of 404 checks per transport. Elapsed time varied from −1.13% to +0.10% by sequence. Early size rejection skipped none of 236 PNG assemblies.
 
-The full Chrome 159 suite passed on each Node version with 425 passes and 13 skips on macOS. Chrome 145 timed out waiting for input while another tab loaded, including on the preceding revision. For an incremental comparison set BASE to a copy after the second pass. The following commands measure rendering during edits and question changes and exercise browser transitions.
+The full Chrome 159 suite passed on each Node version with 425 passes and 13 skips on macOS. Chrome 145 timed out waiting for input while another tab loaded, including on the preceding revision. Compare the second pass with the [third pass](https://github.com/sanohiro/casty/commit/5bc15ab71d70c79597eb2831cedcd933a5c3ffdf) using the paths and browser setting from [Reproduction](#reproduction). The CLI commands measure actual file completion and Backspace at the end of the input. The UI command isolates prompt rendering and deletion within the text.
 
 ```sh
-node scripts/v8/compare-ui.mjs "$BASE" . 8 '^(erase|prompt)/'
+node scripts/v8/cli.mjs "$second" "$third" tab 5
+node scripts/v8/cli.mjs "$second" "$third" edit 18
+node scripts/v8/compare-ui.mjs "$second" "$third" 8 '^(erase|prompt)/'
 node --test test/urlbar.test.js test/headless.test.js test/tabs.test.js test/ime.test.js
 ```

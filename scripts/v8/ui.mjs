@@ -3,7 +3,9 @@
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { EventEmitter } from 'node:events';
+import { setImmediate as turn } from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 const root = pathToFileURL(resolve(process.argv[2] || '.') + '/');
 process.env.CASTY_TRANSPORT = 'inline';
@@ -23,23 +25,50 @@ const tty = {
     return true;
   },
 };
+// Verify in a separate process. Prefix each event with its type and byte
+// length so a change in write boundaries counts even for identical text.
+const verify = process.argv[4] === '--verify';
+let hash;
+function record(type, chunk) {
+  hash?.update(type + Buffer.byteLength(chunk) + ':').update(chunk);
+}
+if (verify) tty.write = chunk => { record('w', chunk); return true; };
 Object.defineProperty(process, 'stdout', { value: tty, configurable: true });
 const results = {};
 const filter = new RegExp(process.argv[3] || '');
 const repeat = Number(process.env.CASTY_BENCH_REPEAT || 1);
 if (!Number.isSafeInteger(repeat) || repeat < 1) throw new Error('Expected a positive repeat count');
 
+function begin(name, n) {
+  if (verify) {
+    hash = createHash('sha256');
+    return () => {
+      results[name] = { n, digest: hash.digest('hex') };
+      hash = null;
+    };
+  }
+  bytes = writes = 0;
+  const cpu = process.cpuUsage(), start = performance.now();
+  return () => {
+    const elapsed = performance.now() - start;
+    const { user, system } = process.cpuUsage(cpu);
+    results[name] = { n, bytes, writes, us: elapsed * 1000 / n, cpu: (user + system) / n };
+  };
+}
+
 function measure(name, n, step) {
   if (!filter.test(name)) return;
   n *= repeat;
-  const run = n => { for (let i = 0; i < n; i++) step(i); };
+  const run = verify
+    ? count => { for (let i = 0; i < count; i++) { hash.update('|'); step(i); } }
+    : count => { for (let i = 0; i < count; i++) step(i); };
+  // Include first paints and warm-up in verification only.
+  let finish;
+  if (verify) finish = begin(name, n);
   run(Math.ceil(n / 4) * 2);
-  bytes = writes = 0;
-  const cpu = process.cpuUsage(), start = performance.now();
+  if (!verify) finish = begin(name, n);
   run(n);
-  const elapsed = performance.now() - start;
-  const { user, system } = process.cpuUsage(cpu);
-  results[name] = { n, bytes, writes, us: elapsed * 1000 / n, cpu: (user + system) / n };
+  finish();
 }
 
 for (const [kind, title, count, n] of [
@@ -126,6 +155,7 @@ const receiver = {
   destination: () => receiver, editing: () => false, queryingSize: () => false, flush() {},
   paste(text) { pasted += text.length; },
 };
+if (verify) receiver.paste = text => { record('p', text); pasted += text.length; };
 setInputReceiver(receiver, true);
 for (const [kind, text, n] of [['short', 'hello', 15000], ['16k', 'a'.repeat(16384), 1900]]) {
   const name = 'paste/' + kind;
@@ -138,4 +168,38 @@ for (const [kind, text, n] of [['short', 'hello', 15000], ['16k', 'a'.repeat(163
   }
 }
 setInputReceiver(receiver, false);
+
+// Include the tab input queue and address-row redraw for a full paste.
+if (filter.test('paste/edit')) {
+  const { startInputHandling } = await import(new URL('lib/input.js', root));
+  const client = new EventEmitter();
+  client.send = async method => method === 'Page.getNavigationHistory' ? { entries: [], currentIndex: -1 } : {};
+  const noop = () => {};
+  const bar = startInputHandling(client, 10, 20, 1, {}, noop, noop, noop, {
+    tabs: { row: () => 0, releaseOwners: new Map() },
+  });
+  bar.setFrame({ id: 'main', url: 'about:blank' });
+  bar.startEditing();
+  const text = 'a'.repeat(16384);
+  const packet = '\x1b[200~' + text + '\x1b[201~';
+  const n = 340 * repeat;
+  async function run(count) {
+    for (let i = 0; i < count; i++) {
+      bar.selectAll = true;
+      stdin.emit('data', packet);
+      await turn();
+      if (verify) record('p', bar.text);
+    }
+    assert.equal(bar.text, text);
+  }
+  let finish;
+  if (verify) finish = begin('paste/edit', n);
+  await run(n / 2);
+  await turn();
+  if (!verify) finish = begin('paste/edit', n);
+  await run(n);
+  finish();
+  bar.cancelEditing();
+  bar.setActive(false);
+}
 stdout.write(JSON.stringify(results) + '\n');

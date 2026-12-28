@@ -9,14 +9,24 @@ const rounds = Number(count);
 assert(base && Number.isSafeInteger(rounds) && rounds > 0,
   'Usage: node scripts/v8/compare-ui.mjs BASE [TRIAL [PAIRS [FILTER]]]');
 
+function run(root, ...args) {
+  return JSON.parse(execFileSync(process.execPath, [script, root, filter, ...args]));
+}
+
+const expected = run(base, '--verify');
+const workloads = Object.keys(expected);
+assert(workloads.length, 'No matching workload');
+const actual = run(trial, '--verify');
+assert.deepEqual(Object.keys(actual), workloads);
+for (const name of workloads) assert.deepEqual(actual[name], expected[name], name + ' output');
+
 const runs = [];
 for (let i = 0; i < rounds; i++) {
-  const run = {};
+  const pair = {};
   for (const side of i % 2 ? ['trial', 'base'] : ['base', 'trial']) {
-    const root = side === 'base' ? base : trial;
-    run[side] = JSON.parse(execFileSync(process.execPath, [script, root, filter]));
+    pair[side] = run(side === 'base' ? base : trial);
   }
-  runs.push(run);
+  runs.push(pair);
 }
 
 function median(values) {
@@ -25,8 +35,7 @@ function median(values) {
 }
 
 const summary = {};
-assert(Object.keys(runs[0].base).length, 'No matching workload');
-for (const name of Object.keys(runs[0].base)) {
+for (const name of workloads) {
   const pairs = runs.map(({ base, trial }) => [base[name], trial[name]]);
   for (const [a, b] of pairs) {
     for (const key of ['n', 'bytes', 'writes']) assert.equal(a[key], b[key], name + ' ' + key);
