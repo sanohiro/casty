@@ -68,6 +68,16 @@ test('upload paths: checks, quotes, home, wildcards and completion', async t => 
   assert.equal(await completePath('~'), '~/');
 });
 
+test('completion handles reordered names after normalization and preserves the menu', async () => {
+  const prefix = 'dir/';
+  const names = ['e\u0301ax1', 'éab', 'éax2'];
+  assert.equal(await completePath('dir/é', { prefix, names }), 'dir/éa');
+  assert.deepEqual(names, ['e\u0301ax1', 'éab', 'éax2']);
+  assert.equal(await completePath('dir/', { prefix, names: ['aa1', 'b', 'aa2'] }), prefix);
+  assert.equal(await completePath('dir/a', { prefix, names: ['a😀', 'a😁'] }), 'dir/a');
+  assert.equal(await completePath('dir/a', { prefix, names: ['aa', 'a', 'ab'] }), 'dir/a');
+});
+
 test('Tab completes an upload path, lists the matches and steps through them', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'casty-complete-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

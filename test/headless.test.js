@@ -487,7 +487,7 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       + '[popover]{opacity:0;transform:translate(50px,30px)!important} [popover]:not(.open){display:none} [popover]::backdrop{background:#000!important}</style>'; modal.showModal();`);
     const hints = new HintMode();
     await hints.start(client);
-    assert.equal(hints._hints.length, 1);
+    assert.deepEqual(hints._hints, [{ id: '0', label: 'a', type: 'click' }]);
     const { data } = await client.send('Page.captureScreenshot', { format: 'png' });
     const painted = await evaluate(`(async () => {
       const box = document.querySelector('#__casty_hints').shadowRoot.querySelector('span').getBoundingClientRect();

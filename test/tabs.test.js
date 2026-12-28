@@ -18,6 +18,27 @@ test('window titles fit the terminal byte limit and stay on one line', () => {
   assert.match(title, /^界+ \| casty$/u);
 });
 
+test('a fitted tab title follows width, selection, dialog state and URL fallback', () => {
+  const a = { id: 1, url: 'https://a.test/x', input: {} };
+  const b = { id: 2, title: 'Other' };
+  const tabs = [a, b];
+  const row = (active = b, cols = 80) => layoutTabs(tabs, active, cols).line;
+  assert.match(row(), /a\.test/);
+  assert.doesNotMatch(row(), /https:/);
+  a.title = a.url;
+  a.url = 'https://b.test/';
+  assert.match(row(), /https:\/\/a\.test\/x/);
+  a.title = '確認👩‍💻';
+  assert.match(row(), /確認👩‍💻/);
+  a.input.hasDialog = true;
+  assert.match(row(), /! 確認👩‍💻/);
+  assert.doesNotMatch(row(a), /! 確認/);
+  assert.match(row(b, 26), /! 確…/);
+  a.input.hasDialog = false;
+  assert.match(row(b, 26), /確認…/);
+  assert.match(row(), /確認👩‍💻/);
+});
+
 test('narrow tab strips keep the selection, close and new tab in bounds', () => {
   const tabs = new Map(Array.from({ length: 12 }, (_, i) => [i, { id: i, title: '新しいタブ\x1b[2J' }]));
   const bar = new TabBar();

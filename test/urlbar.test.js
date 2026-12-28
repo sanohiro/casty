@@ -344,6 +344,36 @@ test('editing and truncation keep joined emoji, flags and skin tones intact', ()
   });
 });
 
+test('tab ellipses preserve exact fits and the last complete grapheme', () => {
+  for (const text of ['abc def', '確認 ', '1️⃣z', '🇯🇵x', 'e\u0301 👩‍💻', '\u0301a界', '👨‍👩‍👧‍👦字']) {
+    for (let width = 0; width <= 8; width++) {
+      const label = textWidth(text) > width ? padEndByWidth(text, width - 1).trimEnd() + '…' : text;
+      assert.equal(padEndByWidth(text, width, true), padEndByWidth(label, width));
+    }
+  }
+  assert.equal(textWidth('abc1️⃣xyz'), 8);
+  assert.equal(textWidth('abc\u0301xyz'), 6);
+  assert.equal(textWidth('abc\u0600xyz'), 5);
+});
+
+test('inserting across ASCII and grapheme boundaries preserves the suffix and cursor', () => {
+  withBar(20, LONG_URL, ({ bar }) => {
+    bar.insertText('ab');
+    bar.handleInput('\x1b[D');
+    bar.handleInput('\u0301');
+    assert.equal(bar.text, 'a\u0301b');
+    assert.equal(bar.cursor, 1);
+    bar.insertText('🇯🇵👩‍💻');
+    bar.handleInput('x');
+    assert.equal(bar.text, 'a\u0301🇯🇵👩‍💻xb');
+    assert.equal(bar.cursor, 4);
+    bar.handleInput('\x01');
+    bar.insertText('new');
+    assert.equal(bar.text, 'new');
+    assert.equal(bar.cursor, 3);
+  });
+});
+
 test('status expiry and the loading spinner repaint a static page', async () => {
   const write = process.stdout.write;
   const bar = new UrlBar();
