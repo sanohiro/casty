@@ -2,6 +2,8 @@
 // A redirected stdout would measure the receiving program and its pipe as well.
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { EventEmitter } from 'node:events';
+import assert from 'node:assert/strict';
 
 const root = pathToFileURL(resolve(process.argv[2] || '.') + '/');
 process.env.CASTY_TRANSPORT = 'inline';
@@ -87,4 +89,33 @@ for (const [kind, text, n] of [
   measure('dialog/' + kind, n, () => bar.setDialog('alert', text));
   bar.setHidden(true);
 }
+for (const [kind, text, n] of [
+  ['prefix', '/r', 16000], ['zoom', '/zoom ', 14000], ['short', '/b 次のページ', 5200],
+  ['long', '/b ' + '界'.repeat(1024), 72],
+]) {
+  const bar = Object.assign(new UrlBar(), { editing: true, text, cursor: text.length });
+  measure('command/' + kind, n, i => bar.handleInput(i & 1 ? '\x1b[C' : '\x1b[D'));
+}
+
+// Exercise the terminal decoder, including opening and closing the paste.
+const stdin = Object.assign(new EventEmitter(), { setRawMode() {}, setEncoding() {}, resume() {} });
+Object.defineProperty(process, 'stdin', { value: stdin, configurable: true });
+const { setInputReceiver } = await import(new URL('lib/terminal-input.js', root));
+let pasted = 0;
+const receiver = {
+  destination: () => receiver, editing: () => false, queryingSize: () => false, flush() {},
+  paste(text) { pasted += text.length; },
+};
+setInputReceiver(receiver, true);
+for (const [kind, text, n] of [['short', 'hello', 15000], ['16k', 'a'.repeat(16384), 1900]]) {
+  const name = 'paste/' + kind;
+  const packet = '\x1b[200~' + text + '\x1b[201~';
+  pasted = 0;
+  measure(name, n, () => stdin.emit('data', packet));
+  if (results[name]) {
+    const count = results[name].n;
+    assert.equal(pasted, text.length * (count + Math.ceil(count / 4) * 2));
+  }
+}
+setInputReceiver(receiver, false);
 stdout.write(JSON.stringify(results) + '\n');

@@ -68,6 +68,21 @@ test('upload paths: checks, quotes, home, wildcards and completion', async t => 
   assert.equal(await completePath('~'), '~/');
 });
 
+test('upload globs keep literal names, non-overlapping edges and middle segments', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'casty-upload-globs-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const name of ['abc', 'abbc', 'ab-mid-bc', 'ab-more-bc', '.abc', 'a*.png', 'a1.png']) {
+    await writeFile(join(dir, name), 'x');
+  }
+  const matches = async pattern => (await resolveUploads(join(dir, pattern), true)).files.map(path => basename(path));
+  assert.deepEqual(await matches('ab*bc'), ['ab-mid-bc', 'ab-more-bc', 'abbc']);
+  assert.deepEqual(await matches('ab*mid*bc'), ['ab-mid-bc']);
+  assert.deepEqual(await matches('ab**bc'), ['ab-mid-bc', 'ab-more-bc', 'abbc']);
+  assert.deepEqual(await matches('*abc'), ['abc']);
+  assert.deepEqual(await matches('.*bc'), ['.abc']);
+  assert.deepEqual(await matches('a*.png'), ['a*.png']);
+});
+
 test('completion handles reordered names after normalization and preserves the menu', async () => {
   const prefix = 'dir/';
   const names = ['e\u0301ax1', 'éab', 'éax2'];

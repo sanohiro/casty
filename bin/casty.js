@@ -596,7 +596,7 @@ async function main() {
   }
   function drawTabs(force = false) {
     if (shuttingDown || !active) return;
-    const title = windowTitle(active.title);
+    const title = active.windowTitle ??= windowTitle(active.title);
     if (title !== terminalTitle) {
       // Save the terminal's original window title once and restore it on exit.
       const save = terminalTitle === null ? '\x1b[22;2t' : '';
@@ -604,6 +604,12 @@ async function main() {
       terminalTitle = title;
     }
     strip.draw(tabs, active, geometry.cols, tabRow(), force, scheme);
+  }
+  function drawTabMetadata(tab) {
+    // Only titles and icons are local to a tab. Hidden dialogs still update the arrows.
+    const hits = strip.layout?.hits;
+    if (tab !== active && hits && hits.length < tabs.size && !hits.some(hit => hit.id === tab.id)) return;
+    drawTabs();
   }
   function loadIcon(tab) {
     if (!tab.client || !tabRow() || tab.iconUrl === undefined || tab.iconRequest) return;
@@ -615,7 +621,7 @@ async function main() {
       const rgba = result?.value;
       if (tabs.has(tab.id) && tab.iconRequest === request && typeof rgba === 'string' && /^[A-Za-z0-9+/]{1366}==$/.test(rgba)) {
         tab.icon = rgba;
-        drawTabs();
+        drawTabMetadata(tab);
       }
     }).catch(() => {});
   }
@@ -643,7 +649,11 @@ async function main() {
           loadIcon(tab);
         }
         previous = { title, icon };
-        if (iconChanged || tab.title !== title) { tab.title = title; drawTabs(); }
+        if (tab.title !== title) {
+          tab.title = title;
+          tab.windowTitle = null;
+          drawTabMetadata(tab);
+        } else if (iconChanged) drawTabMetadata(tab);
         // Throttle tight-loop title/icon mutations so a hostile page cannot flood stdout.
         const now = Date.now();
         const gap = now - lastUpdate;
@@ -710,6 +720,7 @@ async function main() {
     if (shuttingDown) throw new Error('Window closed');
     const client = new WindowPage(peer, id);
     tabs.set(id, tab);
+    tab.windowTitle = null;
     tab.client = client;
     client.on('error', err => diagnostic('casty: page CDP error:', err.message));
     tab.input = startInputHandling(client, geometry.cellWidth, geometry.cellHeight, geometry.zoom, bindings,
@@ -746,6 +757,7 @@ async function main() {
       tab.input.cancelMedia();
       tab.metadataWatch = null;
       tab.title = '';
+      tab.windowTitle = null;
       tab.iconUrl = undefined;
       tab.iconRequest = null;
       tab.icon = null;

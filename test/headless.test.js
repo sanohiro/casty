@@ -517,6 +517,15 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     // Prefix-free, and mostly two letters (47 of 60)
     assert.ok(labels.every(a => labels.every(b => a === b || !b.startsWith(a))));
     assert.equal(labels.filter(l => l.length === 2).length, 47);
+    const spans = "document.getElementById('__casty_hints').shadowRoot.children";
+    const opacity = () => evaluate(`Array.from(${spans}, span => getComputedStyle(span).opacity)`);
+    const prefix = labels.at(-1)[0];
+    await hints.handleInput(prefix);
+    assert.deepEqual(await opacity(), labels.map(label => label.startsWith(prefix) ? '1' : '0.2'));
+    // An outside edit must not survive the next prefix change.
+    await evaluate(`${spans}[59].style.opacity = '0.4'`);
+    await hints.handleInput('\x7f');
+    assert.deepEqual(await opacity(), labels.map(() => '1'));
     for (const c of hints._hints.at(-1).label) await hints.handleInput(c);
     const clicks = await evaluate('clicks');
     assert.equal(clicks.length, 1);

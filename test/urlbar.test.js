@@ -438,6 +438,19 @@ test('slash commands filter and wrap, with explicit selection before Enter', asy
   assert.equal(await result, toURL('/s'));
 });
 
+test('command suggestions return after deleting a Unicode bookmark query', () => {
+  withBar(80, '', ({ bar, draw }) => {
+    bar.insertText('/b 👩‍💻語');
+    assert.doesNotMatch(draw(() => bar.handleInput('\x1b[D')).text, /Up\/Down Tab/);
+    assert.doesNotMatch(draw(() => bar.handleInput('\x1b[C')).text, /Up\/Down Tab/);
+    bar.handleInput('\x7f');
+    bar.handleInput('\x7f');
+    assert.equal(bar.text, '/b ');
+    assert.match(draw(() => bar.handleInput('\x7f')).text, /\/bookmark/);
+    assert.equal(bar.text, '/b');
+  });
+});
+
 test('the compact bookmark command is clickable and /b still opens the list', async () => {
   let result;
   withBar(80, '', ({ bar, draw, done }) => {

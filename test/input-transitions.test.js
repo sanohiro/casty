@@ -114,7 +114,7 @@ test('macOS editor bindings, canceled beforeunload and a pending tab switch keep
 test('navigation, dialog, resize and tab changes invalidate active and pending hints', () => terminal(async () => {
   let complete;
   const { bar, client, text } = tab({}, (method, p) => {
-    if (p.expression?.includes('const CLICKABLE')) return new Promise(r => { complete = () => r({result:{value:'[{"id":"0","label":"a"}]'}}); });
+    if (p.expression?.includes('const CLICKABLE')) return new Promise(r => { complete = () => r({result:{value:'[["a","click"]]'}}); });
     return {};
   });
   const changes = [
@@ -297,6 +297,18 @@ test('a timed-out Alt+[ does not consume the next key', () => terminal(async () 
   assert.deepEqual(events.filter(e => e.type === 'rawKeyDown' && e.modifiers === 1).map(e => e.key), ['[', '[']);
 }));
 
+test('long paste fragments stop at split terminal replies and the closing marker', () => terminal(async () => {
+  const { bar } = tab();
+  input('\x1bl'); await turn();
+  const left = 'a'.repeat(16384), right = '末尾👩‍💻';
+  input('\x1b[200~' + left + '\x1b');
+  input('[?1;2c間\x1b[<35;5;');
+  input('6M' + right);
+  input('\x1b[20');
+  input('1~!'); await turn();
+  assert.equal(bar.text, left + '間' + right + '!');
+}));
+
 test('pointer motion cannot extend a stalled paste or keep quit from working', () => terminal(async () => {
   let now = Date.now(), quits = 0;
   Date.now = () => now;
@@ -415,7 +427,7 @@ test('a stalled paste can be abandoned during wheel, click and repeated Escape i
 test('hint selection preserves following text and a waiting hint yields to reload', () => terminal(async () => {
   bindings['alt+r'] = 'reload';
   const {bar,events,text} = tab({}, (_method, p) => ({
-    result:{value:p.expression?.includes('const CLICKABLE') ? '[{"id":"0","type":"focus","label":"a"}]' : {x:20,y:20}},
+    result:{value:p.expression?.includes('const CLICKABLE') ? '[["a","focus"]]' : {x:20,y:20}},
   }));
   input('ƒ'); await turn(); input('ahello'); await turn();
   assert.ok(events.some(e => e.type === 'mouseReleased'));
@@ -500,7 +512,7 @@ test('Backspace edits an early hint label while waiting for the document', () =>
     result:{value:p.expression?.includes('const CLICKABLE') ? JSON.stringify(labels) : {x:20,y:20}},
   }));
   for (const label of ['s', 'ss', 'sa']) {
-    labels = [{id:'0',label:'a'}, {id:'1',label}];
+    labels = [['a','click'], [label,'click']];
     bar.waitForDocument(true);
     if (label === 'sa') {
       input('\x1b[102;3u\x1b[102;3:3u\x1b[97;;97u\x1b[97;1:3u\x1b[127u\x1b[127;1:3u');

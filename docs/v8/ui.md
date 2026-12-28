@@ -43,3 +43,30 @@ done
 ```
 
 The comparison alternates order and includes changed titles, switches, resizes, emoji, paste and narrow edits. `us` and `cpu` are elapsed and process CPU time per operation, `rate` is the reciprocal of elapsed time, and `ratio` is the median of paired time ratios. The final optimized listings for `layoutTabs`, `_editLine` and `handleInput` used TurboFan on all three versions for arm64 and x64. On Node 24, `_editLine` went from 3,984 to 3,072 instruction bytes on arm64 and 4,416 to 3,432 on x64. Rosetta was used only for x64 code inspection and output comparisons. No native x64 timing is available.
+
+## Follow-up on the same machine
+
+The baseline for this pass already contains the changes above, including the first hint reply reduction. Do not add the two passes' time savings. The Node 24 CPU profiles showed 167 samples in `characterCount` out of 835 on command edits, 53 in the paste body regex out of 684 on terminal input, and 66 in `windowTitle` out of 528 on tab updates. With the changes below, the counts were 53/685, 0/480 and 10/373 respectively. Timings exclude profiling.
+
+| Operation | Node 22 | Node 24 | Node 26 | Node 24 CPU | Bytes/op |
+|---|---:|---:|---:|---:|---:|
+| Left/right at the end of `/b 次のページ`, µs/key | 14.21 → 7.70 | 15.36 → 8.17 | 8.61 → 5.20 | 16.14 → 9.29 | 117 |
+| Decode a bracketed 16 KiB ASCII paste, µs/paste | 7.70 → 1.22 | 7.40 → 1.14 | 7.39 → 1.15 | 7.17 → 1.15 | 0 |
+| Same paste through address editing, µs/paste | 89.36 → 76.74 | 77.28 → 70.20 | 73.47 → 68.39 | 62.19 → 57.90 | 112 |
+| Match 12 of 3,072 real files with `*.js`, ms/request | 4.07 → 3.19 | 4.10 → 3.30 | 4.59 → 3.83 | 4.04 → 3.38 | — |
+
+- All command names and zoom completions are ASCII. Reject other prefixes before counting graphemes and reuse the list of names. Revisit this condition if a non-ASCII command is added. The full CLI with Chrome 159 and `/b ` plus 1,024 CJK characters improved in all 15 pairs. On Node 24 p50 fell from 506 to 391 µs and p95 from 846 to 719 µs. Short URLs, zoom and short pastes varied across runs. A mixed Unicode paste through editing took 211 → 225 µs on Node 24, with four wins in eight pairs.
+- Scan a live paste up to the next ESC. Keep escape sequences, timeout and control handling on their existing paths. Input events matched for 3,155 partitions and cancellation cases per architecture and version. The decoder rose from 135,121 to 878,194 pastes/s on Node 24. This rate excludes editing and the physical terminal.
+- Test the fixed ends of a normalized upload pattern once per filename, retaining the original matcher for multiple stars. Each Node version won 12/12 pairs including directory access, file checks and sorting. No consistent gains from changing path unquoting.
+- Return hint label/type pairs in target order. Preserve original indices across invalid rows. Reuse labels and style references on the overlay. At 300 targets the first CDP exchange fell from 22,233 to 12,215 B. Start time went from 4.153 to 3.986 ms on Chrome 145 and 4.018 to 3.834 ms on 159. All 37 paired screenshots per browser matched. One target cost 40 B more and took 356 → 371 µs on 145. Checking opacity before each write did not help.
+- Cache each tab's sanitized window title until a title change or navigation. Skip metadata-only redraws for hidden tabs. Dialogs still affect the arrows. With 30 long Japanese titles, isolated switches improved in 24/24 pairs (Node 24 median 29.55 → 10.61 µs). Short titles regressed in a mixed run under load. Alternating 36 batches in two warm processes gave paired time ratios of 1.01, 0.99 and 0.96. Do not infer a win for short titles. All 1,500 layout, hit and output comparisons per version matched. A Chrome tab test saw no same-turn merge among 15 metadata notifications.
+- Keep the current input queue and PNG Worker. Removing from the queue ends slowed some mixed mouse streams. Comparing crops before compression won 23/24 pairs on a static photo and 7/24 on a flat repeat. Restricting reuse to one crop, copying full-width rows and skipping zero spans also failed to generalize. A simulated inline stall displaced three frames in 85 ms while the last candidate waited just 5 ms. Measure both intervals separately.
+
+The optimized `_commands`, `read` and `layoutTabs` listings used TurboFan for all six Node/CPU combinations. On Node 24 `_commands` shrank from 12,624 to 11,528 instruction bytes on arm64 and 14,784 to 13,528 on x64. The arm64 `read` grew from 10,752 to 10,832. No x64 timing was used.
+
+For an incremental comparison use a copy of the first pass as BASE. The local experiment archive includes that snapshot and the exact workloads. The following focused workloads also work against the original checkout above for a cumulative comparison.
+
+```sh
+node scripts/v8/compare-ui.mjs "$BASE" . 8 '^(command|paste)/'
+node --test test/input-transitions.test.js test/headless.test.js test/windows.test.js test/tabs.test.js test/urlbar.test.js test/save-upload.test.js
+```
