@@ -327,6 +327,23 @@ test('clicking the prompt text in a narrow terminal never activates a hidden but
   });
 });
 
+test('a long prompt keeps visible controls and click targets aligned after resizes', () => {
+  withBar(80, LONG_URL, ({ bar, draw }) => {
+    draw(() => bar.setDialog('prompt', '資料👩‍💻'.repeat(500), 'Guest'));
+    for (const [cols, label, accept, cancel] of [
+      [80, '[Enter] [Esc]  資料👩‍💻', 4, 12], [22, '↵ Esc 資料👩‍💻', 1, 3],
+      [24, '↵ Esc 資料👩‍💻', 4, 6], [80, '[Enter] [Esc]  資料👩‍💻', 4, 12],
+    ]) {
+      process.stdout.columns = cols;
+      assert.ok(draw(() => bar.render()).text.includes(label));
+      assert.equal(bar.dialogActionAt(accept), 'accept');
+      assert.equal(bar.dialogActionAt(cancel - 1), undefined);
+      assert.equal(bar.dialogActionAt(cancel), 'cancel');
+    }
+    assert.match(draw(() => bar.setDialogMessage('Next')).text, /Next> Guest/);
+  });
+});
+
 test('editing and truncation keep joined emoji, flags and skin tones intact', () => {
   const family = '👨‍👩‍👧‍👦';
   for (const emoji of [family, '🇯🇵', '👍🏽']) {
@@ -341,6 +358,53 @@ test('editing and truncation keep joined emoji, flags and skin tones intact', ()
     bar.handleInput('\x1b[C');
     bar.handleInput('\x7f');
     assert.equal(bar.text, '後');
+  });
+});
+
+test('tab ellipses preserve exact fits and the last complete grapheme', () => {
+  for (const text of ['abc def', '確認 ', '1️⃣z', '🇯🇵x', 'e\u0301 👩‍💻', '\u0301a界', '👨‍👩‍👧‍👦字']) {
+    for (let width = 0; width <= 8; width++) {
+      const label = textWidth(text) > width ? padEndByWidth(text, width - 1).trimEnd() + '…' : text;
+      assert.equal(padEndByWidth(text, width, true), padEndByWidth(label, width));
+    }
+  }
+  assert.equal(textWidth('abc1️⃣xyz'), 8);
+  assert.equal(textWidth('abc\u0301xyz'), 6);
+  assert.equal(textWidth('abc\u0600xyz'), 5);
+});
+
+test('inserting across ASCII and grapheme boundaries preserves the suffix and cursor', () => {
+  withBar(20, LONG_URL, ({ bar }) => {
+    bar.insertText('ab');
+    bar.handleInput('\x1b[D');
+    bar.handleInput('\u0301');
+    assert.equal(bar.text, 'a\u0301b');
+    assert.equal(bar.cursor, 1);
+    bar.insertText('🇯🇵👩‍💻');
+    bar.handleInput('x');
+    assert.equal(bar.text, 'a\u0301🇯🇵👩‍💻xb');
+    assert.equal(bar.cursor, 4);
+    bar.handleInput('\x01');
+    bar.insertText('new');
+    assert.equal(bar.text, 'new');
+    assert.equal(bar.cursor, 3);
+  });
+});
+
+test('Backspace, Delete and Ctrl+W edit at grapheme boundaries', () => {
+  withBar(20, LONG_URL, ({ bar }) => {
+    for (const [left, middle, right, start] of [
+      ['abc ', 'd', 'ef', 4], ['界 ', 'e\u0301', '🇯🇵', 2], ['👩‍💻 ', '🇯🇵', '末', 2],
+    ]) {
+      for (const key of ['\x7f', '\x08', '\x1b[3~', '\x17']) {
+        bar.text = left + middle + right;
+        bar.cursor = key === '\x1b[3~' ? start : start + 1;
+        bar.selectAll = false;
+        bar.handleInput(key);
+        assert.equal(bar.text, left + right);
+        assert.equal(bar.cursor, start);
+      }
+    }
   });
 });
 
@@ -406,6 +470,19 @@ test('slash commands filter and wrap, with explicit selection before Enter', asy
     result = done;
   });
   assert.equal(await result, toURL('/s'));
+});
+
+test('command suggestions return after deleting a Unicode bookmark query', () => {
+  withBar(80, '', ({ bar, draw }) => {
+    bar.insertText('/b 👩‍💻語');
+    assert.doesNotMatch(draw(() => bar.handleInput('\x1b[D')).text, /Up\/Down Tab/);
+    assert.doesNotMatch(draw(() => bar.handleInput('\x1b[C')).text, /Up\/Down Tab/);
+    bar.handleInput('\x7f');
+    bar.handleInput('\x7f');
+    assert.equal(bar.text, '/b ');
+    assert.match(draw(() => bar.handleInput('\x7f')).text, /\/bookmark/);
+    assert.equal(bar.text, '/b');
+  });
 });
 
 test('the compact bookmark command is clickable and /b still opens the list', async () => {

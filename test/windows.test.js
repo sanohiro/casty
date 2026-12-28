@@ -770,27 +770,32 @@ test('WindowConnection rejects empty error messages and WindowPage routes file c
 });
 
 test('HintMode ignores non-BMP Unicode input without recursing and rejects injected hint ids', async () => {
+  let selected;
   const client = {
-    send: async (_method, params) => {
+    send: async (method, params) => {
       if (params.expression?.includes('const CLICKABLE')) {
         return { result: { value: JSON.stringify([
-          { id: '0', label: 'a', type: 'click' },
           { id: '");alert(1);//', label: 's', type: 'click' },
+          ['s', 'click', 'extra id'], ['', 'click'], ['d', 'unknown'], [42, 'click'], null,
+          ['a', 'click'],
         ]) } };
       }
+      if (method === 'Runtime.evaluate' && params.awaitPromise) selected = params.expression;
       return { result: { value: { x: 10, y: 10 } } };
     },
   };
   const hints = new HintMode();
   await hints.start(client);
   assert.equal(hints.active, true);
-  assert.equal(hints._hints.length, 1);
+  assert.deepEqual(hints._hints, [{ id: '6', label: 'a', type: 'click' }]);
   // Non-BMP emoji (UTF-16 length 2) must not cause infinite recursion
   assert.equal(await hints.handleInput('😀'), '');
   assert.equal(hints.active, true);
   assert.equal(await hints.handleInput('s'), '');
   assert.equal(hints.active, true);
-  await hints.cancel();
+  assert.equal(await hints.handleInput('a続'), '続');
+  assert.match(selected, /targets\?\.\[6\]/);
+  assert.equal(hints.active, false);
 });
 
 test('window messages keep line separators from page text inside one line', async () => {

@@ -13,3 +13,5 @@
 Node 24 では Kitty 最小化時に一部のクリックが遅くなる傾向があった。[通常ウィンドウの追加試験](https://github.com/sanohiro/casty/blob/61c1077967e45303fa18e31c740a5485d2253594/docs/v8/visible.md)では注入した864件すべてがページに届いた。各巡のページ到達時間の p95 を集計した中央値は基準2組、候補とも6 ms。物理的な描画完了や一般的な閲覧速度への効果は未確認。
 
 [研究アーカイブ](https://github.com/sanohiro/casty/tree/61c1077967e45303fa18e31c740a5485d2253594/docs/v8)に[移動する帯](https://github.com/sanohiro/casty/blob/61c1077967e45303fa18e31c740a5485d2253594/docs/v8/field.ja.md)、[動的ページの再生](https://github.com/sanohiro/casty/blob/61c1077967e45303fa18e31c740a5485d2253594/docs/v8/dynamic.ja.md)、比較スクリプト、プロファイル、見送り案を保存した。アーカイブの本体には試作が残る。採用した実装は main を参照。
+
+入力・描画・CDP 通信の計測は [アドレス欄、タブ、ヒントモード](ui.ja.md) にまとめた。

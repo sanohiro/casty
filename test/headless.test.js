@@ -449,6 +449,32 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(await evaluate('!!document.getElementById("__casty_hints")'), false);
   });
 
+  await t.test('hints stop walking roots at the 300th actionable target', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML = '<button hidden>Skip</button><div id="grid"></div><div id="host"></div>';
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(20,25px)';
+      grid.innerHTML = '<button style="height:20px"></button>'.repeat(300);
+      grid.lastChild.id = 'last';
+      host.attachShadow({mode:'open'}).innerHTML = '<button id="shadow">Extra</button>';
+      window.walks = 0;
+      document.createTreeWalker = (...args) => {
+        window.walks++;
+        return Document.prototype.createTreeWalker.call(document, ...args);
+      };
+      true`);
+    const hints = new HintMode();
+    const state = () => evaluate(`[walks, document.getElementById('__casty_hints').targets.at(-1).id]`);
+    await hints.start(client);
+    assert.equal(hints._hints.length, 300);
+    assert.deepEqual(await state(), [0, 'last']);
+    await hints.cancel();
+    await evaluate('grid.lastChild.hidden = true');
+    await hints.start(client);
+    assert.equal(hints._hints.length, 300);
+    assert.deepEqual(await state(), [1, 'shadow']);
+    await hints.cancel();
+  });
+
   await t.test('hints resolve a target that moved after labels were displayed', async () => {
     await navigate();
     const hints = new HintMode();
@@ -487,7 +513,7 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       + '[popover]{opacity:0;transform:translate(50px,30px)!important} [popover]:not(.open){display:none} [popover]::backdrop{background:#000!important}</style>'; modal.showModal();`);
     const hints = new HintMode();
     await hints.start(client);
-    assert.equal(hints._hints.length, 1);
+    assert.deepEqual(hints._hints, [{ id: '0', label: 'a', type: 'click' }]);
     const { data } = await client.send('Page.captureScreenshot', { format: 'png' });
     const painted = await evaluate(`(async () => {
       const box = document.querySelector('#__casty_hints').shadowRoot.querySelector('span').getBoundingClientRect();
@@ -517,6 +543,15 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     // Prefix-free, and mostly two letters (47 of 60)
     assert.ok(labels.every(a => labels.every(b => a === b || !b.startsWith(a))));
     assert.equal(labels.filter(l => l.length === 2).length, 47);
+    const spans = "document.getElementById('__casty_hints').shadowRoot.children";
+    const opacity = () => evaluate(`Array.from(${spans}, span => getComputedStyle(span).opacity)`);
+    const prefix = labels.at(-1)[0];
+    await hints.handleInput(prefix);
+    assert.deepEqual(await opacity(), labels.map(label => label.startsWith(prefix) ? '1' : '0.2'));
+    // An outside edit must not survive the next prefix change.
+    await evaluate(`${spans}[59].style.opacity = '0.4'`);
+    await hints.handleInput('\x7f');
+    assert.deepEqual(await opacity(), labels.map(() => '1'));
     for (const c of hints._hints.at(-1).label) await hints.handleInput(c);
     const clicks = await evaluate('clicks');
     assert.equal(clicks.length, 1);

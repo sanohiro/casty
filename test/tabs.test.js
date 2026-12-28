@@ -6,8 +6,9 @@ import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { CDPClient } from '../lib/cdp.js';
-import { layoutTabs, TabBar, windowTitle } from '../lib/tabbar.js';
+import { layoutTabs, nextTabMetadata, TabBar, windowTitle } from '../lib/tabbar.js';
 import { decodePng, waitFor } from '../scripts/e2e/harness.mjs';
 
 test('window titles fit the terminal byte limit and stay on one line', () => {
@@ -16,6 +17,39 @@ test('window titles fit the terminal byte limit and stay on one line', () => {
   const title = windowTitle('界'.repeat(88));
   assert.ok(Buffer.byteLength(title) <= 255);
   assert.match(title, /^界+ \| casty$/u);
+});
+
+test('title updates omit repeated icon URLs but report icon removal', () => {
+  const icon = 'data:image/png;base64,'.padEnd(65536, 'A');
+  const document = { title: 'First', querySelector: () => ({ href: icon }) };
+  const read = previous => ({ ...runInNewContext(`(${nextTabMetadata})(previous)`, { document, previous }) });
+  const first = read();
+  assert.deepEqual(first, { title: 'First', icon });
+  document.title = '';
+  assert.deepEqual(read(first), { title: '' });
+  document.querySelector = () => null;
+  assert.deepEqual(read({ title: '', icon }), { title: '', icon: '' });
+});
+
+test('a fitted tab title follows width, selection, dialog state and URL fallback', () => {
+  const a = { id: 1, url: 'https://a.test/x', input: {} };
+  const b = { id: 2, title: 'Other' };
+  const tabs = [a, b];
+  const row = (active = b, cols = 80) => layoutTabs(tabs, active, cols).line;
+  assert.match(row(), /a\.test/);
+  assert.doesNotMatch(row(), /https:/);
+  a.title = a.url;
+  a.url = 'https://b.test/';
+  assert.match(row(), /https:\/\/a\.test\/x/);
+  a.title = '確認👩‍💻';
+  assert.match(row(), /確認👩‍💻/);
+  a.input.hasDialog = true;
+  assert.match(row(), /! 確認👩‍💻/);
+  assert.doesNotMatch(row(a), /! 確認/);
+  assert.match(row(b, 26), /! 確…/);
+  a.input.hasDialog = false;
+  assert.match(row(b, 26), /確認…/);
+  assert.match(row(), /確認👩‍💻/);
 });
 
 test('narrow tab strips keep the selection, close and new tab in bounds', () => {

@@ -477,8 +477,11 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await until(() => js("location.href === 'about:blank'"), 'local bookmark opened');
   address('/bookmark');
   await until(() => output.includes('Open a web page or file first'), 'reject blank tab');
+  output = '';
   address(base + '/new');
   await page('Example');
+  // The test's CDP socket can see the title before the CLI has received it.
+  await until(() => output.includes('\x1b]2;Example | casty\x1b\\'), 'current tab title');
   writeFileSync(file('bookmarks'), JSON.stringify({ Example: base }));
   address('/bookmark');
   await until(() => read('bookmarks')['Example (2)'] === base + '/new', 'bookmark current tab');

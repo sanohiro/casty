@@ -23,3 +23,6 @@ The [research archive](https://github.com/sanohiro/casty/tree/61c1077967e45303fa
 [dynamic replay](https://github.com/sanohiro/casty/blob/61c1077967e45303fa18e31c740a5485d2253594/docs/v8/dynamic.ja.md), comparison scripts, profiles
 and rejected experiments. Its application code contains prototypes.
 Use the main branch for the shipped implementation.
+
+See [Address bar, tabs and hint mode](ui.md) for the separate JavaScript
+measurements of input, rendering and CDP traffic.
