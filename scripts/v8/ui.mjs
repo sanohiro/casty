@@ -81,6 +81,26 @@ for (const [kind, text, insert, n] of [
     else bar.handleInput(insert);
   });
 }
+for (const [kind, key] of [['backspace', '\x7f'], ['delete', '\x1b[3~'], ['word', '\x17']]) {
+  for (const [size, text, cursor, n] of [
+    ['short', 'https://a.test/foo bar', 11, 6000], ['long', 'a'.repeat(2048), 1024, 480],
+    ['mixed', '👩‍💻é🇯🇵'.repeat(12), 18, 200],
+  ]) {
+    const bar = Object.assign(new UrlBar(), { editing: true });
+    measure('erase/' + kind + '/' + size, n, () => {
+      bar.text = text;
+      bar.cursor = cursor;
+      bar._scrollStart = 0;
+      bar.handleInput(key);
+    });
+  }
+}
+for (const [kind, text, n] of [['short', 'Name', 2400], ['long', '資料'.repeat(512), 40]]) {
+  const bar = new UrlBar();
+  bar.setDialog('prompt', 'Name');
+  measure('prompt/' + kind, n, () => bar.setDialogMessage(text));
+  bar.setHidden(true);
+}
 for (const [kind, text, n] of [
   ['short', 'Continue?', 10000], ['ascii', 'abc '.repeat(512), 400],
   ['mixed', 'A'.repeat(1024) + '日本語' + 'B'.repeat(1024), 80], ['jp', '確認'.repeat(100), 300],

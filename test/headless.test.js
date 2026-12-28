@@ -449,6 +449,32 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(await evaluate('!!document.getElementById("__casty_hints")'), false);
   });
 
+  await t.test('hints stop walking roots at the 300th actionable target', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML = '<button hidden>Skip</button><div id="grid"></div><div id="host"></div>';
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(20,25px)';
+      grid.innerHTML = '<button style="height:20px"></button>'.repeat(300);
+      grid.lastChild.id = 'last';
+      host.attachShadow({mode:'open'}).innerHTML = '<button id="shadow">Extra</button>';
+      window.walks = 0;
+      document.createTreeWalker = (...args) => {
+        window.walks++;
+        return Document.prototype.createTreeWalker.call(document, ...args);
+      };
+      true`);
+    const hints = new HintMode();
+    const state = () => evaluate(`[walks, document.getElementById('__casty_hints').targets.at(-1).id]`);
+    await hints.start(client);
+    assert.equal(hints._hints.length, 300);
+    assert.deepEqual(await state(), [0, 'last']);
+    await hints.cancel();
+    await evaluate('grid.lastChild.hidden = true');
+    await hints.start(client);
+    assert.equal(hints._hints.length, 300);
+    assert.deepEqual(await state(), [1, 'shadow']);
+    await hints.cancel();
+  });
+
   await t.test('hints resolve a target that moved after labels were displayed', async () => {
     await navigate();
     const hints = new HintMode();

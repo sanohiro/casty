@@ -638,8 +638,10 @@ async function main() {
           expression: `(${nextTabMetadata})(${JSON.stringify(previous)})`, awaitPromise: true, returnByValue: true,
         }, 0);
         const value = result?.value;
-        if (tab.metadataWatch !== watch || typeof value?.title !== 'string' || typeof value.icon !== 'string') break;
-        const icon = value.icon.length <= 65536 ? value.icon : '';
+        // A title-only reply can omit an unchanged icon URL, including a large data URI.
+        const href = value?.icon === undefined ? previous?.icon : value.icon;
+        if (tab.metadataWatch !== watch || typeof value?.title !== 'string' || typeof href !== 'string') break;
+        const icon = href.length <= 65536 ? href : '';
         const title = value.title.slice(0, 256);
         const iconChanged = tab.iconUrl !== icon;
         if (iconChanged) {

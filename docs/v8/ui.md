@@ -70,3 +70,28 @@ For an incremental comparison use a copy of the first pass as BASE. The local ex
 node scripts/v8/compare-ui.mjs "$BASE" . 8 '^(command|paste)/'
 node --test test/input-transitions.test.js test/headless.test.js test/windows.test.js test/tabs.test.js test/urlbar.test.js test/save-upload.test.js
 ```
+
+## File completion, deletion and browser notifications
+
+This pass starts with both preceding sets of changes applied to f699713. Timings use the same M1 and arm64 Node versions. A separate Node 24 CPU profile including setup and narrow layouts attributed 366 of 1,554 samples to `dialogPageStarts` and 208 to `textWidth`. After the changes those counts were 121 and 74 out of 1,320. The timing runs had no profiler.
+
+| Operation through the CLI | Node 22 | Node 24 | Node 26 |
+|---|---:|---:|---:|
+| First Tab with 1,024 matching filenames at 80 columns, ms | 41.073 → 2.068 | 10.717 → 1.937 | 9.530 → 1.540 |
+| Backspace at the end of 2,048 ASCII characters, µs | 40.19 → 25.27 | 38.68 → 23.23 | 33.50 → 16.16 |
+| Backspace in a short URL, µs | 17.41 → 17.47 | 21.23 → 20.06 | 18.85 → 14.24 |
+
+Chrome 159 ran a local page. We measured stdin write to complete address row on a pipe. Tab used five pairs of fresh CLIs per version with 35 timed operations per side. Backspace used 18 alternating pairs in two warm CLIs with 80 operations per side. Values are medians of p50s. Tab improved in all 15 pairs and long deletion in 53/54. The warning cell can blink during slower runs. Only that color was normalized for comparisons. Short input varied. On Node 26 emoji deletion p95 rose from 69.31 to 73.60 µs. Physical display latency and FPS remain unmeasured.
+
+- Prompts need only the leading text and action labels. Bound page count by UTF-16 length and skip pagination when the full controls must fit. Keep all completion candidates. With alternating composed and decomposed é filenames on Node 24, direct handling took 10.61 → 1.94 ms and 10.79 → 2.02 ms CPU, or 94 → 515 operations/s at 176 B each. At 22 columns the existing layout still runs. A separate 30-pair comparison showed no improvement there.
+- Slice ASCII directly and stop Unicode segmentation at the edit boundary. In 10 pairs on Node 24, Backspace in the middle of 2,048 characters took 15.88 → 2.42 µs, CPU 16.22 → 2.43 µs at 112 B. Each Node/architecture combination matched on 3,245 dialog cases, 2,448 edits and 63 completion checks. The last observed `handleInput` and `_editView` listings used TurboFan on all six combinations. Node 24 `handleInput` grew from 7,816 to 9,032 instruction bytes on arm64 and from 8,400 to 9,752 on x64 under Rosetta. No physical x64 timing was available.
+- Stop hint enumeration as soon as the 300th valid point is stored. With 30,000 trailing non-targets, Chrome 159 and Node 24 took 9.25 → 7.47 ms. At 299 and 301 buttons the difference was negligible. Each browser matched on 46 PNG pairs.
+- For title-only notifications omit an unchanged nonempty icon URL from the reply. The request still carries it. With a 65,536-character data URL, replies shrank from 65,621 to 75 B. A pending watch on Node 24 and Chrome 159 took 710 → 258 µs. At 38 characters it took 167 → 168 µs. Reuse the last line start while counting textarea line breaks and skip the newline search for single-line inputs. At 65,536 characters caret measurement took 475 → 434 µs on Chrome 159. All 885 coordinate and text cases matched on each browser.
+- Keep the PNG Worker unchanged. On 92 recorded updates, stopping failed splits early helped only 8 of 404 checks per transport. Elapsed time varied from −1.13% to +0.10% by sequence. Early size rejection skipped none of 236 PNG assemblies.
+
+The full Chrome 159 suite passed on each Node version with 425 passes and 13 skips on macOS. Chrome 145 timed out waiting for input while another tab loaded, including on the preceding revision. For an incremental comparison set BASE to a copy after the second pass. The following commands measure rendering during edits and question changes and exercise browser transitions.
+
+```sh
+node scripts/v8/compare-ui.mjs "$BASE" . 8 '^(erase|prompt)/'
+node --test test/urlbar.test.js test/headless.test.js test/tabs.test.js test/ime.test.js
+```
