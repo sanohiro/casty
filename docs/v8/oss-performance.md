@@ -222,3 +222,96 @@ including search, prompts and resizing.
 Trace `_insert` with `'type/|insert/url|insert/jp'`. Both revisions
 reached TurboFan on all six combinations. Node 24 code sizes were
 8,112 → 7,676 B on x64 and 7,448 → 4,820 B on ARM64.
+
+## Consecutive deletions
+
+At `86ab001` a separate Node 24 CPU profile of `delete/(jp|middle|search)`
+with repeat count 4 had 274 of 2,874 samples in graphemeAt and 245 in
+`_searchInput`. [unicode-segmenter](https://github.com/cometkim/unicode-segmenter/blob/5d3c7380a85bf518cb9937427926c27a2159313d/src/grapheme.js#L298-L334)
+avoids creating segment objects for counting. Here the previous redraw
+already has the segments. Subtract the last segment length or sum the
+preceding UTF-16 lengths for an interior boundary. The search cursor
+is always at the end. Fall back to segmentation if the cache is missing,
+stale or sanitized, since a displayed CRLF can occupy one space.
+
+Use the setup above with `86ab001`. Repeat the following on x64 with
+each Node version, adjusting the CPU list for the host.
+
+```sh
+filter='^delete/|^type/|^erase/backspace/|^insert/(url|jp|combining)'
+CASTY_BENCH_REPEAT=2 taskset -c 10,12,14,16 node scripts/v8/compare-ui.mjs "$base" . 6 "$filter"
+node scripts/v8/cli.mjs "$base" . edit 12
+```
+
+Time per deletion in µs includes seeding the row every 48 keys. Each
+case improved in 17 of 18 pairs.
+
+| Node | Japanese at end | Emoji and accents in middle | Japanese in search |
+|---|---:|---:|---:|
+| 22 | 25.63 → 15.79 | 48.20 → 35.78 | 26.46 → 18.62 |
+| 24 | 13.15 → 8.57 | 22.57 → 17.29 | 14.36 → 8.33 |
+| 26 | 21.77 → 13.52 | 40.69 → 25.81 | 20.83 → 15.42 |
+
+Node 24, Japanese at end, took 13.30 → 8.97 CPU µs, about 76,000 →
+117,000 keys/s elapsed at 264,240 B per 1,920 keys. ASCII was slightly
+slower on 24 (0.66 → 0.70 µs). Resetting the text before every mixed
+Backspace misses the boundary cache and took 8.05 → 9.02 µs on 24.
+Another 11,250 operations per version matched in review, including
+stale metrics, search callbacks and text around the cache limit.
+
+Trace `handleInput` with `'^delete/|^erase/backspace/|^type/ascii'`
+and repeat count 1. Both revisions reached TurboFan in all six
+environments. Node 24 instruction sizes were 5,240 → 5,184 B on x64
+and 4,856 → 4,824 B on ARM64.
+
+With Node 24 and Chrome 159, Backspace at the end of 1,024 Japanese
+characters improved in 11 of 12 CLI pairs. The median of p50s went
+from 389 to 326 µs and p95 from 606 to 525 µs. A 48-grapheme mixed
+string changed little (159 → 151 µs, p95 218 → 223 µs). ASCII varied
+in both directions. Here short URL p50 was 119 → 124 µs and long ASCII
+116 → 122 µs. The suite was running during this comparison.
+
+## Combined check
+
+Compare the final implementation with `b073d02` using the setup in
+[Unicode editing](#unicode-editing) and the default repeat count.
+The figures below compare the whole series. Individual savings cannot
+be added.
+
+```sh
+filter='arrows/|type/|^delete/|tabs/(long|short|common|emoji|resize)|dialog/|input/|paste/edit|insert/(tiny|url|paste|combining)'
+node scripts/v8/cli.mjs "$base" . arrows 5
+node scripts/v8/compare-ui.mjs "$base" . 6 "$filter"
+node scripts/e2e/input.mjs
+```
+
+Node 24 and Chrome 159, key write to complete row on a pipe, µs.
+Each pair starts two fresh processes. The timed section has 480 keys
+per case after 140 warmups. No physical display is included.
+
+| Cursor movement | Median of p50s | Median of p95s | Faster p50 |
+|---|---:|---:|---:|
+| 1,024 wide characters | 438 → 114 | 671 → 160 | 5/5 |
+| Same after `/b ` | 380 → 106 | 553 → 152 | 5/5 |
+| Five Japanese characters | 118 → 111 | 167 → 153 | 4/5 |
+| Short ASCII URL | 108 → 117 | 162 → 184 | 2/5 |
+
+Node 24 isolated UI medians in µs per operation, excluding terminal
+I/O. A burst is 16 mouse reports per read. A split is one report in
+two reads. The paste includes queue dispatch and a redraw.
+
+| Operation | Elapsed | CPU | Faster elapsed |
+|---|---:|---:|---:|
+| Type Japanese | 26.81 → 11.25 | 28.51 → 14.62 | 6/6 |
+| Backspace in Japanese | 20.74 → 9.82 | 21.94 → 10.73 | 6/6 |
+| Delete inside mixed text | 44.58 → 18.54 | 45.66 → 24.34 | 6/6 |
+| Paste 16 KiB | 55.13 → 38.06 | 67.63 → 47.73 | 6/6 |
+| Mixed dialog | 282.54 → 33.22 | 319.21 → 61.75 | 6/6 |
+| Long Japanese tab titles | 91.54 → 63.46 | 106.96 → 74.28 | 6/6 |
+| Mouse burst | 3.02 → 0.79 | 3.02 → 0.79 | 6/6 |
+| Split mouse report | 0.58 → 0.60 | 1.32 → 1.24 | 2/6 |
+
+The Chrome input replay delivered all 480 key events in order and the
+full 12,000 px wheel delta. Key p95 in ms was 2 idle, 3 during animation,
+2 with hover and 60 with wheel input, in line with the [previous
+wheel results](../../test/README.md). This replay starts after decoding.

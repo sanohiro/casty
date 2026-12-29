@@ -1,6 +1,6 @@
 # 処理別に探す高速な OSS 実装
 
-casty の改善案を考えるとき、同じ処理を他の実装がどう高速化したかを調べるための索引。知名度や実装言語を問わず、対象分野で性能比較や高速化の報告がある OSS を選んだ。**casty での効果と採否は未評価**。依存追加や移植は改善フェーズで判断する。
+casty の改善案を考えるとき、同じ処理を他の実装がどう高速化したかを調べるための索引。知名度や実装言語を問わず、対象分野で性能比較や高速化の報告がある OSS を選んだ。掲載は調査候補を示す。casty で検証した案の効果、反例、採否は[改善の計測記録](v8/oss-performance.md)にまとめる。
 
 [端末入力](#端末入力) · [UTF と表示幅](#utf-と表示幅) · [文字列と検索](#文字列と検索) · [データ構造](#データ構造) · [CDP と通信](#cdp-と通信) · [画像と端末出力](#画像と端末出力)
 
@@ -20,7 +20,7 @@ casty の改善案を考えるとき、同じ処理を他の実装がどう高�
 | 処理と casty の入口 | 参考実装と着眼点 | 性能の根拠と範囲 |
 |---|---|---|
 | UTF-8 の検証と分割境界 [`setInputReceiver`](../lib/terminal-input.js) | [simdutf](https://github.com/simdutf/simdutf/blob/00cb6c7b8ccd4c6e0674dd75f4ff90a4f45bbeba/src/generic/utf8_validation/utf8_lookup4_algorithm.h#L187-L248) は ASCII だけのブロックでも直前の未完シーケンスを確認する。 | [UTF-8 検証の比較論文](https://arxiv.org/abs/2010.03090)。ストリーム復号や不正な入力の置換とは処理範囲が異なる。 |
-| 書記素の個数と編集位置 [`characterCount`・`graphemeAt`](../lib/urlbar.js) | [unicode-segmenter](https://github.com/cometkim/unicode-segmenter/blob/5d3c7380a85bf518cb9937427926c27a2159313d/src/grapheme.js#L298-L334) は個数だけ欲しいとき、各断片のオブジェクトを作らず境界を数える。 | [Intl.Segmenter などとの比較](https://github.com/cometkim/unicode-segmenter/blob/5d3c7380a85bf518cb9937427926c27a2159313d/README.md#L283-L300)。列挙と個数取得を区別。 |
+| 書記素の個数と編集位置 [`characterCount`・`_graphemeAt`](../lib/urlbar.js) | [unicode-segmenter](https://github.com/cometkim/unicode-segmenter/blob/5d3c7380a85bf518cb9937427926c27a2159313d/src/grapheme.js#L298-L334) は個数だけ欲しいとき、各断片のオブジェクトを作らず境界を数える。 | [Intl.Segmenter などとの比較](https://github.com/cometkim/unicode-segmenter/blob/5d3c7380a85bf518cb9937427926c27a2159313d/README.md#L283-L300)。列挙と個数取得を区別。 |
 | 日本語・絵文字と ASCII が混じるセル幅 [`textWidth`](../lib/urlbar.js) | [Bun](https://github.com/oven-sh/bun/blob/dab3439b11934ae6b0d43a7aa57f18eb7a420723/src/jsc/bindings/stringWidth.cpp#L901-L948) は文字列の途中でも ASCII の連続区間をまとめ、最後の 1 字を次の書記素判定に残す。 | [Bun.stringWidth の比較](https://github.com/oven-sh/bun/blob/dab3439b11934ae6b0d43a7aa57f18eb7a420723/docs/runtime/utils.mdx#L331-L380)は Bun 1.0.29 と Node 上の npm パッケージで実行環境が異なる。 |
 | NFC 正規化とファイル名補完 [`pathCandidates`・`completePath`](../lib/upload.js) | [Go x/text](https://github.com/golang/text/blob/v0.28.0/unicode/norm/normalize.go#L59-L70) は `quickSpan` で変換不要な範囲を求め、必要になってから出力領域を作る。 | [Go の測定](https://go.dev/blog/normalization)は正規化済みの文字列と変換が必要な文字列を分けている。 |
 

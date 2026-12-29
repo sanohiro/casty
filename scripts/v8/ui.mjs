@@ -118,6 +118,25 @@ for (const [kind, letter, n] of [['ascii', 's', 32000], ['jp', '界', 1200], ['e
     bar.handleInput(letter);
   });
 }
+// Delete successive characters from the previous redraw, including a search query.
+for (const [kind, key, seed, n] of [
+  ['ascii', '\x7f', 'abc', 16000], ['jp', '\x7f', '日本語', 960],
+  ['middle', '\x1b[3~', '👩‍💻é🇯🇵', 640], ['search', '\x7f', '日本語', 960],
+]) {
+  if (!filter.test('delete/' + kind)) continue;
+  const bar = Object.assign(new UrlBar(), { editing: true });
+  if (kind === 'search') bar.startSearch(() => {});
+  const text = seed.repeat(kind === 'middle' ? 32 : 16);
+  measure('delete/' + kind, n, i => {
+    if (i % 48 === 0) {
+      bar.selectAll = true;
+      bar.insertText(text);
+      if (kind === 'middle') bar.cursor = 24;
+    }
+    bar.handleInput(key);
+    if (verify) record('edit', JSON.stringify([bar.text, bar.cursor]));
+  });
+}
 for (const [kind, key] of [['backspace', '\x7f'], ['delete', '\x1b[3~'], ['word', '\x17']]) {
   for (const [size, text, cursor, n] of [
     ['short', 'https://a.test/foo bar', 11, 6000], ['long', 'a'.repeat(2048), 1024, 480],

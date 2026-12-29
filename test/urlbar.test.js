@@ -487,6 +487,23 @@ test('Backspace, Delete and Ctrl+W edit at grapheme boundaries', () => {
   });
 });
 
+test('deleting after a redraw uses original text offsets and removes whole search graphemes', () => {
+  withBar(20, LONG_URL, ({ bar }) => {
+    bar.selectAll = false;
+    bar.text = '界\r\n👩‍💻x';
+    bar.cursor = 2;
+    bar.render();
+    bar.handleInput('\x1b[3~');
+    assert.equal(bar.text, '界\r\nx');
+    const queries = [];
+    bar.startSearch(text => queries.push(text));
+    bar.insertText('e\u0301🇯🇵👩‍💻');
+    for (let i = 0; i < 4; i++) bar.handleInput('\x7f');
+    assert.deepEqual(queries, ['e\u0301🇯🇵👩‍💻', 'e\u0301🇯🇵', 'e\u0301', '', '']);
+    assert.equal(bar.cursor, 0);
+  });
+});
+
 test('status expiry and the loading spinner repaint a static page', async () => {
   const write = process.stdout.write;
   const bar = new UrlBar();
