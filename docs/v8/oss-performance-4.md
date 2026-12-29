@@ -152,3 +152,62 @@ An extra differential replay on each Node compared all ordered mock CDP
 calls for 400 reads of each of eight workloads in Kitty cell and Ghostty
 pixel modes. All 48 traces matched byte for byte (9,702,096 bytes).
 A 240-read mixed Ghostty replay matched on emulated ARM64 as well.
+
+## Reusing the packed inline frame
+
+[desktui's encoder](https://github.com/mishushakov/desktui/blob/4c68a7306f0dc7e1e75167fb8909166915013c4c/src/term/kitty.rs#L106-L152)
+keeps capacity across tiles. At `d456290` Chrome has already supplied
+Base64. A Node 24 profile of 2,400 varying inline frames around 1.25 MB,
+using the sliced writer on /dev/null, put 8,513 of 12,159 samples under
+latin1Write, 571 in GC and 233 in createUnsafeBuffer. A PTY also spends
+time blocked in writeSync. Reuse the output allocation only when the
+sliced writer owns it until completion. Ordinary stdout.write can retain
+its argument. A resize finishes a suspended write before any reuse.
+File and shm use the same scratch space for their existing decode path.
+Idle expiry and cleanup release it. Changing delimiter copies to
+TypedArray.set had no conclusive benefit.
+
+On Chrome 159 with GPU disabled, draw 96 navy 16px sans-serif labels on
+a white 1280×720 canvas, 12 columns at 105 px intervals. At (50,216)
+draw opaque noise 420 pixels tall, width 660 + 5i, for i = 0…7. Start
+the LCG in [paused.mjs](../../scripts/v8/paused.mjs) at 33 + i, using
+bits 31–8 for RGB. Capture each with optimizeForSpeed. Cycle the eight
+1,188,392–1,246,664-character strings as independent Latin-1 strings
+through sendFrame, 128×32 cells, inline, CASTY_PARTIAL=0, TERM_PROGRAM=kitty,
+no tmux. Call finishTransportProbe first. Drain a raw PTY on CPU 22, send
+on CPU 20, and call frameAcknowledged after each frame finishes writing.
+Measure from sendFrame entry to the first writeSync and to completion.
+Three alternating process pairs per version. Medians across runs of 56
+timed frames after 14 warmups. Each replay wrote the same 85,408,733 bytes
+including warmup. The terminal emulator and network are excluded.
+
+| Node | First write p50 / p95 ms | CPU ms/frame | Sender wall ms/frame | Wall p95 ms | Frames/s | Minor faults in 56 frames |
+|---|---|---|---|---|---|---|
+|22|1.48 / 3.15 → 0.91 / 2.18|10.67 → 10.75|22.38 → 22.28|32.39 → 29.16|44.7 → 44.9|17,610 → 1,160|
+|24|1.55 / 4.60 → 0.90 / 2.05|11.61 → 9.37|24.41 → 20.33|33.16 → 28.02|41.0 → 49.2|13,112 → 1,216|
+|26|1.29 / 2.78 → 0.91 / 1.86|10.10 → 9.12|21.93 → 21.04|35.22 → 28.92|45.6 → 47.5|12,031 → 1,265|
+
+With the same input, forcing the TTY path to /dev/null for 320 frames
+after 80 warmups reduced sender CPU per frame from 1.77 → 0.42 ms on
+22, 1.22 → 0.41 on 24 and 1.42 → 0.32 on 26. Much of that benefit
+disappears in real I/O. No consistent change on 1 or 32 KiB frames. A
+128 KiB non-TTY counting sink on 26 showed +12% CPU in one run and −2%
+for variable lengths on repeat, +11% at constant length. A further run
+gave +1% and −12% respectively. This path still allocates per write.
+Keep the change for fewer page faults and earlier
+writes. These data establish no increase in terminal display rate.
+
+Trace 2,304 × 65,536-character sliced frames with mocked writeSync and
+`--trace-opt --no-concurrent-recompilation --print-opt-code
+--print-opt-code-filter=packCommands`. On 26 use `--print-maglev-code
+--maglev-print-filter=packCommands`. x64 and QEMU ARM64 both reached
+TurboFan for packCommands on 22/24 and Maglev on 26. Instruction bytes
+grew 3,728/3,336 → 4,168/3,664 on 24 and 5,068/5,056 → 5,840/5,852 on
+26. outputFrame reached TurboFan on 22 and Maglev on 24/26.
+
+A separate replay matched 31,933,956 bytes direct and 31,951,811 with
+tmux framing on all three x64 versions, including short writes, reset,
+resize, queued output, changing sizes and DCS splits. All 24,200 crop
+pixels matched on a mixed-size update. Emulated ARM64 matched 4,104,467
+bytes across transitions per version. Run `python3 scripts/e2e/tty-input.py`
+for input, quit, resize and superseded output on a throttled PTY.

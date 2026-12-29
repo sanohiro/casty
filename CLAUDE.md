@@ -369,6 +369,8 @@ slices. After 2 ms yield to input between writes. A single blocking write
 can take longer. Cork terminal output during yields so UI and diagnostic
 text cannot bisect a Kitty command. Finish the buffer before resize, clear
 or exit and restart the reply timeout after writing the final query.
+Reuse the packed frame buffer only on this sliced path. Ordinary stream
+writes can retain their buffer. Release the allocation after 5 s idle.
 The PNG worker uses native CRC-32 when available and a local table on
 Node 22.0–22.1.
 

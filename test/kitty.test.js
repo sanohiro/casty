@@ -9,7 +9,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import childProcess, { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 import { transferContext } from '../lib/config.js';
@@ -83,6 +83,50 @@ test('sendFrame emits raw inline kitty graphics outside tmux', async () => {
     kitty.setDisplaySize(10, 5);
     const output = captureStdout(() => kitty.sendFrame('abc'));
     assert.equal(output, `${CURSOR_HOME}\x1b_Ga=T,f=100,q=2,C=1,i=1,c=10,r=5,z=-1073741826;abc\x1b\\${DA1}`);
+  });
+});
+
+test('a sliced frame finishes before resize and never overwrites a queued stream write', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, kitty => {
+    kitty.finishTransportProbe();
+    const stdout = process.stdout;
+    const tty = Object.getOwnPropertyDescriptor(stdout, 'isTTY');
+    const writeSync = fs.writeSync, write = stdout.write;
+    const queued = [], sent = [];
+    let pause = true;
+    try {
+      Object.defineProperty(stdout, 'isTTY', { value: true, configurable: true });
+      stdout.write = data => { if (Buffer.isBuffer(data)) queued.push(data); return true; };
+      fs.writeSync = (fd, buffer, offset, length) => {
+        if (pause) { pause = false; return 0; }
+        sent.push(Buffer.from(buffer.subarray(offset, offset + length)));
+        return length;
+      };
+      syncBuiltinESMExports();
+      kitty.sendFrame('A'.repeat(100000));
+      assert.ok(stdout.writableCorked);
+      kitty.sendFrame('B'.repeat(90000));
+      kitty.clearForResize();
+      kitty.frameAcknowledged();
+      assert.equal(stdout.writableCorked, 0);
+      stdout.cork();
+      try { kitty.sendFrame('C'.repeat(85000)); }
+      finally { stdout.uncork(); }
+      kitty.frameAcknowledged();
+      kitty.sendFrame('D'.repeat(80000));
+      kitty.holdFrames();
+      const payloads = chunks => [...Buffer.concat(chunks).toString()
+        .replaceAll(/\x1b\\\x1b_Gm=[01];/g, '').matchAll(/a=T,[^;]*;([^\x1b]+)/g)].map(m => m[1]);
+      assert.deepEqual(payloads(sent), ['A'.repeat(100000), 'D'.repeat(80000)]);
+      assert.deepEqual(payloads(queued), ['C'.repeat(85000)]);
+    } finally {
+      kitty.cleanup();
+      fs.writeSync = writeSync;
+      syncBuiltinESMExports();
+      stdout.write = write;
+      if (tty) Object.defineProperty(stdout, 'isTTY', tty);
+      else delete stdout.isTTY;
+    }
   });
 });
 
