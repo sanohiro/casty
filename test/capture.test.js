@@ -19,6 +19,34 @@ function delayedClient() {
   return { client, captures };
 }
 
+test('an immediate capture replaces an older timer but preserves later changes and failures', async t => {
+  enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
+  for (const kind of ['fast', 'slow', 'changed', 'failed']) {
+    const { client, captures } = delayedClient();
+    const frames = [];
+    const stream = await startScreencast(client, { width: 800, height: 600, onFrame: data => frames.push(data) });
+    const preview = data => client.emit('Page.screencastFrame', { data, sessionId: 1 });
+    try {
+      captures[0]({ data: 'base' });
+      await nextTurn();
+      preview('before');
+      const forced = stream.forceCapture();
+      if (kind !== 'fast') t.mock.timers.tick(60);
+      if (kind === 'changed') preview('after');
+      captures[1]({ data: kind === 'failed' ? '' : 'current' });
+      await forced;
+      t.mock.timers.tick(120);
+      const retry = kind === 'changed' || kind === 'failed';
+      assert.equal(captures.length, retry ? 3 : 2, kind);
+      if (retry) {
+        captures[2]({ data: 'latest' });
+        await nextTurn();
+      }
+      assert.equal(frames.at(-1), retry ? 'latest' : 'current');
+    } finally { await stream.cleanup(); }
+  }
+});
+
 test('a forced refresh during capture is coalesced and delivered afterward', async () => {
   const { client, captures } = delayedClient();
   const frames = [];

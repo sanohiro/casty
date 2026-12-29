@@ -23,3 +23,5 @@ Node 24 では Kitty 最小化時に一部のクリックが遅くなる傾向�
 [追加のプロファイルと改善結果（英語）](oss-performance-3.md)
 
 [画面転送と入力の改善実験（英語）](oss-performance-4.md)
+
+[画面取得の予約と対話時の転送実験（英語）](oss-performance-5.md)
