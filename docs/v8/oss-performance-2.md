@@ -371,3 +371,47 @@ were mixed. The emoji case on 22 rose from 60.45 to 73.41 µs, while
 `--no-concurrent-recompilation --trace-opt --print-opt-code --print-opt-code-filter=padEndByWidth`.
 Both revisions reached TurboFan on all six targets. On 24 the generated
 code grew from 5,256 to 5,560 B on x64 and 4,968 to 5,256 B on ARM64.
+
+## Streaming OSC 52 validation
+
+[kitty's OSC reader](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/vt-parser.c#L350-L425)
+handles long responses in pieces and checks the end marker while reading.
+In a separate Node 24 CPU profile of synthetic replies (120 µs interval),
+905 of 3,056 samples were in the control search and 828 in the final
+selection and body check. Neither allowed alphabet contains a control
+character. Search for the first character outside each alphabet as the
+chunks arrive. Keep the body offset across reads, mark invalid frames
+and continue draining through the same control boundary. Retain the
+existing selection syntax, padding tolerance, payload cap and decoding.
+
+Run `node scripts/v8/compare-ui.mjs "$base" . 5 '^clipboard/'` with
+`b522b6a` as the baseline, pinned here to CPUs 10,12,14,16. Feed
+4,096-character chunks through the real stdin listener with a simulated
+terminal. Verify decoded text and the nine-byte request separately.
+Each result includes queue handling, timers, assembly and decoding,
+excluding terminal transfer and insertion into the page. Medians in
+µs per reply follow. Large contains 1,048,575 decoded ASCII bytes.
+Split breaks before the selector's semicolon, invalid adds a final
+underscore to the encoded body.
+
+| Node | 24 B | 16 KiB | Large | Split | Invalid |
+|---|---:|---:|---:|---:|---:|
+| 22 | 1.57 → 1.55 | 58.60 → 33.34 | 5,464 → 3,720 | 4,915 → 3,224 | 4,562 → 1,156 |
+| 24 | 2.06 → 1.98 | 61.95 → 38.99 | 5,240 → 3,637 | 4,772 → 3,095 | 5,361 → 1,416 |
+| 26 | 2.20 → 2.00 | 56.32 → 32.16 | 3,398 → 2,381 | 3,472 → 2,016 | 3,586 → 1,161 |
+
+Large improved in all 15 pairs. On 24, CPU was 5.27 → 3.66 ms, about
+191 → 275 replies/s with 1,398,108 input bytes. A similarly sized
+Japanese reply took 4.93 → 3.57 ms. On 26, CPU for 24 B was 4.09 →
+4.51 µs. A previous trial kept the full parser for split selectors.
+That cost 4.18 → 4.56 ms on 22. A separate 11,696-case comparison per
+version covered split points, invalid headers and bodies, ESC and BEL,
+following keys, cancellation and the three lengths around the payload
+cap. Compare lengths for the three large cases. Smaller cases compare
+the received values and key events directly.
+
+Trace `^clipboard/short` with `--no-concurrent-recompilation --trace-opt
+--print-opt-code --print-opt-code-filter=readReply`. Both revisions
+reached TurboFan on x64 and emulated ARM64 for each version. Node 24
+instruction sizes rose from 9,120 to 10,928 B and 8,360 to 9,816 B
+respectively.

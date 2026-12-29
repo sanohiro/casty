@@ -798,6 +798,33 @@ test('address bar recognizes LAN hosts and keeps prose as a search', () => {
   assert.match(toURL('note: something'), /^https:\/\/www\.google\.com\/search\?q=note%3A/);
 });
 
+test('OSC 52 validates the whole payload across reads and preserves following keys', () => {
+  const source = String.raw`
+    import assert from 'node:assert/strict';
+    import { readClipboard, setInputReceiver } from ${JSON.stringify(new URL('../lib/terminal-input.js', import.meta.url).href)};
+    process.stdout.write = () => true;
+    process.stdin.setRawMode = () => {};
+    const keys = [];
+    const target = { editing: () => false, key: key => keys.push(key), flush() {} };
+    setInputReceiver(target, true);
+    function check(chunks, expected) {
+      const values = [];
+      readClipboard(target, value => values.push(value));
+      for (const chunk of chunks) process.stdin.emit('data', chunk);
+      assert.deepEqual(values, [expected]);
+    }
+    check(['\x1b]52;c;5pel', '5pys', '6Kqe\x1b', '\\k'], '日本語');
+    check(['\x1b]52;c', ';YQ==\x07'], 'a');
+    check(['\x1b]52;;', '\x07'], '');
+    check(['\x1b]52;c;YQ', '_', '==\x07m'], null);
+    check(['\x1b]52;c;YQ==', ';Yg==\x07'], null);
+    check(['\x1b]52;C;YQ==\x07'], null);
+    assert.deepEqual(keys, ['k', 'm']);
+    process.stdin.pause();
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '-e', source]);
+});
+
 test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', () => {
   const source = `
     import assert from 'node:assert/strict';

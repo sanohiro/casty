@@ -201,7 +201,7 @@ for (const [kind, text, n] of [
 // Exercise the terminal decoder, including opening and closing the paste.
 const stdin = Object.assign(new EventEmitter(), { setRawMode() {}, setEncoding() {}, resume() {} });
 Object.defineProperty(process, 'stdin', { value: stdin, configurable: true });
-const { setInputReceiver } = await import(new URL('lib/terminal-input.js', root));
+const { setInputReceiver, readClipboard } = await import(new URL('lib/terminal-input.js', root));
 let pasted = 0;
 const receiver = {
   destination: () => receiver, ownsKey: target => target === receiver, editing: () => false, queryingSize: () => false, flush() {},
@@ -210,6 +210,30 @@ const receiver = {
 };
 if (verify) receiver.paste = text => { record('p', text); pasted += text.length; };
 setInputReceiver(receiver, true);
+for (const [kind, unit, count, n] of [
+  ['short', 'abc', 8, 20000], ['16k', 'abc', 5461, 800], ['large', 'abc', 349525, 16],
+  ['japanese', '日本語', 116508, 16], ['split', 'abc', 349525, 16], ['invalid', 'abc', 349525, 16],
+]) {
+  const name = 'clipboard/' + kind;
+  if (!filter.test(name)) continue;
+  const text = unit.repeat(count);
+  const prefix = '\x1b]52;c';
+  const packet = (kind === 'split' ? '' : prefix) + ';' + Buffer.from(text).toString('base64')
+    + (kind === 'invalid' ? '_' : '') + '\x07';
+  const chunks = kind === 'split' ? [prefix] : [];
+  for (let i = 0; i < packet.length; i += 4096) chunks.push(packet.slice(i, i + 4096));
+  let received;
+  const receive = value => {
+    received = value;
+    if (verify) record(value === null ? 'invalid' : 'clipboard', value ?? '');
+  };
+  measure(name, n, () => {
+    received = undefined;
+    readClipboard(receiver, receive);
+    for (const chunk of chunks) stdin.emit('data', chunk);
+  });
+  assert.equal(received, kind === 'invalid' ? null : text);
+}
 for (const [kind, text, n] of [['short', 'hello', 15000], ['16k', 'a'.repeat(16384), 1900]]) {
   const name = 'paste/' + kind;
   const packet = '\x1b[200~' + text + '\x1b[201~';
