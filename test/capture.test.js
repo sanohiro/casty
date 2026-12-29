@@ -49,6 +49,22 @@ test('screencast marks viewport changes for the inline sender', async () => {
   } finally { stream.cleanup(); }
 });
 
+test('matching screencast suffixes still require a complete frame match', async () => {
+  const { client } = delayedClient(), frames = [];
+  const stream = await startScreencast(client, { width: 800, height: 600, motion: true,
+    onFrame: (data, moved) => frames.push([data, moved]) });
+  const first = 'QUJD'.repeat(8192);
+  const middle = first.slice(0, 16000) + 'A' + first.slice(16001);
+  const tail = middle.slice(0, -20) + 'B' + middle.slice(-19);
+  try {
+    const expected = [first, middle, middle, tail, first];
+    for (const [i, data] of expected.entries()) {
+      client.emit('Page.screencastFrame', { data, sessionId: i, metadata: { scrollOffsetY: i >> 1 } });
+    }
+    assert.deepEqual(frames, expected.map((data, i) => [data, i === 2 || i === 4]));
+  } finally { await stream.cleanup(); }
+});
+
 test('idle scroll survives an identical preview and an older capture in flight', async () => {
   const { client, captures } = delayedClient();
   const changes = [];

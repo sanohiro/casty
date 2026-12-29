@@ -283,3 +283,79 @@ Alternate `f00*.txt` selection and `ln-f00` completion 60 times with
 Both functions reached TurboFan on 22 and Maglev on 24 and 26 on both
 architectures. The extra await paths increased resolveUploads instruction
 bytes on x64 / ARM64 by 2,088 / 1,464, 2,560 / 1,988 and 2,836 / 2,292.
+
+## Comparing decoded frames at receipt and output
+
+[Node 24's V8 equality paths](https://github.com/nodejs/node/blob/v24.18.0/deps/v8/src/builtins/builtins-string-gen.cc#L164-L324)
+scan long common prefixes. Both the browser handler and the sender
+can pay that cost. Like [memchr](https://github.com/BurntSushi/memchr/blob/2.7.6/src/arch/generic/packedpair.rs#L15-L21),
+check a small part first to reject some mismatches. [libpng emits an empty IEND](https://github.com/pnggroup/libpng/blob/v1.6.50/pngwutil.c#L1005-L1010).
+The last 24 Base64 characters cover that 12-byte chunk and the preceding
+CRC even with padding. Only a mismatch rejects a frame. Equal suffixes
+always reach strict equality. With just the browser change, `prepareFrame`
+still accounted for 27% of a Node 24 direct replay profile, and `sendFrame`
+for 34% with delayed replies.
+
+Reproduce the comparisons against `9394ae6` with
+`node scripts/v8/frames.mjs "$base" all 256 1249588 inline` and repeat with
+`.` as the root. The initial archive has the same frame comparison.
+Also run `browser` and `pending`, which retires
+one frame per eight inputs. This compact harness generates independent
+Latin-1 strings, a first difference at length − 20, early and middle
+differences, exact repeats, identity, size changes and transitions. It
+checks callback and reply counts. For a separate ws replay use Chrome PNGs from a 1280×720 canvas with
+240 rows of deterministic noise at the top. Alternate a 4×4 red box at
+x=1200 and x=1198 near the bottom (y=700), then move it one pixel per frame. Frames 0
+and 4 have 1,249,588 characters and agree through 1,241,156. Motion cycles
+0/2/4/6. Duplicates use 0/1 and size changes use 0/6.
+Partial comparisons were disabled. TTY transmission, image decoding and
+real terminal latency are excluded.
+
+Ryzen 5950X WSL2 Node 24.18.0, real ws receiver, 64 KiB input pieces.
+Three warmups then 23 rotating blocks of 24 inputs per variant. CPU is
+the median of each block's mean µs/input. All variants emitted identical
+byte counts. Output rates count input events, including dropped frames.
+
+|Input|Base CPU|Browser alone|Shared CPU|Shared events/s|p50 µs base → shared|Output bytes/block|
+|---|---:|---:|---:|---:|---:|---:|
+|Equal size, inline|2128|2139|1572|636|1383 → 805|30,058,056|
+|Motion, inline|1944|1636|1444|692|1259 → 757|30,058,008|
+|Equal size, delayed|1733|1391|1085|922|1177 → 508|5,009,676|
+|Motion, delayed|1438|1315|886|1128|1042 → 500|6,262,079|
+
+Inline equal-size p95 stayed near 6.34 ms. Delayed p95 fell from 4.52 to
+1.59 ms. Five separate-process comparisons of 96 events also reduced
+equal-size CPU (2940 → 1981 inline, 2233 → 1230 delayed). Unaffected
+inputs were noisy. Delayed size changes ranged from −30% in separate
+processes to +33% in paired blocks. Repeated equal PNGs varied too.
+Direct replays without ws on Node 22.24.0 / 24.18.0 / 26.15.1 gave
+paired median CPU changes of −2 / −2 / +4% for separate equal strings,
+−8 / +16 / +5% for an early difference and −10 / −9 / −11% for size
+changes. A matching suffix with a middle edit still costs a full scan.
+Reusing one large string by identity adds about 0.15–0.30 µs/input.
+Skipping the slice through 4096 characters kept repeated 3176-character
+strings within 5% instead of +28–37%. No rendering threshold changed.
+Alternating two 320,400-character PNGs with simulated successful Linux
+shm placement replies reduced direct CPU by 56–61%. On 24 it fell from
+39.3 to 27.4 µs with only the browser change and 18.3 µs with both.
+
+For generated code replay 26,000 alternating pairs of 8192-character
+Latin-1 strings, changing character length − 21 every other frame.
+Use `--trace-opt --trace-turbo-inlining --print-opt-code
+--no-concurrent-recompilation` and the relevant `--print-opt-code-filter`,
+or `--print-maglev-code` on 26. x64 and QEMU ARM64 agreed. TurboFan
+inlined the helper into `onScreencastFrame` on all three versions.
+`prepareFrame` used TurboFan on 22/24 and Maglev on 26. Instruction
+bytes grew on 24 from 10,280 / 9,528 to 14,016 / 12,520 and on 26 from
+9,992 / 9,940 to 11,012 / 10,948, ordered x64 / ARM64. ARM timings are
+excluded. All 126 tests in `capture`, `kitty` and `v8-ui` passed on each
+x64 version, including native Kitty. Checked exact comparisons at every
+single edit position around lengths 24 and 4096 on both architectures.
+
+A browser-only prototype checked the suffix even for short strings.
+With real Chrome and no terminal output the Node 24 median from ws
+message to acknowledgment submission for the alternating boxes fell
+1.393 → 0.932 ms over six pairs. Total CPU including socket reads and
+GC was inconsistent (+9.8% in this scene). Comparing incoming ws chunks
+against a saved frame instead retained a string and cost 23% more on
+Node 22 late differences. Leave the ws receiver unchanged.
