@@ -8,9 +8,16 @@ only. Chrome measurements use Headless Shell 159.0.8154.59. Other
 processes can change wall times considerably on this machine.
 
 ```sh
-base=$(mktemp -d)
-git archive 468d5b6 lib bin package.json | tar -xf - -C "$base"
-ln -s "$PWD/node_modules" "$base/node_modules"
+casty_bench_tree() {
+  local tree
+  tree=$(mktemp -d) || return
+  git archive "$1" lib bin package.json | tar -xf - -C "$tree" || return
+  ln -s "$PWD/node_modules" "$tree/node_modules" || return
+  printf '%s\n' "$tree"
+}
+base=$(casty_bench_tree 468d5b6)
+# Chrome harnesses use a fresh HOME. Point to the binary outside that profile.
+export CASTY_TEST_HEADLESS_SHELL=/absolute/path/to/chrome-headless-shell
 ```
 
 ## Streamed PDF export
@@ -26,12 +33,13 @@ the whole file write before reusing the buffer. Only the 12th byte
 needs the original non-word test. This retains the existing heuristic
 for Chrome PDFs, including the distinction between Page and Pages.
 
-For a local Chrome PDF, run `node scripts/v8/pdf.mjs "$base" FILE 3`
+For one file per process, run `node scripts/v8/pdf.mjs "$base" FILE 3`
 and `node scripts/v8/pdf.mjs . FILE 3`. The harness uses one MiB per
 base64 read and a final empty reply, verifies exact saved bytes during
 warmup, and reports the page count. Compare that count between revisions.
-Alternate the process order. The table shows seven pairs on CPUs
-25,27,29,31, replaying the three files in succession in each process.
+Alternate the process order. The table used a separate combined runner
+for seven pairs on CPUs 25,27,29,31. It replayed the three files in
+succession in each process, using the same chunking and checks.
 The timed section includes claiming, writing, closing and removing
 the file. Printing, network transfer and the verification reads are
 excluded.
@@ -296,9 +304,9 @@ always reach strict equality. With just the browser change, `prepareFrame`
 still accounted for 27% of a Node 24 direct replay profile, and `sendFrame`
 for 34% with delayed replies.
 
-Reproduce the comparisons against `9394ae6` with
-`node scripts/v8/frames.mjs "$base" all 256 1249588 inline` and repeat with
-`.` as the root. The initial archive has the same frame comparison.
+Set `frames_base=$(casty_bench_tree 9394ae6)`. Run
+`node scripts/v8/frames.mjs "$frames_base" all 256 1249588 inline`
+and repeat with `.` as the root.
 Also run `browser` and `pending`, which retires
 one frame per eight inputs. This compact harness generates independent
 Latin-1 strings, a first difference at length − 20, early and middle
@@ -458,14 +466,20 @@ missing-shell check went from 58.49 to 50.09 ms (4 of 5).
 For an isolated check, keep the same disposable directory for warm runs.
 Use a new one for the first cache fill. Alternate checkout order. The
 preload substitutes the terminal replies and exits before starting Chrome.
-It reports elapsed ms from the preload and cumulative CPU µs. Use separate
-processes with `--cpu-prof --cpu-prof-interval=100` to identify costs.
+It reports elapsed ms from the preload and cumulative CPU µs. To reproduce
+the table, use a parent process to measure wall time from spawn through
+exit with a monotonic clock and user plus system CPU from changes in
+RUSAGE_CHILDREN. Use separate processes with
+`--cpu-prof --cpu-prof-interval=100` to identify costs.
 
 ```sh
+startup_base=$(casty_bench_tree 55c32fe)
 scratch=$(mktemp -d)
-for root in "$base" .
+for root in "$startup_base" .
 do
-  HOME="$scratch" TMPDIR="$scratch" LC_ALL=C CASTY_TRANSPORT=inline \
+  env -u NODE_COMPILE_CACHE -u NODE_DISABLE_COMPILE_CACHE -u NODE_V8_COVERAGE \
+    -u TMUX -u TMUX_PANE -u CASTY_ENSURE_CHROME \
+    HOME="$scratch" TMPDIR="$scratch" LC_ALL=C LANG=C CASTY_TRANSPORT=inline \
     taskset -c 18,20,22,24 node --import ./scripts/v8/startup.mjs \
     "$root/bin/casty.js" --headless-shell /bin/false
 done
@@ -536,7 +550,8 @@ keeps common nodes and inserts or removes neighbors. Here retained
 entries always have the same relative order. Keep those rows attached
 and remove gaps between them. A new response can still replace every row.
 
-Run `node scripts/v8/bookmark-list.mjs "$base" 1000 4` and repeat with
+Set `list_base=$(casty_bench_tree 7e1ffe4)`. Run
+`node scripts/v8/bookmark-list.mjs "$list_base" 1000 4` and repeat with
 `.`. Use 20 and 2,000 rows as controls. On CPUs 25,27,29,31 take six
 alternating pairs each (four for 2,000 rows), discarding the first cycle
 in every process. Median ms from JS dispatch through synchronous layout
@@ -576,8 +591,9 @@ identical array rows, editing the third, deleting the first and canceling
 otherwise returned focus to the fourth. A conflict invalidates hidden
 rows as well, so clearing the filter cannot restore enabled buttons.
 
-Run `node scripts/v8/bookmark-list.mjs "$root" 1000 4 save` against
-`be7cbf6` and the new revision. Use five pairs at 20 and 1,000 rows
+Set `save_base=$(casty_bench_tree be7cbf6)`. Run
+`node scripts/v8/bookmark-list.mjs "$save_base" 1000 4 save`
+and repeat with `.` as the root. Use five pairs at 20 and 1,000 rows
 and three at 2,000. Discard the first cycle. Chrome medians from the
 save or confirmation click through API response, DOM update and
 synchronous layout, in ms. Exclude field entry and opening the form.
