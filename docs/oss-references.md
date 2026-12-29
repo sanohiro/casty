@@ -2,9 +2,15 @@
 
 casty の改善案を考えるとき、同じ処理を他の実装がどう高速化したかを調べるための索引。知名度や実装言語を問わず、対象分野で性能比較や高速化の報告がある OSS を選んだ。掲載は調査候補を示す。casty で検証した案の効果、反例、採否は[第1回の計測記録](v8/oss-performance.md)、[第2回の計測記録](v8/oss-performance-2.md)、[追加の調査結果](v8/oss-performance-3.md)にまとめた。
 
-[端末入力](#端末入力) · [UTF と表示幅](#utf-と表示幅) · [文字列と検索](#文字列と検索) · [データ構造](#データ構造) · [CDP と通信](#cdp-と通信) · [画像と端末出力](#画像と端末出力)
+**casty の性能はバニラ JavaScript と Node.js の標準 API で追求する。** ネイティブ処理には Node.js 組み込みの `Buffer` や `node:zlib` を使う。他言語の実装から学ぶのはアルゴリズム、データの持ち方、処理の順序、計測方法。高速化のためにネイティブアドオン、FFI、Wasm、外部プログラム、独自ビルドの Node.js を追加しない。
+
+- [端末入力](#端末入力) · [UTF と表示幅](#utf-と表示幅) · [文字列と検索](#文字列と検索) · [データ構造](#データ構造)
+- [CDP と通信](#cdp-と通信) · [Chrome と CDP の画面取得](#chrome-と-cdp-の画面取得) · [Node.js と zlib](#nodejs-と-zlib) · [画像と端末出力](#画像と端末出力)
+- [Kitty での連続描画](#kitty-での連続描画) · [RDP と VNC などの画面転送](#rdp-と-vnc-などの画面転送) · [クラウドゲームの入力と表示](#クラウドゲームの入力と表示)
 
 左列は casty の入口、中央は上流のソース。右列は選定の根拠で、実装と測定の版が違う場合もある。例えば「日本語の入力が重い」なら、端末からの復号、編集時の書記素分割、再描画時のセル幅計算を分けると、読むべきコードを絞れる。
+
+画面転送では、Chrome が生成した枚数、端末に書けた枚数、実際に表示が変わった回数を区別する。端末の DA1 応答で分かるのはコマンドの処理がそこまで進んだこと。操作から表示までの遅延は[クリック後の画素変化](../test/README.md#continuous-animation-and-input-latency)で確かめる。
 
 ## 端末入力
 
@@ -57,16 +63,76 @@ casty の改善案を考えるとき、同じ処理を他の実装がどう高�
 | Base64 の復号 [`decodeBase64Frame`](../lib/kitty.js)・[`unpack`](../lib/png-patch.js) | [simdutf](https://github.com/simdutf/simdutf/blob/00cb6c7b8ccd4c6e0674dd75f4ff90a4f45bbeba/src/generic/base64.h#L43-L150) は通常のブロックを直接復号し、空白を含む場合だけ詰め直す。[Node の呼び出し元](https://github.com/nodejs/node/blob/v22.14.0/src/string_bytes.cc#L344-L399)も読める。 | [Base64 復号の比較論文](https://arxiv.org/abs/2610.17406)。Node 側の文字列変換や Worker 転送は含まない。 |
 | Worker の起床とメッセージ受信 [`compareFrame`](../lib/kitty.js)・[PNG Worker](../lib/png-patch.js) | [Piscina](https://github.com/piscinajs/piscina/blob/251859216fa582ae04333ba06033f93f0055ccf9/src/worker.ts#L125-L173) は待機中の通知とキューの読み出しを分け、起床後にポートからまとめて取り出す。 | [プール有無の比較](https://github.com/piscinajs/piscina/blob/251859216fa582ae04333ba06033f93f0055ccf9/examples/server/README.md)は同期・非同期待ちを模したサーバー負荷。起床単体の値はない。 |
 
+## Chrome と CDP の画面取得
+
+| 処理と casty の入口 | 参考実装と着眼点 | 性能の根拠と範囲 |
+|---|---|---|
+| 静止画と連続取得の切り替え [`capture`・`switchStream`](../lib/browser.js) | [Termium の比較実験](https://github.com/codr1/termium/blob/5f16f993f46636e8faaab35110841acda1e54488/experiments/cdp-streaming/run.mjs#L119-L178)は同じページで `captureScreenshot` の逐次実行と、Base64 復号後に ACK を返す `startScreencast` を比較する。 | [30 Hz の 4K PNG](https://github.com/codr1/termium/blob/5f16f993f46636e8faaab35110841acda1e54488/docs/performance/2026-09-28-streaming-poc.md#L7-L35) は毎秒 9.9–10.0 枚から 29.3–29.9 枚へ。Node と Chrome の CPU 使用量は 0.94–0.97 → 3.30–3.45 コア。画像内の時刻と受信時刻の差は一貫して縮まらなかった。端末出力は含まない。 |
+| 連続更新中の解像度と静止後の復帰 [`adapt`・`refineCapture`](../lib/browser.js) | [Orca](https://github.com/stablyai/orca/blob/484454c17ec4c69e293fcda47f3a55d9fe5d49a3/src/main/browser/cdp/screencast/browser-screencast-motion-quality.ts#L51-L84) は動きと受信側の滞留が重なったときに縮小し、静止後に[原寸を再送する](https://github.com/stablyai/orca/blob/484454c17ec4c69e293fcda47f3a55d9fe5d49a3/src/main/browser/cdp/screencast/browser-screencast-lane.ts#L89-L113)。 | [20 Mbit/s・RTT 30 ms のスクロール](https://github.com/stablyai/orca/pull/47668)で 12.9 → 26–28 fps、停止から最終画像の到着まで 2.5 秒 → 243–275 ms。受信確認と画質制御を合わせた値。端末描画は含まない。 |
+| Chrome 内の未確認フレーム [`onScreencastFrame`](../lib/browser.js) | [Chromium 159](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L1624-L1669) の PNG 符号化設定と同時送信数を確認する。Chrome への ACK と端末からの DA1 応答は別々に追う。 | [casty での比較](../test/README.md#continuous-animation-and-input-latency)では未確認を 1 枚に制限し最終画像も送ると、移動背景のクリック遅延中央値が 1440×900 で 121.25 → 116.25 ms、2560×1600 で 296.95 → 316.8 ms。既定値を維持。 |
+| 実際に届いた画面の識別 [`onScreencastFrame`](../lib/browser.js)・[画面比較](../scripts/e2e/compare.py) | [Chrome Capture](https://github.com/paulirish/chrome-capture/blob/c489edfd0159fb49920ed0adf4942766715d7dbb/benchmarks/barcode-canvas.html#L86-L102) は描画ごとの連番を画素に埋め、[録画から読み戻す](https://github.com/paulirish/chrome-capture/blob/c489edfd0159fb49920ed0adf4942766715d7dbb/benchmarks/stress-test-barcode.ts#L79-L122)。受信数、重複、欠落を別々に数えられる。 | [M4 Max の 2160p60 録画](https://github.com/paulirish/chrome-capture/blob/c489edfd0159fb49920ed0adf4942766715d7dbb/benchmarks/README.md#L86-L103)で重複を除くと垂直同期ありで 60.3 fps、上限解除時は 14.4 fps。`Page.startScreenRecording` による動画の測定。対話時の遅延は別途測る。 |
+
+## Node.js と zlib
+
+casty は [PNG Worker](../lib/png-patch.js) 内で同期 API を使う。`decode` は展開上限と出力領域のサイズを指定し、`crop` はレベル 1 で再圧縮する。[`memLevel` 6–9 の比較](v8/oss-performance-3.md#png-differences-and-compression)では既定の 8 を維持した。圧縮時間、転送バイト数、全画面送信に戻った回数を合わせて見る。
+
+### zlib を使う側
+
+| 処理と casty の入口 | 参考実装と着眼点 | 性能の根拠と範囲 |
+|---|---|---|
+| PNG の展開後の画素操作 [`decode`・`compare`](../lib/png-patch.js) | [@portable/png](https://github.com/portablejs/portable/blob/d6b1c58bf70903943f635e89c86706629424ed64/packages/png/src/decode.ts#L347-L365) は展開結果が `Buffer` でも同じ領域を `Uint8Array` として参照し、後続ループで扱う型を揃える。[同期 API の呼び出し](https://github.com/portablejs/portable/blob/d6b1c58bf70903943f635e89c86706629424ed64/packages/png/test/png.bench.ts#L1-L55)も参照。 | [Node 24.22.0 の 1024×1024 PNG](https://github.com/portablejs/portable/blob/d6b1c58bf70903943f635e89c86706629424ed64/packages/png/README.md#L103-L139) では `node:zlib` 使用時の復号が 35.9 枚/秒、pngjs が 26.7 枚/秒。画像復号全体の比較で、型を揃えた効果は単独では測っていない。 |
+| 出力の結合とコピー [`decode`・`crop`](../lib/png-patch.js) | [minizlib](https://github.com/isaacs/minizlib/blob/ccedc7697b72cad5543aa1690a4f9d04e083b1cc/src/index.ts#L227-L291) は出力チャンクの一括結合を避け、再利用される先頭領域だけコピーする。非公開 API と `Buffer.concat` の一時差し替えに依存する。 | [同じ tgz の展開記録](https://github.com/isaacs/minizlib/blob/ccedc7697b72cad5543aa1690a4f9d04e083b1cc/bench.js#L1-L110)から各 30 件の中央値を求めると、Node の Unzip が 1,073 ms、minizlib が 957 ms。ストリーム全体の比較で、Node の版・CPU は不明。 |
+| 展開器の寿命 [`decode`](../lib/png-patch.js) | [ws](https://github.com/websockets/ws/blob/5fe9ed08b41905c38f1e91cad61e26db927bf3df/lib/permessage-deflate.js#L364-L426) は圧縮履歴を引き継がない設定で、未終了の `InflateRaw` をメッセージ境界でリセットする。PNG は画像ごとに完結した zlib ストリーム。casty の CDP 圧縮は無効。 | [Node 14・約 250 接続](https://github.com/websockets/ws/pull/1840)で毎回作り直すと CPU が約 8% → 16% に上がり、リセットで元に戻ったとの報告。WebSocket の raw DEFLATE が対象。 |
+
+### Node 本体と圧縮ライブラリ
+
+| 処理と casty の入口 | 参考実装と着眼点 | 性能の根拠と範囲 |
+|---|---|---|
+| 同期呼び出しと領域の再利用 [`decode`・`crop`](../lib/png-patch.js) | [Node の JS 実装](https://github.com/nodejs/node/blob/3ba9115b18fb574dc0c19e6de84488f3da790f26/lib/zlib.js#L302-L399)はオプションに応じてストリームの生成を省き、[C++ から zlib を呼ぶ](https://github.com/nodejs/node/blob/3ba9115b18fb574dc0c19e6de84488f3da790f26/src/node_zlib.cc#L1259-L1335)。この版では `chunkSize` や `level` の指定で従来経路を通る。 | [Node 28 開発版・Linux x64・論理 CPU 1 個](https://github.com/nodejs/node/pull/68550)で `maxOutputLength` だけを指定した `inflateSync` は 1 KiB で 4.92 → 2.66 µs、16 KiB で 10.10 → 10.50 µs。casty の呼び出し条件とは異なる。 |
+| PNG チャンクの CRC-32 [`crop`](../lib/png-patch.js) | [Node の Buffer 用処理](https://github.com/nodejs/node/blob/3ba9115b18fb574dc0c19e6de84488f3da790f26/src/node_zlib.cc#L2274-L2310)から[同梱 zlib の SIMD 分岐](https://github.com/nodejs/node/blob/3ba9115b18fb574dc0c19e6de84488f3da790f26/deps/zlib/crc32.c#L652-L700)までを追う。短い IHDR と可変長の IDAT を分けて調べる。 | [Ryzen 7 9800X3D の SIMD 有効化前後](https://github.com/nodejs/node/pull/67148)で 32 バイトの Buffer はほぼ不変、4 KiB の処理量は約 2.56 倍。CRC 計算単体。 |
+| 小領域の高速圧縮 [`crop`](../lib/png-patch.js) | [zlib-ng](https://github.com/zlib-ng/zlib-ng/blob/68c83bf42055a4313c16ae1073dd50cd72bbfb69/deflate_quick.c#L88-L111) は一致候補を 1 件調べて固定符号で出力する。[レベル別の圧縮処理](https://github.com/zlib-ng/zlib-ng/blob/68c83bf42055a4313c16ae1073dd50cd72bbfb69/deflate.c#L102-L112)は Node の同梱版と異なる。 | [Ryzen 8700GE・Silesia-small](https://github.com/zlib-ng/zlib-ng/discussions/2022) のレベル 1 で zlib 開発版 332.8 ms に対し 52.1 ms、出力は約 21% 増。所要時間の短い約 3 分の 1 の試行を平均。PNG の測定はない。 |
+| DEFLATE 展開 [`decode`](../lib/png-patch.js) | [libdeflate](https://github.com/ebiggers/libdeflate/blob/v1.24/lib/decompress_template.h#L337-L413) は入出力に余裕のある区間と末尾を分け、ループ内の残量確認を減らす。 | [複数 CPU・コンパイラでの版間比較](https://github.com/ebiggers/libdeflate/blob/v1.24/NEWS.md#L151-L174)は DEFLATE 展開のみ。 |
+
 ## 画像と端末出力
 
 | 処理と casty の入口 | 参考実装と着眼点 | 性能の根拠と範囲 |
 |---|---|---|
-| DEFLATE 展開 [`decode`](../lib/png-patch.js) | [libdeflate](https://github.com/ebiggers/libdeflate/blob/v1.24/lib/decompress_template.h#L337-L413) は入出力に余裕のある区間と末尾を分け、ループ内の残量確認を減らす。 | [複数 CPU・コンパイラでの版間比較](https://github.com/ebiggers/libdeflate/blob/v1.24/NEWS.md#L151-L174)は DEFLATE 展開のみ。 |
 | PNG Up の行復元 [`prefix`・`crop`](../lib/png-patch.js) | [zune-png](https://github.com/etemesi254/zune-image/blob/2f08eca3f221b7531711b75f10f2c9a086dbd5c0/crates/zune-png/src/filters/de_filter.rs#L358-L363) は前行と差分を並行に走査し、各バイトを 256 で折り返して加算する。casty は切り抜き先頭行の必要な区間だけを復元。 | [他の PNG デコーダーとの比較](https://github.com/etemesi254/zune-image/blob/2f08eca3f221b7531711b75f10f2c9a086dbd5c0/crates/zune-png/Benches.md)は同じ壁紙の変種。Up 単体の測定はない。 |
-| フレーム差分と矩形分割 [`compare`・`mergeBands`](../lib/png-patch.js) | [TurboVNC](https://github.com/TurboVNC/turbovnc/blob/e6a31885cc4637e036bdc1a8c2a0db6c9019aaa0/unix/Xvnc/programs/Xserver/hw/vnc/rfbserver.c#L2415-L2458) は更新矩形をブロックに分け、前回の画素と行単位で比較する。PNG Up では同じ差分値が続いても画素は違いうる。 | [静的な背景と全面更新の比較](https://github.com/TurboVNC/turbovnc/blob/e6a31885cc4637e036bdc1a8c2a0db6c9019aaa0/doc/performance.txt#L120-L153)に、比較で CPU と転送量が両方増える例もある。 |
 | 切り抜き PNG の符号化 [`crop`](../lib/png-patch.js) | [FPNGE](https://github.com/veluca93/fpnge/blob/731e17d30e48f6cf0661e481dd5e519a775d5ab1/fpnge.cc#L1768-L1815) は予測後の行をブロックごとに調べ、ゼロの連続と混在する部分で処理を分ける。 | [作者の処理量報告](https://github.com/veluca93/fpnge/blob/731e17d30e48f6cf0661e481dd5e519a775d5ab1/README.md#L1-L7)は x86 の SIMD 版。画像内容とビット深度で幅がある。 |
-| Kitty 画像の分割送信 [`packCommands`・`writeInline`](../lib/kitty.js) | [timg](https://github.com/hzeller/timg/blob/v1.6.3/src/kitty-canvas.cc#L126-L254) は出力領域を先に確保し、Base64 と制御列を書き込む。非同期の符号化と表示順の管理を分けている。 | [作者の再生比較](https://github.com/wezterm/wezterm/issues/537)は端末込み。記録済みの出力を再生して端末側の時間を切り分ける手順もある。 |
 | 部分書き込みと出力待ち [`writeInline`](../lib/kitty.js) | [SonicBoom](https://github.com/pinojs/sonic-boom/blob/593b78cf180067a2badb70db5e4f23de32857f69/index.js#L218-L331) は書き込み済みの範囲を解放し、残りの再送と `drain` 通知を管理する。 | [Node の書き込みストリームとの比較](https://github.com/pinojs/sonic-boom/blob/593b78cf180067a2badb70db5e4f23de32857f69/README.md#L1-L16)はファイル出力。端末の応答待ちは含まない。 |
+
+## Kitty での連続描画
+
+| 処理と casty の入口 | 参考実装と着眼点 | 性能の根拠と範囲 |
+|---|---|---|
+| 単発操作と連続描画の切り替え [`prepareFrame`・`writeInline`](../lib/kitty.js) | [TWeb](https://github.com/keyolk/tweb/blob/126853abf4c1fed470416960ba7cd2872cd71565/electron/patch-budget.cjs#L3-L42) は小さな差分をすぐに送り、大きな差分は直近の累計バイト数も見て送信を制限する。Electron は描画時に変更矩形を取得できる。 | [kitty 直結の比較](../test/README.md#continuous-animation-and-input-latency)で TWeb 0.1.57 の 800×600 の小領域クリックは中央値 17.4 ms。一方、1440×900 の連続更新では上限 60 でも毎秒 42.7 回の変化。送信制限単体の効果は未測定。 |
+| Kitty 画像の分割送信 [`packCommands`・`writeInline`](../lib/kitty.js) | [timg](https://github.com/hzeller/timg/blob/v1.6.3/src/kitty-canvas.cc#L126-L254) は出力領域を先に確保し、Base64 と制御列を書き込む。非同期の符号化と表示順の管理を分けている。 | [作者の再生比較](https://github.com/wezterm/wezterm/issues/537)は端末込み。記録済みの出力を再生して端末側の時間を切り分ける手順もある。 |
+| VNC のタイルを共有メモリに直接出力 [`outputFrame`](../lib/kitty.js) | [desktui](https://github.com/mishushakov/desktui/blob/4c68a7306f0dc7e1e75167fb8909166915013c4c/src/render/mod.rs#L938-L990) は変更タイルごとに共有メモリを作り、RGB をそこに直接書く。casty は Chrome から圧縮済みの PNG を受け取るため、RGB 化には展開が必要。 | [1600×832・91 タイルの送信準備](https://github.com/mishushakov/desktui/blob/4c68a7306f0dc7e1e75167fb8909166915013c4c/README.md#L204-L230)は zlib と Base64 で 14.0 ms、共有メモリへのコピーで 1.6 ms、直接変換で 0.9 ms。単一スレッドの合成処理で、端末描画は含まない。 |
+| 転送量と描画時間の切り分け [`outputFrame`・`frameAcknowledged`](../lib/kitty.js) | [pixtuoid](https://github.com/pixtuoid/pixtuoid/blob/2115ddb607939ed90649075a865bc4a9ae8597d9/crates/pixtuoid/src/graphics/kitty.rs#L75-L124) は同じ RGB タイルを圧縮して制御列に載せる経路と、共有メモリの名前を送る経路を持つ。 | [Ghostty 全画面・16 倍表示の交互比較](https://github.com/pixtuoid/pixtuoid/pull/1423)で端末に書く量は約 275 → 15 KB/枚。`present` は 68.6 → 65.1 ms にとどまった。共有メモリ内の画素はこのバイト数に含まれない。 |
+| 動画の再配置 [`outputFrame`・`recoverPlacement`](../lib/kitty.js) | [Vtium の動画プレーヤー](https://github.com/vtium/bad-apple-vtium/blob/0563ade3362ff354861ef12f37b8f2116027635d/kitty.py#L451-L484) は画像を一度送り、複数の場所に配置する。位置だけ変わるときは画像を送り直さず、[未消費の共有メモリも制限する](https://github.com/vtium/bad-apple-vtium/blob/0563ade3362ff354861ef12f37b8f2116027635d/kitty.py#L116-L140)。 | [480×360 のモノクロ動画](https://github.com/vtium/bad-apple-vtium/blob/0563ade3362ff354861ef12f37b8f2116027635d/README.md#L148-L161)を kmscon の仮想環境で 7680×2160 に 3 面表示。PNG で 27.6 fps、共有メモリで 28.3 fps。kitty では送信上限、kmscon では描画タイマーによる表示回数を測定。 |
+| 複数の差分画像の寿命 [`outputFrame`](../lib/kitty.js) | [CyberCenter](https://github.com/kuzkicom/cybercenter/blob/65522a83fd5fa6614b802bbbfb8e396b7422b91c/src/holo/kitty.rs#L665-L702) は前回と今回の使用枠をビットマスクで追い、更新が必要な枠だけ出力する。casty はベース画像の上に最大 3 枠の差分画像を重ねる。 | [Linux の地球アニメーション](https://github.com/kuzkicom/cybercenter/blob/65522a83fd5fa6614b802bbbfb8e396b7422b91c/docs/validation.md#L79-L86)は平均 1.37 ms/枚、p99 3.07 ms。[出力先は計測用](https://github.com/kuzkicom/cybercenter/blob/65522a83fd5fa6614b802bbbfb8e396b7422b91c/examples/bench.rs#L320-L343)で、端末での表示は含まない。 |
+
+## RDP と VNC などの画面転送
+
+| 処理と casty の入口 | 参考実装と着眼点 | 性能の根拠と範囲 |
+|---|---|---|
+| 受信側が追いつかないときの再開 [`deferFrame`・`sendPendingFrame`](../lib/kitty.js) | [FreeRDP Shadow](https://github.com/FreeRDP/FreeRDP/blob/f7bb5b712d625c4213db35ec2b3d2688cf971ff7/server/shadow/shadow_client.c#L3248-L3290) は未確認数が上限に達したら[変更範囲を保持](https://github.com/FreeRDP/FreeRDP/blob/f7bb5b712d625c4213db35ec2b3d2688cf971ff7/server/shadow/shadow_client.c#L3571-L3592)し、確認後に最新の画面からまとめて送る。 | [1 Mbit/s・AV1 のスクロール試験](https://github.com/FreeRDP/FreeRDP/pull/14093)で上限を 8 枚にすると、最後の 5 秒間の**音声**遅延中央値は 13,270 → 250 ms。共通の送信待ちを反映する。[RTT だけで過剰に減速した例](https://github.com/FreeRDP/FreeRDP/commit/98d805a1047af0df29193602d88703178c4e022e)もある。 |
+| 送信再開を許す条件 [`frameAcknowledged`](../lib/kitty.js) | [xrdp](https://github.com/neutrinolabs/xrdp/blob/v0.10.8/xrdp/xrdp_mm.c#L1549-L1638) は受信済みと送信済みのフレーム ID から次の更新の可否を決める。DA1 にはフレーム ID が付かない。 | [v0.10 の GFX 導入報告](https://github.com/neutrinolabs/xrdp/blob/v0.10.8/NEWS.md#L518-L524)で v0.9 よりフレームレートが上がり使用帯域が減少。Windows 11・Mac のクライアントで顕著。ACK 処理単体の数値はない。 |
+| フレーム差分と矩形分割 [`compare`・`mergeBands`](../lib/png-patch.js) | [TurboVNC](https://github.com/TurboVNC/turbovnc/blob/e6a31885cc4637e036bdc1a8c2a0db6c9019aaa0/unix/Xvnc/programs/Xserver/hw/vnc/rfbserver.c#L2415-L2458) は更新矩形をブロックに分け、前回の画素と行単位で比較する。PNG Up では同じ差分値が続いても画素は違いうる。 | [静的な背景と全面更新の比較](https://github.com/TurboVNC/turbovnc/blob/e6a31885cc4637e036bdc1a8c2a0db6c9019aaa0/doc/performance.txt#L120-L153)に、比較で CPU と転送量が両方増える例もある。 |
+| 回線固有の遅延と滞留の分離 [`frameAcknowledged`](../lib/kitty.js)・[`adapt`](../lib/browser.js) | [voxl](https://github.com/tembo/voxl/blob/6a8870d6894a1ca76a2c8ca1813f8c84c1573fbd/src/hub.rs#L57-L103) は ACK までの時間から有効期限付きの最小値を引いて平滑化し、[最古の未確認フレームの経過時間](https://github.com/tembo/voxl/blob/6a8870d6894a1ca76a2c8ca1813f8c84c1573fbd/src/video.rs#L322-L354)も見る。X11 を H.264 で送る独自方式。 | [2560×1600 の Chromium スクロール](https://github.com/tembo/voxl/blob/6a8870d6894a1ca76a2c8ca1813f8c84c1573fbd/README.md#L37-L53)で LAN と 5 Mbit/s・RTT 60 ms の両方が 60 fps。描画から復号までの中央値は 37 ms と 98 ms。改造版 x264 と専用クライアントで各 3 回中の最良値。 |
+
+## クラウドゲームの入力と表示
+
+casty はすでに入力で連続取得に切り替え、送信待ちの画像を最新の 1 枚に絞る。次に調べるときは、待ち始めから送信再開までの時間、実際に送った画像の待ち時間、クリックから画素が変わるまでの時間を分ける。差し替えが続くと、最後の画像だけを見ていては長い停止を見逃す。
+
+| 処理と casty の入口 | 参考実装と着眼点 | 性能の根拠と範囲 |
+|---|---|---|
+| キー・クリック直後の画面取得 [`noteMotion`](../lib/browser.js) | [Moonlight Web](https://github.com/linckosz/moonlight-web/blob/bc508449abdbcc1ae1a7d3fbf3339443d7328939/backend/native-host/src/core/InputAdmit.h#L32-L68) は押し始めとキーリピートを区別し、[回線とエンコーダーに余裕があれば](https://github.com/linckosz/moonlight-web/blob/bc508449abdbcc1ae1a7d3fbf3339443d7328939/backend/native-host/src/core/InputAdmit.h#L280-L321) 次の送信予定より前に画像を追加する。 | [Windows・240 Hz 仮想画面から 60 fps で配信](https://github.com/linckosz/moonlight-web/blob/bc508449abdbcc1ae1a7d3fbf3339443d7328939/README.md#L75-L79)した試験でクリックの反映が中央値で 5.8 ms 短縮。20 ms 以内の割合は 18% → 72%。1 回の押下で約 3 枚の追加送信。 |
+| 描画中のマウス入力 [`flushMotion`](../lib/input.js)・[`writeInline`](../lib/kitty.js) | [Nightjar](https://github.com/RamazanKara/nightjar/blob/74defd688b65c1aedea09ba905a287497dad1f87/protocol/desktop-media/src/stream/direct_motion.rs#L803-L847) は描画待ちの間にも相対移動を送り、クリックをまたぐときは順序を守る。casty の端末入力は絶対座標。 | [Wi-Fi 6E・1 kHz の疑似入力](https://github.com/RamazanKara/nightjar/blob/74defd688b65c1aedea09ba905a287497dad1f87/docs/mouse-pace.md#L176-L193)でホスト側ポインターの更新間隔 p90 は 13.6 → 2.1–3.3 ms。無線設定と送信間隔も変更。画面への反映時間は含まない。 |
+| 送信する画像を選ぶ時点 [`sendPendingFrame`](../lib/kitty.js) | [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt/blob/292c58a594c5f34047c8dc3238b79607f07cde96/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp#L187-L214) は描画可能になるまで待ってからフレームを選ぶ。[古い画像を捨てる前に、先頭の画像をキューに入れた時刻](https://github.com/moonlight-stream/moonlight-qt/blob/292c58a594c5f34047c8dc3238b79607f07cde96/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp#L409-L463)も記録し、最新画像の待ち時間だけでは見えない滞留を測る。 | [MoltenVK での変更](https://github.com/moonlight-stream/moonlight-qt/commit/6e231778a2adcacbe2328142e4aa09b682fa45bc)で垂直同期時の遅延が画面更新 1 回分短縮。[M4 Mac mini でバッファを 2 枚にすると fps が半減する例](https://github.com/moonlight-stream/moonlight-qt/commit/d997a0d0c878afa9eeaf7c81b5e315f02e52749e)もある。 |
+| 取得タイミングと重複判定 [`onScreencastFrame`](../lib/browser.js) | [Sunshine](https://github.com/SunshineStream/Sunshine/blob/2db60ea3f8a623baefd736030465a5f445242db3/src/platform/linux/kms_vblank.h#L276-L337) は Linux KMS の更新周期に合わせ、区間内で画面が変わった最初の機会に取得する。変更がなければ区間末尾で前の画像を繰り返す。CDP には同じ同期信号がない。 | [AMD RDNA3・1080p・119.88 Hz](https://github.com/SunshineStream/Sunshine/pull/6237)で、取得時刻から垂直帰線の時刻を引いた平均は +3.2 → −0.23 ms。負値はドライバーの時刻基準による。入力遅延の測定はない。 |
+| 出力待ちの画像と処理中の領域 [`deferFrame`・`sendPendingFrame`](../lib/kitty.js) | [GamingAnywhere](https://github.com/chunying/gaminganywhere/blob/616db19c0b8101bddd7418a4723170cf83fd9710/ga/core/dpipe.cpp#L147-L201) は空きバッファが尽きたら出力待ちの最古の画像を外し、その領域を再利用する。処理中のバッファには触れない。 | [開発者の比較](https://gaminganywhere.org/perf.html)でゲーム別の平均サーバー処理時間は最大 34 ms。[論文の図 8・9](https://gaminganywhere.org/pub/2014tomccap.pdf#page=14)は送受信側の処理を分けている。旧版全体の測定。 |
+| 静止後の PNG タイル再利用 [`outputFrame`](../lib/kitty.js) | [Selkies](https://github.com/selkies-project/selkies/blob/2497a1a19f942e3e357390ddc7ace81c5c19d17d/web/selkies-web-core/lib/still-overlay.ts#L107-L163) は同じ更新内で連続する小さな PNG の寸法と全バイトを比較し、一致したら復号結果を複数の配置で共有する。既定では無効。 | [4K 画像の再生試験](https://github.com/selkies-project/selkies/pull/824)で 2,160 回の描画に対する復号要求が 2,160 → 1,184 件に減り、32 回とも画素が一致。実配信の 4 MiB 設定では入力から合成処理への提出までの p95 は 228.0 → 229.2 ms。 |
 
 ## 調査を引き継ぐとき
 

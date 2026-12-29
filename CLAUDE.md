@@ -12,6 +12,14 @@ Remote desktop-like architecture: Chrome renders everything, casty bridges scree
 
 ## JavaScript performance
 
+Pursue performance in vanilla JavaScript on stock Node.js. Use Node's
+built-in native operations through public APIs such as `Buffer`, `node:zlib`
+and `node:worker_threads`. Study other runtimes and native projects for algorithms,
+data layout, scheduling and measurement techniques. Do not add native
+addons, FFI, WebAssembly, external helpers or custom Node builds for speed.
+The existing optional Darwin Koffi bindings are confined to macOS POSIX
+shared memory.
+
 For implementation ideas, see [OSS references by operation](docs/oss-references.md)
 (Japanese). Upstream benchmarks help choose what to investigate. Measure
 the effect on casty separately.
