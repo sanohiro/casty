@@ -232,6 +232,22 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   cli.stdin.write('\r');
   await until(() => !read('bookmarks').Renamed, 'removed bookmark');
 
+  // A conflict must disable the cached Example row even while filtered out.
+  await until(() => js("document.querySelector('#status').textContent === 'Bookmark deleted.'"), 'delete reply');
+  await fill('#filter', '');
+  assert.deepEqual(await labels(), ['Example']);
+  await fill('#filter', 'absent');
+  assert.deepEqual(await labels(), []);
+  await click('#add');
+  await fill('[name=name]', 'Concurrent');
+  await fill('[name=url]', base + '/concurrent');
+  writeFileSync(file('bookmarks'), JSON.stringify({ Example: base }, null, 2) + '\n\n');
+  await click('#bookmark-form button.primary');
+  await until(() => js("!!document.querySelector('#status button')"), 'bookmark conflict');
+  await fill('#filter', '');
+  assert.deepEqual(await labels(), ['Example']);
+  assert.equal(await js("document.querySelectorAll('.row-actions button:enabled').length"), 0);
+
   await click('nav a[href=settings]');
   await page('Settings');
   await until(() => js("document.querySelector('[name=homeUrl]').value !== ''"), 'settings loaded');
