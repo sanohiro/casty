@@ -12,6 +12,10 @@ Remote desktop-like architecture: Chrome renders everything, casty bridges scree
 
 ## JavaScript performance
 
+For implementation ideas, see [OSS references by operation](docs/oss-references.md)
+(Japanese). Upstream benchmarks help choose what to investigate. Measure
+the effect on casty separately.
+
 Keep rendering thresholds unchanged unless a reproducible performance problem
 justifies revisiting them. Explore new ideas on research branches. Before
 changing a threshold in production, demonstrate the improvement on ARM64
