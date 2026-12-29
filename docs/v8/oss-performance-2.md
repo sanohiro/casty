@@ -93,3 +93,28 @@ Single-star results varied. Node 22 took 4.05 → 4.30 ms in the first
 12 pairs and 3.73 → 3.76 ms in another 24. A separate trial to skip
 normalization of ASCII completion candidates slowed Japanese completion
 on all three versions. Leave completion unchanged.
+
+## Camera encoder latency
+
+The MJPEG parser already concatenates at most once per frame and took
+about 19 µs/frame in a synthetic stream. FFmpeg can retain a complete
+frame while waiting for more input. See [frame thread initialization](https://github.com/FFmpeg/FFmpeg/blob/n7.1/libavcodec/frame_thread_encoder.c#L122-L160)
+and [frame delivery](https://github.com/FFmpeg/FFmpeg/blob/n7.1/libavcodec/frame_thread_encoder.c#L317-L335).
+Select one MJPEG encoder thread on the output side of `-i`. Keep camera
+input, resolution, quality, rate conversion and audio unchanged.
+
+Run `node scripts/v8/media.mjs 4` with FFmpeg 7.1.6, lavfi and Node 24.
+Alternate automatic and single-thread encoding in fresh processes over
+24 synthetic 640×480 frames per run. Compare received JPEG sequences
+by digest. All pairs matched. Times are ms from process start to frame
+receipt and FFmpeg CPU ms for the whole run on 32 logical CPUs.
+
+| Input → output fps | First frame | Frame 12 | CPU | JPEG bytes |
+|---|---:|---:|---:|---:|
+| 15 → 15 | 131.4 → 68.8 | 864.4 → 799.7 | 98.5 → 50.5 | 494,283 |
+| 30 YUYV422 → 15 | 105.1 → 75.3 | 771.5 → 706.4 | 237 → 152.5 | 587,419 |
+
+Pinning FFmpeg to one CPU showed little difference. Removing input
+pacing on the 15 fps pattern slowed 200-frame batch encoding from 93 to
+158 ms while CPU fell from 547 to 282 ms. Casty uses paced capture.
+Physical cameras, macOS and ARM64 FFmpeg remain unmeasured.
