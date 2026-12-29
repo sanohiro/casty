@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 const [root = '.', mode = 'hover', reads = '10500'] = process.argv.slice(2);
 const n = Number(reads);
-assert.ok(Number.isSafeInteger(n) && n > 0 && ['hover', 'single', 'wheel', 'kitty'].includes(mode));
+assert.ok(Number.isSafeInteger(n) && n > 0 && ['hover', 'single', 'moving', 'flip', 'wheel', 'jitter', 'cross', 'kitty'].includes(mode));
 const stdin = Object.assign(new EventEmitter(), { setRawMode() {}, setEncoding() {}, resume() {} });
 Object.defineProperty(process, 'stdin', { value: stdin, configurable: true });
 let bytes = 0, events = 0, delta = 0, keys = 0;
@@ -19,7 +19,7 @@ const home = mkdtempSync(join(tmpdir(), 'casty-input-queue-'));
 process.env.HOME = home;
 process.on('exit', () => rmSync(home, { recursive: true, force: true }));
 delete process.env.TMUX;
-process.env.TERM_PROGRAM = 'kitty';
+process.env.TERM_PROGRAM = mode === 'jitter' || mode === 'cross' ? 'ghostty' : 'kitty';
 process.env.CASTY_TRACE_MOUSE = '0';
 const { startInputHandling } = await import(resolve(root, 'lib/input.js'));
 const { loadKeyBindings } = await import(resolve(root, 'lib/keys.js'));
@@ -41,6 +41,14 @@ bar.setFrame({ id: 'main', url: 'about:blank' });
 const burst = mode === 'single' ? 1 : mode === 'kitty' ? 4 : 16;
 const packets = Array.from({ length: 250 }, (_, i) => Array.from({ length: burst }, (_, j) => {
   const k = i * burst + j, code = 97 + k % 24;
+  if (mode === 'jitter' || mode === 'cross') {
+    const step = k % 5;
+    const x = 13 + step * (mode === 'cross' ? 10 : 1);
+    const y = 24 + step * (mode === 'cross' ? 20 : 1);
+    return '\x1b[<65;' + x + ';' + y + 'M';
+  }
+  if (mode === 'moving') return '\x1b[<65;' + (13 + k % 5) + ';24M';
+  if (mode === 'flip') return '\x1b[<' + (64 + k % 2) + ';13;24M';
   if (mode === 'wheel') return '\x1b[<65;13;24M';
   if (mode === 'kitty') return '\x1b[' + code + ';1:1;' + code + 'u\x1b[' + code + ';1:3u';
   return '\x1b[<35;' + (k % 90 + 2) + ';' + (k % 29 + 2) + 'M';

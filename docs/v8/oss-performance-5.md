@@ -92,3 +92,64 @@ reduce Node CPU. Pausing after capture starts cannot eliminate that
 capture. Verify the deadline, retry and visibility cases with
 `node --test test/capture.test.js`. All 36 tests passed on all three
 x64 Node versions. The three focused tests also passed under QEMU ARM64.
+
+## Repeated wheel coordinates
+
+[Moonlight updates a queued position](https://github.com/moonlight-stream/moonlight-common-c/blob/44e770af3c04c440bca21856785bde3e936bf163/src/InputStream.c#L683-L715)
+and [ends the batch before a button event](https://github.com/moonlight-stream/moonlight-common-c/blob/44e770af3c04c440bca21856785bde3e936bf163/src/InputStream.c#L799-L807).
+Casty already observes the button boundary. At `fe1be0a` on Node 24,
+1,696 of 10,237 profile samples landed on three lines comparing wheel
+modifiers and positions. Compare the raw SGR fields first and only
+convert differing coordinates to cell numbers. This keeps leading zeros
+and different pixels in the same cell equivalent. Test the previous key
+type before doing numeric conversion for the key release exception.
+
+Six process pairs per Node version, alternating order on CPUs 20, 22
+and 24 respectively. Each fixed-position run fed 136,000 reports
+(1,632,000 bytes) in bursts to the simulated input queue. The existing
+bounds reduced that to 533 CDP events, 159,900 px, no terminal output.
+Use Mac Option bindings. Medians in ns per input report.
+
+| Node | Fixed wall | Fixed CPU | Alternating direction CPU | Five columns CPU |
+|---|---:|---:|---:|---:|
+| 22 | 537 → 493 | 543 → 500 | 574 → 538 | 682 → 651 |
+| 24 | 657 → 538 | 663 → 545 | 665 → 584 | 801 → 642 |
+| 26 | 706 → 554 | 713 → 560 | 755 → 621 | 877 → 730 |
+
+Wall time fell in 18/18 pairs each for fixed and reversing wheels and
+16/18 for moving columns. Node 24 fixed throughput rose from 1.52 to
+1.86 million reports/s. At 300 reports/s the largest median saving
+would amount to less than 0.005% of a core. Hover and Kitty keyboard
+controls varied in both directions. In Ghostty pixel mode, moving both
+coordinates inside one cell on Node 24 cost 1,002 → 1,025 ns CPU,
+and crossing cells on Node 22 cost 954 → 1,014 ns. Both won 3/6 pairs.
+
+For a Chrome control on Node 24, use an 800 × 600 page at DPR 1 with
+noise in the lower third and a rectangle that turns green on click.
+Feed 16 downward ticks at (10,5), moves to (44,5) and (10,5), then
+press and release there, all in one read. Run ABBA in blocks of six.
+All 24 runs delivered a 300 px wheel event, the final move, down, up
+and click in order. All final PNGs matched independent screenshots.
+Time to green at `onFrame` was 48.8 → 50.1 ms. Adopt for the CPU
+saving in repeated reports. No display latency gain was established.
+
+TurboFan inlined both calls to `sameMouseCell` into `queueInput` on all
+three Node versions on x64 and QEMU ARM64. The last Node 24 code sizes
+were 15,728 → 14,536 and 13,792 → 12,816 bytes respectively. On x64
+the wheel-only code contained seven → three ToNumber calls. The 106
+input tests passed on all three x64 versions.
+
+```sh
+# Start with the archive above and repeat timing and code inspection with root=.
+base="$root"
+node --cpu-prof --cpu-prof-interval=60 scripts/v8/input-queue.mjs "$base" wheel 62000 mac
+for mode in wheel flip moving jitter cross hover single kitty; do
+  reads=8500
+  if [ "$mode" = kitty ]; then reads=3500; fi
+  node scripts/v8/input-queue.mjs "$root" "$mode" "$reads" mac
+done
+node --trace-opt --trace-turbo-inlining --no-concurrent-recompilation \
+  --print-opt-code --print-opt-code-filter=queueInput \
+  scripts/v8/input-queue.mjs "$root" wheel 4200 mac
+node --test --test-concurrency=1 test/input.test.js test/input-transitions.test.js
+```

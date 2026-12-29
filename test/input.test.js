@@ -711,6 +711,13 @@ for (const terminal of ['ghostty', 'kitty']) {
       assert.equal(events.filter(e => e.type === 'mouseWheel').length, 2);
       assert.equal(events.at(-1).type, 'mouseReleased');
 
+      // Merge equal numeric coordinates and pixels in one cell, stopping at the next cell.
+      const begin = events.length;
+      input('\\x1b[<065;029;029M\\x1b[<65;29;29M' + down + '\\x1b[<65;31;30M');
+      await turn();
+      assert.deepEqual(events.slice(begin).filter(e => e.type === 'mouseWheel').map(e => e.deltaY),
+        process.env.TERM_PROGRAM === 'ghostty' ? [300, 100] : [200, 100, 100]);
+
       // A quit key batched with a trackpad burst bypasses the blocked CDP command.
       blockedType = 'mouseWheel';
       input(down);
