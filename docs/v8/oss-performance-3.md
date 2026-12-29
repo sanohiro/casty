@@ -611,3 +611,25 @@ still showed the reduction. With `1000 --verify save` and
 `20 --verify save`, all four states matched including full-repaint
 PNGs. Separate Chrome checks covered duplicate names and URLs, malformed
 siblings, a filtered editor, middle deletion and a changed file.
+
+## Bookmark name validation
+
+At `7066436`, validation read and trimmed the same name in every
+iteration of the duplicate scan. The callback accounted for 15 of 361
+samples in a Chrome profile of 400 inputs with 2,000 legacy keys.
+[Blink's input getter](https://github.com/chromium/chromium/blob/137.0.7151.68/third_party/blink/renderer/core/html/forms/html_input_element.cc#L1197-L1210)
+returns the stored text for a text field. Take the trimmed values once
+per synchronous validation. Still check the original name for controls.
+
+Use the fixture from bookmark-list.mjs as a legacy dictionary. Click
+Add, fill the URL with https://example.net/ and cycle Unique, Page 0,
+the last name padded with spaces, empty, not present, Bookmark,
+日本語 and Example. Dispatch a bubbling input on the name, check the
+save button and force layout. Yield every 16 inputs. Median of seven
+alternating process means on CPUs 25,27,29,31, 512 inputs with the
+first 64 excluded. At 2,000 keys the event took 99 → 52 µs, or 185 →
+136 µs including layout. An array of 2,000 rows took 33 → 34 µs for
+the event, and a 20-key dictionary 26 → 30 µs. Five separate pairs
+using 1,000 keys and 2,048 leading spaces took 1.085 → 0.044 ms per
+event. Button states matched throughout. The savings are small for
+ordinary names and do not predict terminal response time.

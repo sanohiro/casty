@@ -190,6 +190,10 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(await disabled('#bookmark-form .primary'), true);
   assert.equal(await js("document.querySelector('dialog')"), null);
   await fill('[name=url]', base + '/saved');
+  await fill('[name=name]', '  Example ');
+  assert.equal(await disabled('#bookmark-form .primary'), true);
+  assert.match(await js("document.querySelector('#name-error').textContent"), /already exists/);
+  await fill('[name=name]', '  日本語  ');
   assert.equal(await disabled('#bookmark-form .primary'), false);
   await click('#bookmark-form button.primary');
   await until(() => js("document.querySelector('#bookmark-form').hidden"), 'saved bookmark');
