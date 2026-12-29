@@ -397,7 +397,9 @@ A cache reset cancels outstanding comparisons.
 Accept opaque RGB8 with uniform None or Up filters and at most 32 MiB
 inflated. Sample the left, center and right of four
 bands of up to eight rows. Only use sampling to reject broad changes.
-Compare the remaining candidates exactly with native Buffer comparisons
+When neither axis splits into whole cells, a single exact comparison
+decides between removing overlays and replacing the full image.
+Compare other candidates exactly with native Buffer comparisons
 in 16-row strips, then individual rows. For Up, accumulate differences
 modulo 256 so a persistent change survives matching filtered rows. For
 spans over 1024 bytes skip identical 512-byte blocks before adding. Split

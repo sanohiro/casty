@@ -262,3 +262,84 @@ acknowledging every write. With `--no-concurrent-recompilation --trace-opt
 reached TurboFan on x64 and emulated ARM64 for Node 22, 24 and 26.
 Instruction bytes grew on 24 from 11,252 → 12,488 and 11,232 → 12,052
 respectively. The 26 baseline also recompiled at Maglev after TurboFan.
+
+## Comparing a PNG that cannot be split
+
+[WebRTC's Windows capture loop](https://github.com/webrtc-mirror/webrtc/blob/3710345e71ad3a7c1f4ed4efef152fd4fc24869a/modules/desktop_capture/win/wgc_capture_session.cc#L681-L708)
+can stop at the first mismatch when its only choice is between no damage and
+a complete screen. In casty an axis that does not divide into cells already
+expands to its full length. When **both** axes are indivisible, any changed
+pixel would force a full replacement. After the existing broad-change
+test, compare the complete inflated buffers once. Equal geometry and
+uniform matching filters make byte equality exact. Equality must still
+produce an empty patch set, which can clear overlays. A single divisible
+axis can still support strips.
+
+Start with `d456290`, Chrome Headless Shell 159.0.8154.59, 122 × 36 page
+cells of 14 × 27 px, DPR 1.75 and a 976 × 555 CSS canvas. Use
+`setViewport` with `renderScale: 0.75` and record uncapped PNGs from
+`Page.startScreencast`. They were 1281 × 728, leaving 61 and 8 pixels
+after division. Draw 120 numbered labels at the top on white. Restore
+the seed before each of eight variants. Vary the color and add 0–7 to
+the final x of a 3 px stroke from (60,200) to (480,620) or (1200,200)
+to (780,620), the center x of a filled circle at (725,435), radius 187,
+or change a short label at (211,152). The canvas clips the shapes.
+
+Replay the same frames into separate Node processes on x64 CPU 18. Each
+uses the real Worker, transfers the reusable decoded buffer, and charges
+the original Base64 length. Warm 16 frames per scene and alternate AB/BA
+for ten pairs of 16 inline replies. Median batch wall time in ms per frame
+follows. Process CPU includes the sender and Worker. The last column gives
+median paired CPU changes on Node 22 / 24 / 26.
+
+| Input | 22.24.0 | 24.18.0 | 26.15.1 | CPU change |
+|---|---:|---:|---:|---:|
+| Rightward stroke | 3.20 → 1.50 | 2.67 → 1.37 | 1.91 → 1.17 | −53 / −48 / −39% |
+| Leftward stroke | 2.31 → 1.41 | 2.07 → 1.33 | 1.49 → 1.22 | −36 / −34 / −20% |
+| Circle | 2.08 → 1.37 | 1.91 → 1.39 | 1.49 → 1.25 | −31 / −27 / −21% |
+| Label | 1.29 → 1.18 | 1.44 → 1.20 | 1.16 → 1.11 | −11 / −13 / −6% |
+
+CPU fell in 113 of the 120 pairs. All four cases still returned full
+replacements, with identical output lengths. This forces every comparison.
+Normal backoff limits the opportunities. These times exclude Chrome,
+terminal I/O and display. In 624 inline and local checks on Node 24,
+including 1708 × 971 and 1707 × 972 screenshots divisible on only one
+axis, the decisions, coordinates, crop bytes and returned input matched.
+The native button control cost 12% more CPU on Node 24 in the first ten
+pairs. In 24 more pairs of 12 frames, the button, label and identical
+frame cost 1.2%, 0.2% and 1.5% more. Repeating the baseline against
+itself gave +1.9%, −3.5% and +0.2%.
+
+In separate 100 µs Node 24 Worker profiles of seven reduced scenes, 877
+of 8,844 samples landed in `compare` and 997 in its `compareOffset` calls.
+The candidate had 195 of 6,297 in the complete buffer comparison.
+Inflation still took 4,519 samples. For generated code, replay eight frames
+each of two diagonals, the zoomed circle and two native diagonals with
+`--no-concurrent-recompilation --trace-opt --print-opt-code --print-opt-code-filter=compare`.
+Select the function starting with `(base, frame, cols, rows` to distinguish
+Buffer's method. TurboFan compiled both versions on x64 and emulated
+ARM64 on all three Node versions. The last Node 24 listings went from
+18,104 to 15,868 instruction bytes on x64 and 16,072 to 14,616 on ARM64.
+The profiles and code size do not explain the timing by themselves.
+
+### PNG trials kept out
+
+* [ws](https://github.com/websockets/ws/blob/5fe9ed08b41905c38f1e91cad61e26db927bf3df/lib/permessage-deflate.js#L438-L490)
+  resets a live raw compressor between independent messages. Test a zlib
+  wrapper for PNG with `createDeflate({ level: 1, flush: Z_FINISH })`,
+  collect chunks, then reset after each write callback. Alternate that
+  serialized stream with `deflateSync` using the same 64 raw crops across
+  six Chrome scenes, three warmups and nine timed batches per group.
+  All compressed bytes matched. Stream wall time was higher in 17 of 18
+  scene/version combinations. Three cursor-sized changes took 19.6 → 31.6
+  µs per crop on Node 24, including asynchronous completion.
+* [zlib-ng's quick path](https://github.com/zlib-ng/zlib-ng/blob/68c83bf42055a4313c16ae1073dd50cd72bbfb69/deflate_quick.c#L88-L111)
+  combines a short search with fixed coding. Node's fixed strategy alone
+  is different. Rotate Node 24 level-1 settings over 224 crops from 20
+  scenes, two warmups and seven timed batches. Sums of group medians
+  were 96.90 ms by default and 96.00 ms fixed, with IDAT bytes rising
+  from 4,912,693 to 5,317,394. RLE took 76.86 ms but used 7,808,894 bytes.
+  Smaller output chunks for tiny inputs, direct reads of full-width
+  strips with first-row restoration, and aliasing the inflate buffer as
+  [a plain Uint8Array](https://github.com/portablejs/portable/blob/d6b1c58bf70903943f635e89c86706629424ed64/packages/png/src/decode.ts#L347-L354)
+  had no consistent benefit in the Worker.

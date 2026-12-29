@@ -2002,6 +2002,30 @@ test('same-size tmux reattaches repaint with the new client’s image layers', a
   }
 });
 
+test('a grid fractional on both axes still distinguishes identical PNGs from full replacements', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const compare = async (data, cols, rows) => {
+      worker.postMessage({ data, cols, rows });
+      return (await once(worker, 'message'))[0];
+    };
+    for (const filter of [0, 2]) {
+      const frame = bit => noisePng(42, 201, 99, pixels => {
+        for (let y = 0; y < 99; y++) pixels[y * (201 * 3 + 1)] = filter;
+        pixels[pixels.length - 1] ^= bit;
+      });
+      const seed = frame(0), edited = frame(1);
+      worker.postMessage({ seed });
+      assert.deepEqual(await compare(seed, 20, 10), []);
+      assert.equal(await compare(edited, 20, 10), undefined);
+      assert.deepEqual(await compare(edited, 20, 10), []);
+      // A single fractional axis still permits a strip on the other axis.
+      assert.equal((await compare(seed, 67, 10))[0].cols, 1);
+      assert.equal((await compare(seed, 20, 9))[0].rows, 1);
+    }
+  } finally { worker.postMessage({ close: true }); }
+});
+
 test('a slow local full reply permits wider strips only on fractional grids', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   try {
