@@ -328,3 +328,46 @@ cell, or bisected each equal prefix and suffix down to 64 bytes before
 finishing the byte scan. The bisection improved some diagonal runs
 but took 2.91 ms on the block boundary case. Keep the exact byte
 scan until an approach also helps narrow and scattered changes.
+
+## Truncated Unicode tab labels
+
+[go-runewidth](https://github.com/mattn/go-runewidth/blob/v0.0.16/runewidth.go#L193-L216)
+accounts for the suffix width and keeps a running width while finding
+the cut. In a Node 24 profile of the three four-tab overflow cases
+(three repetitions, 150 µs intervals), two padEndByWidth stacks accounted
+for 1,157 and 1,100 of 5,742 samples. Save the width at the cut. The
+one-cell ellipsis can use that width when trimming did not change the
+prefix and the break is preserved. Keep the existing ASCII shortcut.
+An earlier version removing it slowed the 30-tab Japanese case from
+61 to 77 µs on Node 24.
+
+[UAX #29, GB5 and GB9b](https://www.unicode.org/reports/tr29/tr29-47.html#GB9b)
+explain why the original break matters. In `a\u0600\u2028bc` at two
+cells, the U+0600 before a line separator joins its replacement
+ellipsis. Remeasure before adding the trailing space. Include unassigned
+and formatting characters in the conservative fallback. On each Node
+version, 106,496 combinations of mixed text and widths matched the
+original, including control characters and isolated surrogates.
+
+Use `05c90e1` for the baseline. In six pairs pinned to CPU 11, measure
+the complete tab row excluding terminal I/O. Alternate titles each
+time. On four tabs in 80 columns, medians in µs follow.
+
+```sh
+filter='^tabs/(news|technologist|spaces|long|emoji|japanese|one-change|common)'
+CASTY_BENCH_REPEAT=2 taskset -c 11 node scripts/v8/compare-ui.mjs "$base" . 6 "$filter"
+```
+
+| Node | Japanese headline | ZWJ emoji | Trailing space at cut | Exact fit or shorter |
+|---|---:|---:|---:|---:|
+| 22 | 55.13 → 31.11 | 72.59 → 32.01 | 64.88 → 68.70 | 26.97 → 26.70 |
+| 24 | 53.63 → 35.36 | 58.72 → 29.59 | 52.98 → 53.03 | 25.04 → 25.14 |
+| 26 | 30.86 → 20.29 | 41.83 → 23.72 | 30.14 → 29.11 | 14.55 → 16.47 |
+
+The headline improved in 16/18 pairs. On 24, CPU was 53.65 → 35.37 µs,
+throughput 18,600 → 28,300 rows/s, 423 bytes each. Results for 30 tabs
+were mixed. The emoji case on 22 rose from 60.45 to 73.41 µs, while
+24 and 26 were faster. Trace `^tabs/(news|technologist|long)` with
+`--no-concurrent-recompilation --trace-opt --print-opt-code --print-opt-code-filter=padEndByWidth`.
+Both revisions reached TurboFan on all six targets. On 24 the generated
+code grew from 5,256 to 5,560 B on x64 and 4,968 to 5,256 B on ARM64.

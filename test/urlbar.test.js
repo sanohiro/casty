@@ -434,6 +434,10 @@ test('tab ellipses preserve exact fits and the last complete grapheme', () => {
       assert.equal(padEndByWidth(text, width, true), padEndByWidth(label, width));
     }
   }
+  assert.equal(padEndByWidth('今日のニュース', 6, true), '今日… ');
+  assert.equal(padEndByWidth('今日  明日', 7, true), '今日…  ');
+  // U+0600 joins the ellipsis after the original line separator is removed.
+  assert.equal(padEndByWidth('a\u0600\u2028bc', 2, true), 'a\u0600… ');
   assert.equal(textWidth('abc1️⃣xyz'), 8);
   assert.equal(textWidth('abc\u0301xyz'), 6);
   assert.equal(textWidth('abc\u0600xyz'), 5);

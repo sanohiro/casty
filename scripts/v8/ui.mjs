@@ -81,6 +81,8 @@ for (const [kind, title, n] of [
 }
 for (const [kind, title, count, n] of [
   ['short', 'Doc', 1, 20000], ['common', 'Daily news', 4, 5200],
+  ['news', '新着記事と今日のニュース', 4, 1400], ['technologist', '👩‍💻'.repeat(10), 4, 1400],
+  ['spaces', '新聞 新聞 新聞 新聞 新聞', 4, 1400],
   ['japanese', '天気予報', 4, 1600], ['long', '日本語'.repeat(60), 30, 256],
   ['emoji', '👩‍💻'.repeat(24), 30, 448], ['switch', '動画ニュース', 30, 900],
   ['one-change', '日'.repeat(128), 30, 320], ['resize', 'お知らせ', 30, 640],
