@@ -359,3 +359,58 @@ message to acknowledgment submission for the alternating boxes fell
 GC was inconsistent (+9.8% in this scene). Comparing incoming ws chunks
 against a saved frame instead retained a string and cost 23% more on
 Node 22 late differences. Leave the ws receiver unchanged.
+
+## Saving bookmark edits
+
+[The earlier bookmark trial](oss-performance-2.md#bookmark-page-and-quick-add)
+stopped at preparing a request. A Node 24 profile of real file saves
+at 100 µs had 20,477 samples. Of 2,292 in editBookmarks, 954 were on
+Object.entries and 1,279 on Object.fromEntries. The two main readFile
+stacks had 1,565 and 1,636 samples on JSON.parse.
+
+Only a legacy rename needs a new map to preserve key order. Update the
+parsed map directly for other edits. [Lodash](https://github.com/lodash/lodash/blob/4.17.21/lodash.js#L2416-L2426)
+defines an own data property for `__proto__`. The rename path uses a
+null-prototype object. [esbuild](https://github.com/evanw/esbuild/blob/v0.25.12/internal/cache/cache_ast.go#L89-L107)
+checks the input before reusing parsed JSON. Here the reuse lasts only
+through the same save. Retain all pre-publication checks, then reopen
+and hash the published file. Reuse the parsed bookmarks only on an exact
+text match. Another writer's replacement still goes through JSON.parse.
+Each reply gets fresh rows. Settings and host message ordering are unchanged.
+
+Run `node scripts/v8/bookmark-saves.mjs "$base"` and repeat with `.`.
+Use a fresh HOME per process and write two-space indented JSON plus LF.
+Generate `Page i` and `https://example.org/i` for i starting at zero.
+Use either an array of name and url objects or a legacy name-to-URL map.
+Call savePage with each preceding version. Alternate the middle URL with
+`https://example.org/other`, rename that entry to `Renamed` and back,
+or add `new` at `https://example.org/new` and delete it. Warm up eight
+saves per case. Time 30 saves for the array, 28 for 2,000 keys and eight
+for 12,000 keys. Check the resulting file and SHA-256 revision. These are
+medians of five alternating process pairs on CPU 4, in ms per save.
+They include synchronous filesystem calls and building the page reply.
+Socket and browser costs are excluded.
+
+| Node | 2,000 keys, URL | 12,000 keys, rename | 12,000 keys, add/delete | 2,000 array rows, add/delete |
+|---|---:|---:|---:|---:|
+| 22 | 4.52 → 2.81 | 33.09 → 23.03 | 42.86 → 19.45 | 4.14 → 4.04 |
+| 24 | 4.77 → 2.28 | 29.50 → 21.63 | 32.58 → 16.19 | 3.90 → 3.08 |
+| 26 | 5.01 → 2.40 | 25.48 → 15.07 | 23.59 → 12.22 | 3.75 → 2.37 |
+
+The URL edit and large add/delete each improved in all 15 pairs.
+For the Node 24 URL edit, CPU was 4.77 → 2.28 ms and p95 6.74 → 3.48 ms,
+about 210 → 438 saves/s. The final file was 83,783 B and the serialized
+reply 138,779 B. Small cases varied. Editing one URL in 12 keys took
+0.49 → 0.50 ms on 22. Reading 2,000 legacy keys without a save took
+0.70 → 0.89 ms on 22 and improved on 24 and 26. A separate 1,926-case
+comparison per version matched replies, errors and files including
+special keys, numeric order, malformed siblings and changed return values.
+Five more checks covered edits before and after publication, removal,
+invalid replacement JSON and a symlink.
+
+Trace the 2,000-key rename case separately with `--trace-opt
+--no-concurrent-recompilation --print-opt-code --print-opt-code-filter=editBookmarks`.
+On 24 and 26 add `--print-maglev-code --maglev-print-filter=editBookmarks`.
+The baseline did not report an optimizing compilation for editBookmarks.
+The new loop reached TurboFan on 22 (6,548 / 6,352 instruction bytes on
+x64 / ARM64) and Maglev on 24 (5,284 / 5,260) and 26 (5,024 / 5,132).
