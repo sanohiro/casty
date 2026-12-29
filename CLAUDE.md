@@ -427,8 +427,11 @@ file/shm writer and encode only inline patches as base64.
 For comparison candidates up to 2 MiB of compressed PNG, decode base64
 into a dedicated buffer on the input thread and transfer ownership to the
 worker. Return it with the result for reuse, including on decode errors.
-Keep the original string for full output. Seeds and larger inputs use
-worker-side base64 decoding. PNG inflation always runs in the worker.
+For larger local candidates, use the same transfer only if the existing
+file/shm output buffer has room. A superseding write can replace that
+buffer while the worker owns it. Keep the replacement on a late reply.
+Keep the original string for full output. Seeds and other large inputs
+use worker-side base64 decoding. PNG inflation stays in the worker.
 
 Reset on top-level navigation or document.open(), tab switch and resize.
 Bypass comparison for a frame whose CDP root scroll offsets, top offset,

@@ -153,3 +153,79 @@ node --trace-opt --trace-turbo-inlining --no-concurrent-recompilation \
   scripts/v8/input-queue.mjs "$root" wheel 4200 mac
 node --test --test-concurrency=1 test/input.test.js test/input-transitions.test.js
 ```
+
+## Reuse large local output buffers for PNG comparisons
+
+[Parsec describes keeping the raw frame on the GPU](https://parsec.app/blog/description-of-parsec-technology-b2738dcc3842).
+The relevant question here is how many times the compressed image crosses
+a thread boundary or changes representation. Compare the ownership
+transfer in [Piscina](https://github.com/piscinajs/piscina/blob/251859216fa582ae04333ba06033f93f0055ccf9/src/worker.ts#L183-L196).
+At `9dea0ea`, inputs over 2 MiB went to the Worker as strings. A miss
+required another Base64 decode on the input thread for local output.
+On Node 24, profiling 80 large misses after eight warmups at 100 µs
+intervals gave 646 samples in postMessage and 364 in base64Write on the
+input thread. The Worker had 444 in base64Write and 4,404 in zlib's
+processChunkSync. Inherit profiling arguments in the Worker for this
+check only.
+
+Borrow the unpooled file/shm output buffer when the PNG already fits.
+The Worker gets the exact decoded view and returns its backing allocation
+even on failure. It uses separate scratch space for combining IDATs, so a
+miss can write the original PNG directly. Ignore the old allocation when
+a superseding frame has already needed a new one. No additional large
+allocation on the comparison path. Keep the existing 2 MiB cap on the
+dedicated comparison buffer. An alternative sending **both** a string
+and empty storage for the Worker to fill retained the cost of cloning
+the string. In six Node 24 pairs it raised CPU per 1600 px patch from
+17.43 to 18.66 ms.
+
+Use the same file replay harness for both archives. Generate a seeded
+RGB canvas in Chrome at DPR 1. Capture nine fast PNGs. The first four
+updates change a 4 × 4 square within one 10 × 20 cell. The last four
+change the entire background. Cycle either group. Advance the clock
+400 ms per input and 32 ms per simulated DA1 so every comparison runs.
+Use the actual file writer, including the rename. Check the full PNG
+bytes or the crop before the timed loop. This excludes the browser,
+terminal decode, display and real link delay.
+
+```sh
+# Set CASTY_TEST_HEADLESS_SHELL as above. Alternate the old root and current checkout.
+for mode in patch miss; do
+  for scene in '640 90' '1600 40' '3200 8'; do
+    set -- $scene
+    taskset -c 16,18 node scripts/v8/local-png.mjs "$root" "$mode" "$1" "$2"
+  done
+done
+```
+
+Medians of four fresh process pairs per Node version, rotating order
+on CPUs 12/14, 16/18 and 20/22. For timing, generate the nine fixtures
+once per size and reload them as Base64 from disk in each process.
+The harness above also supports regenerating them per run. The
+1600 × 900 seed was 3,374,682 bytes. The seed plus eight full writes
+totalled 30,372,836 bytes, or 3,379,328 bytes with eight crops, unchanged.
+
+| Node / 1600 × 900 | CPU ms/update | Input thread CPU ms | Updates/s | Completion p95 ms |
+|---|---:|---:|---:|---:|
+| 22 miss | 21.29 → 14.72 | 5.49 → 4.05 | 47 → 70 | 27.1 → 15.3 |
+| 24 miss | 21.07 → 14.89 | 5.50 → 3.85 | 48 → 69 | 26.4 → 15.7 |
+| 26 miss | 17.79 → 15.13 | 5.11 → 3.94 | 58 → 67 | 19.1 → 17.1 |
+| 22 patch | 17.83 → 12.71 | 1.60 → 1.38 | 57 → 80 | 20.2 → 13.9 |
+| 24 patch | 17.62 → 13.47 | 1.49 → 1.44 | 58 → 77 | 18.5 → 14.5 |
+| 26 patch | 14.85 → 14.83 | 1.58 → 1.85 | 68 → 68 | 16.4 → 18.8 |
+
+At 3200 × 1800 (13.68 MB), miss CPU fell 78.0 → 58.5,
+88.1 → 62.7 and 80.9 → 61.0 ms on the three versions. The 640 × 360
+control (548 KB) kept the old dedicated buffer. CPU varied from −3.6%
+to +3.8%. These were noisy runs. The synchronous part of `sendFrame`
+also varied. For example, on Node 26 at 1600 × 900 its patch p95 rose
+4.46 → 6.26 ms. No general input latency improvement is assumed.
+
+In a separate Node 24 check, immediately follow each 1600 px comparison
+with a scroll to a new full image, wait for the stale reply and repeat
+28 times. Four process pairs per transport, with every file and Linux
+shm object checked byte for byte. Median time to write the replacement
+including the interrupted request was 9.83 → 10.97 ms for file and
+10.69 → 8.93 ms for shm (means per run). No stale image was published.
+Adopt for the large completed comparisons. The regular backoff and
+supersession rules still limit how often these savings occur.

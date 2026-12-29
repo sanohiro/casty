@@ -500,6 +500,38 @@ test('opposite sidebars with an unchanged center still use narrow patches', asyn
   } finally { await worker.terminate(); }
 });
 
+test('large local comparisons reuse full-frame storage only when it fits', async t => {
+  const post = t.mock.method(Worker.prototype, 'postMessage');
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'file' }, async kitty => {
+    kitty.setDisplaySize(100, 36);
+    const send = data => {
+      now += 400;
+      return frameOutput(kitty, data, false, () => { now += 32; });
+    };
+    const request = () => post.mock.calls.at(-1).arguments[0];
+    try {
+      await send(noisePng(5, 400, 200));
+      const base = noisePng(6, 1000, 720);
+      const edit = noisePng(6, 1000, 720, pixels => { pixels[1] ^= 1; });
+      const next = noisePng(7, 1000, 720);
+      assert.ok(Buffer.byteLength(base, 'base64') > 2 * 1024 * 1024);
+      assert.equal(readFileSync(filePath(await send(base)), 'base64'), base);
+      assert.equal(typeof request().data, 'string');
+      const crop = decodePng(readFileSync(filePath(await send(edit))));
+      assert.equal(crop.width, 10);
+      assert.ok(Buffer.isBuffer(request().data));
+      assert.equal(request().data.byteLength, 0);
+      assert.equal(request().wireSize, edit.length);
+      assert.equal(readFileSync(filePath(await send(next)), 'base64'), next);
+      assert.ok(Buffer.isBuffer(request().data));
+      assert.equal(request().data.byteLength, 0);
+      assert.equal(request().wireSize, next.length);
+    } finally { kitty.cleanup(); }
+  });
+});
+
 test('a late comparison yields to the latest frame and reuses its worker with a new base', async t => {
   const post = t.mock.method(Worker.prototype, 'postMessage');
   let now = 1000;
