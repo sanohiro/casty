@@ -189,3 +189,43 @@ On both architectures the baseline bookmarkRows reached TurboFan on
 bookmarkPageEntries reached TurboFan on all six combinations.
 Node 24 generated 1,936 and 2,716 instruction bytes respectively on
 x64 and 1,792 and 2,492 B on ARM64.
+
+## Mixed ASCII and Unicode edits
+
+After the first pass, a Node 24 profile of `replace/` (three repetitions,
+150 µs intervals) had 1,907 of 3,605 samples in three characters stacks
+and 186 in characterCount. Like [Bun](https://github.com/oven-sh/bun/blob/dab3439b11934ae6b0d43a7aa57f18eb7a420723/src/jsc/bindings/stringWidth.cpp#L900-L948),
+skip known printable ASCII runs. Reuse the width calculation's Unicode
+span for grapheme counting and splitting, leaving one ASCII neighbor
+on each side for combining marks, keycaps and prepend characters. Build
+a single result array. A split-and-concatenate trial needed additional
+arrays and slowed all-Japanese replacements on Node 22 in four pairs.
+
+```sh
+filter='^replace/|type/|insert/(mixed|combining|jp|tiny)'
+node scripts/v8/compare-ui.mjs "$base" . 6 "$filter"
+for root in "$base" .; do
+  node --trace-opt --print-opt-code --print-opt-code-filter=_measureEdit \
+    scripts/v8/ui.mjs "$root" 'insert/mixed|type/jp|replace/url'
+done
+```
+
+Replace the selection with alternating values to prevent cache hits.
+Medians in µs through the address row write, excluding terminal I/O.
+The query surrounds a combining sequence and a ZWJ emoji with 1,000
+ASCII letters per side. Large uses 8,192 ASCII letters, a Japanese
+character and a digit. Every mixed case below improved in all 18 pairs.
+
+| Node | Mixed URL | Query | Large | Japanese only |
+|---|---:|---:|---:|---:|
+| 22 | 90.08 → 11.94 | 693.69 → 50.54 | 5,254.86 → 189.39 | 80.73 → 73.97 |
+| 24 | 31.53 → 12.09 | 289.40 → 62.30 | 1,798.90 → 279.59 | 51.42 → 35.31 |
+| 26 | 28.68 → 13.39 | 221.82 → 55.83 | 1,331.25 → 201.64 | 36.48 → 36.89 |
+
+Query CPU on 24 was 297.20 → 65.73 µs and elapsed throughput
+3,455 → 16,052 edits/s, 112 B each. Pure ASCII varied slightly
+(3.63 → 3.71 µs on 26). On each version a further 14,000 string
+comparisons and 3,000 editing sequences agreed. Independent review
+checked 7,980 boundary combinations on 24. Both versions of
+`_measureEdit` reached TurboFan on all six targets. Node 24 code grew
+from 5,464 → 14,528 B on x64 and 5,248 → 12,960 B on ARM64.

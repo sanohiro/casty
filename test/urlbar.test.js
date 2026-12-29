@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AddressHistory, UrlBar, charWidth, textWidth, padEndByWidth, toURL } from '../lib/urlbar.js';
+import { AddressHistory, UrlBar, characters, charWidth, textWidth, padEndByWidth, toURL } from '../lib/urlbar.js';
 
 const LONG_URL = 'https://example.com/abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -437,6 +437,22 @@ test('tab ellipses preserve exact fits and the last complete grapheme', () => {
   assert.equal(textWidth('abc1️⃣xyz'), 8);
   assert.equal(textWidth('abc\u0301xyz'), 6);
   assert.equal(textWidth('abc\u0600xyz'), 5);
+});
+
+test('mixed edits keep clusters that cross either edge of an ASCII run', () => {
+  const text = 'abc1️⃣e\u0301👩‍💻\u0600xyz';
+  assert.deepEqual(characters(text), ['a', 'b', 'c', '1️⃣', 'e\u0301', '👩‍💻', '\u0600x', 'y', 'z']);
+  assert.deepEqual(characters('a\r\n界b'), ['a', '\r\n', '界', 'b']);
+  withBar(30, LONG_URL, ({ bar }) => {
+    const prefix = 'a'.repeat(4100);
+    bar.insertText(prefix + text);
+    assert.equal(bar.cursor, prefix.length + 9);
+    bar.handleInput('\x1b[D');
+    bar.handleInput('\x1b[D');
+    bar.handleInput('\x7f');
+    assert.equal(bar.text, prefix + 'abc1️⃣e\u0301👩‍💻yz');
+    assert.equal(bar.cursor, prefix.length + 6);
+  });
 });
 
 test('inserting across ASCII and grapheme boundaries preserves the suffix and cursor', () => {

@@ -118,6 +118,21 @@ for (const [kind, text, insert, n] of [
     else bar.handleInput(insert);
   });
 }
+// Alternate two pastes so that the previous edit cannot supply the result.
+for (const [kind, text, n] of [
+  ['url', 'https://example.org/資料/' + 'a'.repeat(200), 1600],
+  ['query', 'a'.repeat(1000) + 'e\u0301👩‍💻' + 'b'.repeat(1000), 180],
+  ['large', 'x'.repeat(8192) + '界', 20],
+  ['ascii', 'x'.repeat(2000), 4000], ['jp', '日本語'.repeat(60), 1600],
+]) {
+  const bar = Object.assign(new UrlBar(), { editing: true });
+  const inputs = [text + '1', text + '2'];
+  measure('replace/' + kind, n, i => {
+    bar.selectAll = true;
+    bar.insertText(inputs[i & 1]);
+    if (verify) record('edit', JSON.stringify([bar.text, bar.cursor, bar._scrollStart]));
+  });
+}
 // Keep the previous edit's geometry live while appending to a growing string.
 for (const [kind, letter, n] of [['ascii', 's', 32000], ['jp', '界', 1200], ['emoji', '👩‍💻', 720]]) {
   const bar = Object.assign(new UrlBar(), { editing: true });
