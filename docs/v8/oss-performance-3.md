@@ -203,3 +203,38 @@ do
   taskset -c 18,20,22,24 node --trace-opt --no-concurrent-recompilation --print-opt-code scripts/v8/ui.mjs "$root" '^type/jp|^tabs/news|^replace/jp'
 done
 ```
+
+## Page export names
+
+[Chromium](https://github.com/chromium/chromium/blob/137.0.7151.68/net/base/filename_util_internal.cc#L246-L261)
+consults the hostname only if better names are unavailable. In a Node
+24 profile of pageFileName, URL parsing took 807 of 2,188 samples and
+clean took 527. Defer hostname extraction until the cleaned title is
+empty. Collapse whitespace and invisible characters together, then take
+the first 100 Unicode code points without an array of all characters.
+Keep normalization before truncation and dot removal after it.
+
+Run pageFileName with extension `.pdf` and URL `https://example.com/news`.
+Use the title `ニュース | Web News (2026)` 30,000 times, ` ... ` 20,000
+times, then 1,024 repetitions of `東京🔭` as one title 1,500 times. For
+the last two cases use a data:text/html URL with 262,144 ASCII x's and
+the original title 180 times, then an empty title 100 times. Warm each
+case with 10% as many calls and sum result lengths. Seven alternating
+process pairs against `40c2e39` on CPUs 25,27,29,31 gave these median
+times in µs per name, excluding CDP history retrieval and file I/O.
+
+| Node | Short title | Host fallback | Long title | Titled data URL | Titled data URL CPU |
+|---|---:|---:|---:|---:|---:|
+| 22 | 2.38 → 1.61 | 1.85 → 1.55 | 47.5 → 33.9 | 680 → 1.30 | 681 → 1.39 |
+| 24 | 2.46 → 1.31 | 1.95 → 1.42 | 54.2 → 38.0 | 437 → 1.26 | 442 → 1.41 |
+| 26 | 2.05 → 1.04 | 1.85 → 1.29 | 55.1 → 16.5 | 181 → 0.86 | 181 → 1.02 |
+
+Empty titles still require parsing. The untitled data URL varied on
+Node 24 from 383 → 568 µs in this sequence to 798 → 762 µs in nine
+isolated pairs of 300. No gain claimed there. Compare 25,000 mixed
+Unicode titles, including isolated surrogates, against the old output.
+With `--no-concurrent-recompilation --trace-opt --print-opt-code
+--print-opt-code-filter=pageFileName`, all six builds reached TurboFan.
+Final x64 and ARM64 instruction bytes were 2,916 → 2,052 and
+2,944 → 2,136 on 22, 4,696 → 5,472 and 4,512 → 5,200 on 24,
+4,664 → 4,568 and 4,448 → 4,312 on 26.

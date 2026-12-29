@@ -17,6 +17,10 @@ test('page file names are safe on any filesystem', () => {
   assert.equal(pageFileName('...', 'about:blank', '.pdf'), 'page.pdf');
   assert.equal(pageFileName('NUL', '', '.pdf'), '_NUL.pdf');
   assert.equal([...pageFileName('あ'.repeat(300), '', '.pdf')].length, 104);
+  assert.equal(pageFileName('A'.repeat(99) + '🔭B', '', '.png'), 'A'.repeat(99) + '🔭.png');
+  assert.equal(pageFileName('か\u3099\u2028\t\u2029文', '', '.pdf'), 'が 文.pdf');
+  assert.equal(pageFileName('..\u202e.', 'https://example.com/', '.pdf'), 'example.com.pdf');
+  assert.equal(pageFileName('...', 'invalid', '.pdf'), 'page.pdf');
 });
 
 test('PDF export counts split page objects without duplicating saved bytes', async t => {
