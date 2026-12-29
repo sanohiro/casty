@@ -601,7 +601,7 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   const source = `
     import { WindowPage, WindowConnection } from './lib/window-session.js';
     process.stdin.setRawMode = () => {};
-    let holdResize, failActivate, holdClose, unblock;
+    let holdResize, firstId, failActivate, holdClose, unblock;
     process.on('message', msg => {
       if (msg === 'resize') {
         holdResize = true;
@@ -645,7 +645,10 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
     };
     const request = WindowConnection.prototype.request;
     WindowConnection.prototype.request = async function(method, ...args) {
-      if (method === 'activate' && failActivate) {
+      // The popup can publish its title before activation. Only interrupt
+      // the requested switch back to the first tab.
+      if (method === 'activate') firstId ??= args[0].id;
+      if (method === 'activate' && failActivate && args[0].id === firstId) {
         failActivate = false;
         process.send('activating');
         await new Promise(resolve => { unblock = resolve; });
