@@ -127,6 +127,21 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await watching;
   });
 
+  await t.test('scrolling a focused input back into view restores the IME anchor', async () => {
+    try {
+      const points = await within(evaluate(`(async () => {
+        document.body.innerHTML = '<input style="position:absolute;left:120px;top:1080px;height:40px;border:0;padding:0"><div style="height:2000px"></div>';
+        document.querySelector('input').focus({ preventScroll: true });
+        const read = (${nextCaret});
+        const hidden = read(null);
+        const visible = read(hidden);
+        window.scrollTo(0, 1000);
+        return [hidden, await visible];
+      })()`), 1500);
+      assert.deepEqual(points, [[-1, -1], [120, 100]]);
+    } finally { await navigate(); }
+  });
+
   await t.test('pending caret and metadata watches survive repeated document.open() and settle on pagehide', async () => {
     const watch = () => Promise.all([
       evaluate(`(${nextCaret})(null)`),
@@ -505,6 +520,17 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(clicks.length, 1);
     assert.equal(clicks[0].id, 'wrapped');
     assert.equal(await evaluate("document.querySelectorAll('[data-casty-hint-id]').length"), 0);
+  });
+
+  await t.test('hints use a child rectangle when a link has no box', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML='<a href="#done" style="display:contents"><span id="child">Open</span></a>'; clicks=[];`);
+    const hints = new HintMode();
+    await hints.start(client);
+    assert.deepEqual(hints._hints, [{ id: '0', label: 'a', type: 'click' }]);
+    assert.equal(await evaluate("document.getElementById('__casty_hints').shadowRoot.firstChild.dataset.label"), 'a');
+    await hints.handleInput('a');
+    assert.deepEqual(await evaluate('clicks.map(e => [e.id, e.trusted])'), [['child', true]]);
   });
 
   await t.test('hint labels are drawn above a modal dialog', async () => {

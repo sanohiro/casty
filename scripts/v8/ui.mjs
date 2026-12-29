@@ -12,7 +12,7 @@ process.env.CASTY_TRANSPORT = 'inline';
 delete process.env.TMUX;
 delete process.env.CASTY_TRACE_MOUSE;
 const { UrlBar } = await import(new URL('lib/urlbar.js', root));
-const { TabBar } = await import(new URL('lib/tabbar.js', root));
+const { TabBar, windowTitle } = await import(new URL('lib/tabbar.js', root));
 
 const stdout = process.stdout;
 let bytes, writes;
@@ -71,8 +71,18 @@ function measure(name, n, step) {
   finish();
 }
 
+for (const [kind, title, n] of [
+  ['short', 'Daily news', 64000], ['short-jp', '今日の天気', 48000],
+  ['ascii', 'x'.repeat(255), 960], ['jp', '日本語'.repeat(85), 2400],
+  ['mixed', 'a'.repeat(245) + 'e\u0301日本語', 960], ['emoji', '👩‍💻'.repeat(51), 5200],
+]) {
+  const titles = ['a' + title, 'b' + title];
+  measure('title/' + kind, n, i => tty.write(windowTitle(titles[i & 1])));
+}
 for (const [kind, title, count, n] of [
   ['short', 'Doc', 1, 20000], ['common', 'Daily news', 4, 5200],
+  ['news', '新着記事と今日のニュース', 4, 1400], ['technologist', '👩‍💻'.repeat(10), 4, 1400],
+  ['spaces', '新聞 新聞 新聞 新聞 新聞', 4, 1400],
   ['japanese', '天気予報', 4, 1600], ['long', '日本語'.repeat(60), 30, 256],
   ['emoji', '👩‍💻'.repeat(24), 30, 448], ['switch', '動画ニュース', 30, 900],
   ['one-change', '日'.repeat(128), 30, 320], ['resize', 'お知らせ', 30, 640],
@@ -90,7 +100,8 @@ for (const [kind, title, count, n] of [
 }
 for (const [kind, text, n] of [
   ['url', 'https://example.com/page', 24000], ['short-jp', '次のページ', 5000],
-  ['long-jp', '界'.repeat(1024), 128], ['emoji', '👩‍💻'.repeat(90), 960],
+  ['long-jp', '界'.repeat(1024), 128], ['uncached-jp', '字a'.repeat(2304), 16],
+  ['emoji', '👩‍💻'.repeat(90), 960],
 ]) {
   const bar = Object.assign(new UrlBar(), { editing: true, text, cursor: kind === 'emoji' ? 45 : text.length >> 1 });
   measure('arrows/' + kind, n, i => bar.handleInput(i & 1 ? '\x1b[C' : '\x1b[D'));
@@ -108,6 +119,23 @@ for (const [kind, text, insert, n] of [
     bar._scrollStart = 0;
     if (kind === 'paste') bar.insertText(insert);
     else bar.handleInput(insert);
+  });
+}
+// Alternate two pastes so that the previous edit cannot supply the result.
+for (const [kind, text, n] of [
+  ['url', 'https://example.org/資料/' + 'a'.repeat(200), 1600],
+  ['query', 'a'.repeat(1000) + 'e\u0301👩‍💻' + 'b'.repeat(1000), 180],
+  ['large', 'x'.repeat(8192) + '界', 20],
+  ['large-jp', 'あア，漢字…'.repeat(1024), 16],
+  ['kana-mark', 'カ\u3099'.repeat(180), 160],
+  ['ascii', 'x'.repeat(2000), 4000], ['jp', '日本語'.repeat(60), 1600],
+]) {
+  const bar = Object.assign(new UrlBar(), { editing: true });
+  const inputs = [text + '1', text + '2'];
+  measure('replace/' + kind, n, i => {
+    bar.selectAll = true;
+    bar.insertText(inputs[i & 1]);
+    if (verify) record('edit', JSON.stringify([bar.text, bar.cursor, bar._scrollStart]));
   });
 }
 // Keep the previous edit's geometry live while appending to a growing string.
@@ -176,7 +204,7 @@ for (const [kind, text, n] of [
 // Exercise the terminal decoder, including opening and closing the paste.
 const stdin = Object.assign(new EventEmitter(), { setRawMode() {}, setEncoding() {}, resume() {} });
 Object.defineProperty(process, 'stdin', { value: stdin, configurable: true });
-const { setInputReceiver } = await import(new URL('lib/terminal-input.js', root));
+const { setInputReceiver, readClipboard } = await import(new URL('lib/terminal-input.js', root));
 let pasted = 0;
 const receiver = {
   destination: () => receiver, ownsKey: target => target === receiver, editing: () => false, queryingSize: () => false, flush() {},
@@ -185,6 +213,30 @@ const receiver = {
 };
 if (verify) receiver.paste = text => { record('p', text); pasted += text.length; };
 setInputReceiver(receiver, true);
+for (const [kind, unit, count, n] of [
+  ['short', 'abc', 8, 20000], ['16k', 'abc', 5461, 800], ['large', 'abc', 349525, 16],
+  ['japanese', '日本語', 116508, 16], ['split', 'abc', 349525, 16], ['invalid', 'abc', 349525, 16],
+]) {
+  const name = 'clipboard/' + kind;
+  if (!filter.test(name)) continue;
+  const text = unit.repeat(count);
+  const prefix = '\x1b]52;c';
+  const packet = (kind === 'split' ? '' : prefix) + ';' + Buffer.from(text).toString('base64')
+    + (kind === 'invalid' ? '_' : '') + '\x07';
+  const chunks = kind === 'split' ? [prefix] : [];
+  for (let i = 0; i < packet.length; i += 4096) chunks.push(packet.slice(i, i + 4096));
+  let received;
+  const receive = value => {
+    received = value;
+    if (verify) record(value === null ? 'invalid' : 'clipboard', value ?? '');
+  };
+  measure(name, n, () => {
+    received = undefined;
+    readClipboard(receiver, receive);
+    for (const chunk of chunks) stdin.emit('data', chunk);
+  });
+  assert.equal(received, kind === 'invalid' ? null : text);
+}
 for (const [kind, text, n] of [['short', 'hello', 15000], ['16k', 'a'.repeat(16384), 1900]]) {
   const name = 'paste/' + kind;
   const packet = '\x1b[200~' + text + '\x1b[201~';

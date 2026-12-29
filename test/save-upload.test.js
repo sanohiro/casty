@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { claimName, pageFileName, sanitizeDownloadName } from '../lib/downloads.js';
-import { completePath, resolveUploads } from '../lib/upload.js';
+import { savePdf } from '../lib/save-page.js';
+import { completePath, pathCandidates, resolveUploads } from '../lib/upload.js';
 import { UrlBar } from '../lib/urlbar.js';
 
 test('page file names are safe on any filesystem', () => {
@@ -16,6 +17,35 @@ test('page file names are safe on any filesystem', () => {
   assert.equal(pageFileName('...', 'about:blank', '.pdf'), 'page.pdf');
   assert.equal(pageFileName('NUL', '', '.pdf'), '_NUL.pdf');
   assert.equal([...pageFileName('あ'.repeat(300), '', '.pdf')].length, 104);
+  assert.equal(pageFileName('A'.repeat(99) + '🔭B', '', '.png'), 'A'.repeat(99) + '🔭.png');
+  assert.equal(pageFileName('か\u3099\u2028\t\u2029文', '', '.pdf'), 'が 文.pdf');
+  assert.equal(pageFileName('..\u202e.', 'https://example.com/', '.pdf'), 'example.com.pdf');
+  assert.equal(pageFileName('...', 'invalid', '.pdf'), 'page.pdf');
+});
+
+test('PDF export counts split page objects without duplicating saved bytes', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'casty-pdf-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const parts = [
+    ...'/Type /Page', '', Buffer.from([0xff]), '/Type /Page', 's /Type /Page2 /Type /Page_',
+    '文書 /Type /', Buffer.from('Page\n/Type /Page'), ' /Type /Page', '',
+  ];
+  let index = 0, closed = false;
+  const client = {
+    async send(method) {
+      if (method === 'Page.getNavigationHistory') return { currentIndex: 0, entries: [{ title: 'Example' }] };
+      if (method === 'Page.printToPDF') return { stream: 'pdf' };
+      if (method === 'IO.close') { closed = true; return; }
+      assert.equal(method, 'IO.read');
+      const part = parts[index++];
+      const base64Encoded = Buffer.isBuffer(part);
+      return { data: base64Encoded ? part.toString('base64') : part, base64Encoded, eof: index === parts.length };
+    },
+  };
+  const { name, pages } = await savePdf(client, { dir });
+  assert.equal(pages, 3);
+  assert.equal(closed, true);
+  assert.deepEqual(await readFile(join(dir, name)), Buffer.concat(parts.map(part => Buffer.from(part))));
 });
 
 test('a claimed name is numbered and shortened on a character boundary', async t => {
@@ -55,10 +85,6 @@ test('upload paths: checks, quotes, home, wildcards and completion', async t => 
   assert.equal(await completePath(join(dir, 'がぞ'.normalize('NFC'))), decomposed);
   await writeFile(join(dir, 'がぞえ.jpg'.normalize('NFC')), 'x');
   assert.equal(await completePath(join(dir, 'が'.normalize('NFC'))), join(dir, 'がぞ'.normalize('NFC')));
-  await mkdir(join(dir, 'many'));
-  await Promise.all(Array.from({ length: 201 }, (_, i) => writeFile(join(dir, 'many', `${i}.txt`), 'x')));
-  assert.deepEqual(await resolveUploads(join(dir, 'many', '*'), true), { error: 'Too many files (201), at most 200' });
-
   assert.equal(await completePath(join(dir, 'a')), join(dir, 'a '));
   assert.equal(await completePath(join(dir, 'a b')), file);
   assert.equal(await completePath(join(dir, 'su')), join(dir, 'sub dir/'));
@@ -66,6 +92,25 @@ test('upload paths: checks, quotes, home, wildcards and completion', async t => 
   assert.equal(await completePath(join(dir, 'zzz')), join(dir, 'zzz'));
   assert.equal((await completePath('~/')).startsWith('~/'), true);
   assert.equal(await completePath('~'), '~/');
+});
+
+test('upload batches count readable files across the limit and sort mixed links', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'casty-upload-batches-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, 'sub'));
+  const files = Array.from({ length: 198 }, (_, i) => join(dir, `${i}.txt`));
+  await Promise.all(files.map(file => writeFile(file, 'x')));
+  for (const [name, target] of [['a', '1.txt'], ['b', 'sub'], ['c', 'missing'], ['d', '0.txt'], ['e', 'sub']]) {
+    await symlink(target, join(dir, 'link-' + name));
+  }
+  assert.deepEqual((await pathCandidates(join(dir, 'link-'))).names,
+    ['link-a', 'link-b/', 'link-c', 'link-d', 'link-e/']);
+  const select = () => resolveUploads(join(dir, '*'), true);
+  assert.deepEqual(await select(), { files: files.concat(join(dir, 'link-a'), join(dir, 'link-d')).sort() });
+  await writeFile(join(dir, 'more'), 'x');
+  assert.deepEqual(await select(), { error: 'Too many files (201), at most 200' });
+  await writeFile(join(dir, 'last'), 'x');
+  assert.deepEqual(await select(), { error: 'Too many files (201+), at most 200' });
 });
 
 test('upload globs keep literal names, non-overlapping edges and middle segments', async t => {
@@ -81,6 +126,24 @@ test('upload globs keep literal names, non-overlapping edges and middle segments
   assert.deepEqual(await matches('*abc'), ['abc']);
   assert.deepEqual(await matches('.*bc'), ['.abc']);
   assert.deepEqual(await matches('a*.png'), ['a*.png']);
+});
+
+test('upload globs consume each literal once without overlapping adjacent matches', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'casty-glob-pieces-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const nfd = 'が-?.png'.normalize('NFD');
+  for (const name of ['aa', 'aaa', 'ababa', 'abaaba', 'aba-aba', '.abaaba', nfd, 'が-x.png']) {
+    await writeFile(join(dir, name), 'x');
+  }
+  const matches = async (pattern, ...files) => {
+    const result = await resolveUploads(join(dir, pattern), true);
+    assert.deepEqual(result, { files: files.map(name => join(dir, name)) }, pattern);
+  };
+  await matches('a**a*a', 'aaa', 'aba-aba', 'abaaba', 'ababa');
+  await matches('*aba***aba*', 'aba-aba', 'abaaba');
+  await matches('aba*aba*', 'aba-aba', 'abaaba');
+  await matches('*aba*aba', 'aba-aba', 'abaaba');
+  await matches('*が*?*.png', nfd);
 });
 
 test('completion handles reordered names after normalization and preserves the menu', async () => {

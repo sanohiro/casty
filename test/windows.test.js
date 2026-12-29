@@ -601,7 +601,7 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
   const source = `
     import { WindowPage, WindowConnection } from './lib/window-session.js';
     process.stdin.setRawMode = () => {};
-    let holdResize, failActivate, holdClose, unblock;
+    let holdResize, firstId, failActivate, holdClose, unblock;
     process.on('message', msg => {
       if (msg === 'resize') {
         holdResize = true;
@@ -645,7 +645,10 @@ test('resize waits for the new viewport and a failed tab switch cannot replay ty
     };
     const request = WindowConnection.prototype.request;
     WindowConnection.prototype.request = async function(method, ...args) {
-      if (method === 'activate' && failActivate) {
+      // The popup can publish its title before activation. Only interrupt
+      // the requested switch back to the first tab.
+      if (method === 'activate') firstId ??= args[0].id;
+      if (method === 'activate' && failActivate && args[0].id === firstId) {
         failActivate = false;
         process.send('activating');
         await new Promise(resolve => { unblock = resolve; });
@@ -796,6 +799,25 @@ test('HintMode ignores non-BMP Unicode input without recursing and rejects injec
   assert.equal(await hints.handleInput('a続'), '続');
   assert.match(selected, /targets\?\.\[6\]/);
   assert.equal(hints.active, false);
+});
+
+test('window messages survive split UTF-8 and multiple messages in one socket read', async t => {
+  const socket = new Socket();
+  t.after(() => socket.destroy());
+  const peer = new WindowConnection(socket);
+  const titles = ['分割😀', 'a\u2028b\u2029c\u2028', 'last'];
+  const received = [], lines = [];
+  peer.on('changed', ({ title }) => received.push(title));
+  socket.write = line => lines.push(line);
+  for (const title of titles) peer.write({ method: 'changed', params: { title } });
+  assert.match(lines[1], /a\\u2028b\\u2029c\\u2028/);
+  const wire = Buffer.from(lines.join(''));
+  const cut = wire.indexOf('😀') + 2;
+  socket.push(wire.subarray(0, cut));
+  socket.push(wire.subarray(cut, -1));
+  socket.push(wire.subarray(-1));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(received, titles);
 });
 
 test('window messages keep line separators from page text inside one line', async () => {

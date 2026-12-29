@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AddressHistory, UrlBar, charWidth, textWidth, padEndByWidth, toURL } from '../lib/urlbar.js';
+import { AddressHistory, UrlBar, characters, charWidth, textWidth, padEndByWidth, toURL } from '../lib/urlbar.js';
 
 const LONG_URL = 'https://example.com/abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -434,9 +434,64 @@ test('tab ellipses preserve exact fits and the last complete grapheme', () => {
       assert.equal(padEndByWidth(text, width, true), padEndByWidth(label, width));
     }
   }
+  assert.equal(padEndByWidth('今日のニュース', 6, true), '今日… ');
+  assert.equal(padEndByWidth('今日  明日', 7, true), '今日…  ');
+  // U+0600 joins the ellipsis after the original line separator is removed.
+  assert.equal(padEndByWidth('a\u0600\u2028bc', 2, true), 'a\u0600… ');
   assert.equal(textWidth('abc1️⃣xyz'), 8);
   assert.equal(textWidth('abc\u0301xyz'), 6);
   assert.equal(textWidth('abc\u0600xyz'), 5);
+});
+
+test('mixed edits keep clusters that cross either edge of an ASCII run', () => {
+  const text = 'abc1️⃣e\u0301👩‍💻\u0600xyz';
+  assert.deepEqual(characters(text), ['a', 'b', 'c', '1️⃣', 'e\u0301', '👩‍💻', '\u0600x', 'y', 'z']);
+  assert.deepEqual(characters('a\r\n界b'), ['a', '\r\n', '界', 'b']);
+  withBar(30, LONG_URL, ({ bar }) => {
+    const prefix = 'a'.repeat(4100);
+    bar.insertText(prefix + text);
+    assert.equal(bar.cursor, prefix.length + 9);
+    bar.handleInput('\x1b[D');
+    bar.handleInput('\x1b[D');
+    bar.handleInput('\x7f');
+    assert.equal(bar.text, prefix + 'abc1️⃣e\u0301👩‍💻yz');
+    assert.equal(bar.cursor, prefix.length + 6);
+  });
+});
+
+test('wide edits use absolute cursor positions after scrolling past the cache limit', () => {
+  withBar(12, LONG_URL, ({ bar, draw }) => {
+    const text = '界'.repeat(4100);
+    assert.deepEqual(draw(() => bar.insertText(text)), { text: ' > 界界界界 ', col: 12 });
+    assert.equal(bar._editMetrics, null);
+    bar.handleClick(5);
+    assert.equal(bar.cursor, 4096);
+    assert.equal(draw(() => bar.handleInput('x')).text, ' > x界界界界');
+    assert.equal(bar.text, text.slice(0, 4096) + 'x界界界界');
+    process.stdout.columns = 20;
+    assert.equal(draw(() => bar.render()).col, 11);
+    bar.handleInput('\x7f');
+    assert.equal(bar.text, text);
+    bar.handleInput('\x1b[H');
+    assert.equal(bar.cursor, 0);
+    assert.equal(draw(() => bar.handleInput('\x1b[F')).col, 20);
+  });
+});
+
+test('kana, ideographic spaces and fullwidth punctuation keep their cell widths', () => {
+  assert.equal(padEndByWidth('Ａカあ…!。', 9, true), 'Ａカあ…!…');
+  assert.equal(padEndByWidth('Ａ　いろは', 6, true), 'Ａ…   ');
+  withBar(24, LONG_URL, ({ bar, draw }) => {
+    bar.insertText('Ａカあ…!。');
+    assert.equal(draw(() => bar.handleInput('\x05')).col, 14);
+    bar.handleInput('\x1b[H');
+    bar.handleInput('\x1b[C');
+    bar.handleInput('\x1b[C');
+    bar.handleInput('\u3099');
+    assert.equal(bar.cursor, 2);
+    bar.handleInput('\x7f');
+    assert.equal(bar.text, 'Ａあ…!。');
+  });
 });
 
 test('inserting across ASCII and grapheme boundaries preserves the suffix and cursor', () => {

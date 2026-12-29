@@ -80,6 +80,22 @@ test('startup validates hand-edited settings and honors locale overrides', t => 
   assert.equal(config.mouseMode, 1002);
   assert.equal(config.format, 'auto');
   assert.equal(config.videoDevice, 0);
+  writeFileSync(join(home, '.casty/config.json'), JSON.stringify({ language: 'de-DE' }));
+  assert.equal(load('C').language, 'de-DE');
+});
+
+test('the startup locale matches Intl for C locales and falls back without ICU', () => {
+  for (const [locale, flags, setup = ''] of [
+    ['C', []], ['C.UTF-8', []], ['C@calendar=buddhist', []],
+    ['C', ['--no-experimental-global-navigator']], ['C@calendar=buddhist', [], 'delete globalThis.Intl;'],
+  ]) {
+    execFileSync(process.execPath, [...flags, '--input-type=module', '-e', `
+      import assert from 'node:assert/strict';
+      ${setup}
+      const { DEFAULTS } = await import('./lib/config.js');
+      assert.equal(DEFAULTS.language, globalThis.Intl?.DateTimeFormat().resolvedOptions().locale ?? 'en-US');
+    `], { env: { ...process.env, LC_ALL: locale } });
+  }
 });
 
 test('image layer overrides apply to one window and survive terminal identification', t => {

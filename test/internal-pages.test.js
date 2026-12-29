@@ -180,6 +180,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   cli.stdin.write('\x1b');
   await focused('[aria-label="Edit Example"]');
   assert.deepEqual(read('bookmarks'), { Example: base });
+  await js("window.exampleLink = document.querySelector('.bookmark'); true");
   await click('#add');
   await fill('[name=name]', '日本語');
   await fill('[name=url]', 'not a URL');
@@ -189,10 +190,36 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(await disabled('#bookmark-form .primary'), true);
   assert.equal(await js("document.querySelector('dialog')"), null);
   await fill('[name=url]', base + '/saved');
+  await fill('[name=name]', '  Example ');
+  assert.equal(await disabled('#bookmark-form .primary'), true);
+  assert.match(await js("document.querySelector('#name-error').textContent"), /already exists/);
+  await fill('[name=name]', '  日本語  ');
   assert.equal(await disabled('#bookmark-form .primary'), false);
   await click('#bookmark-form button.primary');
   await until(() => js("document.querySelector('#bookmark-form').hidden"), 'saved bookmark');
   assert.equal(read('bookmarks')['日本語'], base + '/saved');
+  assert.equal(await js("window.exampleLink === document.querySelector('.bookmark')"), true);
+  const labels = () => js("Array.from(document.querySelectorAll('.bookmark strong'), el => el.textContent)");
+  assert.deepEqual(await labels(), ['Example', '日本語']);
+  // Matching rows stay attached when typing, clearing and switching delete prompts.
+  await js(`(() => {
+    const list = document.querySelector('#bookmarks'), kept = list.lastChild;
+    window.removed = false;
+    new MutationObserver(records => {
+      if (records.some(record => [...record.removedNodes].includes(kept))) window.removed = true;
+    }).observe(list, { childList: true });
+  })()`);
+  await fill('#filter', '日本');
+  assert.deepEqual(await labels(), ['日本語']);
+  await fill('#filter', '');
+  await click('[aria-label="Delete Example"]');
+  await focused('[aria-label="Confirm deletion of Example"]');
+  await click('[aria-label="Cancel deletion"]');
+  assert.deepEqual(await labels(), ['Example', '日本語']);
+  assert.equal(await js('window.removed'), false);
+  await fill('#filter', 'no-match');
+  assert.deepEqual(await labels(), []);
+  assert.equal(await js("document.querySelector('#empty').hidden"), false);
   await fill('#filter', '日本語');
   assert.equal(await js("document.querySelectorAll('li').length"), 1);
   await click('.row-actions button');
@@ -452,6 +479,10 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   address('/b');
   await page('Bookmarks');
   await until(() => js("!document.querySelector('#add').disabled"), 'bookmarks reloaded');
+  // A conflict must disable the cached Example row even while filtered out.
+  assert.deepEqual(await labels(), ['Example']);
+  await fill('#filter', 'absent');
+  assert.deepEqual(await labels(), []);
   writeFileSync(file('bookmarks'), JSON.stringify([{ name: 'From editor', url: base, tag: 'keep' }]));
   await click('#add');
   await fill('[name=name]', 'Stale');
@@ -461,6 +492,9 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(await disabled('#bookmark-form .primary'), true);
   assert.equal(read('bookmarks')[0].tag, 'keep');
   assert.equal(read('bookmarks').length, 1);
+  await fill('#filter', '');
+  assert.deepEqual(await labels(), ['Example']);
+  assert.equal(await js("document.querySelectorAll('.row-actions button:enabled').length"), 0);
   await click('#status button');
   await until(() => js("document.querySelector('button[aria-label=\"Edit From editor\"]') !== null"), 'reload bookmarks');
   await click('[aria-label="Edit From editor"]');
@@ -493,6 +527,21 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   address('/bookmark');
   await until(() => read('bookmarks').length === 1, 'array bookmark');
   assert.deepEqual(read('bookmarks'), [{ name: 'Example', url: base + '/new' }]);
+
+  // Identical display values do not identify an array entry after indices shift.
+  const copies = Array.from({ length: 4 }, (_, index) => ({ name: 'Example', url: base, index }));
+  writeFileSync(file('bookmarks'), JSON.stringify(copies));
+  address('/b');
+  await page('Bookmarks');
+  await until(async () => (await labels()).length === 4, 'reload duplicate bookmarks');
+  await click('#bookmarks li:nth-child(3) button');
+  await click('#bookmarks li:first-child button:last-child');
+  await click('#bookmarks li:first-child button');
+  await until(async () => (await labels()).length === 3, 'delete before edited row');
+  await click('#cancel-edit');
+  await focused('#add');
+  assert.deepEqual(read('bookmarks'), copies.slice(1));
+
   cli.stdin.write('\x11');
   assert.equal((await exited)[0], 0);
 });

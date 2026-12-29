@@ -128,6 +128,19 @@ test('concurrent microphone requests share discovery and retry after a missing d
   ws.close();
 });
 
+test('camera output uses a single MJPEG encoder thread and preserves the video packet header', { timeout: 10000 }, async t => {
+  const f = await fixture(t);
+  const media = await f.start({ videoDevice: { idx: 'test-video', fps: 30 } });
+  const ws = f.connect(media, `/${media.token}/video`);
+  const [data] = await once(ws, 'message');
+  assert.deepEqual(data, Buffer.from([1, 0xff, 0xd8, 0xff, 0xd9]));
+  const args = JSON.parse(await readFile(join(f.dir, 'capture-args.json'), 'utf8'));
+  const threads = args.indexOf('-threads:v');
+  assert.ok(threads > args.indexOf('-i') && threads < args.indexOf('pipe:1'));
+  assert.equal(args[threads + 1], '1');
+  ws.close();
+});
+
 test('stopping capture terminates an unresponsive device process', { timeout: 10000 }, async t => {
   const f = await fixture(t, { ignoreTerm: true });
   const media = await f.start();
