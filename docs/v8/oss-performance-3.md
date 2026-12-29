@@ -414,3 +414,59 @@ On 24 and 26 add `--print-maglev-code --maglev-print-filter=editBookmarks`.
 The baseline did not report an optimizing compilation for editBookmarks.
 The new loop reached TurboFan on 22 (6,548 / 6,352 instruction bytes on
 x64 / ARM64) and Maglev on 24 (5,284 / 5,260) and 26 (5,024 / 5,132).
+
+## Locale fallback during startup
+
+Baseline `55c32fe`. With `LC_ALL=C`, four Node 24 CPU profiles up to
+the first host fork attributed 268 of 1,806 samples to `detectLocale`.
+After the change this fell to 3 of 1,344. The original path constructed
+an ICU date formatter just to read the locale.
+[Node's navigator](https://github.com/nodejs/node/blob/v24.18.0/lib/internal/navigator.js#L115-L119)
+reads the default language directly.
+[V8](https://github.com/nodejs/node/blob/v24.18.0/deps/v8/src/execution/isolate.cc#L7264-L7279)
+maps C and en_US_POSIX to en-US. Accept only that result after the
+existing environment lookup misses. On every tested major, using the
+navigator unconditionally changed `C@calendar=buddhist` from
+`en-US-u-va-posix` to `en-US-posix`. Keep the formatter for other
+results and when navigator is disabled. The settings override still wins.
+This runs once per process. There is no hot loop to tier up.
+
+On a Ryzen 9 5950X, launch a fresh window process on pipes. Substitute
+immediate 10×20 cell and DA1 replies, exit at the first host fork, and
+time the process without profiling. Medians in ms from nine alternating
+warm pairs and five cold pairs per Node, after two warm-ups. Elapsed
+time improved in all 42 pairs with `LC_ALL=C`.
+
+| Node | Warm elapsed | Warm CPU | First fill elapsed | First fill CPU |
+| --- | ---: | ---: | ---: | ---: |
+| 22.24.0 | 110.58→97.64 | 146.84→133.81 | 122.56→107.64 | 164.77→155.28 |
+| 24.18.0 | 86.03→73.93 | 93.48→81.46 | 101.67→91.99 | 110.03→98.47 |
+| 26.15.1 | 95.90→82.04 | 104.76→87.73 | 106.99→92.31 | 114.54→99.02 |
+
+With a real Chrome Headless Shell 159.0.8154.59, Node 24 and fresh
+profiles, time from spawn to the first size query fell 57.32→48.73 ms
+(6 of 7 pairs). A data page setting its title to the browser language
+reported en-US throughout. Time to that title varied (323.15→321.97 ms,
+4 of 7), so there is no page-readiness claim. Tests and local checks on
+each Node covered 45 locale strings and 24 combinations of locales
+and disabled globals. C.UTF-8 and POSIX improved in all five warm pairs
+each on 24. For ja_JP.UTF-8 and en_US.UTF-8 the existing early return
+remains (median paired ratios 1.02 and 0.97). Help and version exit
+before the config import (36.15→35.20 and 34.79→38.48 ms). The
+missing-shell check went from 58.49 to 50.09 ms (4 of 5).
+
+For an isolated check, keep the same disposable directory for warm runs.
+Use a new one for the first cache fill. Alternate checkout order. The
+preload substitutes the terminal replies and exits before starting Chrome.
+It reports elapsed ms from the preload and cumulative CPU µs. Use separate
+processes with `--cpu-prof --cpu-prof-interval=100` to identify costs.
+
+```sh
+scratch=$(mktemp -d)
+for root in "$base" .
+do
+  HOME="$scratch" TMPDIR="$scratch" LC_ALL=C CASTY_TRANSPORT=inline \
+    taskset -c 18,20,22,24 node --import ./scripts/v8/startup.mjs \
+    "$root/bin/casty.js" --headless-shell /bin/false
+done
+```
