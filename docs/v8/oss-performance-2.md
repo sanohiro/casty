@@ -118,3 +118,37 @@ Pinning FFmpeg to one CPU showed little difference. Removing input
 pacing on the 15 fps pattern slowed 200-frame batch encoding from 93 to
 158 ms while CPU fell from 547 to 282 ms. Casty uses paced capture.
 Physical cameras, macOS and ARM64 FFmpeg remain unmeasured.
+
+## Host and window messages
+
+[Node readline](https://github.com/nodejs/node/blob/v24.18.0/lib/internal/readline/interface.js#L612-L659)
+accepts several line endings and collects match positions. A Node 24
+profile put 270 of 4,853 samples in the delimiter regexp, 211 in escaping
+line separators and 1,148 directly in encode. The private wire format
+uses LF exclusively. Let the socket decoder own partial UTF-8 characters,
+scan each new chunk once and retain the unfinished line. Keep escaping
+U+2028 and U+2029 for older peers, skipping replacement when absent.
+Page input and frames use their own direct CDP connection.
+
+Run `node scripts/v8/session.mjs "$root"` in six fresh pairs, alternating
+the order of baseline and trial. Pin to one CPU (here `taskset -c 19`).
+The harness loops the real WindowConnection writer through Socket.push,
+checks the count and final decoded event, and reports total bytes.
+For a Japanese title with a 4 KiB URL, 4,250 bytes per event, medians
+in µs follow. Split reads divide the message after 1,024 bytes.
+
+| Node | Elapsed | CPU | Split elapsed | Short Japanese elapsed |
+|---|---:|---:|---:|---:|
+| 22 | 28.09 → 23.82 | 28.10 → 23.83 | 29.00 → 22.06 | 2.47 → 2.04 |
+| 24 | 21.77 → 17.24 | 21.78 → 17.24 | 22.16 → 15.52 | 2.71 → 2.39 |
+| 26 | 15.70 → 11.62 | 15.71 → 11.47 | 16.94 → 12.04 | 2.53 → 2.23 |
+
+Throughput on 24 rose from 46,000 to 58,000 events/s. In a separate
+same-process Unix socket test, write 32 messages at a time and wait
+for receipt before the next batch. Over 1,664 measured events after
+832 warmups and five pairs, elapsed time on 24 was 29.69 → 20.88 µs.
+Results for a 64 KiB ASCII data URL were inconsistent. With
+`--no-concurrent-recompilation --trace-opt --print-opt-code --print-opt-code-filter=write`
+and the `short` case, TurboFan inlined encode in both versions in all
+six environments. On x64 two string searches replaced the common-path
+regexp replacement.

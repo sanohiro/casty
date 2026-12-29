@@ -798,6 +798,25 @@ test('HintMode ignores non-BMP Unicode input without recursing and rejects injec
   assert.equal(hints.active, false);
 });
 
+test('window messages survive split UTF-8 and multiple messages in one socket read', async t => {
+  const socket = new Socket();
+  t.after(() => socket.destroy());
+  const peer = new WindowConnection(socket);
+  const titles = ['分割😀', 'a\u2028b\u2029c\u2028', 'last'];
+  const received = [], lines = [];
+  peer.on('changed', ({ title }) => received.push(title));
+  socket.write = line => lines.push(line);
+  for (const title of titles) peer.write({ method: 'changed', params: { title } });
+  assert.match(lines[1], /a\\u2028b\\u2029c\\u2028/);
+  const wire = Buffer.from(lines.join(''));
+  const cut = wire.indexOf('😀') + 2;
+  socket.push(wire.subarray(0, cut));
+  socket.push(wire.subarray(cut, -1));
+  socket.push(wire.subarray(-1));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(received, titles);
+});
+
 test('window messages keep line separators from page text inside one line', async () => {
   const net = createNetServer();
   const received = new Promise(resolve => net.on('connection', socket => {
