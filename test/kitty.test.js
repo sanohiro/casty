@@ -748,6 +748,20 @@ for (const mode of ['inline', 'file', 'shm']) {
         await update(scene([1, 1], [4, 2]), [], [7]);
         await update(scene([1, 5], [4, 6]), [3, 6], [4, 5]);
         await update(base, [], [3, 6]);
+
+        // The middle crop changes index even when replaying a cached pair.
+        const upper = scene([0, 1], [4, 2]), lower = scene([4, 2], [8, 3]);
+        await update(upper, [3, 5], []);
+        await update(lower, [4], [3]);
+        await update(upper, [3], [4]);
+        // Leave the first slot vacant, then reuse it without disturbing the rest.
+        await update(first, [7], []);
+        await update(lower, [], [3]);
+        await update(first, [3], []);
+        await update(scene([0, 1], [8, 3]), [], [5]);
+        await update(scene([0, 1], [8, 4]), [5], [7]);
+        await update(scene([8, 4]), [4], [3, 5]);
+        await update(base, [], [4]);
       } finally { kitty.cleanup(); }
     });
   });
@@ -805,9 +819,20 @@ test('reusing one shm crop preserves its base and retries the whole PNG on evict
       kitty.placementAcknowledged('i=3,p=1;OK');
       assert.equal(captureStdout(kitty.frameAcknowledged), '');
       now += 250;
+      const pair = noisePng(42, 400, 200, pixels => {
+        pixels[40 * 1201 + 1 + 30] ^= 1;
+        pixels[160 * 1201 + 1] ^= 1;
+      });
+      const multi = await frameOutput(kitty, pair);
+      assert.match(multi, /i=4,c=1,r=1,.*i=5,c=1,r=1,.*d=i,i=3,/);
+      const single = captureStdout(() => kitty.sendFrame(left));
+      assert.match(single, /a=p,i=3,p=2,.*d=i,i=4,.*d=i,i=5,/);
+      kitty.placementAcknowledged('i=3,p=2;OK');
+      assert.equal(captureStdout(kitty.frameAcknowledged), '');
+      now += 250;
       const restore = await frameOutput(kitty, base);
       assert.ok(restore.includes('d=i,i=3,') && !restore.includes('a=T'));
-      assert.ok(captureStdout(() => kitty.sendFrame(left)).includes('a=p,i=3,p=2'));
+      assert.ok(captureStdout(() => kitty.sendFrame(left)).includes('a=p,i=3,p=3'));
       const retry = captureStdout(kitty.frameAcknowledged);
       assert.match(retry, /a=T,f=100,t=s,.*i=2,c=40,r=10,z=-1073741826;/);
       assert.ok(retry.includes('d=i,i=3,') && retry.includes('d=i,i=1,'));

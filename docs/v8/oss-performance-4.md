@@ -211,3 +211,54 @@ resize, queued output, changing sizes and DCS splits. All 24,200 crop
 pixels matched on a mixed-size update. Emulated ARM64 matched 4,104,467
 bytes across transitions per version. Run `python3 scripts/e2e/tty-input.py`
 for input, quit, resize and superseded output on a throttled PTY.
+
+## Keeping a visible crop when its index changes
+
+[Selkies](https://github.com/selkies-project/selkies/blob/2497a1a19f942e3e357390ddc7ace81c5c19d17d/web/selkies-web-core/lib/still-overlay.ts#L107-L163)
+compares dimensions and every PNG byte before sharing a decode. Here the
+terminal already has a placement. Match its cell origin, extent and exact
+bytes before assigning any free slots. The Worker returns at most three
+disjoint rectangles. Simply swapping the incoming crops into the old
+order loses the last slot when the first of three crops disappears.
+Single-crop replay still uses the first pair of IDs.
+
+Use the Kitty test for unchanged overlays for the state transitions.
+To reproduce the stress case from `968a138`, use its `noisePng` helper
+with seed 43, 400 × 200 pixels and 40 × 10 cells. For each of eight frames
+XOR the first 660 color bytes on rows 80–99 with 5. Fill the first 30
+bytes on rows 0–19 (even) or 160–179 (odd) with the frame index, starting
+at zero. Advance the mocked clock by 105 ms before sending, then by 20 ms
+before acknowledging each write. Use the real Worker, capture stdout and
+count bytes and transmit commands. Warm up 12 frames. Time 192 frames in
+fresh processes, four alternating pairs pinned to CPUs 28 and 30. A
+separate Node 24 main process profile over 600 frames was mostly idle
+(344 samples, 33 in base64Write). The target is traffic.
+
+| Inline | Commands | Wire bytes | Process CPU ms | Wall ms | Updates/s |
+|---|---|---|---|---|---|
+| 22 | 384 → 192 | 3,457,344 → 34,560 | 157 → 157 | 147 → 149 | 1304 → 1287 |
+| 24 | 384 → 192 | 3,457,344 → 34,560 | 139 → 122 | 124 → 113 | 1546 → 1707 |
+| 26 | 384 → 192 | 3,457,344 → 34,560 | 153 → 141 | 143 → 135 | 1346 → 1428 |
+
+The large stationary crop deliberately dominates this example. With
+the small crop always at the top, or with the center also changing
+(XOR with index + 1), wire bytes and image counts matched on all
+transports. With moving indices the file and shm commands alone went
+from 44,640 → 22,560 and 47,712 → 24,096 bytes. Both wrote 192 fewer
+PNGs. File mode CPU on 24 rose from 135 to 188 ms in this run. Retesting
+12 pairs of 384 frames on CPUs 6 and 8 gave 341 → 314 ms. No stable CPU
+or display latency claim. The mocked clock does not simulate link delay.
+
+Separately replay 69 changes per transport on Node 24, varying the three
+bands between absent and two colors. Read the published PNGs, apply each
+transmit and deletion by ID to the initial image and check all 5,520,000
+pixels per transport. All matched. Tests also cover deletion-only writes,
+a hole in the middle, replay and the transition back to one shm placement.
+
+For code inspection only, temporarily export `outputFrame` and alternate
+two one-row inline patches above and below a fixed center 12,000 times,
+acknowledging every write. With `--no-concurrent-recompilation --trace-opt
+--print-opt-code --print-opt-code-filter=outputFrame`, both versions
+reached TurboFan on x64 and emulated ARM64 for Node 22, 24 and 26.
+Instruction bytes grew on 24 from 11,252 → 12,488 and 11,232 → 12,052
+respectively. The 26 baseline also recompiled at Maglev after TurboFan.
