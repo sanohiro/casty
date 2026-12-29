@@ -507,6 +507,17 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal(await evaluate("document.querySelectorAll('[data-casty-hint-id]').length"), 0);
   });
 
+  await t.test('hints use a child rectangle when a link has no box', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML='<a href="#done" style="display:contents"><span id="child">Open</span></a>'; clicks=[];`);
+    const hints = new HintMode();
+    await hints.start(client);
+    assert.deepEqual(hints._hints, [{ id: '0', label: 'a', type: 'click' }]);
+    assert.equal(await evaluate("document.getElementById('__casty_hints').shadowRoot.firstChild.dataset.label"), 'a');
+    await hints.handleInput('a');
+    assert.deepEqual(await evaluate('clicks.map(e => [e.id, e.trusted])'), [['child', true]]);
+  });
+
   await t.test('hint labels are drawn above a modal dialog', async () => {
     await navigate();
     await evaluate(`document.body.innerHTML='<dialog id="modal" style="width:400px;height:200px"><button style="width:200px;height:60px">Inside</button></dialog><style>'

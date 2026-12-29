@@ -229,3 +229,33 @@ comparisons and 3,000 editing sequences agreed. Independent review
 checked 7,980 boundary combinations on 24. Both versions of
 `_measureEdit` reached TurboFan on all six targets. Node 24 code grew
 from 5,464 → 14,528 B on x64 and 5,248 → 12,960 B on ARM64.
+
+## Link hints in Chrome
+
+[Vimium C](https://github.com/gdh1995/vimium-c/blob/719036af2cdc6eddd81465343af6e2690a0272eb/lib/rect.ts#L131-L136)
+uses the rectangle list directly. Iterate it by index and keep the first
+child fallback for links without a box. Read the viewport once while the
+overlay is detached and set the label attribute without creating a dataset
+object. Keep the early bounding box check. Removing it increased the
+off-screen case from 9.5 to 10.3 ms in a separate trial.
+
+Set `CASTY_TEST_HEADLESS_SHELL` to Chrome Headless Shell (159.0.8154.59
+here). Run `node scripts/v8/hints.mjs "$base" . 120`. Alternate revisions
+in one tab and compare the initial and partially filtered overlay PNGs
+outside the timed region. All seven matched byte for byte.
+
+| Visible links | Below viewport | Median Alt+F to CDP reply (ms) |
+|---:|---:|---:|
+| 1 | 0 | 1.542 → 1.527 |
+| 60 | 0 | 2.685 → 2.588 |
+| 300 | 0 | 5.708 → 5.453 |
+| 60 | 3,000 | 8.109 → 8.092 |
+
+The 300-link case improved in 74/120 pairs (175 → 183 operations/s)
+and in a separate 100-pair median (5.567 → 5.295 ms). Under concurrent
+test load it won only 47/100, and the off-screen median went from 12.27
+to 12.58 ms. Separate Chrome ThreadTime probes including instrumentation
+gave 10.16 → 9.25 ms at 300 and 2.19 → 2.42 ms at 60. No consistent
+benefit for small pages. Evaluation parameters grew from 6,114 to 6,214 B
+with the same reply. Node 24 drives Chrome here. Rendering to the terminal
+is excluded.
