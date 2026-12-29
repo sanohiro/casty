@@ -193,6 +193,27 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await click('#bookmark-form button.primary');
   await until(() => js("document.querySelector('#bookmark-form').hidden"), 'saved bookmark');
   assert.equal(read('bookmarks')['日本語'], base + '/saved');
+  const labels = () => js("Array.from(document.querySelectorAll('.bookmark strong'), el => el.textContent)");
+  assert.deepEqual(await labels(), ['Example', '日本語']);
+  // Matching rows stay attached when typing, clearing and switching delete prompts.
+  await js(`(() => {
+    const list = document.querySelector('#bookmarks'), kept = list.lastChild;
+    window.removed = false;
+    new MutationObserver(records => {
+      if (records.some(record => [...record.removedNodes].includes(kept))) window.removed = true;
+    }).observe(list, { childList: true });
+  })()`);
+  await fill('#filter', '日本');
+  assert.deepEqual(await labels(), ['日本語']);
+  await fill('#filter', '');
+  await click('[aria-label="Delete Example"]');
+  await focused('[aria-label="Confirm deletion of Example"]');
+  await click('[aria-label="Cancel deletion"]');
+  assert.deepEqual(await labels(), ['Example', '日本語']);
+  assert.equal(await js('window.removed'), false);
+  await fill('#filter', 'no-match');
+  assert.deepEqual(await labels(), []);
+  assert.equal(await js("document.querySelector('#empty').hidden"), false);
   await fill('#filter', '日本語');
   assert.equal(await js("document.querySelectorAll('li').length"), 1);
   await click('.row-actions button');

@@ -33,6 +33,8 @@ button.primary:hover:not(:disabled) { filter: brightness(1.15); }
 label { display: grid; gap: .23rem; font-size: .91rem; font-weight: 550; margin: .65rem 0; }
 input:not([type=checkbox]), select { width: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: .45rem .65rem; }
 ul { list-style: none; padding: 0; margin: 1.15rem 0 0; }
+/* A retained bookmark must not pull the viewport along when its neighbors disappear. */
+#bookmarks { overflow-anchor: none; }
 li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .7rem 0; border-top: 1px solid var(--line); }
 .bookmark { display: grid; min-width: 0; text-decoration: none; text-align: start; }
 .bookmark[href]:hover strong { text-decoration: underline; }

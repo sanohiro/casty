@@ -525,3 +525,40 @@ All 106 passed without skips on each of the three x64 Node versions.
 Repeat `node scripts/v8/input-queue.mjs "$base" hover 10500` with `.`.
 Use `wheel 8500`, `single 9000`, `kitty 3500` and `hover 4200 mac` for
 the remaining workloads and generated code.
+
+## Bookmark filtering and confirmation in Chrome
+
+The original render at `7e1ffe4` cached nodes but detached every row on
+each key. A three-cycle Chrome 159 CPU profile of 1,000 entries included
+243 of 1,530 samples under focus and 139 under replaceChildren. Most
+time was in native layout and style work. [DOM Expressions](https://github.com/ryansolid/dom-expressions/blob/c80c6289b7945505e98b62bcae0a90414bb0770e/packages/dom-expressions/src/reconcile.js#L10-L39)
+keeps common nodes and inserts or removes neighbors. Here retained
+entries always have the same relative order. Keep those rows attached
+and remove gaps between them. A new response can still replace every row.
+
+Run `node scripts/v8/bookmark-list.mjs "$base" 1000 4` and repeat with
+`.`. Use 20 and 2,000 rows as controls. On CPUs 25,27,29,31 take six
+alternating pairs each (four for 2,000 rows), discarding the first cycle
+in every process. Median ms from JS dispatch through synchronous layout
+in a 1200×800 viewport. This measures the renderer with Node 24 as
+driver. It excludes terminal transmission and display time.
+
+| Rows | Type pa after p | Narrow page to page 1 | No matches | Clear Japanese filter | Delete prompt | Cancel |
+|---|---:|---:|---:|---:|---:|---:|
+| 20 | 1.40 → 0.20 | 0.90 → 0.40 | 0.20 → 0.20 | 1.30 → 1.30 | 1.55 → 0.50 | 1.45 → 0.50 |
+| 1,000 | 52.70 → 0.60 | 11.60 → 7.10 | 0.60 → 0.50 | 38.75 → 35.30 | 61.20 → 2.15 | 51.65 → 1.85 |
+| 2,000 | 105.45 → 0.75 | 63.80 → 8.30 | 1.40 → 1.30 | 123.45 → 73.00 | 98.50 → 3.15 | 115.20 → 3.45 |
+
+For pa with 1,000 rows, Chrome task duration fell 83.16 → 1.06 ms
+and layout 33.97 → 0.14 ms. Showing the 77 Japanese matches from
+an empty list took 4.20 → 4.60 ms. First load varied in both directions.
+
+Replace 4 with `--verify` to compare the DOM, focus, height, scroll
+position and PNG digests for all ten states. Chrome can round antialiased
+corners differently after an incremental paint. Up to 120 pixels near
+the right edges differed on the first comparison. Repainting both pages
+in full gave identical PNGs. Retaining nodes also enabled automatic
+scroll anchoring while typing with the search box off screen. Exclude
+the list from anchoring to restore the previous positions. With 200
+rows and a focused field, scroll to 0, 100, 300, 450, 5000, 6600 and
+8000 px. Filtering to page 1 and clearing it matched at all seven offsets.
