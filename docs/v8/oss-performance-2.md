@@ -53,3 +53,43 @@ For the Japanese case on 24, CPU was 10.73 → 5.08 µs and elapsed
 throughput 93,000 → 225,000 titles/s with 255 B each. Both revisions
 reached TurboFan in all six environments. Final Node 24 instruction
 sizes were 3,628 → 3,556 B on x64 and 3,272 → 1,096 B on ARM64.
+
+## Multiple wildcards in upload paths
+
+[CPython fnmatch](https://github.com/python/cpython/blob/e8b5ab621ca28068ec86d4daaed873bbb66dd024/Lib/fnmatch.py#L172-L194)
+commits to the earliest occurrence of an interior literal. Casty only
+treats stars specially. Split the normalized pattern once, match both
+edges and advance past each interior match. Never consume any part of
+the suffix. Keep literal file lookup first. The old and new matchers
+agreed for 1,545,775 pairs of patterns over a, b and star through
+length seven with at least one star, and names over a and b through
+length eight. This includes overlapping candidate literals.
+
+```sh
+node scripts/v8/glob.mjs "$base" . 12 multi
+node scripts/v8/glob.mjs "$base" . 12 miss
+node scripts/v8/glob.mjs "$base" . 24 single
+```
+
+Each batch performs six lookups over 3,072 files in alternating warm
+processes. Timings include directory reads, normalization and access
+checks. Both multiple-star cases improved in every pair. Median elapsed
+and CPU ms per lookup follow.
+
+| Node | 12 matches | CPU | No matches | CPU |
+|---|---:|---:|---:|---:|
+| 22 | 5.88 → 4.39 | 5.95 → 4.43 | 4.54 → 3.19 | 4.64 → 3.27 |
+| 24 | 5.39 → 4.15 | 5.50 → 4.20 | 4.31 → 3.03 | 4.42 → 3.10 |
+| 26 | 5.71 → 4.43 | 5.89 → 4.50 | 4.19 → 2.90 | 4.25 → 2.96 |
+
+With matches on Node 24 this means 186 → 241 lookups/s. Profiling 168
+lookups separately at 200 µs intervals gave 739 → 73 matcher samples.
+Tracing the multi case with `--no-concurrent-recompilation --trace-opt
+--print-opt-code`, resolveUploads reached TurboFan in all six environments.
+Node 22 and 24 instruction sizes were unchanged. Node 26 went from
+32,136 → 28,792 B on x64 and 28,288 → 25,160 B on ARM64.
+
+Single-star results varied. Node 22 took 4.05 → 4.30 ms in the first
+12 pairs and 3.73 → 3.76 ms in another 24. A separate trial to skip
+normalization of ASCII completion candidates slowed Japanese completion
+on all three versions. Leave completion unchanged.

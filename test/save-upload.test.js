@@ -83,6 +83,24 @@ test('upload globs keep literal names, non-overlapping edges and middle segments
   assert.deepEqual(await matches('a*.png'), ['a*.png']);
 });
 
+test('upload globs consume each literal once without overlapping adjacent matches', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'casty-glob-pieces-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const nfd = 'が-?.png'.normalize('NFD');
+  for (const name of ['aa', 'aaa', 'ababa', 'abaaba', 'aba-aba', '.abaaba', nfd, 'が-x.png']) {
+    await writeFile(join(dir, name), 'x');
+  }
+  const matches = async (pattern, ...files) => {
+    const result = await resolveUploads(join(dir, pattern), true);
+    assert.deepEqual(result, { files: files.map(name => join(dir, name)) }, pattern);
+  };
+  await matches('a**a*a', 'aaa', 'aba-aba', 'abaaba', 'ababa');
+  await matches('*aba***aba*', 'aba-aba', 'abaaba');
+  await matches('aba*aba*', 'aba-aba', 'abaaba');
+  await matches('*aba*aba', 'aba-aba', 'abaaba');
+  await matches('*が*?*.png', nfd);
+});
+
 test('completion handles reordered names after normalization and preserves the menu', async () => {
   const prefix = 'dir/';
   const names = ['e\u0301ax1', 'éab', 'éax2'];
