@@ -19,6 +19,19 @@ test('window titles fit the terminal byte limit and stay on one line', () => {
   assert.match(title, /^界+ \| casty$/u);
 });
 
+test('window titles keep the last complete grapheme inside the UTF-8 budget', () => {
+  const suffix = ' | casty';
+  const room = 255 - Buffer.byteLength(suffix);
+  assert.equal(windowTitle('a'.repeat(256)), 'a'.repeat(room) + suffix);
+  for (const cluster of ['界', '🚀', 'e\u0301', '🇯🇵', '👩‍💻', '\ud800']) {
+    const prefix = 'a'.repeat(room - Buffer.byteLength(cluster));
+    assert.equal(windowTitle(prefix + cluster + 'z'), prefix + cluster + suffix);
+    assert.equal(windowTitle(prefix + 'b' + cluster), prefix + 'b' + suffix);
+  }
+  assert.equal(windowTitle('\u0600'.repeat(123) + 'ab'), '\u0600'.repeat(123) + 'a' + suffix);
+  assert.equal(windowTitle('a' + '\u0301'.repeat(130)), 'casty');
+});
+
 test('title updates omit repeated icon URLs but report icon removal', () => {
   const icon = 'data:image/png;base64,'.padEnd(65536, 'A');
   const document = { title: 'First', querySelector: () => ({ href: icon }) };

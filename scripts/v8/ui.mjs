@@ -12,7 +12,7 @@ process.env.CASTY_TRANSPORT = 'inline';
 delete process.env.TMUX;
 delete process.env.CASTY_TRACE_MOUSE;
 const { UrlBar } = await import(new URL('lib/urlbar.js', root));
-const { TabBar } = await import(new URL('lib/tabbar.js', root));
+const { TabBar, windowTitle } = await import(new URL('lib/tabbar.js', root));
 
 const stdout = process.stdout;
 let bytes, writes;
@@ -71,6 +71,14 @@ function measure(name, n, step) {
   finish();
 }
 
+for (const [kind, title, n] of [
+  ['short', 'Daily news', 64000], ['short-jp', '今日の天気', 48000],
+  ['ascii', 'x'.repeat(255), 960], ['jp', '日本語'.repeat(85), 2400],
+  ['mixed', 'a'.repeat(245) + 'e\u0301日本語', 960], ['emoji', '👩‍💻'.repeat(51), 5200],
+]) {
+  const titles = ['a' + title, 'b' + title];
+  measure('title/' + kind, n, i => tty.write(windowTitle(titles[i & 1])));
+}
 for (const [kind, title, count, n] of [
   ['short', 'Doc', 1, 20000], ['common', 'Daily news', 4, 5200],
   ['japanese', '天気予報', 4, 1600], ['long', '日本語'.repeat(60), 30, 256],
