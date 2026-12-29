@@ -259,3 +259,33 @@ gave 10.16 → 9.25 ms at 300 and 2.19 → 2.42 ms at 60. No consistent
 benefit for small pages. Evaluation parameters grew from 6,114 to 6,214 B
 with the same reply. Node 24 drives Chrome here. Rendering to the terminal
 is excluded.
+
+## Native caret outside the viewport
+
+[CodeMirror's viewport checks](https://github.com/codemirror/view/blob/6.36.5/src/viewstate.ts#L309-L327)
+suggested checking visibility before measuring text. Native input and
+textarea coordinates are clamped to the field. If the entire field is
+outside the viewport, return the existing hidden point immediately and
+continue listening for scroll and resize. Keep measuring contenteditable
+selections because a child can be visible outside its parent.
+
+With the same Chrome executable, run
+`node scripts/v8/caret.mjs "$base" . 6`. Each pair alternates revisions
+and sends 60 synthetic scroll events to a pending watch. Median Chrome
+ScriptDuration deltas per event include the test driver in the page and
+the final repositioning. They exclude time waiting for timers, terminal
+output and input-to-display latency.
+
+| Field | Location | Script time (µs/event) |
+|---|---|---:|
+| 11-character input | visible | 233 → 214 |
+| 11-character input | above | 197 → 55 |
+| 65,540-character textarea | above | 710 → 57 |
+| 16,384 Japanese characters | below | 1,091 → 76 |
+
+The expression parameters grew from 3,695 to 3,822 B per watch registration.
+A scroll with no coordinate change still requires no CDP messages from the
+watch. Coordinates matched at fractional edges, with padding and zero-sized
+controls, for the visible child of a hidden editable and after scrolling
+back. Node 22 and 26 also drove the same Chrome boundary checks. A headless
+regression test scrolls the focused input into view.

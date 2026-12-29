@@ -127,6 +127,21 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await watching;
   });
 
+  await t.test('scrolling a focused input back into view restores the IME anchor', async () => {
+    try {
+      const points = await within(evaluate(`(async () => {
+        document.body.innerHTML = '<input style="position:absolute;left:120px;top:1080px;height:40px;border:0;padding:0"><div style="height:2000px"></div>';
+        document.querySelector('input').focus({ preventScroll: true });
+        const read = (${nextCaret});
+        const hidden = read(null);
+        const visible = read(hidden);
+        window.scrollTo(0, 1000);
+        return [hidden, await visible];
+      })()`), 1500);
+      assert.deepEqual(points, [[-1, -1], [120, 100]]);
+    } finally { await navigate(); }
+  });
+
   await t.test('pending caret and metadata watches survive repeated document.open() and settle on pagehide', async () => {
     const watch = () => Promise.all([
       evaluate(`(${nextCaret})(null)`),
