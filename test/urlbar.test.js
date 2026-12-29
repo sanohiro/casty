@@ -361,6 +361,27 @@ test('editing and truncation keep joined emoji, flags and skin tones intact', ()
   });
 });
 
+test('cursor moves reuse widths only for the same text, including after resize', () => {
+  withBar(16, 'ab界', ({ bar, draw }) => {
+    bar.handleInput('\x05');
+    assert.equal(bar.cursor, 3);
+    bar.handleInput('\x01');
+    bar.insertText('e\u0301界');
+    assert.equal(bar.cursor, 2);
+    assert.equal(draw(() => bar.handleInput('\x1b[C')).col, 7);
+    process.stdout.columns = 6;
+    assert.equal(draw(() => bar.render()).col, 6);
+    bar.handleClick(4);
+    assert.equal(bar.cursor, 1);
+    process.stdout.columns = 16;
+    assert.equal(draw(() => bar.handleInput('\x1b[C')).col, 7);
+    bar.handleInput('\x15');
+    bar.insertText('abc');
+    assert.equal(bar.cursor, 3);
+    assert.equal(bar._editMetrics, null);
+  });
+});
+
 test('tab ellipses preserve exact fits and the last complete grapheme', () => {
   for (const text of ['abc def', '確認 ', '1️⃣z', '🇯🇵x', 'e\u0301 👩‍💻', '\u0301a界', '👨‍👩‍👧‍👦字']) {
     for (let width = 0; width <= 8; width++) {

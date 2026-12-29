@@ -1,0 +1,63 @@
+# Performance experiments from the OSS index
+
+The [index](../oss-references.md) links to the upstream code. Results below
+are for casty on Ryzen 9 5950X, Linux x64 under WSL 2, Node 22.24.0,
+24.18.0 and 26.15.1. ARM64 runs under QEMU 11.1.4 check code generation
+only. Machine load varies. Compare paired runs and keep small differences
+in perspective.
+
+## Unicode editing
+
+Starting at `b073d02`, a separate Node 24 CPU profile of the UI harness
+(`CASTY_BENCH_REPEAT=4`, 150 µs interval, filter
+`arrows|command|insert|tabs|dialog|prompt`) attributed 2,851 of 22,831
+samples to three `characters` stacks. The harness counts writes and UTF-8
+bytes without a terminal. See [entities](https://github.com/fb55/entities/blob/v8.1.0/src/escape.ts#L139-L154)
+for skipping replacement work on clean input. Skipping the per-grapheme
+replacements alone gave inconsistent times. Reusing the segmentation and
+cell offsets across cursor moves also avoids ICU work. Keep one entry up
+to 4,096 UTF-16 units per editor to bound retained arrays. Recompute
+scrolling and visible text for each cursor and terminal size.
+
+Six pairs of separate processes, with exact output checked before timing.
+For 1,024 wide characters, alternating left and right, medians in µs/key:
+
+| Node | Elapsed | CPU | Keys/s | Bytes/key |
+|---|---:|---:|---:|---:|
+| 22 | 787 → 4.64 | 794 → 9.32 | 1,271 → 216,000 | 150 |
+| 24 | 450 → 3.37 | 465 → 3.58 | 2,221 → 297,000 | 150 |
+| 26 | 380 → 3.10 | 411 → 3.40 | 2,629 → 323,000 | 150 |
+
+All 18 pairs improved for each of long Japanese, short Japanese and emoji
+movement. Short ASCII URL movement was mixed (Node 26, 0.67 → 0.76 µs).
+Changing Japanese text missed the cache (Node 22 insertion, 112 → 120 µs).
+Repeated deletion of the same fixture can hit the cache, unlike typing.
+An additional 20,250 comparisons of visible text, counts, widths and
+cursor positions per version agreed, including controls and split surrogates.
+
+With Chrome Headless Shell 159.0.8154.59 and Node 24, five pairs of CLI
+sessions measured stdin write to complete address row on a pipe. For the
+long Japanese case p50 went from 529 to 139 µs and p95 from 791 to 193 µs.
+This excludes physical terminal painting. After review, count reuse was
+limited to selection and movement. The timed arrow path is unchanged.
+
+In separate traces of `_editView`, both revisions reached TurboFan on x64
+and ARM64 except Node 26 ARM64 (Maglev). The last Node 24 instruction
+sizes were 9,944 → 1,464 B on x64 and 4,232 → 1,580 B on ARM64. Code can
+move into helpers and tiers can change during a run.
+
+Run from the checkout with dependencies installed. Set
+`CASTY_TEST_HEADLESS_SHELL` to the shell executable for the CLI run.
+
+```sh
+base=$(mktemp -d)
+git archive b073d02 lib bin package.json | tar -x -C "$base"
+ln -s "$PWD/node_modules" "$base/node_modules"
+filter='arrows|command|insert/(url|jp|mixed|end-jp|combining)|erase/backspace/(short|mixed)'
+node scripts/v8/compare-ui.mjs "$base" . 6 "$filter"
+node scripts/v8/cli.mjs "$base" . arrows 5
+for root in "$base" .; do
+  node --trace-opt --print-opt-code --print-opt-code-filter=_editView \
+    scripts/v8/ui.mjs "$root" 'arrows/url|arrows/short-jp|insert/jp|arrows/long-jp'
+done
+```

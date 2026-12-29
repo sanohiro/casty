@@ -15,3 +15,5 @@ Node 24 では Kitty 最小化時に一部のクリックが遅くなる傾向�
 [研究アーカイブ](https://github.com/sanohiro/casty/tree/61c1077967e45303fa18e31c740a5485d2253594/docs/v8)に[移動する帯](https://github.com/sanohiro/casty/blob/61c1077967e45303fa18e31c740a5485d2253594/docs/v8/field.ja.md)、[動的ページの再生](https://github.com/sanohiro/casty/blob/61c1077967e45303fa18e31c740a5485d2253594/docs/v8/dynamic.ja.md)、比較スクリプト、プロファイル、見送り案を保存した。アーカイブの本体には試作が残る。採用した実装は main を参照。
 
 入力・描画・CDP 通信の計測は [アドレス欄、タブ、ヒントモード](ui.ja.md) にまとめた。
+
+[OSS 一覧を使った改善の計測記録（英語）](oss-performance.md)
