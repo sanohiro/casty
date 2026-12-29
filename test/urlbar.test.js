@@ -51,6 +51,26 @@ test('page search appends to the query, reports each change and recalls the last
   }));
 });
 
+test('pastes sanitize before trimming, preserve prompt spaces and update search once', () => {
+  withBar(40, LONG_URL, ({ bar }) => {
+    bar.insertText('\x1b  界\u202eX  \r');
+    assert.equal(bar.text, '界 X');
+    bar.handleInput(' ');
+    assert.equal(bar.text, '界 X ');
+    bar.cancelEditing();
+    bar.setDialog('prompt', 'Name');
+    bar.insertText('\t e\u0301 \n');
+    assert.equal(bar.text, '  e\u0301  ');
+    assert.equal(bar.cursor, 5);
+    bar.setDialog(null);
+    const runs = [];
+    bar.startSearch((text, step) => runs.push([text, step]));
+    bar.insertText(' 👩‍💻界 ');
+    assert.deepEqual(runs, [['👩‍💻界', 0]]);
+    assert.equal(bar.cursor, 2);
+  });
+});
+
 test('address menu hit targets follow its one-row layout and Escape restores the draft', () => {
   withBar(40, LONG_URL, ({ bar, draw }) => {
     bar.insertText('draft');
@@ -123,6 +143,31 @@ test('narrow dialogs identify their actions on every page of a Japanese message'
       }
     });
   }
+});
+
+test('mixed dialog pages keep boundary graphemes intact and recheck overflow on resize', () => {
+  withBar(28, LONG_URL, ({ bar, draw }) => {
+    bar.cancelEditing();
+    const message = 'a'.repeat(55) + '1️⃣界👩‍💻' + 'b'.repeat(62);
+    const pages = [];
+    let row = draw(() => bar.setDialog('alert', message)).text;
+    while (row) {
+      const body = row.match(/\[(?:Enter\/)?Esc\]\s+(?:← )?\d+\/\d+(?: →)?\s*(.*)/)[1].trimEnd();
+      assert.equal(textWidth(row), 28);
+      pages.push(body);
+      row = draw(() => bar.scrollDialog('\x1b[C')).text;
+    }
+    assert.equal(pages.join(''), message);
+    for (const glyph of ['1️⃣', '👩‍💻']) assert.ok(pages.some(page => page.includes(glyph)));
+    process.stdout.columns = 160;
+    assert.ok(draw(() => bar.render()).text.includes(message));
+    process.stdout.columns = 28;
+    draw(() => bar.setDialog('alert', '界'.repeat(55)));
+    process.stdout.columns = 60;
+    assert.match(draw(() => bar.render()).text, /1\/4/);
+    process.stdout.columns = 160;
+    assert.ok(draw(() => bar.render()).text.includes('界'.repeat(55)));
+  });
 });
 
 test('dialog click targets follow the visible key labels at each width', () => {
@@ -361,8 +406,29 @@ test('editing and truncation keep joined emoji, flags and skin tones intact', ()
   });
 });
 
+test('cursor moves reuse widths only for the same text, including after resize', () => {
+  withBar(16, 'ab界', ({ bar, draw }) => {
+    bar.handleInput('\x05');
+    assert.equal(bar.cursor, 3);
+    bar.handleInput('\x01');
+    bar.insertText('e\u0301界');
+    assert.equal(bar.cursor, 2);
+    assert.equal(draw(() => bar.handleInput('\x1b[C')).col, 7);
+    process.stdout.columns = 6;
+    assert.equal(draw(() => bar.render()).col, 6);
+    bar.handleClick(4);
+    assert.equal(bar.cursor, 1);
+    process.stdout.columns = 16;
+    assert.equal(draw(() => bar.handleInput('\x1b[C')).col, 7);
+    bar.handleInput('\x15');
+    bar.insertText('abc');
+    assert.equal(bar.cursor, 3);
+    assert.equal(bar._editMetrics, null);
+  });
+});
+
 test('tab ellipses preserve exact fits and the last complete grapheme', () => {
-  for (const text of ['abc def', '確認 ', '1️⃣z', '🇯🇵x', 'e\u0301 👩‍💻', '\u0301a界', '👨‍👩‍👧‍👦字']) {
+  for (const text of ['abc def', 'A  日本語', 'a👩‍💻z', '確認 ', '1️⃣z', '🇯🇵x', 'e\u0301 👩‍💻', '\u0301a界', '👨‍👩‍👧‍👦字']) {
     for (let width = 0; width <= 8; width++) {
       const label = textWidth(text) > width ? padEndByWidth(text, width - 1).trimEnd() + '…' : text;
       assert.equal(padEndByWidth(text, width, true), padEndByWidth(label, width));
@@ -391,6 +457,19 @@ test('inserting across ASCII and grapheme boundaries preserves the suffix and cu
   });
 });
 
+test('appending a joiner or a second regional indicator recomputes the last boundary', () => {
+  withBar(30, LONG_URL, ({ bar }) => {
+    for (const parts of [['🇯', '🇵'], ['👩', '\u200d', '💻']]) {
+      for (const part of parts) bar.handleInput(part);
+      assert.equal(bar.text, parts.join(''));
+      assert.equal(bar.cursor, 1);
+      bar.handleInput('\x7f');
+      assert.equal(bar.text, '');
+      assert.equal(bar.cursor, 0);
+    }
+  });
+});
+
 test('Backspace, Delete and Ctrl+W edit at grapheme boundaries', () => {
   withBar(20, LONG_URL, ({ bar }) => {
     for (const [left, middle, right, start] of [
@@ -405,6 +484,23 @@ test('Backspace, Delete and Ctrl+W edit at grapheme boundaries', () => {
         assert.equal(bar.cursor, start);
       }
     }
+  });
+});
+
+test('deleting after a redraw uses original text offsets and removes whole search graphemes', () => {
+  withBar(20, LONG_URL, ({ bar }) => {
+    bar.selectAll = false;
+    bar.text = '界\r\n👩‍💻x';
+    bar.cursor = 2;
+    bar.render();
+    bar.handleInput('\x1b[3~');
+    assert.equal(bar.text, '界\r\nx');
+    const queries = [];
+    bar.startSearch(text => queries.push(text));
+    bar.insertText('e\u0301🇯🇵👩‍💻');
+    for (let i = 0; i < 4; i++) bar.handleInput('\x7f');
+    assert.deepEqual(queries, ['e\u0301🇯🇵👩‍💻', 'e\u0301🇯🇵', 'e\u0301', '', '']);
+    assert.equal(bar.cursor, 0);
   });
 });
 

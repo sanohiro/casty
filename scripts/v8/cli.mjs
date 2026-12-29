@@ -18,7 +18,10 @@ const page = 'data:text/html,<title>edit-test</title><input id=f type=file>' +
   '<script>document.onkeydown=e=>{if(e.key==="u")document.getElementById("f").click()}</script>';
 const line = /\x1b\[1;1H[^\r\n]*? > [^\r\n]*?\x1b\[0m\x1b\[1;\d+H/;
 const prompt = /\x1b\[1;1H[^\r\n]*?\[Enter\] \[Esc\][^\r\n]*?> [^\r\n]*?\x1b\[0m\x1b\[1;\d+H/;
-const seeds = { unicode: '👩‍💻e\u0301🇯🇵'.repeat(16), short: 'https://a.test/abcd', long: 'a'.repeat(2048) };
+const seeds = {
+  unicode: '👩‍💻e\u0301🇯🇵'.repeat(16), short: 'https://a.test/abcd',
+  long: 'a'.repeat(2048), longJP: '界'.repeat(1024),
+};
 const expected = {};
 
 async function withCli(cwd, run) {

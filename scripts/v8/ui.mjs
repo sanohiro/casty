@@ -110,6 +110,33 @@ for (const [kind, text, insert, n] of [
     else bar.handleInput(insert);
   });
 }
+// Keep the previous edit's geometry live while appending to a growing string.
+for (const [kind, letter, n] of [['ascii', 's', 32000], ['jp', '界', 1200], ['emoji', '👩‍💻', 720]]) {
+  const bar = Object.assign(new UrlBar(), { editing: true });
+  measure('type/' + kind, n, i => {
+    if (i % 64 === 0) bar.handleInput('\x15');
+    bar.handleInput(letter);
+  });
+}
+// Delete successive characters from the previous redraw, including a search query.
+for (const [kind, key, seed, n] of [
+  ['ascii', '\x7f', 'abc', 16000], ['jp', '\x7f', '日本語', 960],
+  ['middle', '\x1b[3~', '👩‍💻é🇯🇵', 640], ['search', '\x7f', '日本語', 960],
+]) {
+  if (!filter.test('delete/' + kind)) continue;
+  const bar = Object.assign(new UrlBar(), { editing: true });
+  if (kind === 'search') bar.startSearch(() => {});
+  const text = seed.repeat(kind === 'middle' ? 32 : 16);
+  measure('delete/' + kind, n, i => {
+    if (i % 48 === 0) {
+      bar.selectAll = true;
+      bar.insertText(text);
+      if (kind === 'middle') bar.cursor = 24;
+    }
+    bar.handleInput(key);
+    if (verify) record('edit', JSON.stringify([bar.text, bar.cursor]));
+  });
+}
 for (const [kind, key] of [['backspace', '\x7f'], ['delete', '\x1b[3~'], ['word', '\x17']]) {
   for (const [size, text, cursor, n] of [
     ['short', 'https://a.test/foo bar', 11, 6000], ['long', 'a'.repeat(2048), 1024, 480],
@@ -152,7 +179,8 @@ Object.defineProperty(process, 'stdin', { value: stdin, configurable: true });
 const { setInputReceiver } = await import(new URL('lib/terminal-input.js', root));
 let pasted = 0;
 const receiver = {
-  destination: () => receiver, editing: () => false, queryingSize: () => false, flush() {},
+  destination: () => receiver, ownsKey: target => target === receiver, editing: () => false, queryingSize: () => false, flush() {},
+  key(token, focus) { if (verify) record(focus ? 'held' : 'key', token); },
   paste(text) { pasted += text.length; },
 };
 if (verify) receiver.paste = text => { record('p', text); pasted += text.length; };
@@ -167,6 +195,17 @@ for (const [kind, text, n] of [['short', 'hello', 15000], ['16k', 'a'.repeat(163
     assert.equal(pasted, text.length * (count + Math.ceil(count / 4) * 2));
   }
 }
+const mouse = '\x1b[<35;21;5M';
+for (const [name, packet, n] of [
+  ['letter', 'a', 160000], ['mouse', mouse, 120000], ['burst', mouse.repeat(16), 12000],
+  ['mixed', 'a' + mouse + '\x1b[97;1:1u\x1b[?1;2c界', 32000],
+]) {
+  measure('input/' + name, n, () => stdin.emit('data', packet));
+}
+measure('input/split', 24000, () => {
+  stdin.emit('data', mouse.slice(0, 6));
+  stdin.emit('data', mouse.slice(6));
+});
 setInputReceiver(receiver, false);
 
 // Include the tab input queue and address-row redraw for a full paste.

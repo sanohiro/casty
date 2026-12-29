@@ -904,6 +904,14 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     const wheels = events.filter(e => e.type === 'mouseWheel').map(e => e.deltaY);
     assert.deepEqual(wheels, [100, 300]);
 
+    // A split DCS response can start and end in the middle of ordinary typing.
+    const prior = texts().length;
+    input('a\\x1bP>|ki');
+    input('tty\\x1b');
+    input('\\\\b');
+    await settle();
+    assert.deepEqual(texts().slice(prior), ['a', 'b']);
+
     // A terminal reply (DA1) split across chunks is never typed
     const before = texts().length;
     input('\\x1b[?62');
