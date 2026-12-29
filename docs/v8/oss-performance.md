@@ -3,7 +3,7 @@
 The [index](../oss-references.md) links to the upstream code. Results below
 are for casty on Ryzen 9 5950X, Linux x64 under WSL 2, Node 22.24.0,
 24.18.0 and 26.15.1. ARM64 runs under QEMU 11.1.4 check code generation
-only. Machine load varies. Compare paired runs and keep small differences
+and output only. Machine load varies. Compare paired runs and keep small differences
 in perspective.
 
 ## Unicode editing
@@ -226,7 +226,7 @@ reached TurboFan on all six combinations. Node 24 code sizes were
 ## Consecutive deletions
 
 At `86ab001` a separate Node 24 CPU profile of `delete/(jp|middle|search)`
-with repeat count 4 had 274 of 2,874 samples in graphemeAt and 245 in
+with repeat count 4 had 274 of 2,874 samples in `graphemeAt` and 245 in
 `_searchInput`. [unicode-segmenter](https://github.com/cometkim/unicode-segmenter/blob/5d3c7380a85bf518cb9937427926c27a2159313d/src/grapheme.js#L298-L334)
 avoids creating segment objects for counting. Here the previous redraw
 already has the segments. Subtract the last segment length or sum the
@@ -315,3 +315,48 @@ The Chrome input replay delivered all 480 key events in order and the
 full 12,000 px wheel delta. Key p95 in ms was 2 idle, 3 during animation,
 2 with hover and 60 with wheel input, in line with the [previous
 wheel results](../../test/README.md). This replay starts after decoding.
+
+## Input queue representation deferred
+
+At `db546e4`, we reviewed [Denque's ring buffer](https://github.com/invertase/denque/blob/v2.1.0/index.js#L106-L150)
+for `drainInput`. In a separate Node 24 replay of
+`scripts/e2e/input.mjs`, we recorded `inputQueue.length` just before each
+normal shift, resetting the histogram for each mode. Every dequeue
+saw length one at idle, during animation and with hover. With wheel
+input the median was 11, p95 was 14 and maximum was 16 over 181
+dequeues. This instrumented run under load delivered 11,900 of
+12,000 px. The queue can drop stale wheel events.
+
+For a favorable estimate, we timed just a shift and push at constant
+length in six alternating pairs of fresh Node 24 processes. Cycle
+through 128 objects, sum each removed object's ID, warm both loops
+for 200,000 iterations and time one million. Our fixed 32-slot prototype
+clearing each consumed reference took 1.9 ns at depth one and 1.8 ns
+at 16. Arrays took 13.0 and 13.1 ns. Even saving 12 ns for all 181
+dequeues would save about 2 µs over the whole wheel replay. Our prototype
+also lacks the required filtering, indexed removal and growth.
+Keep the existing array. Revisit if a trace finds much longer queues.
+
+With the tested workloads, the remaining large costs include Chrome
+input completion, native terminal writes and segmentation of changed
+text. Further frame changes need evidence beyond these UI workloads.
+See the [PNG and CDP decisions](decisions.md) for counterexamples.
+
+## Validation
+
+At `db546e4` the combined filter selected 30 workloads. Run
+`node scripts/v8/ui.mjs "$root" "$filter" --verify` against both
+`b073d02` and the trial, using the same harness. Their output digests
+matched on Node 22, 24 and 26, on x64 and emulated ARM64. The digests
+also matched between architectures for each Node version.
+
+The [throttled PTY replay](../../scripts/e2e/tty-input.py) passed
+with plain and tmux-wrapped bytes. This exercise verifies that input
+can be delivered during output. The frame writer was unchanged.
+
+With `CASTY_TEST_HEADLESS_SHELL` set as above, `node --test` on Linux
+x64 passed 439 tests and skipped five native Kitty and macOS checks on
+each Node version. One Node 26 run with concurrent experiments failed
+the continuous hover color assertion for cell coordinates. It passed
+on a full rerun without those experiments during the hover check.
+The cause is unresolved. No timeout or rendering threshold changed.
