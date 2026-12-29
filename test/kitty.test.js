@@ -1693,7 +1693,7 @@ test('Linux shm probes, sends private one-use names and cleans up unread frames'
         function pathOf(command) {
           const encoded = command.match(/t=s,[^;]+;([^\x1b]+)\x1b/)[1];
           const name = Buffer.from(encoded, 'base64').toString();
-          assert.match(name, /^\/casty-[0-9a-f]+$/);
+          assert.match(name, /^\/casty-[0-9a-f]{32}$/);
           const path = '/dev/shm' + name;
           assert.equal(statSync(path).mode & 0o777, 0o600);
           paths.push(path);
@@ -1722,8 +1722,15 @@ test('Linux shm probes, sends private one-use names and cleans up unread frames'
             pathOf(captureStdout(() => send(data)));
             kitty.frameAcknowledged();
           }
-          assert.equal(new Set(paths).size, paths.length);
           assert.ok(!existsSync(first));
+          // Cross two random-byte refills with both consumed and unread objects.
+          for (let i = 0; i < 64; i++) {
+            const path = pathOf(captureStdout(() => send(String(i))));
+            assert.equal(readFileSync(path, 'utf8'), String(i));
+            if (i % 2 === 0) rmSync(path);
+            kitty.frameAcknowledged();
+          }
+          assert.equal(new Set(paths).size, paths.length);
         } finally { kitty.cleanup(); }
         assert.ok(paths.every(path => !existsSync(path)));
       });
