@@ -446,6 +446,54 @@ test('a hidden motion stream is acknowledged slowly until it is shown again', as
   } finally { stream.cleanup(); }
 });
 
+test('a hidden animation holds its acknowledgements until input or an exact redraw', async t => {
+  enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
+  const client = new EventEmitter(), acks = [], shown = [];
+  let paused = true, captures = 0;
+  client.send = async (method, params) => {
+    if (method === 'Page.screencastFrameAck') acks.push(params.sessionId);
+    if (method === 'Page.captureScreenshot') return { data: 'exact' + ++captures };
+    return {};
+  };
+  const stream = await startScreencast(client, {
+    width: 800, height: 600, motion: true, paused: () => paused, onFrame: data => shown.push(data),
+  });
+  function burst(sessionId) {
+    for (let i = 0; i < 3; i++) client.emit('Page.screencastFrame', { data: 'frame' + i, sessionId });
+    t.mock.timers.tick(250);
+    t.mock.timers.tick(250);
+  }
+  try {
+    burst(1);
+    assert.deepEqual(acks, []);
+    paused = false;
+    await stream.noteMotion();
+    assert.deepEqual(acks, [1, 1, 1]);
+    paused = true;
+    burst(1);
+    t.mock.timers.tick(1500);
+    await nextTurn();
+    assert.equal(stream.motion, false);
+    assert.equal(captures, 0);
+    burst(2);
+    assert.deepEqual(shown, []);
+    paused = false;
+    await stream.redraw();
+    assert.deepEqual(shown, ['exact1']);
+    assert.deepEqual(acks, [1, 1, 1, 1, 1, 1, 2, 2, 2]);
+    paused = true;
+    burst(2);
+    paused = false;
+    t.mock.timers.tick(250);
+    assert.equal(acks.length, 12);
+    paused = true;
+    burst(2);
+  } finally { await stream.cleanup(); }
+  paused = false;
+  t.mock.timers.tick(1000);
+  assert.equal(acks.length, 12);
+});
+
 test('a failed screenshot does not suppress the next identical change notification', async () => {
   const client = new EventEmitter(), frames = [];
   let screenshots = 0;

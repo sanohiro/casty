@@ -190,8 +190,10 @@ a regular capture or motion. Ignore the first matching echo within 100 ms
 of verification or refinement to avoid screenshot feedback. During a capture
 the first matching preview is its echo, however late. A second one may show
 a change painted after the picture was taken, so check once more.
-While the address bar hides the page, hold motion acks for 250 ms so Chrome
-does not encode unseen frames at full rate.
+While the address bar hides the page, check held acknowledgements every
+250 ms. Drain a lone notification, but let a burst fill Chrome's in-flight
+window until the page is visible. Skip forced screenshots while hidden.
+Input and explicit redraws release held replies immediately on resume.
 
 Each terminal reads `adaptiveResolution` (default true) at startup.
 `CASTY_ADAPTIVE_RESOLUTION=1` or `0` overrides it for that window only.
