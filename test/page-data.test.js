@@ -60,6 +60,28 @@ test('quick bookmarks preserve malformed legacy entries and skip duplicate URLs'
   assert.deepEqual(JSON.parse(fs.readFileSync(path, 'utf8')), { ...original, 'Example (3)': 'file:///tmp/example.html' });
 });
 
+test('bookmark edits require the exact string id of a valid row', t => {
+  const home = fs.mkdtempSync(join(tmpdir(), 'casty-bookmark-ids-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = join(home, '.casty');
+  fs.mkdirSync(dir);
+  const path = join(dir, 'bookmarks.json');
+  const url = 'https://example.org/';
+  fs.writeFileSync(path, JSON.stringify([null, { name: 'Name', url, extra: true }, { url }]));
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { readPage, savePage, bookmarkEdit } from './lib/page-data.js';
+    const { version, entries } = readPage('bookmarks');
+    assert.deepEqual(entries.map(e => e.id), ['1']);
+    assert.equal(bookmarkEdit(entries[0].url, 'Duplicate'), null);
+    for (const id of [1, '01', '0', '2', 'length', 'constructor', ['1']]) {
+      assert.throws(() => savePage('bookmarks', { version, action: 'delete', id }), { status: 409 });
+    }
+    savePage('bookmarks', { version, action: 'edit', id: '1', name: 'Changed', url: entries[0].url });
+  `], { env: { ...process.env, HOME: home } });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path)), [null, { name: 'Changed', url, extra: true }, { url }]);
+});
+
 test('saving a setting keeps invalid disk homeUrl and searchUrl out of the running config', t => {
   const home = fs.mkdtempSync(join(tmpdir(), 'casty-save-invalid-'));
   const dir = join(home, '.casty'), path = join(dir, 'config.json');

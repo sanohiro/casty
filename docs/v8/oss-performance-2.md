@@ -152,3 +152,40 @@ Results for a 64 KiB ASCII data URL were inconsistent. With
 and the `short` case, TurboFan inlined encode in both versions in all
 six environments. On x64 two string searches replaced the common-path
 regexp replacement.
+
+## Bookmark page and quick add
+
+[uFuzzy](https://github.com/leeoniya/uFuzzy/blob/a8fb415f555b66a665eaf04bde226689e2dfd2ca/src/uFuzzy.mjs#L373-L410)
+separates candidate selection from producing details. Here a duplicate
+URL check can return after the first hit. Resolve an edit by its exact
+own string key and validate just that entry. Build display rows only
+for the page, in one pass. Preserve array positions, legacy key order,
+unknown fields and malformed siblings. The revision still comes from
+reading and hashing the file on every request.
+
+Run `node scripts/v8/compare-ui.mjs "$base" . 6 '' bookmarks` in the
+checkout. This uses temporary homes and compares complete replies
+before timing. A separate Node 24 profile put 1,050 of 2,434 samples
+in four readFile stacks. The following elapsed µs per operation for
+2,000 array entries include filesystem and JSON costs. The duplicate
+checks and miss prepare an edit without writing.
+
+| Node | Page | First duplicate | Last duplicate | Missing URL |
+|---|---:|---:|---:|---:|
+| 22 | 598 → 572 | 587 → 473 | 612 → 501 | 677 → 503 |
+| 24 | 585 → 507 | 634 → 492 | 660 → 492 | 584 → 494 |
+| 26 | 539 → 463 | 593 → 407 | 628 → 442 | 532 → 428 |
+
+On 24, first-hit CPU went from 658 to 498 µs, about 1,580 → 2,030
+checks/s elapsed with a four-byte JSON null reply. First hits improved
+in all 18 pairs for each of the small, array and legacy fixtures.
+Listing 2,000 legacy keys was mixed (595 → 638 µs on 24). A separate
+832-case comparison matched returned values, errors and saved files.
+
+Trace `scripts/v8/bookmarks.mjs "$root" 'array/|small/'` with
+`--no-concurrent-recompilation --trace-opt --print-opt-code`.
+On both architectures the baseline bookmarkRows reached TurboFan on
+22 and Maglev on 24 and 26. The new hasBookmarkUrl and
+bookmarkPageEntries reached TurboFan on all six combinations.
+Node 24 generated 1,936 and 2,716 instruction bytes respectively on
+x64 and 1,792 and 2,492 B on ARM64.

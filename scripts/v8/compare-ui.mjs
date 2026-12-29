@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('./ui.mjs', import.meta.url));
-const [base, trial = '.', count = '8', filter = ''] = process.argv.slice(2);
+const [base, trial = '.', count = '8', filter = '', suite = 'ui'] = process.argv.slice(2);
+assert(['ui', 'bookmarks'].includes(suite));
+const script = fileURLToPath(new URL(`./${suite}.mjs`, import.meta.url));
 const rounds = Number(count);
 assert(base && Number.isSafeInteger(rounds) && rounds > 0,
-  'Usage: node scripts/v8/compare-ui.mjs BASE [TRIAL [PAIRS [FILTER]]]');
+  'Usage: node scripts/v8/compare-ui.mjs BASE [TRIAL [PAIRS [FILTER [ui|bookmarks]]]]');
 
 function run(root, ...args) {
   return JSON.parse(execFileSync(process.execPath, [script, root, filter, ...args]));
