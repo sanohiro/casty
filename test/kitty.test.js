@@ -358,6 +358,27 @@ test('PNG Up comparisons preserve changes through unchanged filtered rows', asyn
   } finally { await worker.terminate(); }
 });
 
+test('expanding PNG edges include one-byte changes beyond cell boundaries', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const seed = noisePng(42, 400, 200);
+    for (const step of [63, 64, 65, 255]) {
+      const data = noisePng(42, 400, 200, pixels => {
+        for (const [row, inset] of [[40, step], [41, 0]]) {
+          const start = row * 1201 + 1;
+          for (let x = 299 + inset; x < 901 - inset; x++) pixels[start + x] ^= 1;
+        }
+      });
+      worker.postMessage({ seed, data, cols: 40, rows: 10 });
+      const [patches] = await once(worker, 'message');
+      assert.deepEqual(patches.map(p => [p.col, p.row, p.cols, p.rows]), [[9, 2, 22, 1]]);
+      const crop = decodePng(Buffer.from(patches[0].data, 'base64'));
+      const full = decodePng(Buffer.from(data, 'base64'));
+      for (let x = 0; x < crop.width; x++) assert.deepEqual(crop.px(x, 1), full.px(x + 90, 41));
+    }
+  } finally { worker.postMessage({ close: true }); }
+});
+
 test('Up crops retain exact pixels across row changes, gaps and reseeding', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   const width = 128, height = 140, stride = width * 3 + 1;

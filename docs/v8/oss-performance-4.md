@@ -343,3 +343,60 @@ The profiles and code size do not explain the timing by themselves.
   strips with first-row restoration, and aliasing the inflate buffer as
   [a plain Uint8Array](https://github.com/portablejs/portable/blob/d6b1c58bf70903943f635e89c86706629424ed64/packages/png/src/decode.ts#L347-L354)
   had no consistent benefit in the Worker.
+
+## Finding the edges of sloped changes
+
+[TurboVNC](https://github.com/TurboVNC/turbovnc/blob/e6a31885cc4637e036bdc1a8c2a0db6c9019aaa0/unix/Xvnc/programs/Xserver/hw/vnc/rfbserver.c#L2415-L2458)
+compares rectangular blocks a row at a time. At `83f0f5e` casty skips
+unchanged rows. When a band widens, it scans from the outside in JS.
+For sloped lines this can repeatedly scan thousands of matching bytes
+to find a shift of a few pixels. On a Node 24 Worker profile of 60 frames
+per scene, 1,081 of 17,217 samples landed on those two byte loops.
+The scenes were the native diagonals, circle at both zooms, native label
+and vertical line, with a 100 µs sampling interval.
+
+Try one Buffer comparison of the prefix or suffix outside the 64 bytes
+nearest the previous edge. Only skip proven equal bytes. If the expansion
+extends farther, retain the original scan. This left 25 samples on the
+two loops in a separate 21,431-sample profile, with more time in native
+comparisons. A binary subdivision added too many Buffer calls. Using
+the cell width as the search distance lost the shortcut on fractional
+widths. The 64 bytes only control how the search runs. They have no
+effect on which images or pixels are sent.
+
+Reuse the canvas and Worker setup from the preceding PNG trial. For
+100% and 120% page zoom, keep render scale 1 and use
+`Page.captureScreenshot({format: 'png', optimizeForSpeed: true})`.
+They produced 1708 × 971 and 1707 × 972 respectively. In both cases
+the rightward stroke starts at (60,200). Run each Node version separately
+on CPU 30, warm 16 frames, then alternate 18 pairs of 12 inline frames.
+Host load varied substantially. Use medians within a pair of builds.
+
+| Node | Zoom | CPU ms/frame | Paired CPU change | Wall ms/frame | Comparisons/s |
+|---|---|---|---|---|---|
+| 22 | 100% | 10.32 → 7.43 | −23% | 10.32 → 7.43 | 97 → 135 |
+| 24 | 100% | 16.77 → 13.22 | −20% | 16.78 → 13.24 | 60 → 76 |
+| 26 | 100% | 10.42 → 8.59 | −17% | 10.42 → 8.60 | 96 → 116 |
+| 22 | 120% | 5.29 → 3.77 | −30% | 5.30 → 3.77 | 189 → 265 |
+| 24 | 120% | 7.93 → 5.87 | −25% | 7.94 → 5.89 | 126 → 170 |
+| 26 | 120% | 6.31 → 4.93 | −22% | 6.32 → 4.93 | 158 → 203 |
+
+The 12 native patches still used 2,452,500 Base64 characters. At 120% all
+12 comparisons fell back to full images, totaling 6,744,880 characters.
+An independent repeat on CPU 18 with the final source on Node 24 gave
+−7.5% and −25.7% CPU. This is a narrow win for expanding edges.
+Circle, button, label and stripe controls did not consistently improve.
+The first 14 pairs showed 30% and 22% more CPU for whole-screen changes
+on 22 and 24, then +3.5% and −19% on repeat. On 26 the small button
+went from −2.7% to +7.3%. No end-to-end latency conclusion.
+
+Check the exact commands at the 63, 64 and 65 byte boundaries with
+`node --test --test-name-pattern='expanding PNG' test/kitty.test.js`.
+A separate Node 24 differential replay compared 39 scenes × 8 frames
+× inline and local × 36 rows and one row. All 1,248 replies matched,
+including the returned image bytes and 368 crops. Using the preceding
+code inspection flags with eight frames each of the native diagonals,
+zoomed and native circles and native vertical line, both `compare`
+versions reached TurboFan on x64 and QEMU ARM64 on 22, 24 and 26.
+The last 24 listings grew from 15,564 to 18,088 instruction bytes
+on x64 and from 14,340 to 16,720 on ARM64.
