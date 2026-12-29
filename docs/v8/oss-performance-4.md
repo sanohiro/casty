@@ -85,3 +85,70 @@ warmups per process. No terminal output.
   gave 37.5 → 39.3 ms and p95 rose 72.0 → 80.7 ms.
 
 Keep the existing ordering in both cases.
+
+## Removing the last merged SGR report
+
+[Sunshine](https://github.com/SunshineStream/Sunshine/blob/2db60ea3f8a623baefd736030465a5f445242db3/src/input.cpp#L1930-L1944)
+overwrites an older absolute position after checking that the coordinate
+space still matches. In casty the latest report may replace an earlier
+report across an intervening motion or key release. Keep the existing
+checks and ordering. Only when the removed item is last, pop it instead
+of creating the discarded one-item splice result.
+
+At d456290, a Node 24 CPU profile of 62,000 reads at a 60 µs interval
+charged 288 of 4,725 hover samples and 282 of 6,726 wheel samples to
+the final splice line in queueInput. This includes the native call.
+On a Ryzen 5950X, Linux x64 under WSL2, time six alternating pairs
+of fresh processes per Node. Use the input-queue harness with Mac
+Option bindings enabled. Input and immediate CDP completion are both
+simulated. No terminal bytes were written. A wheel run took 1,632,000
+input bytes and sent 533 wheel events totaling 159,900 px. Hover event
+counts vary with the motion timer.
+
+| Node | Hover wall ns/report | Wheel wall ns/report | Wheel CPU ns/report |
+|---|---:|---:|---:|
+| 22.24.0 | 571 → 460 | 717 → 606 | 727 → 614 |
+| 24.18.0 | 607 → 614 | 1,079 → 843 | 1,091 → 853 |
+| 26.15.1 | 792 → 647 | 1,045 → 913 | 1,069 → 923 |
+
+Wheel throughput increased from 0.93 to 1.19 million reports/s on
+Node 24 and wall time fell in 16 of 18 wheel pairs. Alternating direction
+each report also improved in 16 of 18 pairs. Moving the wheel among five
+cells, single hover reports and Kitty key pairs had no consistent gain.
+The machine was under load. In particular, Node 24 Kitty CPU increased
+17.5 → 18.9 µs per pair in this run but fell 13.4 → 12.6 µs in the
+earlier three-pair screen. The keyboard path never pops a merged report.
+
+A separate replay appended one Kitty letter press and release to each
+16-report burst, advanced a simulated arrival clock by 20 ms per read
+and waited one event loop turn before the next. Warm up 3,000 reads and
+time 9,000, five alternating process pairs. Node 24 p95 time from read
+to the mock rawKeyDown call fell 41.6 → 37.5 µs after hover but rose
+37.5 → 43.1 µs after wheel. The latter reversed to 47.6 → 44.1 µs in
+20 alternating 550-read blocks in one process. Results vary under load.
+Do not infer any improvement in physical input latency. Even 200 ns
+saved on every report at 300 reports/s would save 0.006% of one core.
+
+For each version, queueInput reached TurboFan with decodeInput inlined
+on x64 and emulated ARM64. The hover-only optimized body no longer
+referenced splice. On Node 24 its size fell 12,176 → 12,144 bytes on
+x64 and 10,720 → 10,648 on ARM64. No emulation timings were used.
+
+```sh
+# Run the following for each root, alternating order each round.
+node scripts/v8/input-queue.mjs "$root" hover 10500 mac
+node scripts/v8/input-queue.mjs "$root" wheel 8500 mac
+node scripts/v8/input-queue.mjs "$root" single 9000 mac
+node scripts/v8/input-queue.mjs "$root" kitty 3500 mac
+node --cpu-prof --cpu-prof-interval=60 scripts/v8/input-queue.mjs "$base" hover 62000 mac
+node --cpu-prof --cpu-prof-interval=60 scripts/v8/input-queue.mjs "$base" wheel 62000 mac
+node --trace-opt --trace-turbo-inlining --no-concurrent-recompilation \
+  --print-opt-code --print-opt-code-filter=queueInput \
+  scripts/v8/input-queue.mjs "$root" hover 4200 mac
+node --test --test-concurrency=1 test/input.test.js test/input-transitions.test.js
+```
+
+An extra differential replay on each Node compared all ordered mock CDP
+calls for 400 reads of each of eight workloads in Kitty cell and Ghostty
+pixel modes. All 48 traces matched byte for byte (9,702,096 bytes).
+A 240-read mixed Ghostty replay matched on emulated ARM64 as well.

@@ -919,11 +919,12 @@ test('all-key reporting without event types uses taps and respects layout and te
 test('SGR bursts preserve the final hover, wheel count and following Mac Option shortcut', () => terminal(async () => {
   Date.now = () => 10000;
   const { bar, events } = tab({ ready: false });
-  input('\x1b[<35;4;6M\x1b[<35;9;6M\x1b[<65;9;6M\x1b[<65;9;6M¬');
+  const wheel = '\x1b[<65;9;6M';
+  input(wheel + '\x1b[<35;4;6M\x1b[<35;9;6M' + wheel + wheel + '¬');
   bar.ready();
   await turn();
   assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.x, e.deltaY]),
-    [['mouseMoved', 85, undefined], ['mouseWheel', 85, 200]]);
+    [['mouseMoved', 85, undefined], ['mouseWheel', 85, 300]]);
   assert.equal(bar.editing, true);
 }));
 
