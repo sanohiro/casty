@@ -1,14 +1,14 @@
 # 処理別に探す高速な OSS 実装
 
-casty の改善案を考えるとき、同じ処理を他の実装がどう高速化したかを調べるための索引。知名度や実装言語を問わず、対象分野で性能比較や高速化の報告がある OSS を選んだ。掲載は調査候補を示す。casty で検証した案の効果、反例、採否は[第1回の計測記録](v8/oss-performance.md)、[第2回の計測記録](v8/oss-performance-2.md)、[追加の調査結果](v8/oss-performance-3.md)、[画面転送と入力の実験](v8/oss-performance-4.md)にまとめた。
+casty の改善案を考えるとき、同じ処理を他の実装がどう高速化したかを調べるための索引。知名度や実装言語を問わず、対象分野で性能比較や高速化の報告がある OSS を選んだ。掲載は調査候補を示す。casty で検証した案の効果、反例、採否は[第1回の計測記録](v8/oss-performance.md)、[第2回の計測記録](v8/oss-performance-2.md)、[追加の調査結果](v8/oss-performance-3.md)、[画面転送と入力の実験](v8/oss-performance-4.md)、[画面取得の予約と対話時の転送実験](v8/oss-performance-5.md)にまとめた。
 
 **casty の性能はバニラ JavaScript と Node.js の標準 API で追求する。** ネイティブ処理には Node.js 組み込みの `Buffer` や `node:zlib` を使う。他言語の実装から学ぶのはアルゴリズム、データの持ち方、処理の順序、計測方法。高速化のためにネイティブアドオン、FFI、Wasm、外部プログラム、独自ビルドの Node.js を追加しない。既存の macOS 用 Koffi バインディングは、POSIX 共有メモリの操作に限って使う。
 
 - [端末入力](#端末入力) · [UTF と表示幅](#utf-と表示幅) · [文字列と検索](#文字列と検索) · [データ構造](#データ構造)
 - [CDP と通信](#cdp-と通信) · [Chrome と CDP の画面取得](#chrome-と-cdp-の画面取得) · [Node.js と zlib](#nodejs-と-zlib) · [画像と端末出力](#画像と端末出力)
-- [Kitty での連続描画](#kitty-での連続描画) · [RDP と VNC などの画面転送](#rdp-と-vnc-などの画面転送) · [クラウドゲームの入力と表示](#クラウドゲームの入力と表示)
+- [Kitty での連続描画](#kitty-での連続描画) · [RDP と VNC などの画面転送](#rdp-と-vnc-などの画面転送) · [クラウドゲームの入力と表示](#クラウドゲームの入力と表示) · [リモート操作製品の公開資料](#リモート操作製品の公開資料)
 
-左列は casty の入口、中央は上流のソース。右列は選定の根拠で、実装と測定の版が違う場合もある。例えば「日本語の入力が重い」なら、端末からの復号、編集時の書記素分割、再描画時のセル幅計算を分けると、読むべきコードを絞れる。
+OSS 一覧の左列は casty の入口、中央は上流のソース。右列は選定の根拠で、実装と測定の版が違う場合もある。例えば「日本語の入力が重い」なら、端末からの復号、編集時の書記素分割、再描画時のセル幅計算を分けると、読むべきコードを絞れる。
 
 画面転送では、Chrome が生成した枚数、端末に書けた枚数、実際に表示が変わった回数を区別する。端末の DA1 応答で分かるのはコマンドの処理がそこまで進んだこと。操作から表示までの遅延は[クリック後の画素変化](../test/README.md#continuous-animation-and-input-latency)で確かめる。
 
@@ -144,6 +144,20 @@ casty はすでに入力で連続取得に切り替え、送信待ちの画像�
 | 取得タイミングと重複判定 [`onScreencastFrame`](../lib/browser.js) | [Sunshine](https://github.com/SunshineStream/Sunshine/blob/2db60ea3f8a623baefd736030465a5f445242db3/src/platform/linux/kms_vblank.h#L276-L337) は Linux KMS の更新周期に合わせ、区間内で画面が変わった最初の機会に取得する。変更がなければ区間末尾で前の画像を繰り返す。CDP には同じ同期信号がない。 | [AMD RDNA3・1080p・119.88 Hz](https://github.com/SunshineStream/Sunshine/pull/6237)で、取得時刻から垂直帰線の時刻を引いた平均は +3.2 → −0.23 ms。負値はドライバーの時刻基準による。入力遅延の測定はない。 |
 | 出力待ちの画像と処理中の領域 [`deferFrame`・`sendPendingFrame`](../lib/kitty.js) | [GamingAnywhere](https://github.com/chunying/gaminganywhere/blob/616db19c0b8101bddd7418a4723170cf83fd9710/ga/core/dpipe.cpp#L147-L201) は空きバッファが尽きたら出力待ちの最古の画像を外し、その領域を再利用する。処理中のバッファには触れない。 | [開発者の比較](https://gaminganywhere.org/perf.html)でゲーム別の平均サーバー処理時間は最大 34 ms。[論文の図 8・9](https://gaminganywhere.org/pub/2014tomccap.pdf#page=14)は送受信側の処理を分けている。旧版全体の測定。 |
 | 静止後の PNG タイル再利用 [`outputFrame`](../lib/kitty.js) | [Selkies](https://github.com/selkies-project/selkies/blob/2497a1a19f942e3e357390ddc7ace81c5c19d17d/web/selkies-web-core/lib/still-overlay.ts#L107-L163) は同じ更新内で連続する小さな PNG の寸法と全バイトを比較し、一致したら復号結果を複数の配置で共有する。既定では無効。 | [4K 画像の再生試験](https://github.com/selkies-project/selkies/pull/824)で 2,160 回の描画に対する復号要求が 2,160 → 1,184 件に減り、32 回とも画素が一致。実配信の 4 MiB 設定では入力から合成処理への提出までの p95 は 228.0 → 229.2 ms。 |
+| マウス入力をまとめる区間 [`queueInput`](../lib/input.js) | [Moonlight common-c](https://github.com/moonlight-stream/moonlight-common-c/blob/44e770af3c04c440bca21856785bde3e936bf163/src/InputStream.c#L283-L307) は短い間隔の移動をまとめ、[ボタン操作の直前](https://github.com/moonlight-stream/moonlight-common-c/blob/44e770af3c04c440bca21856785bde3e936bf163/src/InputStream.c#L799-L807)で相対・絶対座標の両方を区切る。 | [1 ms の待ちを設けた理由](https://github.com/moonlight-stream/moonlight-common-c/blob/44e770af3c04c440bca21856785bde3e936bf163/src/InputStream.c#L33-L41)は ENet の送信待ちを減らすため。CDP では待ち時間を固定せず、入力の滞留とクリック前の最終位置を調べる。 |
+| 古い画像を出力するか [`compared`](../lib/kitty.js) | [Moonlight Android](https://github.com/moonlight-stream/moonlight-android/blob/ac389578b6f2bfca107f21e6756355f48f56d81b/app/src/main/java/com/limelight/binding/video/MediaCodecDecoderRenderer.java#L1033-L1079) は復号済みの画像から最新を選ぶ経路と、上限付きのキューに入れる経路を分ける。casty の差分画像では端末に残っている基準画像も確認する。 | [表示間隔の設定別の違い](https://github.com/moonlight-stream/moonlight-docs/wiki/Frequently-Asked-Questions#what-do-the-frame-pacing-options-on-the-android-client-mean)を参照。入力遅延の短縮と、フレームの間隔を揃える効果を別々に測る。 |
+| 送信サイズの見積もり [`packCommands`](../lib/kitty.js) | [PyroWave](https://github.com/Themaister/pyrowave/blob/a32b05e03d70826b19d4d11ff74fe166ed74371b/pyrowave_encoder.cpp#L604-L640) は空でないブロックの大きさ、ヘッダー、パケット境界の余白を数える。Kitty でも分割コマンドと tmux の包装を含めて比較する。 | [各フレームを独立に処理する GPU コーデック](https://github.com/Themaister/pyrowave/blob/a32b05e03d70826b19d4d11ff74fe166ed74371b/README.md#L3-L10)。作者が示す 1080p で約 0.1 ms 未満という値は符号化・復号の処理時間。帯域を多く使える有線 LAN 向け。 |
+| 大きな転送中の入力 [`writeInline`](../lib/kitty.js) | [Valve GameNetworkingSockets](https://github.com/ValveSoftware/GameNetworkingSockets/blob/27706bd740db333167f4c6b7f7bf7723479f8aaa/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_snp.cpp#L571-L625) は複数の送信列に優先順位と重みを設定する。casty では Kitty 命令の途中で別の出力を挟まずに、入力の処理へ戻れる箇所を探す。 | [帯域の配分と遅延・損失の模擬機能](https://github.com/ValveSoftware/GameNetworkingSockets/blob/27706bd740db333167f4c6b7f7bf7723479f8aaa/README.md#L24-L29)を使って先頭の送信待ちの影響を調べられる。Steam Remote Play 内部での利用は未確認。 |
+
+## リモート操作製品の公開資料
+
+製品全体の実装を確認できない場合は、開発元の説明から検証できる仮説を取り出す。各社の遅延値は測定区間が異なる。公開ソースを読める部分は上の OSS 一覧に含めた。
+
+| 製品 | 開発元が説明している仕組み | casty での検証方法 |
+|---|---|---|
+| StarDesk | [転送時のコピーを減らし、混雑時に入力を優先する設計](https://www.stardesk.net/blog/stardesk-zero-latency-remote-desktop.html)。[マウスの動きをどちら側で表示するか](https://www.stardesk.net/blog/stardesk-mouse-modes-guide.html)も選べる。制御アルゴリズムの詳細は不明。 | [大きな画像を書き込む最中の入力試験](../scripts/e2e/tty-input.py)で、入力を読み取るまでの時間を測る。実端末ではポインター移動と Chrome の画面変化を別々に確認する。 |
+| Parsec | [取得した未圧縮画像を GPU 上で符号化まで扱う](https://parsec.app/blog/description-of-parsec-technology-b2738dcc3842)。[配信統計](https://support.parsec.app/hc/en-us/articles/32381603663636-Stream-Overlay-Stats-and-Logging)では符号化、ネットワーク往復、復号の時間を分ける。 | CDP から届くのは既に圧縮済みの画像。[PNG Worker](../lib/png-patch.js)と[端末出力](../lib/kitty.js)の間でコピー、Base64 変換、書き込み待ちを分けて測る。 |
+| Steam Remote Play | [ベータの PyroWave](https://steamcommunity.com/groups/homestream/discussions/0/564794422009744473/) は他の配信コーデックの 5～10 倍の帯域を使うと Valve が説明。[表示遅延の定義](https://steamcommunity.com/groups/homestream/discussions/0/540732596686637326/)はクライアントが描画を提出するまで。 | [操作後に画素が変わるまでの試験](../test/README.md#continuous-animation-and-input-latency)で、書き込み、DA1 応答、画素変化を区別する。ローカル共有メモリと SSH では送信量を減らす効果も変わる。 |
 
 ## 調査を引き継ぐとき
 
