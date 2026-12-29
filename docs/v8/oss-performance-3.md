@@ -7,6 +7,17 @@ and 26.15.1. Use QEMU with ARM64 Node for generated code and correctness
 only. Chrome measurements use Headless Shell 159.0.8154.59. Other
 processes can change wall times considerably on this machine.
 
+| Area | Measurements and decisions |
+|---|---|
+| Receiving and sending frames | [String comparisons](#comparing-decoded-frames-at-receipt-and-output), [Linux shm and tmux](#linux-shared-memory-and-tmux-replies), [PNG trials](#png-differences-and-compression) |
+| Terminal and editor | [Japanese edits](#single-unit-japanese-labels-and-address-edits), [mouse input](#sgr-input-in-the-tab-queue), [keys](#page-key-decoding-deferred), [clipboard](#osc-52-output) |
+| File operations | [PDF export](#streamed-pdf-export), [names](#page-export-names), [uploads](#upload-validation-and-completion) |
+| Bookmarks | [Disk writes](#saving-bookmark-edits), [filtering](#bookmark-filtering-and-confirmation-in-chrome), [refresh after saving](#bookmark-rows-after-a-save), [validation](#bookmark-name-validation) |
+| Startup | [Locale fallback](#locale-fallback-during-startup) |
+
+Run these Bash commands at the project root with the pinned dependencies
+installed. Change the example shell path before running Chrome workloads.
+
 ```sh
 casty_bench_tree() {
   local tree
@@ -633,3 +644,128 @@ the event, and a 20-key dictionary 26 → 30 µs. Five separate pairs
 using 1,000 keys and 2,048 leading spaces took 1.085 → 0.044 ms per
 event. Button states matched throughout. The savings are small for
 ordinary names and do not predict terminal response time.
+
+## Trials without a production change
+
+### PNG differences and compression
+
+In the Node 24 Worker profile at `468d5b6`, 7,105 of 16,810 samples
+were in synchronous zlib work, 2,991 on the delta addition line and
+2,123 in compareOffset. [TurboVNC](https://github.com/TurboVNC/turbovnc/blob/e6a31885cc4637e036bdc1a8c2a0db6c9019aaa0/unix/Xvnc/programs/Xserver/hw/vnc/rfbserver.c#L2415-L2458)
+checks smaller regions for changes. [zune-png](https://github.com/etemesi254/zune-image/blob/2f08eca3f221b7531711b75f10f2c9a086dbd5c0/crates/zune-png/src/filters/de_filter.rs#L358-L363)
+uses wrapping addition for Up. Three trials used 128-byte blocks, a
+second 128-byte pass inside differing 512-byte blocks, or exact checks
+to skip one unchanged half before adding the other half.
+
+Use a 1280×720 Chrome canvas with 120 numbered labels in the top 180
+pixels. Seed with that page, then vary the colors in rows 204–553 over
+eight frames. Replay on a 128×40 inline grid, transferring and reusing
+the decode buffer. Warm eight frames, time 32, rotate the four variants
+over four runs on CPUs 25,27,29,31. All 72 replies across nine scenes
+matched, including exact crops. The extra 128-byte pass helped the
+boundary case from the second round (edits at x=170 and 511 with
+markers at 2 and 689, over 270 rows). Wall / CPU ms per frame changed
+from 2.45 / 3.91 to 1.83 / 2.03. But 800-pixel stripes took 3.12 /
+3.37 → 3.80 / 4.02, 438-pixel stripes 2.25 / 2.31 → 2.61 / 2.69,
+and a text feed 5.81 / 6.25 → 6.25 / 6.56. Both other variants
+also slowed the wide stripes. Keep the existing scan.
+
+[Node's bundled zlib](https://github.com/nodejs/node/blob/v24.18.0/deps/zlib/deflate.c#L438-L453)
+also allows a different memory level at the same compression level.
+Extract the raw rows from 127 inline crops across 14 groups including
+text, lines, moving shapes, stripes and scroll. Verify every reinflated
+byte. Rotate memLevel 6–9 for two warmups and seven timed samples per
+group on CPU 16. Sum median level-1 deflate times. Raising 8 to 9 cut
+IDAT bytes from 1,513,288 to 1,509,515. Node 22/24/26 wall totals
+in ms were 35.53 → 35.91, 39.17 → 39.19 and 38.63 → 38.82. Both
+lower levels cost more time and more bytes. A full Worker comparison
+of 112 frames on each of inline and local paths agreed on all decisions,
+placements and pixels. The [earlier dynamic trial](https://github.com/sanohiro/casty/blob/61c1077/scripts/v8/dynamic-codec.mjs#L19-L25)
+saved CPU on some large M1 video crops on Node 24 but triggered another
+full replacement and increased total bytes. Keep the default.
+
+### Page key decoding deferred
+
+On `40c2e39`, a Node 24.18.0 profile of 80,000 Kitty press/release
+pairs through the window decoder and tab queue with immediate mock CDP
+replies attributed 7.4% of samples to `keyboardReport`, 4.7% to
+`extendedKey` and 4.1% to `parseInput`. With a real Chrome Headless
+Shell 159.0.8154.59 textarea and 480 pairs, those functions took
+147 of 12,654 samples combined (1.2%). The process was idle for 72.7%.
+
+[Ghostty](https://github.com/ghostty-org/ghostty/blob/de9e64492d68819d017548a7a2fe9f46ae726478/src/input/key_encode.zig#L292-L310)
+checks only for the second code point and
+[Kitty](https://github.com/kovidgoyal/kitty/blob/ce54689dbf85743f9764860475d0a2734f5f7a39/tools/tui/loop/key-encoding.go#L303-L306)
+compares one decoded rune's byte length against the input. A local trial
+checked one UTF-16 unit or one valid surrogate pair, decoded a single
+associated number without splitting it, skipped the unmodified key name
+join and added event fields directly to fresh key records.
+
+Four alternating process pairs on a Ryzen 9 5950X. Feed one read per key
+into an EventEmitter stdin with flags 31 and default bindings. Cycle
+`castyInput` with a lowercase key code, modifier 1 or 2, associated text
+and matching release. Await the keyUp reply and a setImmediate before
+sending the next pair. Use one third as many warm-up keys as timed keys.
+An independent mock check matched the 720 ordered CDP calls for 240 keys
+(87,360 bytes of JSON method/parameter arrays).
+
+* With a mock, median time to the first CDP call fell 4.55→4.06 / 4.60→3.72 /
+  4.37→3.81 µs on Node 22.24.0 / 24.18.0 / 26.15.1.
+* In Chrome on Node 24, median first call took 45.6→41.9 µs. Median
+  keyUp reply took 1.838→1.878 ms, p95 2.454→2.422 ms, two wins in
+  four. Node CPU was 498→508 µs per key and throughput 514→511 keys/s.
+  Legacy ASCII also won two pairs out of four (1.226→1.192 ms).
+* Six repeats between press and release in the same read improved
+  mock throughput (29.25→23.85 µs per read on 24). In Chrome, median
+  reply fell 11.36→10.40 ms in this artificial burst, three wins in four,
+  with baseline process medians spanning 9.46–14.09 ms. Mixed layouts
+  and 16 SGR moves per read had no reliable gain. No terminal I/O or
+  screen capture. Keep the current decoder and queue ordering.
+
+Generated code in the same caller reached TurboFan for `extendedKey`,
+`keyboardReport` and `decodeInput` on x64 and emulated ARM64. The last
+Node 24 `keyboardReport` body fell 6,688→5,480 B on x64 and 5,584→4,608 B
+on ARM64. QEMU supplied no timing results.
+
+### OSC 52 output
+
+[Node's stream writer](https://github.com/nodejs/node/blob/v24.18.0/src/stream_base.cc#L349-L377)
+sizes long UTF-8 strings before writing them. A Node 24 profile of the
+tmux path at `6126c4c` attributed 1,169 of 4,364 samples to writeUtf8String
+and 406 to wrapKitty. Try latin1 output and double just the initial
+escape before wrapping. The Base64 payload is ASCII.
+
+Repeat 世界電車🔭 to 131,070 UTF-16 units. Send two warmups and ten
+copies from a child in a raw PTY under tmux 3.7c, with passthrough on
+and set-clipboard off. Read the outer PTY and check all twelve OSC
+payloads byte for byte. In six alternating pairs, ms per write including
+backpressure were 27.81 → 27.13, 26.63 → 25.16 and 26.89 → 28.61
+on Node 22/24/26. CPU was 12.24 → 11.55, 10.37 → 9.74 and
+11.48 → 12.81 ms. A pipe to cat improved on all three. A plain
+PTY with no tmux slowed on 22 and 24, even with explicit Buffer
+assembly. Keep the original writer.
+
+## Combined checks
+
+Compare `468d5b6` and `929be3c` using the final scripts and one runtime
+at a time. `node scripts/v8/ui.mjs "$root" '' --verify` gave identical
+results for all 77 cases on each x64 runtime. On ARM64 Node under QEMU,
+repeat with `'^tabs/news|^replace/(large-jp|kana-mark)|^arrows/(long-jp|uncached-jp)'`.
+All five results matched per runtime. Chrome 159 on x64 matched for
+`node scripts/v8/bookmark-list.mjs "$root" 1000 --verify` and the same
+command with `save` appended. These checks compare full repaints.
+
+`python3 scripts/e2e/tty-input.py` verifies output bytes, burst coalescing,
+resize and quit with a throttled PTY. The median input delay in the
+sliced-write path was 6.6 / 4.5 / 4.5 ms on 22/24/26. With tmux framing
+it was 6.6 / 4.4 / 4.4 ms. This test mocks the tmux environment.
+Use it as a responsiveness check. The sliced-write behavior predates
+these changes.
+
+Set `CASTY_TEST_HEADLESS_SHELL` and `CASTY_TEST_KITTY` to the absolute
+paths of Chrome Headless Shell 159 and Kitty 0.41.1. Run `node --test`
+with the corresponding Node binary first on PATH. The final checkout
+passed 460 of 463 tests on each x64 version, including real Chrome
+and Kitty's native parser. Zero failures, three skips for the macOS
+shared memory and microphone checks. No native ARM64 or macOS timing
+was available. Runtime dependencies and rendering cutoffs are unchanged.
