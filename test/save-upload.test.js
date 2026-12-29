@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { claimName, pageFileName, sanitizeDownloadName } from '../lib/downloads.js';
+import { savePdf } from '../lib/save-page.js';
 import { completePath, resolveUploads } from '../lib/upload.js';
 import { UrlBar } from '../lib/urlbar.js';
 
@@ -16,6 +17,31 @@ test('page file names are safe on any filesystem', () => {
   assert.equal(pageFileName('...', 'about:blank', '.pdf'), 'page.pdf');
   assert.equal(pageFileName('NUL', '', '.pdf'), '_NUL.pdf');
   assert.equal([...pageFileName('あ'.repeat(300), '', '.pdf')].length, 104);
+});
+
+test('PDF export counts split page objects without duplicating saved bytes', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'casty-pdf-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const parts = [
+    ...'/Type /Page', '', Buffer.from([0xff]), '/Type /Page', 's /Type /Page2 /Type /Page_',
+    '文書 /Type /', Buffer.from('Page\n/Type /Page'), ' /Type /Page', '',
+  ];
+  let index = 0, closed = false;
+  const client = {
+    async send(method) {
+      if (method === 'Page.getNavigationHistory') return { currentIndex: 0, entries: [{ title: 'Example' }] };
+      if (method === 'Page.printToPDF') return { stream: 'pdf' };
+      if (method === 'IO.close') { closed = true; return; }
+      assert.equal(method, 'IO.read');
+      const part = parts[index++];
+      const base64Encoded = Buffer.isBuffer(part);
+      return { data: base64Encoded ? part.toString('base64') : part, base64Encoded, eof: index === parts.length };
+    },
+  };
+  const { name, pages } = await savePdf(client, { dir });
+  assert.equal(pages, 3);
+  assert.equal(closed, true);
+  assert.deepEqual(await readFile(join(dir, name)), Buffer.concat(parts.map(part => Buffer.from(part))));
 });
 
 test('a claimed name is numbered and shortened on a character boundary', async t => {

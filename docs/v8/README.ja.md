@@ -19,3 +19,5 @@ Node 24 では Kitty 最小化時に一部のクリックが遅くなる傾向�
 [OSS 一覧を使った改善の計測記録（英語）](oss-performance.md)
 
 [OSS 一覧を使った改善の第2回計測記録（英語）](oss-performance-2.md)
+
+[追加のプロファイルと改善結果（英語）](oss-performance-3.md)
