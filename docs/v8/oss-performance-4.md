@@ -6,6 +6,15 @@ Node 22.24.0, 24.18.0 and 26.15.1. Other processes were active. Wall
 times are noisy. ARM64 checks use QEMU for correctness and generated
 code only. No rendering thresholds, dependencies or transports changed.
 
+| Change | Workload that benefits | What remains expensive |
+|---|---|---|
+| [Pause hidden bursts](#pausing-an-animation-during-address-editing) · `15648c2` | Address editing over an animation | Chrome still runs the page |
+| [Coalesce the queue tail](#removing-the-last-merged-sgr-report) · `15dddb7` | Repeated wheel reports | Dispatch and rendering |
+| [Reuse the wire buffer](#reusing-the-packed-inline-frame) · `968a138` | Large inline frames on a TTY | Blocking writes and link capacity |
+| [Keep visible crops](#keeping-a-visible-crop-when-its-index-changes) · `6f4068a` | A different band appears or disappears | The Worker still prepares every PNG |
+| [Compare once](#comparing-a-png-that-cannot-be-split) · `83f0f5e` | Neither axis can be split | Inflation and full-frame delivery |
+| [Find widening edges](#finding-the-edges-of-sloped-changes) · `ace523d` | Small changes to a long edge on successive rows | Inflation and crop compression |
+
 Use the scripts from this checkout against both trees, with the relevant
 Node binary first on PATH. Use a fresh directory for the archive.
 
@@ -255,6 +264,17 @@ transmit and deletion by ID to the initial image and check all 5,520,000
 pixels per transport. All matched. Tests also cover deletion-only writes,
 a hole in the middle, replay and the transition back to one shm placement.
 
+Replay those 192 timed updates after the base and 12 warmups in Kitty
+0.41.1 with `kitty +runpy`. Feed each whole captured byte string to
+`Screen(None, 12, 40, 100, 10, 20)` using the native Kitty test's parser,
+then call `update_layers` and require one base plus two overlay layers.
+With five ABBA rounds on CPU 18, the median CPU total for parsing and
+updating layers went from 13.77 to 4.92 ms. The median per-update wall
+time went from 53 to 17 µs and p95 from 156 to 59 µs. The stationary
+index control used 4.08 → 4.38 ms CPU. Changing both crops used
+12.94 → 12.13 ms. These figures exclude terminal I/O, rendering and
+presentation to a display.
+
 For code inspection only, temporarily export `outputFrame` and alternate
 two one-row inline patches above and below a fixed center 12,000 times,
 acknowledging every write. With `--no-concurrent-recompilation --trace-opt
@@ -390,7 +410,7 @@ The first 14 pairs showed 30% and 22% more CPU for whole-screen changes
 on 22 and 24, then +3.5% and −19% on repeat. On 26 the small button
 went from −2.7% to +7.3%. No end-to-end latency conclusion.
 
-Check the exact commands at the 63, 64 and 65 byte boundaries with
+Check crop bounds and pixels for expansions of 63, 64 and 65 bytes with
 `node --test --test-name-pattern='expanding PNG' test/kitty.test.js`.
 A separate Node 24 differential replay compared 39 scenes × 8 frames
 × inline and local × 36 rows and one row. All 1,248 replies matched,
@@ -400,3 +420,53 @@ zoomed and native circles and native vertical line, both `compare`
 versions reached TurboFan on x64 and QEMU ARM64 on 22, 24 and 26.
 The last 24 listings grew from 15,564 to 18,088 instruction bytes
 on x64 and from 14,340 to 16,720 on ARM64.
+
+## Sending decoded PNGs as local Worker seeds
+
+At `968a138`, 88 forced reseeds on Node 24 gave 51 of 2,973 Worker
+samples in base64Write and 1,884 in processChunkSync.
+[V8](https://github.com/nodejs/node/blob/v24.18.0/deps/v8/src/objects/value-serializer.cc#L1028-L1061)
+clones the whole backing buffer. A 93,067 byte seed after a large
+frame copied 1,002,706 bytes, raising CPU 19%, 42% and 26% on Node
+22, 24 and 26 in four runs of 44 comparisons.
+
+Try [transferring ownership](https://github.com/piscinajs/piscina/blob/251859216fa582ae04333ba06033f93f0055ccf9/src/worker.ts#L183-L196)
+in both directions. Alternate a scrolled 1280 × 720 Chrome 159 PNG with
+660–675 × 420 seeded noise and one 3 × 15 caret edit, 128 × 40 cells,
+simulated 110 ms arrivals and 8 ms DA1. Include reading the output.
+Median paired CPU fell 8/16/8% for file (5 pairs × 56 cycles) and
+19/7/17% for shm (4 × 40), with equal PNG bytes. Smaller noise
+(160–175 × 76) gave −8/+3/+20% on file. Three caret on/off cycles
+per scroll gave +1/+9% on 24/26 (3 × 17). Even a control without
+reseeding varied by 12–14%.
+
+Every seed matched through resets, supersession, failed writes and
+transfer exceptions. This required invalidating borrowed views before
+overwrites and on base changes, and handling newer allocations on late
+replies. The benefit was too narrow to justify these ownership rules.
+Keep the current string seeds.
+
+## Combined checks
+
+At `ace523d`, on Linux x64 with Chrome Headless Shell 159.0.8154.59
+and Kitty 0.41.1, run each Node version above with the same binary
+first on PATH and set `CASTY_TEST_HEADLESS_SHELL` and `CASTY_TEST_KITTY`
+to the two executable paths.
+
+```sh
+node --test --test-reporter=spec --test-concurrency=5
+python3 scripts/e2e/tty-input.py
+node scripts/v8/paused.mjs . motion 3100 2
+node scripts/v8/paused.mjs . input 810 2
+node scripts/v8/paused.mjs . detect 1100 2
+```
+
+Each version passed 464 of 467 tests, including both native Kitty checks.
+The macOS shared memory test and two microphone tests were skipped.
+All 18 additional Chrome resume checks matched the final screenshot.
+On a throttled PTY with and without tmux framing, median input handling
+was 4.4–4.5 ms and the largest sample was 6.8 ms on the sliced path.
+The 512 KiB blocking-write control took 269–276 ms. This compares
+the pre-existing sliced path with blocking output. It does not measure
+the benefit of scratch reuse. No hardware ARM64, macOS, remote SSH link
+or physical display timing was available for these trials.
