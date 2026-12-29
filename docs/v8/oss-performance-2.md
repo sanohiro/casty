@@ -289,3 +289,42 @@ watch. Coordinates matched at fractional edges, with padding and zero-sized
 controls, for the visible child of a hidden editable and after scrolling
 back. Node 22 and 26 also drove the same Chrome boundary checks. A headless
 regression test scrolls the focused input into view.
+
+## PNG edge searches deferred
+
+[WebRTC expands damaged rectangles to a grid](https://webrtc.googlesource.com/src/+/2fb82f7d05c6622ff2816f10d2eb63c7641eab33/modules/desktop_capture/screen_capturer_helper.cc#72).
+Casty already does this once per band. In a trial, round the left and
+right RGB byte offsets out to multiples of three times the cell width
+on each extension in `compare`. Keep byte boundaries when the whole
+width is one cell. This avoids rescanning a long edge as it moves a
+pixel at a time. Delaying the rounding avoids widening the Up delta
+loop and changing where its 512-byte blocks start.
+
+Capture 1280×720 canvas PNGs in Chrome 159 with optimizeForSpeed. Draw
+120 numbered labels in the top 180 rows of a white page as the seed.
+For each scene vary the horizontal position by 0–7 px. Draw a 3 px
+line from (1200,200) to (780+i,620), a filled circle of radius 187 at
+(725+i,435), a 312×260 rectangle, a 100×26 button, a short text label
+or a full-width fill. Replay each sequence through a fresh worker per
+process on a 128×40 grid. Transfer decoded buffers, count the original
+base64 bytes for the budget, compare eight replies including misses,
+then time 80 replies per scene. Rotate process order over five pairs.
+These times include worker communication and exclude terminal I/O.
+
+All 48 replies matched for both inline and local output on Node 22, 24
+and 26. For Node 24 inline, the diagonal fell from 2.52 to 1.83 ms
+(CPU 2.74 → 2.14 ms), but the button rose from 0.73 to 0.81 ms.
+Node 26 local text went from 0.85 to 0.99 ms. A synthetic RGB Up case
+shows why keeping exact offsets matters for CPU. On row 128, mark pixels
+2 and 689. From there, vary the color of pixels 170, 511 and 512 on
+270 successive rows. Starting the blocks at byte zero instead of six
+makes the lines touch four blocks instead of two. In a separate Node
+24 replay using base64 inputs, elapsed time rose from 2.61 to 4.14 ms
+and CPU from 3.33 to 4.74 ms. A four-pixel vertical line at x=640 for
+400 rows went from 1.21 to 1.63 ms.
+
+Other trials compared four bytes per step, probed the neighboring
+cell, or bisected each equal prefix and suffix down to 64 bytes before
+finishing the byte scan. The bisection improved some diagonal runs
+but took 2.91 ms on the block boundary case. Keep the exact byte
+scan until an approach also helps narrow and scattered changes.
