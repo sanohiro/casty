@@ -101,3 +101,22 @@ done
 Both versions reached TurboFan in all six environments. The last Node 24
 instruction sizes for read were 12,632 → 8,248 B on x64 and 10,768 → 7,208 B
 on ARM64.
+
+## Inline output buffer reuse deferred
+
+On `782134c`, revisited the
+[earlier prototype](https://github.com/sanohiro/casty/blob/61c1077967e45303fa18e31c740a5485d2253594/scripts/v8/inline.patch)
+after reviewing timg and SonicBoom. Retain at most one 8 MiB backing
+store, only after synchronous completion. With Node 24 and 1 MiB
+frames, writeBuffer dominated the baseline CPU profile (2,382 of 2,652
+samples). The [PTY test](https://github.com/sanohiro/casty/blob/61c1077967e45303fa18e31c740a5485d2253594/scripts/v8/tty-test.py)
+and tty-run.mjs from that revision matched the entire output, including
+a slow reader. The ownership test also passed.
+
+Five alternating pairs on Node 24 lowered CPU per 256 KiB frame from 1.86
+to 1.73 ms but 1 MiB elapsed time varied. Repeated on all three versions
+with reader pinned to CPU 10 and writer to 14, 128 frames at 256 KiB and
+56 at 1 MiB per process after 16 warmups. On Node 26, 1 MiB elapsed time
+increased in all five pairs (median 16.29 → 17.35 ms, p95 18.54 → 19.99 ms).
+Keep the existing allocation policy. No SSH link or terminal renderer was
+involved.
