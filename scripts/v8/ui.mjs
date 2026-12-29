@@ -100,7 +100,8 @@ for (const [kind, title, count, n] of [
 }
 for (const [kind, text, n] of [
   ['url', 'https://example.com/page', 24000], ['short-jp', '次のページ', 5000],
-  ['long-jp', '界'.repeat(1024), 128], ['emoji', '👩‍💻'.repeat(90), 960],
+  ['long-jp', '界'.repeat(1024), 128], ['uncached-jp', '字a'.repeat(2304), 16],
+  ['emoji', '👩‍💻'.repeat(90), 960],
 ]) {
   const bar = Object.assign(new UrlBar(), { editing: true, text, cursor: kind === 'emoji' ? 45 : text.length >> 1 });
   measure('arrows/' + kind, n, i => bar.handleInput(i & 1 ? '\x1b[C' : '\x1b[D'));
@@ -125,6 +126,8 @@ for (const [kind, text, n] of [
   ['url', 'https://example.org/資料/' + 'a'.repeat(200), 1600],
   ['query', 'a'.repeat(1000) + 'e\u0301👩‍💻' + 'b'.repeat(1000), 180],
   ['large', 'x'.repeat(8192) + '界', 20],
+  ['large-jp', 'あア，漢字…'.repeat(1024), 16],
+  ['kana-mark', 'カ\u3099'.repeat(180), 160],
   ['ascii', 'x'.repeat(2000), 4000], ['jp', '日本語'.repeat(60), 1600],
 ]) {
   const bar = Object.assign(new UrlBar(), { editing: true });

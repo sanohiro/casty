@@ -130,3 +130,76 @@ and PID-dependent IDs. These included file/shm contents, DA1 disabled,
 Kitty 0.41.1 (Debian build) running both native parser checks via `+runpy`. An extra x64 and QEMU ARM64 run forced the second
 refill to throw and checked 128 successful names against all generated
 slices, mode 0600, contents, cleanup and recovery.
+
+## Single-unit Japanese labels and address edits
+
+Compared with `468d5b6` using the new `scripts/v8/ui.mjs` on both sides.
+On Node 24 the baseline profile of changing news tabs and Japanese
+replacement, typing and deletion attributed 2,982 of 10,579 samples to
+`characters`, 1,806 to `padEndByWidth` and 1,501 to GC. The 8 KiB
+mixed paste alone gave 154 of 699 samples to `_measureEdit` and 98 to
+`_editView`. These are UI calls against an 80-column sink including UTF-8
+sizing. They exclude terminal I/O, painting and Chrome.
+
+[Bun's UTF-16 width accumulator](https://github.com/oven-sh/bun/blob/dab3439b11934ae6b0d43a7aa57f18eb7a420723/src/jsc/bindings/stringWidth.cpp#L877-L899)
+and [unicode-segmenter's CJK classification](https://github.com/cometkim/unicode-segmenter/blob/5d3c7380a85bf518cb9937427926c27a2159313d/src/grapheme.js#L92-L103)
+suggested checking for predictable widths and boundaries. Restrict the
+shortcut to **whole strings** of printable ASCII, ellipsis and selected
+kana, ideograph, punctuation and fullwidth ranges. Every unit then occupies
+one grapheme and at least one cell. A combining dakuten, a ZWJ sequence or
+a control in a mixed string keeps the existing segmentation path. Beyond
+the existing 4,096-unit cache limit, build offsets only within one row
+on each side of the cursor. The initial guard still scans the input.
+Dropping the cache for shorter edits too cost 3.07 → 9.63 µs on
+`arrows/long-jp` in a four-pair Node 24 trial.
+
+Ryzen 9 5950X, separate processes, five alternating pairs. Values are
+medians per side in Node 22.24.0 / 24.18.0 / 26.15.1 order. Each row
+won all five pairs on each runtime. CPU and throughput shown for Node 24.
+The harness verified event digests, byte counts and writes independently.
+
+| Input | x64 wall µs/op, 22 / 24 / 26 | CPU µs/op, 24 | ops/s, 24 | B/op |
+| --- | --- | ---: | ---: | ---: |
+| `tabs/news`, four changing titles | 72.7→19.5 / 89.8→17.7 / 59.9→13.1 | 99.0→21.9 | 11,141→56,407 | 423 |
+| `replace/large`, 8,192 ASCII + 界 + digit | 389→46 / 575→70 / 316→49 | 583→152 | 1,740→14,262 | 113 |
+| `replace/large-jp`, 6,145 units | 5,650→35 / 1,962→37 / 1,859→38 | 1,965→75 | 510→26,795 | 160 |
+| `arrows/uncached-jp`, 4,608 units | 3,270→61 / 789→85 / 1,030→34 | 1,005→153 | 1,268→11,797 | 138 |
+
+Small and fallback workloads varied under shared load. Node 24
+`type/emoji` went from 26 to 43 µs and ASCII replacement from 7.5 to
+8.6 µs. At six repeats per run, median paired ratios for the combining
+mark + ZWJ query were 1.04 / 1.02 / 0.94 and for repeated decomposed kana
+0.86 / 1.31 / 1.53. Isolating decomposed kana for seven pairs at 20
+repeats on 24 and 26 gave 0.98 and 0.90. No speed claim for these inputs.
+The 44 URL bar tests passed on all three runtimes. A separate local
+differential check (seed 124775) matched 18,000 edits and 18,000 pads per
+runtime, including search, clicks, resizing, control characters and emoji.
+It checked all 21,366 accepted units against `charWidth` and segmentation
+between ASCII letters.
+
+With the Japanese caller mix, `padEndByWidth`, old `_measureEdit` and
+new `editMetrics` reached TurboFan on all six targets. `padEndByWidth`
+instruction bytes fell from 4,540→2,348 / 5,456→2,888 / 4,904→2,840 on
+x64 and 4,324→2,328 / 5,112→2,752 / 4,672→2,792 on ARM64. The last
+standalone Node 22 `_editView` grew from 3,788→5,968 on x64 and
+3,668→5,552 on ARM64. It was not emitted separately on 24 or 26 in
+this run. ARM64 used QEMU for generated code only.
+
+Run from the candidate checkout with `$base` pointing to `468d5b6`.
+Repeat the timings with each x64 Node on PATH and the diagnostics with
+each x64 and ARM64 binary. For ARM64 replace `node` in the diagnostic
+loop by the emulator, sysroot and matching Node executable.
+
+```sh
+taskset -c 18,20,22,24 node --test test/urlbar.test.js
+CASTY_BENCH_REPEAT=12 taskset -c 18,20,22,24 node --cpu-prof --cpu-prof-interval=100 --cpu-prof-dir="$TMPDIR" scripts/v8/ui.mjs "$base" 'replace/jp|type/jp|delete/jp|tabs/news'
+CASTY_BENCH_REPEAT=12 taskset -c 18,20,22,24 node --cpu-prof --cpu-prof-interval=100 --cpu-prof-dir="$TMPDIR" scripts/v8/ui.mjs "$base" '^replace/large$'
+taskset -c 18,20,22,24 node scripts/v8/compare-ui.mjs "$base" . 5 '^replace/(url|query|large|jp|ascii)$|^tabs/(news|spaces|technologist)$|^type/(jp|emoji)$|^arrows/long-jp$'
+taskset -c 18,20,22,24 node scripts/v8/compare-ui.mjs "$base" . 5 '^replace/(large-jp|kana-mark)|^arrows/uncached-jp'
+CASTY_BENCH_REPEAT=6 taskset -c 18,20,22,24 node scripts/v8/compare-ui.mjs "$base" . 5 '^replace/(query|kana-mark)|^arrows/long-jp'
+CASTY_BENCH_REPEAT=20 taskset -c 18,20,22,24 node scripts/v8/compare-ui.mjs "$base" . 7 '^replace/kana-mark$'
+for root in "$base" .
+do
+  taskset -c 18,20,22,24 node --trace-opt --no-concurrent-recompilation --print-opt-code scripts/v8/ui.mjs "$root" '^type/jp|^tabs/news|^replace/jp'
+done
+```

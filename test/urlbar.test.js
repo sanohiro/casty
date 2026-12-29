@@ -459,6 +459,41 @@ test('mixed edits keep clusters that cross either edge of an ASCII run', () => {
   });
 });
 
+test('wide edits use absolute cursor positions after scrolling past the cache limit', () => {
+  withBar(12, LONG_URL, ({ bar, draw }) => {
+    const text = '界'.repeat(4100);
+    assert.deepEqual(draw(() => bar.insertText(text)), { text: ' > 界界界界 ', col: 12 });
+    assert.equal(bar._editMetrics, null);
+    bar.handleClick(5);
+    assert.equal(bar.cursor, 4096);
+    assert.equal(draw(() => bar.handleInput('x')).text, ' > x界界界界');
+    assert.equal(bar.text, text.slice(0, 4096) + 'x界界界界');
+    process.stdout.columns = 20;
+    assert.equal(draw(() => bar.render()).col, 11);
+    bar.handleInput('\x7f');
+    assert.equal(bar.text, text);
+    bar.handleInput('\x1b[H');
+    assert.equal(bar.cursor, 0);
+    assert.equal(draw(() => bar.handleInput('\x1b[F')).col, 20);
+  });
+});
+
+test('kana, ideographic spaces and fullwidth punctuation keep their cell widths', () => {
+  assert.equal(padEndByWidth('Ａカあ…!。', 9, true), 'Ａカあ…!…');
+  assert.equal(padEndByWidth('Ａ　いろは', 6, true), 'Ａ…   ');
+  withBar(24, LONG_URL, ({ bar, draw }) => {
+    bar.insertText('Ａカあ…!。');
+    assert.equal(draw(() => bar.handleInput('\x05')).col, 14);
+    bar.handleInput('\x1b[H');
+    bar.handleInput('\x1b[C');
+    bar.handleInput('\x1b[C');
+    bar.handleInput('\u3099');
+    assert.equal(bar.cursor, 2);
+    bar.handleInput('\x7f');
+    assert.equal(bar.text, 'Ａあ…!。');
+  });
+});
+
 test('inserting across ASCII and grapheme boundaries preserves the suffix and cursor', () => {
   withBar(20, LONG_URL, ({ bar }) => {
     bar.insertText('ab');
