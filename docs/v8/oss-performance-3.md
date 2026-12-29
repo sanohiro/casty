@@ -562,3 +562,36 @@ scroll anchoring while typing with the search box off screen. Exclude
 the list from anchoring to restore the previous positions. With 200
 rows and a focused field, scroll to 0, 100, 300, 450, 5000, 6600 and
 8000 px. Filtering to page 1 and clearing it matched at all seven offsets.
+
+## Bookmark rows after a save
+
+At `be7cbf6`, a successful save replaced every entry with a newly
+parsed object. For 1,000 rows a Chrome 159 profile of 12 saves included
+133 of 1,566 samples under remove and 141 in focus, with substantial
+native layout costs. [TanStack Query](https://github.com/TanStack/query/blob/341cab7ecab115ee9c19c707336f8906b2ad1af3/packages/query-core/src/utils.ts#L392-L435)
+reuses identical values at corresponding positions. Check only the
+three fields returned by the bookmark service. Always take the new
+version and list. Stop reuse at the position of a deletion. With four
+identical array rows, editing the third, deleting the first and canceling
+otherwise returned focus to the fourth. A conflict invalidates hidden
+rows as well, so clearing the filter cannot restore enabled buttons.
+
+Run `node scripts/v8/bookmark-list.mjs "$root" 1000 4 save` against
+`be7cbf6` and the new revision. Use five pairs at 20 and 1,000 rows
+and three at 2,000. Discard the first cycle. Chrome medians from the
+save or confirmation click through API response, DOM update and
+synchronous layout, in ms. Exclude field entry and opening the form.
+
+| Array rows | Edit middle URL | Restore URL | Append | Delete last |
+|---|---:|---:|---:|---:|
+| 20 | 5.6 → 4.1 | 5.1 → 4.0 | 5.6 → 4.0 | 5.3 → 3.8 |
+| 1,000 | 87.9 → 17.1 | 81.9 → 16.8 | 78.9 → 17.7 | 76.3 → 12.9 |
+| 2,000 | 170.1 → 49.7 | 174.8 → 39.6 | 191.6 → 48.9 | 144.7 → 34.2 |
+
+For a 1,000-row edit, Chrome task duration fell 120.1 → 29.2 ms and
+layout 32.5 → 1.2 ms. The table predates the guard on shifted array
+ids. The measured deletion was at the end. A rerun with the guard
+still showed the reduction. With `1000 --verify save` and
+`20 --verify save`, all four states matched including full-repaint
+PNGs. Separate Chrome checks covered duplicate names and URLs, malformed
+siblings, a filtered editor, middle deletion and a changed file.
