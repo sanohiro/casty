@@ -192,7 +192,10 @@ the first matching preview is its echo, however late. A second one may show
 a change painted after the picture was taken, so check once more.
 While the address bar hides the page, check held acknowledgements every
 250 ms. Drain a lone notification, but let a burst fill Chrome's in-flight
-window until the page is visible. Skip forced screenshots while hidden.
+window until the page is visible. Skip forced and scheduled screenshots
+while hidden. A forced capture replaces an older preview reservation.
+If it fails on the same stream, retry the outstanding change. A later
+preview can still request another capture.
 Input and explicit redraws release held replies immediately on resume.
 
 Each terminal reads `adaptiveResolution` (default true) at startup.

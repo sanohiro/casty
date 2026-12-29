@@ -62,3 +62,33 @@ the second forced capture both trees gave 16 captures and 15,245,204
 bytes. In a 640 × 360 automatic motion control the median frame count
 was 44.5 → 44. These tests support removing redundant work. They do
 not show a general improvement in latency or throughput.
+
+## Pending timers when a page becomes hidden
+
+At `5465707` the visible stream already held ACKs during address editing.
+The delayed capture, verification and PNG refinement timers could still
+start work that the window would discard. Recheck visibility at the time
+of execution. A necessary resize repaint still counts as visible. Leave
+in-flight replies alone. On cancel or after saving a screenshot, the
+existing explicit redraw requests a fresh image.
+
+Repeat the harness above on Node 24 with the following arguments, in
+ABBA order for each case. Four times per run, hide the page 24 ms after
+the paint request (`late` uses 65 ms). Hold for 220 ms in PNG mode or
+660 ms for JPEG plus PNG refinement. Medians include setup of the
+stream, waits and the final refinement.
+
+| Arguments | Hidden captures | Screenshot MB | Node CPU ms | Chrome CPU ms | Wall ms |
+|---|---|---|---|---|---|
+| `pause png 4` | 4 → 0 | 13.34 → 10.48 | 162 → 184 | 1075 → 1060 | 2445 → 2579 |
+| `pause jpeg 4` | 6 → 0 | 8.90 → 4.32 | 164 → 119 | 1505 → 1080 | 4918 → 5038 |
+| `late jpeg 4` | 4 → 0 | 9.06 → 5.24 | 167 → 121 | 1350 → 1180 | 5081 → 5168 |
+| `normal jpeg 4` | 0 → 0 | 4.02 → 4.02 | 80 → 81 | 790 → 795 | 2219 → 2190 |
+
+All 16 final PNGs matched independent screenshots. Earlier PNG trials
+also eliminated hidden captures on Node 22 and 26. Adopt for avoiding
+unused screenshots and bytes. The short PNG run did not consistently
+reduce Node CPU. Pausing after capture starts cannot eliminate that
+capture. Verify the deadline, retry and visibility cases with
+`node --test test/capture.test.js`. All 36 tests passed on all three
+x64 Node versions. The three focused tests also passed under QEMU ARM64.

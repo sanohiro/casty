@@ -453,6 +453,42 @@ test('a slow verification ignores its first echo after completion', async () => 
   } finally { stream.cleanup(); }
 });
 
+test('pending preview, verification and refinement timers respect a newly hidden page', async t => {
+  enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
+  for (const timer of ['preview', 'verify', 'refine']) {
+    const client = new EventEmitter(), captures = [];
+    let hidden = false;
+    client.send = async (method, params) => {
+      if (method !== 'Page.captureScreenshot') return {};
+      captures.push(params.format);
+      return { data: 'image' };
+    };
+    const preview = () => client.emit('Page.screencastFrame', { data: 'small', sessionId: 1 });
+    const stream = await startScreencast(client, { width: 800, height: 600, format: 'jpeg',
+      paused: () => hidden, onFrame() {} });
+    try {
+      await nextTurn();
+      if (timer === 'preview') preview();
+      if (timer === 'verify') {
+        t.mock.timers.tick(60);
+        preview();
+        await nextTurn();
+        preview();
+      }
+      const before = captures.length;
+      hidden = true;
+      t.mock.timers.tick(600);
+      await nextTurn();
+      assert.equal(captures.length, before, timer);
+      hidden = false;
+      await stream.redraw();
+      t.mock.timers.tick(500);
+      await nextTurn();
+      assert.deepEqual(captures.slice(before), ['jpeg', 'png']);
+    } finally { await stream.cleanup(); }
+  }
+});
+
 test('a hidden motion stream is acknowledged slowly until it is shown again', async () => {
   const client = new EventEmitter(), acks = [];
   client.send = async (method, params) => { if (method === 'Page.screencastFrameAck') acks.push(params.sessionId); return {}; };
