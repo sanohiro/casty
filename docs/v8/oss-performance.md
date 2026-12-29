@@ -41,6 +41,10 @@ long Japanese case p50 went from 529 to 139 µs and p95 from 791 to 193 µs.
 This excludes physical terminal painting. After review, count reuse was
 limited to selection and movement. The timed arrow path is unchanged.
 
+A final three-pair CLI check of the editor above still improved the
+long Japanese p50 (557 → 167 µs), but short URL p50 reversed (131 → 168 µs).
+No claim of faster ASCII editing.
+
 In separate traces of `_editView`, both revisions reached TurboFan on x64
 and ARM64 except Node 26 ARM64 (Maglev). The last Node 24 instruction
 sizes were 9,944 → 1,464 B on x64 and 4,232 → 1,580 B on ARM64. Code can
@@ -63,10 +67,6 @@ done
 ```
 
 ## Terminal input
-
-A final three-pair CLI check of the editor above still improved the
-long Japanese p50 (557 → 167 µs), but short URL p50 reversed (131 → 168 µs).
-No claim of faster ASCII editing.
 
 Starting at `b4f2b36`, a Node 24 CPU profile of single mouse moves with a
 mock CDP client put 32% in queueInput, 14% in dispatch, 11% in read and
@@ -191,3 +191,34 @@ Trace `padEndByWidth` with `'tabs/short|tabs/common|tabs/long|tabs/emoji'`
 at repeat count 1. Both architectures reached TurboFan except for the
 Node 26 trial (last compilation Maglev). Node 24 instruction sizes
 were 5,344 → 5,200 B on x64 and 5,032 → 4,960 B on ARM64.
+
+## Growing Unicode edits
+
+Starting at `9fb1a3a`, avoid looking up an already known end position.
+Count the new graphemes once and share the measurements with the next
+draw. A regional indicator or a joiner can change the last grapheme.
+Never derive the new count by adding the length of the suffix.
+
+Use six pairs and `'type/|insert/(url|tiny|paste|jp|combining)|paste/edit'`.
+The type cases clear the line every 64 keys. Both Japanese and emoji
+improved in all 18 pairs. For Japanese, including the clears, each run
+of 1,200 keys wrote 168,714 bytes. Medians in µs/key follow.
+
+| Node | Elapsed | CPU | Keys/s |
+|---|---:|---:|---:|
+| 22 | 54.29 → 24.08 | 58.48 → 28.73 | 18,420 → 41,530 |
+| 24 | 68.00 → 25.17 | 75.94 → 31.96 | 14,710 → 39,730 |
+| 26 | 42.47 → 18.04 | 49.54 → 22.87 | 23,550 → 55,430 |
+
+An early version scanned large pastes for non-ASCII before checking
+the cache limit. Node 22 paste time increased from 51 to 58 µs. Check
+the limit first. Short ASCII typing still varied (0.81 → 0.84 µs on 22).
+The suite ran concurrently with some of these comparisons. Node 24
+paste/edit increased from 64 to 77 µs under load. In a separate run
+against `b073d02` it went from 62 to 49 µs. A further 12,000 mixed
+editing operations per version matched the original output and cursor,
+including search, prompts and resizing.
+
+Trace `_insert` with `'type/|insert/url|insert/jp'`. Both revisions
+reached TurboFan on all six combinations. Node 24 code sizes were
+8,112 → 7,676 B on x64 and 7,448 → 4,820 B on ARM64.

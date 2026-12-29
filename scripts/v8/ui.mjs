@@ -110,6 +110,14 @@ for (const [kind, text, insert, n] of [
     else bar.handleInput(insert);
   });
 }
+// Keep the previous edit's geometry live while appending to a growing string.
+for (const [kind, letter, n] of [['ascii', 's', 32000], ['jp', '界', 1200], ['emoji', '👩‍💻', 720]]) {
+  const bar = Object.assign(new UrlBar(), { editing: true });
+  measure('type/' + kind, n, i => {
+    if (i % 64 === 0) bar.handleInput('\x15');
+    bar.handleInput(letter);
+  });
+}
 for (const [kind, key] of [['backspace', '\x7f'], ['delete', '\x1b[3~'], ['word', '\x17']]) {
   for (const [size, text, cursor, n] of [
     ['short', 'https://a.test/foo bar', 11, 6000], ['long', 'a'.repeat(2048), 1024, 480],

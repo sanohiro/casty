@@ -457,6 +457,19 @@ test('inserting across ASCII and grapheme boundaries preserves the suffix and cu
   });
 });
 
+test('appending a joiner or a second regional indicator recomputes the last boundary', () => {
+  withBar(30, LONG_URL, ({ bar }) => {
+    for (const parts of [['🇯', '🇵'], ['👩', '\u200d', '💻']]) {
+      for (const part of parts) bar.handleInput(part);
+      assert.equal(bar.text, parts.join(''));
+      assert.equal(bar.cursor, 1);
+      bar.handleInput('\x7f');
+      assert.equal(bar.text, '');
+      assert.equal(bar.cursor, 0);
+    }
+  });
+});
+
 test('Backspace, Delete and Ctrl+W edit at grapheme boundaries', () => {
   withBar(20, LONG_URL, ({ bar }) => {
     for (const [left, middle, right, start] of [
