@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { claimName, pageFileName, sanitizeDownloadName } from '../lib/downloads.js';
 import { savePdf } from '../lib/save-page.js';
-import { completePath, resolveUploads } from '../lib/upload.js';
+import { completePath, pathCandidates, resolveUploads } from '../lib/upload.js';
 import { UrlBar } from '../lib/urlbar.js';
 
 test('page file names are safe on any filesystem', () => {
@@ -85,10 +85,6 @@ test('upload paths: checks, quotes, home, wildcards and completion', async t => 
   assert.equal(await completePath(join(dir, 'がぞ'.normalize('NFC'))), decomposed);
   await writeFile(join(dir, 'がぞえ.jpg'.normalize('NFC')), 'x');
   assert.equal(await completePath(join(dir, 'が'.normalize('NFC'))), join(dir, 'がぞ'.normalize('NFC')));
-  await mkdir(join(dir, 'many'));
-  await Promise.all(Array.from({ length: 201 }, (_, i) => writeFile(join(dir, 'many', `${i}.txt`), 'x')));
-  assert.deepEqual(await resolveUploads(join(dir, 'many', '*'), true), { error: 'Too many files (201), at most 200' });
-
   assert.equal(await completePath(join(dir, 'a')), join(dir, 'a '));
   assert.equal(await completePath(join(dir, 'a b')), file);
   assert.equal(await completePath(join(dir, 'su')), join(dir, 'sub dir/'));
@@ -96,6 +92,25 @@ test('upload paths: checks, quotes, home, wildcards and completion', async t => 
   assert.equal(await completePath(join(dir, 'zzz')), join(dir, 'zzz'));
   assert.equal((await completePath('~/')).startsWith('~/'), true);
   assert.equal(await completePath('~'), '~/');
+});
+
+test('upload batches count readable files across the limit and sort mixed links', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'casty-upload-batches-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, 'sub'));
+  const files = Array.from({ length: 198 }, (_, i) => join(dir, `${i}.txt`));
+  await Promise.all(files.map(file => writeFile(file, 'x')));
+  for (const [name, target] of [['a', '1.txt'], ['b', 'sub'], ['c', 'missing'], ['d', '0.txt'], ['e', 'sub']]) {
+    await symlink(target, join(dir, 'link-' + name));
+  }
+  assert.deepEqual((await pathCandidates(join(dir, 'link-'))).names,
+    ['link-a', 'link-b/', 'link-c', 'link-d', 'link-e/']);
+  const select = () => resolveUploads(join(dir, '*'), true);
+  assert.deepEqual(await select(), { files: files.concat(join(dir, 'link-a'), join(dir, 'link-d')).sort() });
+  await writeFile(join(dir, 'more'), 'x');
+  assert.deepEqual(await select(), { error: 'Too many files (201), at most 200' });
+  await writeFile(join(dir, 'last'), 'x');
+  assert.deepEqual(await select(), { error: 'Too many files (201+), at most 200' });
 });
 
 test('upload globs keep literal names, non-overlapping edges and middle segments', async t => {

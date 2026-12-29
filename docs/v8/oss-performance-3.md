@@ -238,3 +238,48 @@ With `--no-concurrent-recompilation --trace-opt --print-opt-code
 Final x64 and ARM64 instruction bytes were 2,916 → 2,052 and
 2,944 → 2,136 on 22, 4,696 → 5,472 and 4,512 → 5,200 on 24,
 4,664 → 4,568 and 4,448 → 4,312 on 26.
+
+## Upload validation and completion
+
+A Node 24 profile on `55c32fe` spent 19,554 of 30,462 samples idle,
+4,449 in access and 3,137 in stat. Check files and follow symlinks in
+bounded groups, following [p-map's concurrency limit](https://github.com/sindresorhus/p-map/blob/v7.0.3/index.js#L155-L173)
+and [libuv's four default workers](https://github.com/libuv/libuv/blob/v1.51.0/src/threadpool.c#L195-L215).
+No package or thread pool changes. Stop at the 202nd readable match,
+even if failures require looking at more entries. Literal paths still
+run first. Completion appends a slash to directory links and leaves
+broken links visible. Only readable files enter the sorted upload list.
+
+Run `taskset -c 21,23 node scripts/v8/glob.mjs "$base" . 9 many`,
+substituting the other workload names below. Each batch checks exact
+paths or the error message in a directory of 3,072 files. Node 24
+median wall and process CPU ms per selection, excluding Chrome.
+
+| Workload | Wall | CPU |
+|---|---:|---:|
+| single | 4.23 → 3.84 | 4.41 → 4.17 |
+| multi | 4.69 → 3.91 | 5.08 → 4.21 |
+| miss | 3.16 → 3.01 | 3.20 → 3.10 |
+| many (192 matches) | 25.72 → 9.97 | 25.27 → 12.66 |
+| overflow | 10.44 → 8.39 | 10.20 → 8.40 |
+
+Separately, create f000.txt through f199.txt, f200.csv and f201.csv,
+one relative symlink per file with prefix ln-, a subdirectory, a link
+to it, a broken link (both prefixed ln-) and one unrelated regular file.
+Run resolveUploads with multiple enabled, then pathCandidates for ln-.
+Five warmups then nine calls per case, seven alternating process pairs
+on CPUs 25,27,29,31. Median elapsed ms. With 200 regular files CPU fell
+22.94 → 16.36, 18.72 → 17.42 and 19.34 → 13.70 ms respectively.
+Small batches can be slower, especially a lone wildcard match on 24.
+
+| Node | f000.tx* | f*.txt | ln-*.txt | Link completion |
+|---|---:|---:|---:|---:|
+| 22 | 0.90 → 0.86 | 23.49 → 11.73 | 48.02 → 22.59 | 26.08 → 11.51 |
+| 24 | 0.78 → 0.93 | 19.18 → 12.39 | 39.95 → 20.75 | 20.60 → 9.79 |
+| 26 | 1.27 → 0.92 | 20.03 → 9.59 | 50.68 → 16.68 | 26.58 → 9.02 |
+
+Alternate `f00*.txt` selection and `ln-f00` completion 60 times with
+`--trace-opt --no-concurrent-recompilation --print-opt-code --print-maglev-code`.
+Both functions reached TurboFan on 22 and Maglev on 24 and 26 on both
+architectures. The extra await paths increased resolveUploads instruction
+bytes on x64 / ARM64 by 2,088 / 1,464, 2,560 / 1,988 and 2,836 / 2,292.

@@ -11,16 +11,18 @@ import { stats } from '../e2e/metrics.mjs';
 
 const [base, trial = '.', count = '12', workload = 'single'] = process.argv.slice(2);
 const n = 6;
-const filename = i => '2026-12-28_collection-project-uploads-' + String(i).padStart(4, '0') + (i % 256 ? '.png' : '.js');
-const patterns = { single: '*.js', multi: '*project*000*.png', miss: '*project*temp*.png' };
-assert(Object.hasOwn(patterns, workload), 'Expected single, multi or miss');
+const stride = workload === 'many' ? 16 : 256;
+const filename = i => '2026-12-28_collection-project-uploads-' + String(i).padStart(4, '0') + (i % stride ? '.png' : '.js');
+const patterns = { single: '*.js', multi: '*project*000*.png', miss: '*project*temp*.png', many: '*.js', overflow: '*.png' };
+assert(Object.hasOwn(patterns, workload), 'Expected single, multi, miss, many or overflow');
 
 if (base === '--batch') {
   const { resolveUploads } = await import(pathToFileURL(join(trial, 'lib/upload.js')));
   const pattern = patterns[workload];
-  const expected = workload === 'miss' ? { error: 'No files match' } : {
+  const expected = workload === 'miss' ? { error: 'No files match' } :
+    workload === 'overflow' ? { error: 'Too many files (201+), at most 200' } : {
     files: Array.from({ length: 3072 }, (_, i) => filename(i))
-      .filter(name => workload === 'single' ? name.endsWith('.js') : name.includes('000') && name.endsWith('.png'))
+      .filter(name => pattern === '*.js' ? name.endsWith('.js') : name.includes('000') && name.endsWith('.png'))
       .map(name => resolve(name)),
   };
   for await (const _ of createInterface({ input: process.stdin })) {
@@ -34,7 +36,7 @@ if (base === '--batch') {
   }
 } else {
   const rounds = Number(count);
-  assert(base && Number.isSafeInteger(rounds) && rounds > 0, 'Usage: node scripts/v8/glob.mjs BASE [TRIAL [PAIRS [single|multi|miss]]]');
+  assert(base && Number.isSafeInteger(rounds) && rounds > 0, 'Usage: node scripts/v8/glob.mjs BASE [TRIAL [PAIRS [WORKLOAD]]]');
   const cwd = mkdtempSync(join(tmpdir(), 'casty-glob-'));
   const children = [];
   function start(root) {
