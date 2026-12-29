@@ -51,6 +51,26 @@ test('page search appends to the query, reports each change and recalls the last
   }));
 });
 
+test('pastes sanitize before trimming, preserve prompt spaces and update search once', () => {
+  withBar(40, LONG_URL, ({ bar }) => {
+    bar.insertText('\x1b  界\u202eX  \r');
+    assert.equal(bar.text, '界 X');
+    bar.handleInput(' ');
+    assert.equal(bar.text, '界 X ');
+    bar.cancelEditing();
+    bar.setDialog('prompt', 'Name');
+    bar.insertText('\t e\u0301 \n');
+    assert.equal(bar.text, '  e\u0301  ');
+    assert.equal(bar.cursor, 5);
+    bar.setDialog(null);
+    const runs = [];
+    bar.startSearch((text, step) => runs.push([text, step]));
+    bar.insertText(' 👩‍💻界 ');
+    assert.deepEqual(runs, [['👩‍💻界', 0]]);
+    assert.equal(bar.cursor, 2);
+  });
+});
+
 test('address menu hit targets follow its one-row layout and Escape restores the draft', () => {
   withBar(40, LONG_URL, ({ bar, draw }) => {
     bar.insertText('draft');

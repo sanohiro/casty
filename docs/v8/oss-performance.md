@@ -148,3 +148,25 @@ architectures the baseline reached TurboFan, as did the trial on 22 and
 The trial increased Node 24 instruction sizes from 5,048 → 9,168 B on
 x64 and 4,600 → 7,936 B on ARM64. After review the remaining space
 calculation and the enlargement check were simplified.
+
+## Paste and search
+
+The Node 24 insertion profile included 240 control-regexp samples across
+three stacks out of 2,271 samples. Like the clean-input case in entities,
+avoid repeating work on sanitized text. Move paste trimming into the
+common insertion path after sanitization. Search already counts the final
+query. The intermediate prefix count was unused.
+
+Use the UI comparison with `e1457de`, six pairs, `CASTY_BENCH_REPEAT=2`
+and `'insert/(tiny|url|paste|mixed|combining)|paste/edit'`.
+The 16 KiB paste through the input queue and redraw improved in all 18
+pairs. Elapsed µs were 72 → 51, 52 → 41 and 44 → 38 in Node version
+order. On 24 this was 65 → 52 CPU µs and 19,300 → 24,200 pastes/s
+with 112 output bytes per operation. Direct 64 KiB insertion improved
+in 15 pairs. A combining mark typed after an ASCII letter was slower
+on 26 (10.34 → 11.04 µs). Separately changing the printable ASCII
+regexp slowed 64 KiB insertion on 22, so it stays unchanged.
+
+Trace `_insert` with `'insert/tiny|insert/url|insert/paste|insert/mixed'`.
+Both versions reached TurboFan in all six environments. Node 24 code
+grew from 5,292 → 5,500 B on x64 and 4,612 → 4,808 B on ARM64.
