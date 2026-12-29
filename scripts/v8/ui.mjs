@@ -152,7 +152,8 @@ Object.defineProperty(process, 'stdin', { value: stdin, configurable: true });
 const { setInputReceiver } = await import(new URL('lib/terminal-input.js', root));
 let pasted = 0;
 const receiver = {
-  destination: () => receiver, editing: () => false, queryingSize: () => false, flush() {},
+  destination: () => receiver, ownsKey: target => target === receiver, editing: () => false, queryingSize: () => false, flush() {},
+  key(token, focus) { if (verify) record(focus ? 'held' : 'key', token); },
   paste(text) { pasted += text.length; },
 };
 if (verify) receiver.paste = text => { record('p', text); pasted += text.length; };
@@ -167,6 +168,17 @@ for (const [kind, text, n] of [['short', 'hello', 15000], ['16k', 'a'.repeat(163
     assert.equal(pasted, text.length * (count + Math.ceil(count / 4) * 2));
   }
 }
+const mouse = '\x1b[<35;21;5M';
+for (const [name, packet, n] of [
+  ['letter', 'a', 160000], ['mouse', mouse, 120000], ['burst', mouse.repeat(16), 12000],
+  ['mixed', 'a' + mouse + '\x1b[97;1:1u\x1b[?1;2c界', 32000],
+]) {
+  measure('input/' + name, n, () => stdin.emit('data', packet));
+}
+measure('input/split', 24000, () => {
+  stdin.emit('data', mouse.slice(0, 6));
+  stdin.emit('data', mouse.slice(6));
+});
 setInputReceiver(receiver, false);
 
 // Include the tab input queue and address-row redraw for a full paste.

@@ -61,3 +61,43 @@ for root in "$base" .; do
     scripts/v8/ui.mjs "$root" 'arrows/url|arrows/short-jp|insert/jp|arrows/long-jp'
 done
 ```
+
+## Terminal input
+
+A final three-pair CLI check of the editor above still improved the
+long Japanese p50 (557 → 167 µs), but short URL p50 reversed (131 → 168 µs).
+No claim of faster ASCII editing.
+
+Starting at `b4f2b36`, a Node 24 CPU profile of single mouse moves with a
+mock CDP client put 32% in queueInput, 14% in dispatch, 11% in read and
+about 4% each in TOKEN and PARTIAL. Like
+[xterm.js](https://github.com/xtermjs/xterm.js/blob/32553b413592d236a386b905e8331444df1f0364/src/common/parser/EscapeSequenceParser.ts#L653-L715),
+separate complete sequences from continuation handling. Here the existing
+tokenizer already identifies complete reports. Only the ESC and Alt
+fallbacks can still be incomplete. Keep split focus, clipboard and paste
+routing intact. A broader shortcut for sequences ending in u was rejected
+because it could also pass a malformed theme report to the key handler.
+
+Six alternating process pairs per Node. For 16 SGR moves per read, the
+decoder took 3.54 → 1.00 µs on Node 22, 3.53 → 1.00 on 24 and 3.51 → 1.03
+on 26. Node 24 CPU was 3.53 → 1.01 µs per batch, about 4.5 → 16 million
+reports/s elapsed. The harness verifies event content and boundaries
+before timing. No terminal writes or Chrome events are included. A single
+move through the actual input queue with a mock CDP client took 824 → 598 ns
+on Node 24. Two reads for one report cost 0.71 → 0.73 µs in the decoder.
+16 KiB paste time varied (1.26 → 1.37 µs on 24, 1.39 → 1.18 µs on 22).
+Separate split-point checks agreed on 4,888 chunks on Node 22 and 24.
+
+Repeat the setup above with `b4f2b36` as base, then run:
+
+```sh
+node scripts/v8/compare-ui.mjs "$base" . 6 'input/|paste/(short|16k)'
+for root in "$base" .; do
+  node --trace-opt --print-opt-code --print-opt-code-filter=read \
+    scripts/v8/ui.mjs "$root" 'input/(letter|mixed|mouse|burst|split)'
+done
+```
+
+Both versions reached TurboFan in all six environments. The last Node 24
+instruction sizes for read were 12,632 → 8,248 B on x64 and 10,768 → 7,208 B
+on ARM64.
