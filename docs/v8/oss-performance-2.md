@@ -415,3 +415,58 @@ Trace `^clipboard/short` with `--no-concurrent-recompilation --trace-opt
 reached TurboFan on x64 and emulated ARM64 for each version. Node 24
 instruction sizes rose from 9,120 to 10,928 B and 8,360 to 9,816 B
 respectively.
+
+## Combined verification
+
+With the harness at `949c5f2`, compare all 74 UI workloads to `c6fe333`.
+Recreate `$base` as at the top of this page. The harness checks write
+boundaries and contents, including the decoded clipboard values, outside
+the timing runs.
+
+```sh
+node scripts/v8/ui.mjs "$base" '' --verify > "$base/before.json"
+node scripts/v8/ui.mjs . '' --verify > "$base/after.json"
+cmp "$base/before.json" "$base/after.json"
+python3 scripts/e2e/tty-input.py
+CASTY_TEST_HEADLESS_SHELL=/path/to/chrome-headless-shell node --test
+```
+
+The complete digests matched on Linux x64 on Node 22, 24 and 26.
+On emulated ARM64 use the filter
+`^tabs/news|^title/(emoji|ascii)|^replace/(url|large)|^clipboard/(16k|short)`.
+These seven digests matched both revisions and the corresponding x64
+version. On Node 24 the throttled PTY checks passed with and without
+tmux wrapping. The median time to handle input during sliced writes was
+4.7 and 6.7 ms respectively. The test's single blocking write took
+278 and 277 ms. The writer itself was unchanged.
+
+One Node 24 run timed out waiting for the simulated tab activation
+failure. In disposable copies of both `c6fe333` and `949c5f2`, introduce
+a 250 ms delay before the activate request for the popup in `display`.
+Its title can appear before that request, so the test could interrupt
+opening the popup instead of switching back. The original fixture failed
+on both revisions. Identifying the first tab by ID in the mock made
+both pass under the same delay. Commit `65e8c00` only changes the test.
+No artificial delay or timeout adjustment was committed.
+
+Two exploratory runs of automatic discovery also collected deliberately
+delayed and archived copies of the window tests under the temporary
+benchmark directory. Their failures were confined to those extra files.
+Remove the temporary copies and use `node --test test/*.test.js` to
+select all 30 repository suites explicitly. Keep future copies of
+test directories outside the checkout.
+
+After the fixture change, Linux x64 with Chrome 159 passed 448 tests
+and skipped five native Kitty and macOS checks on each Node version.
+One overlapping Node 26 run missed the green pixel during the continuous
+motion test using pixel coordinates. The complete Node 26 suite passed
+when run alone. The cause remains unresolved. The [first pass](oss-performance.md#validation)
+recorded a similar failure with cell coordinates. The hover assertion
+and input timing remain unchanged.
+
+The remaining cases include native PNG inflation and compression,
+terminal throughput, Chrome scheduling and device-dependent capture.
+The PNG alternatives above traded one kind of update for another.
+Further changes need a representative workload and transport measurements,
+especially for any proposed rendering threshold change. This pass leaves
+the thresholds and dependency versions unchanged.
