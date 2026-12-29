@@ -229,3 +229,177 @@ including the interrupted request was 9.83 → 10.97 ms for file and
 10.69 → 8.93 ms for shm (means per run). No stale image was published.
 Adopt for the large completed comparisons. The regular backoff and
 supersession rules still limit how often these savings occur.
+
+Repeat the stdin check described under inline buffer reuse below, this
+time with the local file writer and Node 26. Use the same 1600 px
+images, eight warmups, 24 timed updates, three process pairs from
+`9dea0ea` to `2c48ac2`. Send file path commands through the PTY and
+simulate DA1. All 33 replies per run were accounted for. With about
+35–48 pipe samples per run the p95 input delay fell 4.74 → 2.02 ms
+on misses and 1.22 → 0.88 ms on patches in the median pair. Both
+directions held across all three pairs. The p95 gap of a separate
+1 ms timer rose 1.68 → 1.93 ms on patches. Treat these short runs
+as a responsiveness check only.
+
+## Experiments kept out
+
+### Visible screencast acknowledgements
+
+[DevTools](https://github.com/ChromeDevTools/devtools-frontend/blob/e53ff9c84901a336cfc2f67bc1c4762c76e9b503/front_end/core/sdk/ScreenCaptureModel.ts#L154-L161)
+acknowledges before calling its consumer. [Playwright tracing](https://github.com/microsoft/playwright/blob/b443881b4358468a285614a2d66b2a853092a0bd/packages/playwright-core/src/server/trace/recorder/tracing.ts#L891-L928)
+can release deferred ACKs during interaction. Chrome 159 allows
+[three outstanding frames by default](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L1663-L1669)
+and can [skip the last change](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L2033-L2038).
+
+At `fe1be0a` compare ACK after `showFrame` returns (base), immediately
+before it (early), or after the next DA1 if `sendFrame` displaced a
+pending full image (hold). Interactive also releases held ACKs on input.
+Node 24, DPR 1, 960 × 540 canvas of seeded 6 px tiles, pan 7 px per
+animation frame. After 460 ms send 12 trusted clicks 167–211 ms apart,
+each changing a 32 px corner marker to a unique color. Decode the
+actual inline Kitty commands, including deletions. Simulate serial
+processing plus fixed reply delay. Medians per 2.44 s run over four
+rotated process pairs. Latencies pool all clicks to the first correct
+update's DA1. The delay to physical display is unknown.
+
+| Processing + reply ms | ACK | CDP frames / Base64 MB | Writes / MB | Chrome / Node CPU ms | DA1 p50 / p95 ms |
+|---|---|---:|---:|---:|---:|
+| 100 + 40 | Base | 133 / 11.7 | 24 / 2.1 | 3270 / 327 | 333 / 406 |
+| 100 + 40 | Early | 144 / 12.7 | 24.5 / 2.2 | 2845 / 275 | 316 / 395 |
+| 100 + 40 | Hold | 97 / 8.6 | 25 / 2.2 | 2745 / 252 | 330 / 389 |
+| 100 + 40 | Interactive | 101 / 8.9 | 25 / 2.2 | 2600 / 231 | 320 / 382 |
+| 60 + 20 | Base | 144 / 12.7 | 41 / 3.6 | 2950 / 294 | 204 / 242 |
+| 60 + 20 | Early | 140 / 12.4 | 41 / 3.6 | 3085 / 301 | 220 / 283 |
+| 60 + 20 | Hold | 128.5 / 11.3 | 41 / 3.6 | 2835 / 288 | 212 / 251 |
+| 60 + 20 | Interactive | 138.5 / 12.2 | 41 / 3.6 | 2755 / 261 | 209 / 245 |
+
+The 112 runs including controls delivered all 1,344 markers. Early ACK
+with a blocking 40 ms write raised p95 input dispatch lateness from 90
+to 152 ms. Interactive reduced traffic on the slowest simulated link,
+but in a separate 150 + 25 ms check a click stopped the animation
+and the final marker failed to appear within 1.14 s in one of four
+runs. Base and hold delivered it every time. Keep the visible ACK order.
+
+### Buttonless movement
+
+[Chrome Remote Desktop](https://github.com/chromium/chromium/blob/f0e2723804f3f7fdfb0aeb45a34dac06a76d84a8/remoting/host/peer_session_impl.cc#L1486-L1516)
+excludes buttonless movement from its experimental boost. At `fe1be0a`
+connect `startInputHandling` to the screencast with an inert TTY,
+10 × 20 cells, 1280 × 720, DPR 1, noise on the lower third. Move from
+(395,70) to cell (10,5) after 235 ms of detection. Track a CSS hover
+change at (30,30) until green reaches `onFrame`. One run per Node
+version, medians. Disabling the boost and fallback eliminated 947,616
+Base64 characters on a static move. But a one-pixel change took
+60.6 → 197.4 ms. Waiting for the first preview took 82.1 ms.
+For 33 moves alternating columns 10 and 38 every 9 ms, screenshots
+occupied the viewport queue for 49–96 ms each. The page received
+19 → 7 mousemoves. Even seven identical reports spaced 28 ms apart
+could produce seven visible changes. Retain motion mode on hover.
+
+### CDP decoding and duplicate payloads
+
+[DevTools](https://github.com/ChromeDevTools/devtools-frontend/blob/e53ff9c84901a336cfc2f67bc1c4762c76e9b503/front_end/core/protocol_client/DevToolsCDPConnection.ts#L108-L141)
+can parse a string directly. Casty starts with a
+[ws Buffer](https://github.com/websockets/ws/blob/8.23.4/lib/receiver.js#L690-L717).
+At `fe1be0a`, replay 1280 × 720 Chrome messages with 240 rows of seeded
+noise and a 4 × 4 moving red square. Feed 64 KiB pieces into the ws
+receiver, checking every event against JSON.parse. On Node 24, 6,598
+of 12,194 CPU profile samples landed in latin1Slice over 3,072 changes.
+Replacing the parser with JSON.parse raised median CPU per 1.23 MB
+event from 942 to 2,401 µs over three pairs. Throughput fell from 1,094
+to 417 events/s.
+
+A second trial compared the last 24 payload bytes then all bytes
+before reusing the previous Latin-1 string. Reparse metadata on each
+message. For 300 repeated frames after 37 warmups, five alternating
+pairs saved 81/90/87% CPU on Node 22/24/26. Changing only a late byte
+on Node 26 raised CPU from 1,499 to 1,759 µs. Without forced redraws
+there were zero duplicates across 188 adjacent pairs covering typing,
+hover, scrolling, CSS animation and video on the test page. No reason
+to retain a further string of up to 32 MiB.
+
+### Discarding a late full replacement
+
+Following [Moonlight Android's latest-buffer policy](https://github.com/moonlight-stream/moonlight-android/blob/ac389578b6f2bfca107f21e6756355f48f56d81b/app/src/main/java/com/limelight/binding/video/MediaCodecDecoderRenderer.java#L1033-L1079),
+try skipping an unsuccessful comparison's full image when a newer one
+has already arrived. Clear the Worker's base and seed again from the
+last visible image. Preserve successful crops. Start from `1d60c4a`
+with the click replay above. Change the background on click, then
+change it again with a marker two animation callbacks later. At 80 + 20 ms
+simulate eight clicks per run, 387–431 ms apart, four process pairs
+each at 1920 × 1080, 2560 × 1440, 2880 × 1620 and 3840 × 2160.
+Only six missed comparisons across 256 clicks had another image waiting.
+All final markers matched. At 2560 × 1440 p95 to DA1 rose 299 → 311 ms.
+Continuous panning was also mixed. For example, at 960 × 540 with a
+22 ms blocking write, median DA1 fell 140 → 119 ms but with simulated
+25 + 12 ms service it rose 107 → 115 ms. Keep the existing deadlines.
+
+### Ownership and timing of inline writes
+
+At `5465707` follow the [Valve buffer ownership API](https://github.com/ValveSoftware/GameNetworkingSockets/blob/27706bd740db333167f4c6b7f7bf7723479f8aaa/include/steam/isteamnetworkingsockets.h#L270-L284)
+and transfer inline crops as PNG buffers. Encode on the input thread
+only if output can proceed. In a Worker profile, 4,514 of 7,552
+samples were in zlib and 135 in base64Slice. Use `noisePng` seed 42,
+800 × 400, 80 × 20 cells, XOR a 700 × 140 rectangle at (10,80) with
+7 through 10 in rotation. With a counting writeSync and a simulated
+48 ms reply, 12 warmups and 48 updates over five Node 24 pairs,
+foreground CPU rose 1,168 → 1,350 µs per update. Throughput fell
+140 → 138 updates/s. The same CPU regression appeared with 220 × 80
+and three simultaneous crops. Across the replay including misses
+all 22,131,782 bytes matched on each version. Keep encoding in the Worker.
+
+To shorten the delay before the first write, pack 64 KiB at a time.
+Carry the excess of the last Kitty chunk into the next block. Preserve
+16 KiB writes, yields and a single DA1. Match output including short
+writes capped at 6,047 bytes with every 101st attempt returning zero.
+Disable comparisons and use the previous full inputs, also tripled
+for a large framing-only stress case. Drain a raw PTY on CPU 30,
+sender on 28. Three paired runs after 20 warmups.
+
+| Node / wire MB / timed frames | First write p50 ms | CPU ms | Wall p95 ms | Frames/s |
+|---|---:|---:|---:|---:|
+| 24 / 1.28 / 28 | 0.305 → 0.052 | 7.04 → 6.94 | 24.49 → 24.27 | 53.7 → 55.8 |
+| 26 / 1.28 / 28 | 0.336 → 0.054 | 8.20 → 6.89 | 25.30 → 21.04 | 51.0 → 62.1 |
+| 24 / 3.85 / 12 | 0.864 → 0.052 | 18.92 → 22.43 | 55.71 → 65.82 | 20.0 → 18.5 |
+
+Starting earlier did not repay the extra work for the large case in
+any of the three pairs. Keep packing the whole command.
+
+### Lending the inline write buffer
+
+At `2c48ac2` try the same large-buffer transfer between sliced TTY
+writes. Use the 1600 × 900 images from the file replay. Send four
+warmups then 24 patch hits or 12 misses through a raw PTY. With both
+Node 24 threads on CPU 28 and the reader on 30, five pairs reduced CPU
+per patch 18.68 → 13.90 ms and per miss 44.59 → 40.61 ms. All streams
+matched, including 22,549,869 bytes replaying supersession, changes
+during a sliced write, holds and a restart during comparison.
+
+Check input separately with the sender on CPUs 28 and 30, reader on
+12. Every 8 ms write a monotonic nanosecond timestamp to an independent
+stdin pipe. Subtract it from `process.hrtime.bigint()` in the input
+callback. Medians over three alternating process pairs follow.
+
+| Node | Miss CPU ms | Miss wall ms | Miss stdin p95 ms | Patch stdin p95 ms |
+|---|---:|---:|---:|---:|
+| 22 | 57.60 → 44.66 | 95.69 → 81.41 | 2.58 → 3.67 | 1.75 → 1.69 |
+| 24 | 51.15 → 50.53 | 97.58 → 91.77 | 3.33 → 3.07 | 1.74 → 2.02 |
+| 26 | 53.72 → 55.71 | 92.82 → 98.58 | 3.17 → 4.97 | 1.76 → 4.49 |
+
+Node 26 regressed on input p95 in all three pairs for both scenes.
+Keep the local-only guard. No actual SSH link was involved.
+
+## Checks on the combined changes
+
+On Linux x64 with the Chrome and Node versions above, run each Node
+binary first on PATH with `CASTY_TEST_HEADLESS_SHELL` and `CASTY_TEST_KITTY`
+set to the local binaries. `node --test --test-concurrency=5` passed
+467 tests on each version. Three macOS-only tests were skipped per run.
+`python3 scripts/e2e/tty-input.py` passed on each version, both directly
+and with tmux wrapping. Its throttled PTY took 4.4–6.8 ms median to
+report input on the sliced path. This checks the existing inline writer.
+
+Under QEMU ARM64, all three Node versions passed the focused timer tests,
+the Worker buffer round trip, large local comparison and late comparison
+cases. Emulated timings are excluded. These checks do not measure an
+Apple Silicon host, an actual remote connection or display latency.
