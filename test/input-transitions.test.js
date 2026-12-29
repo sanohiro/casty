@@ -916,6 +916,17 @@ test('all-key reporting without event types uses taps and respects layout and te
   assert.deepEqual(events.filter(e => e.type === 'keyUp').map(e => e.key), ['+', 'a', 'B', 'c']);
 }));
 
+test('SGR bursts preserve the final hover, wheel count and following Mac Option shortcut', () => terminal(async () => {
+  Date.now = () => 10000;
+  const { bar, events } = tab({ ready: false });
+  input('\x1b[<35;4;6M\x1b[<35;9;6M\x1b[<65;9;6M\x1b[<65;9;6M¬');
+  bar.ready();
+  await turn();
+  assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.x, e.deltaY]),
+    [['mouseMoved', 85, undefined], ['mouseWheel', 85, 200]]);
+  assert.equal(bar.editing, true);
+}));
+
 test('wheel merging respects modifiers and the age of queued reports', () => terminal(async () => {
   const { events, bar } = tab();
   let now = 10000;

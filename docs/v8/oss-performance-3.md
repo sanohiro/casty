@@ -470,3 +470,58 @@ do
     "$root/bin/casty.js" --headless-shell /bin/false
 done
 ```
+
+## SGR input in the tab queue
+
+At `6126c4c` the Node 24 hover profile attributed 992/6279 samples to
+the raw binding lookup and 1007 to the `Object.assign` line including
+the arrival timestamp. [Crossterm](https://github.com/crossterm-rs/crossterm/blob/0.28/src/event/sys/unix/parse.rs#L157-L170)
+routes SGR reports separately from keyboard codes.
+[Node readline](https://github.com/nodejs/node/blob/v24.18.0/lib/internal/readline/utils.js#L199-L207)
+sets event fields directly. In casty the private null-prototype
+`rawBindings` holds Mac Option characters and ESC b/f. Its two writers
+accept no SGR sequence. Forwarded events bypass decoding. Skip that
+lookup on SGR reports and set five existing queue fields in order.
+
+Ryzen 5950X WSL2, one CPU, medians of four alternating pairs of fresh
+processes. The harness runs the real stdin reader, tab decoder and queue
+with an EventEmitter client and immediate CDP completion. Cycle 250
+packets. Each holds 16 reports with zero-based index k across the cycle.
+Use button 35, column 2 + k % 90 and row 2 + k % 29 for hover or button
+65 at 13,24 for wheel. Yield after the first packet and every 32 after
+that. Warm up 2000 reads and time 10500 hover or 8500 wheel reads.
+Input bytes were 1,954,512 / 1,632,000 respectively and tty output was
+zero. The wheel runs each dispatched 533 bounded events totaling
+159,900 px. Hover dispatch counts vary with the motion timer.
+
+|Node|Hover CPU ns/report|Wheel CPU ns/report|Hover wall ns/report|Wheel wall ns/report|
+|---|---:|---:|---:|---:|
+|22.24.0|1178 → 569|872 → 657|1173 → 561|864 → 647|
+|24.18.0|1216 → 589|1252 → 828|1210 → 583|1243 → 821|
+|26.15.1|1277 → 687|1141 → 853|1272 → 681|1132 → 845|
+
+Node 24 hover throughput was 0.83 → 1.71 million reports/s. In 17
+alternating blocks with Mac Option enabled, hold 32 packets at a time
+and advance the clock 20 ms before each batch. Both variants dispatched
+32 events per 1024 reads to matching final positions. Node 24 p95 time
+inside `stdin.emit` for one 16-report packet was 27.97 → 16.90 µs
+for hover and 33.23 → 18.83 µs for wheel. Single hover reports with
+one event-loop turn apiece varied within 3% in four fresh pairs.
+Kitty press/release CPU on 24 rose 20% in that run and fell 10% in
+alternating blocks. Do not infer keyboard or physical input latency
+improvements. At 300 reports/s the burst savings are about 0.02% of one CPU.
+
+In separate 4200-read hover runs with Mac Option enabled, use
+`--trace-opt --trace-turbo-inlining --no-concurrent-recompilation
+--print-opt-code --print-opt-code-filter=queueInput`. TurboFan inlined
+`decodeInput` into `queueInput` on x64 and QEMU ARM64 across all three
+versions. The x64 ObjectAssign call disappeared. Instruction bytes on
+24 grew from 11920 to 12176 on x64 and from 10632 to 10720 on ARM64.
+ARM timings are excluded. Use `node --test --test-concurrency=1
+test/input.test.js test/input-transitions.test.js` to cover routing,
+ownership, coalescing, delays and Mac Option keys.
+All 106 passed without skips on each of the three x64 Node versions.
+
+Repeat `node scripts/v8/input-queue.mjs "$base" hover 10500` with `.`.
+Use `wheel 8500`, `single 9000`, `kitty 3500` and `hover 4200 mac` for
+the remaining workloads and generated code.
