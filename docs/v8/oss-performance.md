@@ -170,3 +170,24 @@ regexp slowed 64 KiB insertion on 22, so it stays unchanged.
 Trace `_insert` with `'insert/tiny|insert/url|insert/paste|insert/mixed'`.
 Both versions reached TurboFan in all six environments. Node 24 code
 grew from 5,292 → 5,500 B on x64 and 4,612 → 4,808 B on ARM64.
+
+## Tab label truncation
+
+The initial CPU profile had 873 samples in padEndByWidth. When an
+overflowing Unicode label leaves only printable ASCII before the ellipsis,
+the remaining width is known, including the one-cell ellipsis. Avoid the
+second ICU pass. Keep the existing grapheme logic for all other prefixes.
+
+Use `a066185`, five pairs, `CASTY_BENCH_REPEAT=2` and `'tabs/'`. All 15
+pairs improved for both long Japanese and emoji titles. These cases
+alternate a leading ASCII character in 30 titles in 80 columns. On Node
+24 the long case took 96 → 59 µs per row, 108 → 64 CPU µs, about
+10,400 → 17,100 rows/s and 640 bytes/row. Resizing was mixed (Node 22,
+140 → 153 µs, Node 26, 35 → 32 µs). The comparison checks the actual
+terminal byte stream. Another 16,640 truncations per version matched
+including whitespace, combining marks, flags and isolated surrogates.
+
+Trace `padEndByWidth` with `'tabs/short|tabs/common|tabs/long|tabs/emoji'`
+at repeat count 1. Both architectures reached TurboFan except for the
+Node 26 trial (last compilation Maglev). Node 24 instruction sizes
+were 5,344 → 5,200 B on x64 and 5,032 → 4,960 B on ARM64.

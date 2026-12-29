@@ -428,7 +428,7 @@ test('cursor moves reuse widths only for the same text, including after resize',
 });
 
 test('tab ellipses preserve exact fits and the last complete grapheme', () => {
-  for (const text of ['abc def', '確認 ', '1️⃣z', '🇯🇵x', 'e\u0301 👩‍💻', '\u0301a界', '👨‍👩‍👧‍👦字']) {
+  for (const text of ['abc def', 'A  日本語', 'a👩‍💻z', '確認 ', '1️⃣z', '🇯🇵x', 'e\u0301 👩‍💻', '\u0301a界', '👨‍👩‍👧‍👦字']) {
     for (let width = 0; width <= 8; width++) {
       const label = textWidth(text) > width ? padEndByWidth(text, width - 1).trimEnd() + '…' : text;
       assert.equal(padEndByWidth(text, width, true), padEndByWidth(label, width));
