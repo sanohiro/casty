@@ -120,3 +120,31 @@ with reader pinned to CPU 10 and writer to 14, 128 frames at 256 KiB and
 increased in all five pairs (median 16.29 → 17.35 ms, p95 18.54 → 19.99 ms).
 Keep the existing allocation policy. No SSH link or terminal renderer was
 involved.
+
+## Mixed dialog pagination
+
+The first profile above put 665 samples in dialogPageStarts. Starting
+at `c0eb0f6`, use the same edge handling as textWidth. Like
+[Bun](https://github.com/oven-sh/bun/blob/dab3439b11934ae6b0d43a7aa57f18eb7a420723/src/jsc/bindings/stringWidth.cpp#L901-L948),
+keep a neighboring ASCII character for boundary decisions. Count whole
+ASCII pages at either end and stop measuring width after overflow.
+The latter avoided a second full scan on Japanese messages, where the
+ASCII change alone had mixed results. On resize the lower bound only
+needs refreshing if the new width can accommodate it.
+
+Run the UI comparison above with `c0eb0f6`, `CASTY_BENCH_REPEAT=2` and
+`'dialog/|prompt/'`. All 18 pairs improved on 1,024 ASCII characters,
+three Japanese characters and 1,024 more ASCII characters. Time per
+dialog in µs went from 1,194 → 37 on Node 22, 296 → 30 on 24 and
+296 → 26 on 26. Node 24 CPU was 314 → 36 µs, elapsed throughput
+3,380 → 33,800/s, 177 B each. The all-Japanese case went from 64 → 46 µs
+on 24. ASCII alone varied slightly (Node 22, 30.9 → 31.5 µs).
+A separate 32,832 layouts per version agreed on page boundaries,
+labels and selected page, including one-column windows and resizes.
+
+Trace `dialogPageStarts` with `'dialog/'` and repeat count 1. On both
+architectures the baseline reached TurboFan, as did the trial on 22 and
+24. The Node 26 trial reached Maglev and began compiling for TurboFan.
+The trial increased Node 24 instruction sizes from 5,048 → 9,168 B on
+x64 and 4,600 → 7,936 B on ARM64. After review the remaining space
+calculation and the enlargement check were simplified.

@@ -125,6 +125,31 @@ test('narrow dialogs identify their actions on every page of a Japanese message'
   }
 });
 
+test('mixed dialog pages keep boundary graphemes intact and recheck overflow on resize', () => {
+  withBar(28, LONG_URL, ({ bar, draw }) => {
+    bar.cancelEditing();
+    const message = 'a'.repeat(55) + '1️⃣界👩‍💻' + 'b'.repeat(62);
+    const pages = [];
+    let row = draw(() => bar.setDialog('alert', message)).text;
+    while (row) {
+      const body = row.match(/\[(?:Enter\/)?Esc\]\s+(?:← )?\d+\/\d+(?: →)?\s*(.*)/)[1].trimEnd();
+      assert.equal(textWidth(row), 28);
+      pages.push(body);
+      row = draw(() => bar.scrollDialog('\x1b[C')).text;
+    }
+    assert.equal(pages.join(''), message);
+    for (const glyph of ['1️⃣', '👩‍💻']) assert.ok(pages.some(page => page.includes(glyph)));
+    process.stdout.columns = 160;
+    assert.ok(draw(() => bar.render()).text.includes(message));
+    process.stdout.columns = 28;
+    draw(() => bar.setDialog('alert', '界'.repeat(55)));
+    process.stdout.columns = 60;
+    assert.match(draw(() => bar.render()).text, /1\/4/);
+    process.stdout.columns = 160;
+    assert.ok(draw(() => bar.render()).text.includes('界'.repeat(55)));
+  });
+});
+
 test('dialog click targets follow the visible key labels at each width', () => {
   withBar(80, LONG_URL, ({ bar, draw }) => {
     bar.cancelEditing();
