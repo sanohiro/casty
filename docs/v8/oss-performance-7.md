@@ -94,3 +94,46 @@ Keep the trade for stroke fidelity. At one report per read, 85 move
 commands yielded 61 visible-to-script positions, at about 56 screencast
 frames/s in both versions. Release depends on frame phase (15.5–29.8 ms
 before and 2.0–17.5 ms after). No general latency or FPS guarantee.
+
+## Visible typing in kitty
+
+At a512ca1 run the actual CLI in kitty 0.41.1 on an isolated Linux x64
+Xvfb screen (1100×800×24, software GL, kitty --config NONE, 1050×750,
+9×18 cells, zoom 1.125, Node 24). Serve the same Monaco AMD build on
+loopback with zero body margin, editor height 95vh, font size 20,
+JavaScript defaults and minimap off. Use the settings declaration from
+the editor check and a second line containing two slashes and a space.
+Focus column 4. Send XTest key presses and releases to kitty after
+two seconds. Record Date.now() on model changes, reporting asynchronously
+after requestAnimationFrame. Compare with wall time just before XTest.
+Use CASTY_TRACE_MOUSE=1 and in a disposable copy add a timestamp-only
+trace at dispatchKey entry. No production keyboard tracing.
+
+Alternate x and BackSpace for 42 events, waiting for the glyph to appear
+or disappear plus 46–62 ms before the next event. Sample XGetImage every
+~1.5 ms at (142,61), 11×16, checking for more than six dark pixels.
+Discard the first pair. In two inline runs median cumulative milliseconds
+were 0–1 at dispatch, 2–3 at model change, 4 at the animation callback,
+16 at frame-sent, 25 at frame-ack and 43 at visible change. The ACK
+does not certify presentation. A separate page marker updated in a
+later animation callback can introduce an extra frame.
+
+Type 40 consecutive x characters at fixed intervals. Verify all model
+prefixes and sample the green glyphs directly, using the final screenshot
+to calibrate spacing (x = round(142 + 13.54 × index), 10×16, green
+exceeds blue by 30 on more than six pixels). Include the first key.
+One run per row, milliseconds. All 40 positions appeared in each run.
+
+| Interval | Transport | kitty | Model median | Visible median / p95 |
+|---:|---|---|---:|---:|
+| 85 | inline | default | 3 | 43 / 45 |
+| 40 | inline | default | 10 | 57 / 68 |
+| 85 | inline | input_delay=0 | 3 | 40 / 42 |
+| 85 | shm | default | 2 | 43 / 45 |
+
+Inline used a local PTY without network delay. Xvfb presentation excludes
+physical scanout. In the alternating test repaint_delay=2 alone still
+gave 43 ms. input_delay=0 gave 40 ms even with default repaint settings.
+kitty options/definition.py (892–924) notes CPU and flicker tradeoffs.
+Keep user settings and casty thresholds unchanged. These results do
+not establish a benefit from switching transport for small text edits.
