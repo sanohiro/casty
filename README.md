@@ -544,9 +544,16 @@ On most terminals, text like **日本語** appears over the URL during conversio
 |---|---|
 | ![Japanese text being converted over the URL while the Search articles field has focus](docs/screenshot-ime-normal.png) | ![The same Japanese text being converted inside the focused search field](docs/screenshot-ime-auto.png) |
 
-To compose at the field, try `casty --image-layer auto`. In an English environment, confirm some Japanese, Chinese or Korean text once, then type again in the same window. On supported terminals the next composition appears at the field, as shown above. In Japanese, Chinese or Korean environments this works from the first character.
+**To show composition at the field**
 
-To save your choice, open `casty://settings` → **Advanced settings → Page image layer**, select a mode, save and open a new window.
+1. Enter `casty://settings` in the address bar and expand **Advanced settings**.
+2. Set **Page image layer (IME composition)** to **Automatic**.
+
+   <img width="540" src="docs/screenshot-ime-settings.png" alt="Page image layer (IME composition) with Automatic selected">
+
+3. Click **Save changes** at the top of the page and open a new casty window.
+
+In an English environment, confirm some Japanese, Chinese or Korean text once. On supported terminals the next composition in that window appears at the field. In Japanese, Chinese or Korean environments this works from the first character.
 
 | Symptom | What to try |
 |---|---|

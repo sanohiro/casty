@@ -544,9 +544,16 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 |---|---|
 | ![Search articles の入力欄にフォーカスがあり、変換中の「日本語」が URL に重なっている](docs/screenshot-ime-normal.png) | ![同じ「日本語」が検索欄の中に表示されている](docs/screenshot-ime-auto.png) |
 
-入力欄の近くで変換したい場合は、`casty --image-layer auto` を試してください。英語環境では日本語・中国語・韓国語の文字を一度確定し、同じウィンドウでもう一度入力します。対応端末では次の変換から右の例のように表示されます。日本語・中国語・韓国語の環境では最初から有効です。
+**入力欄の近くに変換中の文字を表示するには**
 
-設定を残すには `casty://settings` → **Advanced settings → Page image layer** で使いたいモードを選び、保存して新しいウィンドウを開きます。
+1. アドレスバーに `casty://settings` と入力し、**Advanced settings** を開きます。
+2. **Page image layer (IME composition)** を **Automatic** に変更します。
+
+   <img width="540" src="docs/screenshot-ime-settings.png" alt="Page image layer (IME composition) で Automatic を選んだ状態">
+
+3. ページ上部の **Save changes** を押し、casty を新しいウィンドウで開きます。
+
+英語環境では、日本語・中国語・韓国語の文字を一度確定すると、対応端末では同じウィンドウの次の変換から入力欄の近くに表示されます。日本語・中国語・韓国語の環境では最初から有効です。
 
 | 症状 | 試すこと |
 |---|---|
