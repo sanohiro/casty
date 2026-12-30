@@ -287,3 +287,32 @@ warmup and five timed passes per process, ABBA. Per pass, Base64
 1181944 → 1061484 bytes, wall 64.5–65.6 → 63.6–64.6 ms, process CPU
 69–71 → 75–76 ms. Retain for output savings only. No native ARM64
 measurement or terminal-independent latency claim.
+
+## Follow-up research on real-time page hints
+
+Deferred to a dedicated research branch. Start from the
+[page observer experiment](#page-hints-and-the-first-nonblank-frame)
+(`7bbe395`). The Monaco transfer savings above came from replacing a
+solid PNG base. The observer has no measured speedup yet. The separate
+[Viz trace](../../test/README.md#viz-damage-over-cdp) (`b25168f`) delivered
+rectangles only after tracing ended in our tests.
+
+1. Run the observer alongside normal capture without changing output.
+   Timestamp input, hint arrival and PNG arrival on the same Node clock.
+   Match by controlled action and verified pixels, allowing multiple or
+   missing notifications. Report lead time, late hints, missed pixels and
+   excess area. Include Monaco typing, completion popups, Japanese IME
+   commits, caret blinking, scrolling, SVG edits, Canvas and CSS animation.
+2. If hints arrive early enough, try comparing hinted regions first while
+   checking all remaining pixels. Profile the worker to see how much
+   comparison time can actually be saved.
+3. Separately test clipped `Page.captureScreenshot` calls. Include capture
+   latency, interference with screencasting and the cost of full verification.
+   Reject a path that can leave stale pixels outside the clip.
+
+Use stock Chrome and plain JS without `Runtime.enable` or site-specific
+hooks. Keep the current capture path working with the observer disabled,
+delayed or missing. Test dropped frames, navigation and changes of scale
+against full-resolution references. Require exact output and a repeatable
+benefit before adoption. Compare input latency (median and p95), frame
+rate, Chrome and Node CPU, CDP bytes and terminal bytes separately.
