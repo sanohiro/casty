@@ -62,3 +62,95 @@ On x64 the optimized code no longer called ArrayPrototypeJoin.
 Node 24 instruction sizes fell 14,248 → 13,456 bytes on x64 and
 12,568 → 11,880 on ARM64. The emulated runs check behavior and
 generated code only.
+
+## Stop comparing a full-width strip once it cannot fit
+
+[Xpra](https://github.com/Xpra-org/xpra/blob/v6.3.2/xpra/server/window/compress.py#L1961-L1989)
+can choose a full repaint from the cost of the changed rectangles
+before merging them. [Neat VNC](https://github.com/any1/neatvnc/blob/v0.9.0/src/damage-refinery.c#L105-L160)
+groups changes by tiles. For casty, compare whole cell rows exactly
+in native Buffer code when the grid forces a full-width crop. Two
+adjacent changed cell rows cannot contain a two-cell vertical gap
+between their changes. Even if the last row only cancels an Up
+difference, the preceding cell rows still count. If these alone exceed
+the existing area limit, every possible split or merge requires a full
+image. Otherwise continue the normal exact comparison.
+
+On Node 24, profile the Worker at a 100 µs interval over 95 forced
+comparisons of the central panel below. Of 2,600 samples, 1,121 were
+in zlib's processChunkSync, 498 on the Up accumulation line and 382
+in compareOffset. The input thread was idle for 2,536 of 2,732 samples.
+An initial shortcut after processing each changed scanline saved less
+work. Inline CPU on Node 24 was unchanged at 4.31 ms in six pairs
+of 20 updates. Testing consecutive cell rows at the start of a band
+can skip both edge finding and delta accumulation.
+
+### Real file writes
+
+```sh
+# Compare each archived root with the same current harness.
+taskset -c 12,14 node scripts/v8/local-png.mjs "$root" strip 1707 80
+```
+
+Draw a 1024 × 840 panel of 4 px color tiles on a 1707 × 960 gray
+canvas. Use a 128 × 48 terminal grid. Chrome emits Up-filtered PNGs.
+Replay four backgrounds through the Worker and file writer. The seed
+and eight checked updates totalled 2,053,889 bytes in each build.
+The timed replay advances the arrival clock by 400 ms and simulates
+a 32 ms DA1 to isolate comparison attempts. On Node 24 in four
+rotating pairs with the same saved PNGs, CPU fell 2.77 → 1.75 ms
+and wall time 2.73 → 1.70 ms per update (367 → 588 updates/s,
+p95 3.10 → 2.40 ms). Regenerating the PNGs each run with the command
+above also reduced mean wall time in both ABBA pairs. With 16 ms
+between the preceding simulated reply and the next input, only 3 of
+80 frames reached the Worker due to backoff. These rates exclude
+capture, actual terminal processing, network and display.
+
+### Worker controls
+
+For isolated comparisons, post the seed string once and cycle the four
+predecoded PNG buffers. Transfer a dedicated buffer and check its
+contents on every return. Send the original Base64 length. Run eight
+warmups and 48 timed messages per process. Medians over six pairs per
+Node, on CPUs 12/14, 16/18 and 20/30 respectively. The local, slow
+local and inline flags select existing 25%, 37.5% and 50% limits.
+Every panel update was a full replacement before and after.
+
+| Node | Local CPU ms | Slow local CPU ms | Inline CPU ms | Inline round trip p95 ms |
+|---|---:|---:|---:|---:|
+| 22 | 6.50 → 4.10 | 7.20 → 3.88 | 6.72 → 4.47 | 9.36 → 6.43 |
+| 24 | 5.08 → 3.60 | 5.07 → 3.20 | 5.53 → 3.18 | 8.30 → 5.04 |
+| 26 | 6.84 → 3.35 | 5.51 → 3.24 | 6.62 → 3.23 | 8.98 → 4.60 |
+
+All 54 pairs reduced CPU on this panel. Full-screen changes already
+caught by sampling, unchanged frames, a small white label, 569 columns
+(exact division) and a 144 px tall panel showed mixed results. In the
+short panel case Node 22 CPU rose 4.78 → 6.06 ms in the concurrent
+run. Repeating separately on CPUs 4/6 with 80 updates and 12 pairs
+gave 2.45 ms in both builds, seven wins. No general speedup for
+successful crops.
+
+Check generated code with `--no-concurrent-recompilation --trace-opt
+--print-opt-code --print-opt-code-filter=compare` inherited by the
+Worker, using 569 columns, eight warmups and eight updates. Select the
+function with parameters starting `base, frame, cols, rows`. Both
+revisions reached TurboFan on all three Node versions on x64 and
+emulated ARM64. On Node 24 the listing grew 11,880 → 12,040 bytes on
+x64 and 10,440 → 10,536 on ARM64.
+
+### Correctness
+
+Each x64 version matched the old Worker in 1,416 comparisons, including
+every rectangle, crop byte and returned input. Use 120 Chrome cases
+(five scenes × four updates × two grids × three transports) and 1,296
+synthetic cases. For the latter vary None/Up, height 64/96/160, width
+161, columns 1/20/21, rows 8/16/height/7, change density and cancellation
+of Up differences. Across both groups there were 1,228 full updates,
+78 empty results and 110 nonempty patch sets per version.
+
+`node --test --test-concurrency=5` with the local Chrome and kitty
+binaries passed 469 tests on each x64 version, with three macOS skips.
+`python3 scripts/e2e/tty-input.py` passed with and without tmux wrapping.
+QEMU ARM64 passed the fractional-grid and exact-limit tests on all
+three versions and delivered the same horizontal delta in the 550-read
+control. No native ARM64 timing or actual SSH display measurement.

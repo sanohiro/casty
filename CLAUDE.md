@@ -406,7 +406,10 @@ Compare other candidates exactly with native Buffer comparisons
 in 16-row strips, then individual rows. For Up, accumulate differences
 modulo 256 so a persistent change survives matching filtered rows. For
 spans over 1024 bytes skip identical 512-byte blocks before adding. Split
-at gaps of two cell rows once all differences cancel. Collect up to 16
+at gaps of two cell rows once all differences cancel. When a band must
+span the full width, consecutive changed cell rows cannot split. Stop
+comparing if they already exceed the area limit even after excluding
+the last cell row, which could merely cancel an Up delta. Collect up to 16
 bands and, if more than three, minimize cell-aligned area over all pairs
 of cut points (at most 105). The final band absorbs any overflow. With
 placements remaining, look for clear vertical strips at the midpoint

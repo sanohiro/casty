@@ -2079,6 +2079,34 @@ test('a grid fractional on both axes still distinguishes identical PNGs from ful
   } finally { worker.postMessage({ close: true }); }
 });
 
+test('a final Up cancellation row does not push a full-width band over its area limit', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const width = 201, height = 160, stride = width * 3 + 1;
+    function frame(bands) {
+      return noisePng(42, width, height, pixels => {
+        for (let y = 0; y < height; y++) pixels[y * stride] = 2;
+        for (const [start, rows] of bands) {
+          for (let i = 0; i < rows; i++) pixels[(start + i) * 20 * stride + 1]++;
+          pixels[(start + rows) * 20 * stride + 1] -= rows;
+        }
+      });
+    }
+    const seed = frame([]);
+    for (const [local, slowFull, limit] of [[true, false, 2], [true, true, 3], [false, false, 4]]) {
+      const compare = async bands => {
+        worker.postMessage({ seed, data: frame(bands), cols: 20, rows: 8, local, slowFull });
+        return (await once(worker, 'message'))[0];
+      };
+      const [strip] = await compare([[1, limit]]);
+      assert.deepEqual([strip.row, strip.rows, strip.cols], [1, limit, 20]);
+      assert.equal(await compare([[1, limit + 1]]), undefined);
+      const separate = await compare([[0, 1], [6, 1]]);
+      assert.deepEqual(separate.map(p => [p.row, p.rows]), [[0, 1], [6, 1]]);
+    }
+  } finally { worker.postMessage({ close: true }); }
+});
+
 test('a slow local full reply permits wider strips only on fractional grids', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   try {
