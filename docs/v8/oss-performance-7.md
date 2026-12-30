@@ -728,3 +728,37 @@ scroll event, run three pairs and measure Chrome ScriptDuration. Median
 for the visible 16,384-line textarea scrolled to its end. Reject this
 broader watch. In regular fields a CSS-only change can still leave a
 stale anchor until the next input, selection, resize or scroll event.
+
+## Retaining visible crops on large pages
+
+At ca229bc the previous-frame limit also suppressed exact matching of
+small visible crops. Separate the existing 512 KiB full-frame and 64 KiB
+crop limits. As in [Selkies](https://github.com/selkies-project/selkies/blob/2497a1a19f942e3e357390ddc7ace81c5c19d17d/web/selkies-web-core/lib/still-overlay.ts#L107-L163),
+check every encoded byte as well as dimensions. Keep the placement only
+at the same origin. The Worker still compares and encodes every crop.
+
+Repeat [the two-band fixture](oss-performance-4.md#keeping-a-visible-crop-when-its-index-changes)
+at 800×200 on an 80×10 grid with 16 warmups and 96 timed updates in ABBA
+order, Node 24.18.0 Linux x64, CPUs 6 and 8. Count stdout bytes and read
+each file or shm payload synchronously before the simulated ACK. The pair
+consists of stationary noise and a small moving solid block. Use a fresh
+process per trial. Times are process CPU and elapsed ms, including the
+reader, with a simulated clock for scheduling. No terminal or link delay.
+
+| Transport | Images | Wire bytes | Local PNG bytes | CPU ms | Wall ms |
+|---|---:|---:|---:|---:|---:|
+| Inline | 192 → 96 | 1728672 → 17280 | — | 66–70 → 62–64 | 59–64 → 56–59 |
+| File | 192 → 96 | 22320 → 11280 | 1283424 → 7776 | 76–81 → 71–72 | 71–75 → 65–67 |
+| shm | 192 → 96 | 23856 → 12048 | 1283424 → 7776 | 77 → 71 | 70–71 → 65–66 |
+
+Wire counts stayed equal with both bands changing, the small block
+alone and the original 400×200 case. In a separate Worker profile of
+700 baseline updates at 100 µs intervals, three zlib writeSync sites
+had 546, 484 and 49 samples. A separate main process profile was mostly
+idle during playback. This change targets redundant output.
+Run test/kitty.test.js. Also reconstruct 37 frames per transport using
+noisePng seed 43, first the base then two passes over masks
+1,3,1,3,7,6,2,6,2,4,5,4,7,1,5,0,6,5. XOR 30,660,30 bytes on rows
+0–19,80–99,160–179 by 8,5,3 respectively when bits 0,1,2 are set.
+Apply each transmit and placement deletion by ID. All 5,920,000 pixels
+per transport matched the corresponding full PNG.

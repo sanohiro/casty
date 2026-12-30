@@ -857,6 +857,29 @@ for (const mode of ['inline', 'file', 'shm']) {
     });
   });
 
+  test(`large frames retain small unchanged overlays over ${mode}`, {
+    skip: mode === 'shm' && (process.platform !== 'linux' || !existsSync('/dev/shm')),
+  }, async () => {
+    await withKitty({ CASTY_TRANSPORT: mode }, async kitty => {
+      const scene = value => noisePng(43, 800, 200, pixels => {
+        if (!value) return;
+        pixels[1] ^= value;
+        pixels[80 * 2401 + 1] ^= 5;
+      });
+      try {
+        kitty.setDisplaySize(80, 10);
+        const base = scene(0);
+        assert.ok(base.length > 512 * 1024);
+        await frameOutput(kitty, base);
+        assert.match(await frameOutput(kitty, scene(1)), /a=T,.*i=3,.*a=T,.*i=5,/);
+        const changed = await frameOutput(kitty, scene(2));
+        assert.match(changed, /a=T,.*i=4,.*d=i,i=3,/);
+        assert.doesNotMatch(changed, /,i=[56],/);
+        assert.match(await frameOutput(kitty, base), /d=i,i=4,.*d=i,i=5,/);
+      } finally { kitty.cleanup(); }
+    });
+  });
+
   test(`one write and acknowledgement per multi-image update over ${mode}`, {
     skip: mode === 'shm' && (process.platform !== 'linux' || !existsSync('/dev/shm')),
   }, async () => {
