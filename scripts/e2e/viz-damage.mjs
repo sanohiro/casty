@@ -17,6 +17,18 @@ try {
   ({ client } = await setupPage(browser, { width: 480, height: 320, zoom: 1 }));
   const send = client.send.bind(client);
   console.log((await send('Browser.getVersion')).product);
+  const protocol = await (await fetch('http://127.0.0.1:' + browser.port + '/json/protocol')).json();
+  const page = protocol.domains.find(d => d.domain === 'Page');
+  const schema = page.types.find(t => t.id === 'ScreencastFrameMetadata');
+  console.log('Declared metadata', schema.properties.map(p => p.name));
+  // Inspect the original JSON before casty parses it, including undeclared fields.
+  const fields = new Set(), metadata = new Set();
+  client._ws.prependListener('message', data => {
+    const message = JSON.parse(data);
+    if (message.method !== 'Page.screencastFrame') return;
+    for (const key of Object.keys(message.params)) fields.add(key);
+    for (const key of Object.keys(message.params.metadata)) metadata.add(key);
+  });
   const loaded = once(client, 'Page.loadEventFired');
   const html = `<!doctype html><body style="margin:0">
     <canvas style="display:block" id=c width=480 height=320></canvas>
@@ -55,6 +67,7 @@ try {
     assert.notEqual(frame, snapshots.at(-1));
     snapshots.push(frame);
   }
+  console.log('Raw screencast fields', [...fields], 'metadata', [...metadata]);
   console.log('Before Tracing.end', { frames, events, rectangles: damage.length });
   const done = once(client, 'Tracing.tracingComplete');
   await send('Tracing.end');

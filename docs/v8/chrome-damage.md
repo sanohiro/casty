@@ -134,3 +134,43 @@ damage. In an earlier version a tick could overtake queued pointer input,
 causing a 1500 ms mouse timeout. Use sendRaw only in this fixed viewport
 probe. This does not solve scheduling autonomous animation, idle changes,
 or concurrent viewport operations. No consistent advantage.
+
+## Where the rectangle stops
+
+Run `node scripts/e2e/viz-damage.mjs`. Compare the running browser's
+/json/protocol with raw WebSocket JSON before casty parses it. Chrome
+159 returned only data, metadata and sessionId on four frames. The
+declared and observed metadata agreed on offsetTop, pageScaleFactor,
+deviceWidth, deviceHeight, scrollOffsetX, scrollOffsetY, timestamp and
+monotonicTimestamp. No hidden rectangle or capture counter was present.
+
+1. Viz [copies the frame metadata into the delivery message](https://github.com/chromium/chromium/blob/159.0.8154.59/components/viz/service/frame_sinks/video_capture/frame_sink_video_capturer_impl.cc#L1597-L1601).
+   The Mojo [capture fields](https://github.com/chromium/chromium/blob/159.0.8154.59/media/mojo/mojom/video_frame_metadata_mojom_traits.h#L48-L57)
+   include the optional counter and update rectangle.
+2. [DevToolsVideoConsumer](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/devtools_video_consumer.cc#L194-L197)
+   forwards the metadata on the native VideoFrame.
+3. [PageHandler](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L2062-L2082)
+   builds a separate, smaller object for the protocol before encoding.
+   [The event sender](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L2115-L2126)
+   gets that object and the encoded bytes. No page JavaScript callback
+   receives the native frame along that path.
+
+Revisit if Chrome exposes both fields. A [counter gap invalidates the rectangle](https://github.com/chromium/chromium/blob/159.0.8154.59/media/base/video_frame_metadata.h#L55-L66).
+Even consecutive frames can differ from casty's older full base. Track
+all changes since that base or use the existing exact path. Reset on
+navigation, reordered frames, missing data and changes in scale or size.
+An idle preview rectangle cannot safely delimit a separate screenshot.
+No runtime hook, browser fork or protocol proxy was added.
+
+### Terminal sanity check
+
+An isolated Xvfb 1440×990 display used llvmpipe, kitty 0.41.1 with
+140×48 cells and the stock shm sender at 140×46. Precompute 50 RGB
+1260×828 PNGs (None, zlib level 1) with a fixed gradient and a 135×126
+marker at (30,24), RGB (4i,66,70) for i from 1 to 50. Poll the kitty
+window pixel at (90,90) with XGetImage every 1 ms in a separate process.
+After four warmups at 150 ms, space frames by 100 ms. All 46 markers
+appeared. Median times from sendFrame to the write containing DA1, its
+reply and first observed pixel were 9.2, 15.0 and 26.0 ms respectively.
+This single synthetic run excludes Chrome and physical display scanout.
+Do not substitute the DA1 reply for a presentation timestamp.
