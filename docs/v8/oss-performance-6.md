@@ -456,3 +456,65 @@ fires and the following unobstructed wheel returns true.
 
 With the preceding test commands, Node 24 passed 477 tests with three
 macOS skips. Node 22 and 26 passed all 148 input and headless tests each.
+
+## Sustained wheel input at 4 ms intervals
+
+Baseline `680927c` on the same Linux x64 host and Chrome. The 4,000 px
+stress result above used **notch** mode. The same reports at 20 px per
+line already delivered 2,000 of 2,000 px. Keep line mode unchanged.
+
+[Moonlight splits large scrolls for hosts with a per-event limit](https://github.com/moonlight-stream/moonlight-common-c/blob/44e770af3c04c440bca21856785bde3e936bf163/src/InputStream.c#L1136-L1178).
+[Chrome injects an end phase after forwarding each wheel](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/input_handler.cc#L718-L751).
+With a blocking listener, a single dispatch often took 33 ms. At
+100 px every 4 ms the pending amount routinely exceeded the 300 px cap.
+Three concurrent commands delivered the full distance in a prototype
+but Chrome combined two into a 400 px DOM event. Reject that variant.
+
+Allow one extra command, each capped at 300 px, only when matching
+unmodified notch input continues across reads during a successful
+matching dispatch that took at most 150 ms. Require a lone pending
+report. Keep one command after stalls, on isolated bursts and when a
+key is waiting. Never carry distance forward after sending the pair.
+Both commands use one committed viewport. Hold later pointer work and
+resizes through both replies, including on error. Horizontal navigation
+requires both wheel events to reach a boundary without cancellation.
+The four-tick threshold and the stale report deadline are unchanged.
+
+### Measurements with a running screencast
+
+Use Node 24 on CPUs 20,22,24,26, the preceding 800×600 input setup and
+a fresh browser per run. Make the data page body 30,000 px square with
+a repeating 45 degree black to white gradient every 37 px. Start a PNG
+screencast with 4096 caps and immediate ACKs. After 60 ms inject 100
+separate SGR 67 or 65 presses at (5,6) with 4 ms sleeps. Then inject
+CSI 119u and wait 340 ms. Measure time from that key to sending
+rawKeyDown. Verify keydown last and no history lookup. For ordinary
+speed use 12 reports with 50 ms sleeps. Use a passive capture listener
+to log deltas, except on stopped runs where it also prevents default
+and stops immediate propagation. Run ABBA. Values are medians of two
+processes per version. Other tests ran concurrently.
+
+| Case | CSS px | PNG events | Key ms | Node CPU ms | Wheel bytes |
+|---|---:|---:|---:|---:|---:|
+| Horizontal | 4,000 → 9,900 | 15 → 28.5 | 17.19 → 19.74 | 40.78 → 75.66 | 1,484 → 4,558 |
+| Vertical | 7,700 → 9,750 | 28.5 → 30 | 24.14 → 23.14 | 64.67 → 83.24 | 2,915 → 4,346 |
+| Horizontal, stopped | 4,000 → 9,600 | 1 → 1 | 31.26 → 26.55 | 26.14 → 30.50 | 1,484 → 4,717 |
+| Horizontal, stopped, line | 2,000 → 2,000 | 1 → 1 | 32.51 → 33.34 | 29.08 → 26.26 | 1,482 → 1,482 |
+| Horizontal, 50 ms | 1,200 → 1,200 | 13 → 13 | 1.08 → 1.05 | 36.12 → 34.62 | 1,272 → 1,272 |
+
+CSS px is scrollX or scrollY except on stopped runs, where it is the
+sum of received deltas. Bytes count serialized mouseWheel method and
+params only. More distance costs CPU and traffic. The following key can
+take longer. Comparing PNG event counts cannot establish terminal FPS
+or input-to-display latency. No physical trackpad, SSH or ARM64 timing.
+
+In a separate run block the first wheel handler for 240 ms, on each
+axis with default prevented, using Node 22, 24 and 26. All six runs
+sent a single 300 px command on recovery. Pairs resumed only after
+the following successful dispatch. No observed DOM delta exceeded
+300 px in these trials. Chrome retains control over event coalescing.
+
+Node 24 passed 480 tests with three macOS skips. Node 22 and 26 passed
+169 tests each with the input, headless, viewport and CDP suites. In a
+separate Node 24 check reject either of two sendRaw calls and hold the
+other. A queued mouse press waited for the remaining reply in both cases.

@@ -944,6 +944,37 @@ test('wheel merging respects modifiers and the age of queued reports', () => ter
     [[200, 0], [100, 2], [100, 0]]);
 }));
 
+test('only fresh matching notch reports from separate reads can send a second wheel', () => terminal(async () => {
+  let now = 1000, unblock;
+  Date.now = () => now;
+  const { client, events } = tab({}, async (_, p) => {
+    if (p.type === 'mouseWheel' && !unblock) await new Promise(resolve => { unblock = resolve; });
+    return {};
+  });
+  client.sendWheelPair = (a, b) => Promise.all([a, b].map(p => client.send('Input.dispatchMouseEvent', p)));
+  const down = '\x1b[<65;5;6M', right = '\x1b[<67;5;6M';
+  async function burst(wheel, split, elapsed, suffix = '') {
+    now += 300;
+    events.length = 0;
+    unblock = null;
+    input(wheel);
+    await turn();
+    now += elapsed - 4;
+    if (split) input(wheel.repeat(2));
+    now += 4;
+    input(wheel.repeat(split ? 3 : 5) + suffix);
+    unblock();
+    await turn();
+    return events.filter(e => e.type === 'mouseWheel').map(e => e.deltaX || e.deltaY);
+  }
+  assert.deepEqual(await burst(down, true, 16), [100, 300, 200]);
+  assert.deepEqual(await burst(right, true, 16), [100, 300, 200]);
+  assert.deepEqual(await burst(down, false, 16), [100, 300]);
+  assert.deepEqual(await burst(down, true, 151), [100, 300]);
+  assert.deepEqual(await burst(down, true, 16, 'a'), [100, 300]);
+  assert.deepEqual(await burst('\x1b[<69;5;6M', true, 16), [100, 300]);
+}));
+
 test('horizontal wheels merge only adjacent ticks in the same cell and phase', () => terminal(async () => {
   const { events, bar } = tab();
   let now = 10000;

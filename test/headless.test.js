@@ -327,6 +327,24 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await navigate();
   });
 
+  await t.test('paired wheels require two uncanceled edge events before navigating', async () => {
+    try {
+      await evaluate(`window.ticks = [];
+        window.addEventListener('wheel', e => {
+          ticks.push(e.deltaX);
+          if (ticks.length === window.cancelTick) e.preventDefault();
+        }, { passive: false })`);
+      const wheel = { type: 'mouseWheel', x: 40, y: 30, deltaX: -300, deltaY: 0 };
+      for (const cancel of [0, 1, 2]) {
+        await evaluate('ticks.length = 0; window.cancelTick = ' + cancel);
+        const boundary = observeHorizontalWheel(client, 40, 30, -1, true);
+        await client.sendWheelPair(wheel, { ...wheel, deltaX: -100 });
+        assert.equal(await boundary, !cancel);
+        assert.deepEqual(await evaluate('ticks'), [-300, -100]);
+      }
+    } finally { await navigate(); }
+  });
+
   await t.test('a stopped wheel ends the edge check without waiting for its timeout', async () => {
     try {
       await evaluate(`window.expired = false;
