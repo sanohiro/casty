@@ -551,7 +551,7 @@ when a narrower PTY leaves extra space.
 - Page search queries and scroll restoration belong to one search and
   one document. Discard queued queries on cancellation. Enter keeps
   the final query unless another search or document supersedes it.
-- Each window chooses its page layers at startup. `--image-layer` takes
+- Each window checks page layer support at startup. `--image-layer` takes
   precedence over `CASTY_IMAGE_LAYER`, then the saved `imageLayer`.
   In `auto`, send [Kitty feature queries](https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-for-protocol-features)
   for the base (-1073741826) and crop (-1073741825) before the existing
@@ -566,6 +566,12 @@ when a narrower PTY leaves extra space.
   base and z=1 for crops). Restore the hidden cursor at the first URL
   cell while a page field has focus so the page cannot cover preedit.
   Both modes apply to reused placements too.
+  When auto detects background support, use normal until a page caret
+  has a visible anchor. Switch to background while it does. A change
+  invalidates the patch and placement caches and replays the newest
+  complete frame through normal flow control. If the cache expired,
+  request a fresh frame on focus. Explicit settings stay fixed.
+  The doctor reports the negotiated composition layer.
   bcon paints an opaque preedit background, so keep its own foreground.
   On other terminals outside tmux, query OSC 10 at startup. With a valid
   RGB reply in background mode, use #757575 for the default foreground while a page field has

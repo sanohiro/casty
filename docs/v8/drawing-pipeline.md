@@ -293,3 +293,42 @@ limit precision. With command headers alone terminal-browser also
 gave 48.6 ms end to end. The normal-layer casty PNG arrived at 46.3 ms
 median. Most of the remaining difference precedes the terminal write.
 No DA1 or fixed terminal delay is assumed in this comparison.
+
+## Switching with the page caret
+
+On ea8600a with the automatic layer change, use the same Xvfb,
+kitty and four-stroke method. Use fresh profiles, shm and the built-in
+drawing tools. Undo between strokes. Run tldraw background, tldraw
+auto, Excalidraw auto, Excalidraw background. Each cell is pooled
+input-to-visible median / p95 in ms. All 480 positions per run reached
+the distance criterion. One run per setting, no hardware display.
+
+| Editor | Fixed background | Automatic |
+|---|---:|---:|
+| tldraw | 115.2 / 179.4 | 73.8 / 132.6 |
+| Excalidraw | 145.6 / 161.4 | 110.2 / 125.4 |
+
+Use two empty inputs on a blue page with white and dark backgrounds,
+transparent carets and no focus outline. This permits an invisible
+focus change. With isolated Fcitx5 and Mozc, wait for the session's
+IBus address file before launching kitty with GLFW_IM_MODULE=ibus.
+For Ghostty 1.4.0 use GTK_IM_MODULE=fcitx. Select each field, activate
+Mozc, type nihongo at 85 ms spacing, press Space then Return, disable
+the IME and click outside. Check preedit, conversion and committed
+text in X screenshots. Both showed にほんご and 日本語 at both inputs.
+A loopback listener observed 日本語 in both field values. An early
+kitty launch without the ready IBus frontend produced literal Latin
+text in the first field.
+
+In a separate kitty run wait eight seconds after startup for the frame
+cache to expire. Alternate clicks between the first input and blank
+page every 140 ms, 12 pairs total. The blue background at (3,24)
+never disappeared in 2533 polls at roughly 1 ms spacing. This only
+checks that pixel at sample times. The shm trace showed 25 full sends
+including startup. A switch can cost one full frame, especially relevant
+on inline links. No SSH bandwidth or macOS composition measurement.
+
+As a control, repeat the kitty run with CASTY_IMAGE_LAYER=normal.
+Both preedit and conversion were visible at the address row and
+both page fields received 日本語 on commit. Background placement
+is useful for positioning preedit at the field, not for committing text.

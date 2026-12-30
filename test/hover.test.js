@@ -147,7 +147,7 @@ async function runHoverTrial() {
       const png = pngPixels(imageData);
       const { x, y } = control;
       const width = Math.round(geometry.width * geometry.zoom), height = Math.round(geometry.height * geometry.zoom);
-      if (control.z === '-1073741826') {
+      if (control.z === '-1073741826' || control.z === undefined) {
         assert.equal(png.width, width);
         assert.equal(png.height, height);
       } else {

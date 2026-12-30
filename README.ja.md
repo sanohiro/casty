@@ -537,7 +537,7 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 
 ### IME の変換中の文字がアドレスバーに出る
 
-確定した文字はページの入力欄に入ります。入力欄で変換したい場合は `casty --image-layer background` を試し、ページと変換中の文字が両方見えたら **Advanced settings → Page image layer** で **Background** を選んで保存します。
+対応端末では **Automatic** を選ぶと、ページ内に入力カーソルがある間だけ背景レイヤーに切り替わります。確定した文字はページの入力欄に入ります。入力欄で変換したい場合は `casty --image-layer background` を試し、ページと変換中の文字が両方見えたら **Advanced settings → Page image layer** で **Background** を選んで保存します。
 
 <br>
 

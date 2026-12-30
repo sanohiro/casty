@@ -2541,3 +2541,68 @@ test('page preedit restores the new foreground across terminal theme changes', a
     assert.equal(kitty.setImeCursor(0, 0), black);
   });
 });
+
+test('automatic layers replace the full image on page caret transitions only', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    try {
+      kitty.followImeLayer(() => assert.fail('the last image is still cached'));
+      kitty.setDisplaySize(40, 10);
+      const base = noisePng(13, 400, 200);
+      const edit = noisePng(13, 400, 200, pixels => { pixels[40 * 1201 + 1] ^= 1; });
+      assert.match(await frameOutput(kitty, base), /c=40,r=10,m=1;/);
+      assert.match(await frameOutput(kitty, edit), /c=1,r=1,z=1;/);
+      const focus = captureStdout(() => kitty.setImeCursor(6, 12));
+      assert.match(focus, /c=40,r=10,z=-1073741826,m=1;/);
+      assert.ok(focus.indexOf('a=T') < focus.indexOf('a=d,d=i,i=3'));
+      assert.ok(focus.endsWith('\x1b[6;12H' + DA1));
+      kitty.frameAcknowledged();
+      assert.equal(captureStdout(() => kitty.setImeCursor(7, 15)), '');
+      assert.match(await frameOutput(kitty, base), /c=1,r=1,z=-1073741825;/);
+      const blur = captureStdout(() => kitty.setImeCursor(0, 0));
+      assert.match(blur, /c=40,r=10,m=1;/);
+      assert.doesNotMatch(blur, /z=-/);
+      kitty.frameAcknowledged();
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('automatic layers preserve the newest pending frame and request a missing base on focus', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'file' }, kitty => {
+    let redraws = 0;
+    kitty.followImeLayer(() => redraws++);
+    try {
+      captureStdout(() => kitty.sendFrame('AAAA'));
+      assert.equal(captureStdout(() => {
+        kitty.sendFrame('BBBB');
+        kitty.sendFrame('CCCC');
+        kitty.setImeCursor(2, 8);
+      }), '');
+      const next = captureStdout(() => kitty.frameAcknowledged());
+      assert.match(next, /z=-1073741826/);
+      const path = Buffer.from(next.match(/;([^;]+?)\x1b\\/)[1], 'base64').toString();
+      assert.equal(readFileSync(path).toString('base64'), 'CCCC');
+      kitty.frameAcknowledged();
+      kitty.resetFrameCache();
+      kitty.setImeCursor(0, 0);
+      assert.equal(redraws, 0);
+      kitty.setImeCursor(4, 5);
+      assert.equal(redraws, 1);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('explicit image layers and unsupported automatic layers stay fixed', async () => {
+  for (const layer of ['background', 'normal', 'auto']) {
+    await withKitty({ TERM_PROGRAM: 'rio', CASTY_TRANSPORT: 'inline' }, async kitty => {
+      kitty.configureImageLayer(layer);
+      kitty.followImeLayer(() => assert.fail('unexpected layer redraw'));
+      const output = await frameOutput(kitty, 'AAAA');
+      assert.equal(output.includes('z=-1073741826'), layer === 'background');
+      assert.equal(captureStdout(() => {
+        assert.equal(kitty.setImeCursor(3, 7), layer === 'background' ? '\x1b[3;7H' : '\x1b[1;4H');
+        kitty.setImeCursor(0, 0);
+      }), '');
+      kitty.cleanup();
+    });
+  }
+});
