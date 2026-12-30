@@ -17,7 +17,7 @@ import { HintMode } from '../lib/hints.js';
 import { printableKey, dispatchKey, startInputHandling } from '../lib/input.js';
 import { observeHorizontalWheel } from '../lib/swipe.js';
 import { nextCaret, watchCaret } from '../lib/ime.js';
-import { nextTabMetadata, pageIcon } from '../lib/tabbar.js';
+import { nextTabMetadata, pageIcon, watchTabMetadata } from '../lib/tabbar.js';
 import { saveMhtml, savePdf, saveShot } from '../lib/save-page.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
@@ -244,6 +244,42 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       })()`), 1500);
       assert.deepEqual(points, [[-1, -1], [120, 100]]);
     } finally { await navigate(); }
+  });
+
+  await t.test('a retained tab watch follows title, icon, document replacement and pagehide', async () => {
+    const calls = [];
+    const watch = watchTabMetadata({
+      send(method, params, timeout) {
+        calls.push([method, params]);
+        return client.send(method, params, timeout);
+      },
+    }, () => true);
+    const icon = 'data:image/png;base64,'.padEnd(65536, 'A');
+    try {
+      await evaluate(`document.head.innerHTML = '<title>One</title><link rel="icon" href="${icon}">'`);
+      assert.deepEqual((await within(watch.next(), 1500)).value, { title: 'One', icon });
+      const change = async expression => {
+        const next = watch.next();
+        await evaluate(expression);
+        return (await within(next, 1500)).value;
+      };
+      assert.deepEqual(await change("document.title = 'Two'"), { title: 'Two', icon });
+      assert.deepEqual(await change("document.querySelector('link').href = '/new.ico'"),
+        { title: 'Two', icon: url + '/new.ico' });
+      assert.deepEqual(await change("document.querySelector('link').remove()"), { title: 'Two', icon: '' });
+      assert.deepEqual(await change("document.open(); document.write('<title>New</title>'); document.close()"),
+        { title: 'New', icon: '' });
+      assert.equal(await change("window.dispatchEvent(new Event('pagehide'))"), null);
+      assert.equal(calls[0][0], 'Runtime.evaluate');
+      for (const [method, params] of calls.slice(1)) {
+        assert.equal(method, 'Runtime.callFunctionOn');
+        assert.ok(JSON.stringify(params).length < 512);
+      }
+    } finally {
+      await navigate();
+      await watch.return();
+    }
+    assert.equal(calls.at(-1)[0], 'Runtime.releaseObject');
   });
 
   await t.test('pending caret and metadata watches survive repeated document.open() and settle on pagehide', async () => {

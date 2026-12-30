@@ -444,7 +444,7 @@ async function main() {
     { internalAddress },
     { connectWindow, WindowPage },
     { watchCaret },
-    { TabBar, nextTabMetadata, pageIcon, windowTitle },
+    { TabBar, watchTabMetadata, pageIcon, windowTitle },
     { loadKeyBindings },
     { mouseTraceFile, traceMouse },
   ] = await Promise.all([
@@ -631,15 +631,10 @@ async function main() {
     const current = () => tabs.has(tab.id) && tab.metadataWatch === watch && !shuttingDown;
     tab.input.setPageCaret(null);
     void watchCaret(tab.client, current, tab.input.setPageCaret);
-    let previous, lastUpdate = 0;
+    let lastUpdate = 0;
     try {
-      while (current()) {
-        const { result } = await tab.client.send('Runtime.evaluate', {
-          expression: `(${nextTabMetadata})(${JSON.stringify(previous)})`, awaitPromise: true, returnByValue: true,
-        }, 0);
-        const value = result?.value;
-        // A title-only reply can omit an unchanged icon URL, including a large data URI.
-        const href = value?.icon === undefined ? previous?.icon : value.icon;
+      for await (const value of watchTabMetadata(tab.client, current)) {
+        const href = value?.icon;
         if (tab.metadataWatch !== watch || typeof value?.title !== 'string' || typeof href !== 'string') break;
         const icon = href.length <= 65536 ? href : '';
         const title = value.title.slice(0, 256);
@@ -650,7 +645,6 @@ async function main() {
           tab.iconRequest = null;
           loadIcon(tab);
         }
-        previous = { title, icon };
         if (tab.title !== title) {
           tab.title = title;
           tab.windowTitle = null;
