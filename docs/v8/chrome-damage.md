@@ -174,3 +174,38 @@ appeared. Median times from sendFrame to the write containing DA1, its
 reply and first observed pixel were 9.2, 15.0 and 26.0 ms respectively.
 This single synthetic run excludes Chrome and physical display scanout.
 Do not substitute the DA1 reply for a presentation timestamp.
+
+## Can a second consumer expose the capture rectangle?
+
+Chrome 159's [WebRtcVideoTrackSource](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/platform/peerconnection/webrtc_video_track_source.cc#L309-L331)
+reads capture.update_rect and capture.counter, checks continuity and
+unions updates. It [crops and scales](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/platform/peerconnection/webrtc_video_track_source.cc#L432-L455)
+the bounds and [passes them to native WebRTC](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/platform/peerconnection/webrtc_video_track_source.cc#L536-L562)
+unless geometry changed. This is a consumer of the same metadata type.
+Starting another capture does not subscribe to the DevTools consumer's
+frames or counter.
+
+The [encoded sender metadata](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/modules/peerconnection/rtc_encoded_video_frame.cc#L289-L356)
+has no update rectangle. Neither do [WebCodecs metadata](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/modules/webcodecs/video_frame.cc#L1221-L1252)
+or [video presentation callbacks](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/modules/video_rvfc/video_frame_callback_metadata.idl).
+
+Probe on a loopback page with a 480×320 block canvas, body margin zero.
+Enable LayerTree and PNG screencast with immediate ACK. Use captureStream(0)
+with requestFrame, a MediaStreamTrackProcessor reader and a muted playing
+video. Warm up with a 1×1 mark. Attach the track to two locally connected
+peer connections (no ICE servers), enabling encodedInsertableStreams on
+the sender. Pipe createEncodedStreams through a pass-through TransformStream
+recording getMetadata() keys. After negotiation wait 450 ms. Draw black
+53×27 rectangles at y=41, x=37,110,183. Request a frame each time, await
+the reader and requestVideoFrameCallback, then wait 420 ms.
+
+- Three screencast updates, three layer tree notifications with unchanged
+  paint counts, no layerPainted events.
+- All three VideoFrame objects exposed the full visibleRect and empty
+  metadata. Presentation callbacks reported size and timing only.
+- Two encoded VP8 frames observed before close. Metadata included frameId,
+  dependencies, dimensions, RTP and codec information. No update bounds.
+
+This probes the JS interfaces with synthetic content. It does not show
+whether the canvas producer itself set native damage. The native-to-JS
+field selection above is the reason to reject a second capture path.
