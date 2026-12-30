@@ -194,6 +194,9 @@ a change painted after the picture was taken, so check once more.
 Within one motion stream, acknowledge but skip encodes older than the
 last visible Chrome monotonicTimestamp. Parallel encodes can finish out
 of order. Accept ties and missing timestamps. Reset on stream changes.
+An encode can complete with the next stream's session ID. Acknowledge
+and ignore detection JPEGs during PNG motion, and late PNGs after
+returning to JPEG detection. Initial detection accepts any preview.
 Request sendLastFrame on both streams so Chrome retains the latest paint
 when all slots are busy. Keep the existing checks for older shells.
 While the address bar hides the page, check held acknowledgements every
@@ -483,7 +486,10 @@ in under 8 ms inline or 5 ms over file/shm and no reply is pending.
 When a newer frame arrives during comparison on an idle link, allow half
 the last full-frame reply time for the comparison. If the last inline
 update was a patch, allow the full reply time. Until then keep only the
-newest pending frame. Once over budget, send the newest image immediately.
+newest pending frame. If comparison finishes within budget but cannot
+produce a patch, skip the obsolete full write when a different pending
+frame is ready. Discard the unseen Worker base before draining the queue.
+Once over budget, send the newest image immediately.
 Discard the stale result and base, then reuse the worker with the latest
 full image as seed. An isolated miss adds no retry delay. Viewport movement
 always cancels the comparison without counting as a miss. Trace
