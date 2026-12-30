@@ -1,0 +1,179 @@
+# Following a stroke through Chrome and kitty
+
+Revision dfe13a0. Linux x64 WSL2, Ryzen 5950X, Node 24.18.0,
+Headless Shell 159.0.8154.59, kitty 0.41.1 on an isolated 1440×990
+Xvfb display with software GL. Follow the [editor setup and XTest
+trajectory](oss-performance-7.md#drawing-in-three-editors-through-kitty).
+Use the tldraw and Excalidraw components on loopback, preselect draw
+and freedraw at mount, no hosted UI. Fresh profiles, shm, default
+terminal delays, 1260×850 window. No physical GPU, panel, SSH or
+tablet. No Photopea run in this round.
+
+Sample the blue channel in the 740×180 band starting six pixels left
+of the initial x, y=434. After each move and 155 times after release
+at about 4 ms intervals, find the rightmost pixel below 155. Use
+actual input timestamps for the four strokes at 4, 8, 8, 4 ms.
+Time progress within six pixels of each target x. A wide brush can
+reach a target early. Several inputs can share one visible frame.
+The endpoint checks do not establish exact curve fidelity.
+
+## Does the terminal reply when the stroke appears?
+
+In a temporary checkout on a blank test document only, record the
+wall clock and complete input PNG at sendFrame. Immediately after
+commitFrameOutput in outputFrame, log a sequence number and timestamp
+and save the corresponding original PNG. Pair each number with the
+next frame-ack in the mouse trace. Use a fresh private directory for
+each run. No page data in production diagnostics. Decode offline and
+scan the same band at y=416 to exclude the URL row. Independently
+find the first PNG, write, acknowledged image and screen sample reaching
+each x within 650 ms of input. Each column uses the same 480 correlated
+positions. All reached. Synchronous diagnostic writes add overhead.
+
+| Editor | Input to PNG | To write | To DA1 | To window pixel |
+|---|---:|---:|---:|---:|
+| tldraw | 55 / 82 | 64 / 88 | 83 / 109 | 110 / 137 |
+| Excalidraw | 91 / 110 | 108 / 124 | 129 / 146 | 158 / 175 |
+
+Cumulative median / p95 in ms. The median of per-position differences
+from DA1 to visible progress was 27 ms and 28 ms respectively.
+A later image can be the first one seen. This interval includes
+sampling and any intervening frames. Individual frame preparation
+took 3 / 7 ms and 4 / 5 ms, with queue waits 0 / 22 and 10 / 20.
+The gap between PNG arrival and write includes waiting behind older
+images. DA1 alone cannot be used as a presentation timestamp.
+
+## Chrome timing
+
+In a separate tldraw run, send Tracing.start on the browser connection
+with categories devtools,viz,cc,benchmark and transferMode ReportEvents.
+End after 10.5 seconds, including startup. Collect duration events in
+Tracing.dataCollected. Median / p95 event durations in ms:
+
+| Event | Count | Median | p95 |
+|---|---:|---:|---:|
+| Display::DrawAndSwap | 165 | 7.81 | 13.80 |
+| EncodeBitmapAsPngFast | 144 | 3.77 | 5.90 |
+| EncodeBitmapAsJpeg | 11 | 0.48 | 0.53 |
+
+[Chrome posts encoding to its thread pool](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L2099-L2126).
+These events can overlap and cover different frames. JPEG here is the
+small detection stream. It is neither a full-size comparison nor usable
+as a portable Kitty graphics format. Neither the source nor the timings
+support attributing the entire input-to-PNG delay to compression.
+
+## Isolated terminal
+
+[kitty decodes PNGs after mapping the payload](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/graphics.c#L597-L630)
+and [uploads textures](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/graphics.c#L746-L765).
+Its [render loop](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/child-monitor.c#L890-L919)
+also considers input and repaint timing. Bypassing PNG still leaves
+the transfer, texture and presentation costs.
+
+With Chrome absent, alternate flat gray 64 and 224. Precompute RGB8
+and PNG (filter 0, zlib level 1). In the guest PTY use raw mode, write
+a new shm object per transfer, then in one write position at row 2,
+column 1, transmit and display with t=s, q=2, C=1, alternating IDs
+1 and 2, remove the previous placement with d=i and query DA1.
+Poll XGetImage at (48,64) and read PTY replies every ~0.7 ms until
+both complete. Allow ±9 gray levels. Skip four warmups. Measure
+40 changes with no overlap. For reuse, place the two warmed images
+with a=p. The small images replace each other at the same origin.
+
+| Payload | Bytes per image | Publish ms | Write to DA1 ms | Write to pixel median / p95 ms |
+|---|---:|---:|---:|---:|
+| 1260×828 PNG | 14986 | 0.2 | 8.3 | 18.7 / 23.1 |
+| 1260×828 RGB | 3129840 | 1.8 | 8.3 | 19.0 / 22.9 |
+| Reuse | 0 | 0.0 | 3.7 | 14.0 / 20.2 |
+| 252×144 PNG | 748 | 0.2 | 4.6 | 13.8 / 30.6 |
+| 252×144 RGB | 108864 | 0.2 | 4.1 | 14.5 / 30.6 |
+
+Publish includes object creation and command preparation. Starting
+DEC 2026 three milliseconds early reduced the full PNG write-to-pixel
+median to 15.2 ms but added 3.3 ms of preparation and raised p95 to
+39.6 ms. Waiting 50 ms between full PNGs gave 19.7 / 48.2 ms. Reuse
+helps only if the requested image is already present. Continuous ink
+usually changes the pixels. Isolated transfers underestimate the busy
+window delay.
+
+## Prototypes with actual strokes
+
+Use temporary copies of dfe13a0 and the same shm tldraw driver,
+without tracing. Each launch produces four strokes. Report the median
+of eight stroke medians followed by the median of eight stroke p95s
+in ms. Compare within each block. Block 1 order A B C C B A. Repeat
+as C B A A B C. Block 2 order D E A A E D. Block 3 order A F F A.
+Each stroke reached the end. No estimate of general CPU savings.
+
+| Block | A default | Variant | Result |
+|---|---:|---|---:|
+| 1 | 110 / 132 | B omit comparison sync | 102 / 124 |
+| 1 | 110 / 132 | C allow Chrome /dev/shm | 100 / 135 |
+| 1 repeat | 97 / 117 | B | 99 / 123 |
+| 1 repeat | 97 / 117 | C | 101 / 130 |
+| 2 | 93 / 113 | D parallel comparison | 105 / 125 |
+| 2 | 93 / 113 | E wait after reply | 102 / 129 |
+| 3 | 105 / 131 | F RGB crops | 113 / 136 |
+
+- B suppresses only beginSync(true) before comparison. Keep resize sync.
+- C removes --disable-dev-shm-usage on Linux for Chrome alone. The
+  Kitty transport remains shm throughout. Neither B nor C repeated.
+- D starts a seeded PNG comparison for a stationary frame of at least
+  32768 Base64 characters during one outstanding shm write. Hold the
+  result for that ACK. Do not overlap a placement probe, scroll, size
+  request, drain, backoff or second comparison. The
+  result could age before presentation.
+- E tests a presentation estimate. After six rapid frames, wait 7 ms
+  after the shm ACK before draining the latest pending image. This is
+  shorter than the isolated post-ACK interval to leave preparation time.
+  It still added delay. The reply provides no reliable display clock.
+- F reconstructs every crop row in the Worker, undoing Up by adding
+  the preceding RGB row modulo 256. Transfer the unpooled buffer with
+  f=24 and pixel dimensions. Ignore the compressed byte savings gate
+  for this experiment, keeping the area gate. Full frames remain PNG.
+  This bypasses both crop deflate and terminal PNG decode but writes
+  many more bytes on flat images. It cannot skip Chrome's PNG encode.
+
+We kept the defaults. The baseline varied across blocks.
+A synthetic 7 ms delay is only one pacing policy. The results cannot
+exclude a gain from a real display feedback channel.
+
+As a software rendering control, run default, LP_NUM_THREADS=4 twice,
+then default. Unset the variable in the child before launching Node.
+In kitty the four-thread limit worsened the tldraw median / p95 summary
+from 96 / 124 to 137 / 153 ms. Median distinct ink positions per stroke
+fell from 28.5 to 22. These results depend on the software renderer.
+They do not predict physical GPU performance.
+
+## Compare codecs on the same Canvas
+
+Run `node scripts/v8/drawing-codecs.mjs FORMAT` with CASTY_TEST_HEADLESS_SHELL
+pointing to the same build. Use off, png, jpeg, jpeg, png, off in
+separate processes. Draw 120 moves at target spacing 8 ms on a
+1260×828 bitmap, DPR 1.125. No terminal. Use direct viewport commands
+to preserve each point. This omits casty's terminal input coalescing.
+Stop timing input at the release reply. Include 250 ms of drain time
+in CPU and socket counts. Chrome CPU is the difference of live process
+totals and can be affected by child exits. Check the page's last move
+and compare the final PNG with a fresh fast screenshot after stopping.
+
+| Format | Frames | Input ms | Chrome CPU ms | Node CPU ms | Received bytes |
+|---|---:|---:|---:|---:|---:|
+| off | 0 | 1983–1984 | 250–260 | 50–53 | 2836 |
+| png | 120 | 1987–1996 | 1550–1600 | 101–104 | 4013461–4013466 |
+| jpeg quality 85 | 120 | 1985–1991 | 1610–1680 | 97–101 | 2582294–2582297 |
+
+Repeat png and jpeg with the additional argument `trace` to include
+the warmup in encoder duration samples. PNG median / p95 was 2.44 /
+2.92 ms. JPEG gave 3.29 / 5.58 ms. JPEG saved about 36% of socket
+traffic on this simple drawing but lost pixel fidelity by design.
+It would require a different display path. Even capture off took
+about two seconds because the viewport queue waits for each reply.
+
+Use `node scripts/v8/drawing-codecs.mjs png pair` to submit adjacent
+points together through the existing sendMousePair path. In one run
+each on Node 22.24, 24.18 and 26.15 the input finished in 962–963 ms
+and produced 58–59 frames. The last PNG matched a fresh screenshot
+in all three. Pairing preserves the target schedule in this fixture.
+Individual intermediate points can still be coalesced in Chrome.
+This measures input completion, not end-to-end visible latency.

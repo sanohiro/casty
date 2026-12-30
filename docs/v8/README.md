@@ -44,3 +44,5 @@ measurements of input, rendering and CDP traffic.
 [Chrome damage experiments](chrome-damage.md)
 
 [Frame pacing and pending PNGs](frame-pacing.md)
+
+[Drawing from input through terminal presentation](drawing-pipeline.md)
