@@ -41,3 +41,33 @@ Enter presses accept a visible suggestion. All ten keydowns reached
 the page. Disable word and automatic typing suggestions in the fixture
 to isolate plain newlines, and test deliberate acceptance separately.
 Leave application settings and key routing unchanged in casty.
+
+## Canvas strokes and SVG drags
+
+Compare 8423e92 and the drag change following 8c2fc14 using the
+[drawing check](../../test/README.md#canvas-and-svg). Excalidraw 0.18.0
+App.tsx (8585–8606) records distinct freehand positions. tldraw 3.15.3
+Drawing.ts (75–90) also distinguishes mouse and pen input. A terminal
+doesn't supply a pen's pressure or intermediate positions lost upstream.
+Preserve one earlier real position in adjacent left drag reports with
+matching modifiers and different arrival times. Submit it together with
+the latest one on a single viewport. Await both before the release.
+Blink can still combine them. Serial waits in exploratory runs delayed
+release to about 47 ms. Pairing within the same millisecond doubled
+commands for batches of eight for little gain (RMS 19.70 to 19.39 px).
+
+Node 24.18.0, separate processes ABBA BAAB, median of four per version.
+Each pair is baseline / candidate. CPU covers Node including measurement,
+excluding Chrome. Bytes count serialized move parameters only. Time to
+acknowledge release and the following key starts at the same stdin write.
+
+| Reports/read | Page moves | RMS y error px | Release ms | Key ms | CPU ms | Move bytes | Frames / duration ms (before → after) |
+|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | 32.5 / 61 | 5.31 / 3.11 | 26.38 / 12.48 | 27.78 / 13.72 | 33.11 / 44.70 | 2598 / 6797 | 32 / 571 → 31 / 557 |
+| 4 | 30 / 30 | 5.15 / 5.15 | 1.71 / 1.66 | 2.94 / 3.09 | 25.22 / 25.52 | 2400 / 2400 | 30 / 540 → 30 / 542 |
+| 8 | 15 / 15 | 19.70 / 19.70 | 1.80 / 1.83 | 3.13 / 3.14 | 18.45 / 17.96 | 1200 / 1200 | 15 / 538 → 15 / 536 |
+
+Keep the trade for stroke fidelity. At one report per read, 85 move
+commands yielded 61 visible-to-script positions, at about 56 screencast
+frames/s in both versions. Release depends on frame phase (15.5–29.8 ms
+before and 2.0–17.5 ms after). No general latency or FPS guarantee.

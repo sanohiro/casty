@@ -951,7 +951,7 @@ test('only fresh matching notch reports from separate reads can send a second wh
     if (p.type === 'mouseWheel' && !unblock) await new Promise(resolve => { unblock = resolve; });
     return {};
   });
-  client.sendWheelPair = (a, b) => Promise.all([a, b].map(p => client.send('Input.dispatchMouseEvent', p)));
+  client.sendMousePair = (a, b) => Promise.all([a, b].map(p => client.send('Input.dispatchMouseEvent', p)));
   const down = '\x1b[<65;5;6M', right = '\x1b[<67;5;6M';
   async function burst(wheel, split, elapsed, suffix = '') {
     now += 300;
@@ -1164,6 +1164,45 @@ test('click count uses arrival intervals even when dispatch stalls', () => termi
   unblock();
   await turn();
   assert.deepEqual(events.filter(e => e.type === 'mousePressed').map(e => e.clickCount), [1, 1, 2]);
+}));
+
+test('a busy left drag retains one earlier sample before the endpoint and release', () => terminal(async () => {
+  let now = 10000;
+  Date.now = () => now;
+  const { client, events, bar } = tab();
+  client.sendMousePair = (a, b) => Promise.all([a, b].map(p => client.send('Input.dispatchMouseEvent', p)));
+  input('\x1b[<0;5;6M');
+  await turn();
+  bar.ready(false);
+  input('\x1b[<32;6;7M');
+  now += 4;
+  input('\x1b[<32;8;8M');
+  now += 4;
+  input('\x1b[<32;9;9M\x1b[<0;9;9m');
+  bar.ready();
+  await turn();
+  assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.x, e.y]),
+    [['mousePressed', 45, 90], ['mouseMoved', 55, 110], ['mouseMoved', 85, 150], ['mouseReleased', 85, 150]]);
+}));
+
+test('same-tick, duplicate and stale drag samples need only one command', () => terminal(async () => {
+  let now = 10000;
+  Date.now = () => now;
+  const { client, events, bar } = tab();
+  client.sendMousePair = (a, b) => Promise.all([a, b].map(p => client.send('Input.dispatchMouseEvent', p)));
+  input('\x1b[<0;5;6M');
+  await turn();
+  for (const [x, gap] of [[6, 0], [9, 4], [7, 151]]) {
+    bar.ready(false);
+    input('\x1b[<32;' + x + ';9M');
+    now += gap;
+    input('\x1b[<32;9;9M');
+    bar.ready();
+    await turn();
+  }
+  input('\x1b[<0;9;9m');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseMoved').map(e => e.x), [85, 85, 85]);
 }));
 
 test('focus loss releases a queued drag once and ignores stale drag motion', () => terminal(async () => {

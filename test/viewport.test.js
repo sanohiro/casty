@@ -50,7 +50,7 @@ test('a wheel pair shares committed geometry and holds resize until both replies
   const { client, commands, reply } = connection(t);
   const metrics = client.setViewport({ width: 800, height: 600, zoom: 2, nativeScale: 1 });
   const wheel = { type: 'mouseWheel', x: 20, y: 30, deltaX: 0, deltaY: 300 };
-  const pair = client.sendWheelPair(wheel, { ...wheel, deltaY: 100 });
+  const pair = client.sendMousePair(wheel, { ...wheel, deltaY: 100 });
   const resize = client.setViewport({ width: 900, height: 600, zoom: 1 });
   await turn();
   assert.equal(commands.length, 1);

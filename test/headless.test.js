@@ -357,7 +357,7 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       for (const cancel of [0, 1, 2]) {
         await evaluate('ticks.length = 0; window.cancelTick = ' + cancel);
         const boundary = observeHorizontalWheel(client, 40, 30, -1, true);
-        await client.sendWheelPair(wheel, { ...wheel, deltaX: -100 });
+        await client.sendMousePair(wheel, { ...wheel, deltaX: -100 });
         assert.equal(await boundary, !cancel);
         assert.deepEqual(await evaluate('ticks'), [-300, -100]);
       }

@@ -71,6 +71,18 @@ change. The test also checks the final IME coordinates and a running
 screencast. OS composition, terminal drawing and remote language servers
 are outside this test.
 
+### Canvas and SVG
+
+Set `CASTY_TEST_HEADLESS_SHELL` to an absolute shell path. Run
+`node scripts/e2e/drawing.mjs . 1`, replacing the dot with another
+checkout containing its dependencies to compare revisions. Repeat with
+4 and 8 reports per read. The script sends a pixel press, waits 45 ms,
+then sends 120 moves in batches spaced by 4 ms times the batch size.
+A PNG screencast is acknowledged immediately. Check a painted Canvas
+endpoint, monotonic trusted drag positions, SVG coordinates, release
+and the next key. RMS compares the interpolated stroke with the original
+sine wave at all 120 x positions. See the [results](../docs/v8/oss-performance-7.md#canvas-strokes-and-svg-drags).
+
 For release testing, run the suite on Node.js 22, 24 and 26 with the browser and Kitty checks enabled as described below.
 
 The hover integration tests automatically use an installed casty-managed headless
