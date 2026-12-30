@@ -177,3 +177,30 @@ and produced 58–59 frames. The last PNG matched a fresh screenshot
 in all three. Pairing preserves the target schedule in this fixture.
 Individual intermediate points can still be coalesced in Chrome.
 This measures input completion, not end-to-end visible latency.
+
+## Ghostty and kitty on the same drawing tasks
+
+At ae9df6f repeat the two untraced editor runs on the same Xvfb server.
+Use separate windows and profiles, the same 140×47 grid and 9×18 cells.
+Launch Ghostty 1.4.0 under dbus-run-session with GDK_BACKEND=x11,
+LIBGL_ALWAYS_SOFTWARE=1, no decorations, zero padding, DejaVu Sans Mono
+11 pt, adjust-cell-height=1 and shell-integration=none. The window
+measured 1260×846 versus 1260×850 for kitty. Ghostty reported a fallback
+to CPU presentation after DMABUF export failed. Keep the native mouse
+protocol chosen by casty in each terminal.
+
+Use four strokes per editor per terminal. Report pooled input to visible
+ink median / p95 in milliseconds and the number of distinct rightmost ink
+positions per 4 ms stroke. Exclude a failed kitty launch where the window
+was lost and the scan returned only the dark background. Repeat that
+trial in a fresh window. Require progression and endpoint arrival.
+
+| Editor | Ghostty ms | kitty ms | Ghostty positions | kitty positions |
+|---|---:|---:|---:|---:|
+| tldraw | 106.4 / 129.2 | 102.2 / 133.2 | 24, 24 | 19, 21 |
+| Excalidraw | 138.0 / 159.9 | 153.0 / 169.7 | 22, 25 | 21, 21 |
+
+All 480 positions per retained condition reached the distance criterion.
+More visible intermediate positions need not mean lower latency.
+This small software-rendered sample cannot rank hardware-accelerated
+terminals or predict Apple Silicon performance.
