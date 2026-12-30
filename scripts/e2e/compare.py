@@ -24,6 +24,7 @@ changes.add_argument('--motion', action='store_true',
                      help='Animate green continuously and count visible changes after the clicks')
 changes.add_argument('--pan', action='store_true',
                      help='Scroll a textured background behind the animated patch')
+changes.add_argument('--video', type=Path, help='Play a local WebM behind the patch and count visible video updates')
 changes.add_argument('--vary', action='store_true',
                      help='Vary the green channel on each click to prevent two-frame reuse')
 parser.add_argument('--fine', action='store_true',
@@ -33,7 +34,8 @@ parser.add_argument('browsers', nargs='*', help=', '.join(commands))
 args = parser.parse_args()
 if args.reps < 1 or any(name not in commands for name in args.browsers):
     parser.error('Use known browsers and a positive repetition count')
-if args.pan:
+video = args.video.read_bytes() if args.video else None
+if args.pan or args.video:
     args.motion = args.patch = True
 mux = args.tmux
 size = 'width:32vw;height:48vh;left:10vw;top:8vh' if args.patch else 'inset:0'
@@ -63,7 +65,21 @@ if args.pan:
       field.style.transform = `translateX(-${offset}px)`;
     }
     """
-if args.motion:
+if args.video:
+    script += """const movie = document.createElement('video');
+    movie.style.cssText = 'position:fixed;width:100%;height:100%;object-fit:cover';
+    movie.muted = movie.loop = true;
+    movie.src = '/movie.webm';
+    document.body.prepend(movie);
+    targetBox.style.background = '#555';
+    onclick = () => { n++; paint(frame) };
+    movie.requestVideoFrameCallback(function tick() {
+      frame = (frame+73)%256;
+      paint(frame);
+      movie.requestVideoFrameCallback(tick);
+    });
+    movie.play();"""
+elif args.motion:
     script += """onclick=()=>{n++; paint(frame)};
     requestAnimationFrame(function tick() {
       if (typeof pan === 'function') pan();
@@ -83,6 +99,13 @@ page = ('''<!doctype html><style>body {margin:0;background:#555}
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if video is not None and self.path == '/movie.webm':
+            self.send_response(200)
+            self.send_header('Content-Type', 'video/webm')
+            self.send_header('Content-Length', str(len(video)))
+            self.end_headers()
+            self.wfile.write(video)
+            return
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.end_headers()
@@ -157,6 +180,8 @@ def sample(window):
                 if (pixel ^ previous) & 0xff00:
                     count += 1
                 previous = pixel
+            if args.video and not count:
+                raise RuntimeError('No visible video updates after the clicks')
             rate = round(count / (time.monotonic() - start), 1)
         return times[2:], rate
     finally:
@@ -217,6 +242,8 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
     for name in args.browsers or commands:
         result = dict(browser=name, tmux=mux, patch=args.patch, fine=args.fine,
                       vary=args.vary, large=args.large, motion=args.motion, pan=args.pan)
+        if args.video:
+            result['video'] = args.video.name
         try:
             with tempfile.TemporaryDirectory() as home:
                 data, rate = run(name, 'http://127.0.0.1:' + str(server.server_port), home)

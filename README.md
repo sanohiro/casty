@@ -6,17 +6,20 @@ Run a real Chrome browser inside your terminal.
 
 Use your mouse and keyboard on interactive sites, including WebGL apps, in a [terminal with Kitty graphics support](#platform-and-terminal-setup). Browse over SSH without X11 forwarding or VNC.
 
-🚀 **casty 2.x** lets you play DOOM in your terminal! [See what’s new →](#whats-new-in-casty-2x)
+🚀 **casty 2.x** lets you play DOOM and draw in web apps right in your terminal. [See what’s new →](#whats-new-in-casty-2x)
 
 ![casty running on Ghostty](docs/screenshot-ghostty.png)
 
-[▶ Browser demo · 41s](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13s](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf)
+[▶ Browser demo · 41s](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13s](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf) &nbsp; [▶ Web apps · 17s](docs/casty-web-apps.mp4)
 
 ## What's new in casty 2.x
 
-<img align="right" width="38%" src="docs/casty-doom.gif" alt="Turning and firing together in DOOM with casty in kitty">
+<p align="center">
+  <img width="46%" src="docs/casty-doom.gif" alt="Turning and firing together in DOOM with casty in kitty">
+  <a href="docs/casty-web-apps.mp4"><img width="46%" src="docs/casty-web-apps.gif" alt="Drawing in Excalidraw, completing code in Monaco and moving shapes in tldraw"></a>
+</p>
 
-In kitty, you can turn and fire at the same time while playing [DOOM in the browser](https://js-dos.com/games/doom.exe.html).
+Both demos run in kitty. Turn and fire in [DOOM](https://js-dos.com/games/doom.exe.html), draw in Excalidraw, complete code in Monaco and move shapes in tldraw.
 
 - **[Keyboard](#keybindings)** — On supported terminals, pages can track held keys, simultaneous presses and releases.
 - **[Address bar](#address-bar)** — Complete recent URLs, find commands with `/` and zoom individual tabs with `/zoom`.
@@ -24,8 +27,6 @@ In kitty, you can turn and fire at the same time while playing [DOOM in the brow
 - **Adaptive resolution** — When transfers fall behind, casty briefly lowers resolution to keep motion smooth. Enabled by default.
 
 ![NEW][new] marks features introduced in 2.x.
-
-<br clear="right">
 
 ## How It Works
 
@@ -301,7 +302,7 @@ Only HTTPS and loopback pages such as localhost can request access. All windows 
 
 Open `casty://settings` in the address bar and click **Save changes** after editing.
 
-<p><img src="docs/screenshot-settings.png" alt="Settings for the home page, colors, PDF paper size, language, camera and microphone" width="620"></p>
+<p><img src="docs/screenshot-settings.png" alt="Settings page with browsing preferences, browser cache, site data and cookies by domain" width="620"></p>
 
 | Setting | When it takes effect |
 |---|---|
@@ -331,7 +332,7 @@ Open `casty://settings` in the address bar and click **Save changes** after edit
 | `media` | Allow camera and microphone requests (experimental) | `false` |
 | `headlessShellPath` | Path to a standalone Headless Shell | Empty (automatic download) |
 | `transport` | [Image transfer](#image-transfer) | `auto` |
-| `imageLayer` | [Page image layer](#ime-text-appears-on-the-address-bar) | `auto` |
+| `imageLayer` | [Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field) | `normal` |
 | `format` | `auto`, `png` or `jpeg`. JPEG is available during motion in bcon with `file` or `shm`. | `auto` |
 | `adaptiveResolution` ![NEW][new] | Temporarily reduce resolution when transfers fall behind at terminal scales of 1.5× or higher | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | Reduce background rendering (experimental). May pause video, calls or games. | `false` |
@@ -359,6 +360,17 @@ To try a mode once, run a command such as `CASTY_TRANSPORT=inline casty`. To kee
 
 - **Direct connection or tmux** — casty always uses **Inline** because your terminal can't read temporary files or shared memory on the remote host.
 - **Zellij or Herdr on the remote host** — The multiplexer receives images on the same machine as casty and forwards them to your terminal. You can leave casty on **Automatic**.
+
+<br>
+
+### Show Japanese, Chinese and Korean input at the text field
+
+Open `casty://settings` → **Advanced settings**. **On bcon, leave this off.** Composition already appears at the field.
+
+- **Off** (default, `normal`) shows composition on the address bar.
+- **On** (`auto`) shows it at the field on supported terminals. Rendering may slow down while a text field is focused, even when typing English.
+
+<img width="540" src="docs/screenshot-ime-settings.png" alt="Show Japanese, Chinese and Korean input at the text field enabled">
 
 <br>
 
@@ -530,14 +542,27 @@ To try a fresh profile and default settings, close all windows and rename `~/.ca
 - **`ERR_CERT_…`** — Chrome rejected the site's certificate. Check the hostname and system clock. casty has no certificate bypass.
 - **tmux** — Try outside tmux first. If the page appears, check [passthrough](#tmux). [Reattached over SSH?](#tmux-and-ssh)
 - **WezTerm on Windows** — [Update ConPTY](#blank-pages-in-wezterm-on-windows).
-- **Page image layer** — Try `casty --image-layer normal`. If the page appears, save **Normal** under **Advanced settings → Page image layer**.
+- **IME** — If `casty --image-layer normal` restores the page, turn off [Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field) and save.
 - **Local terminal** — Try `CASTY_TRANSPORT=inline casty`. If that works, save **Inline** under [Image transfer](#image-transfer) and open a new window.
 
 <br>
 
 ### IME text appears on the address bar
 
-Committed text goes to the focused field. To compose there, try `casty --image-layer background`. If the page and text both appear, save **Background** under **Advanced settings → Page image layer**.
+In `casty://settings` → **Advanced settings**, turn on [Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field). Click **Save changes** and open a new casty window.
+
+| Off in kitty | On in kitty |
+|---|---|
+| ![Japanese text being converted over the URL while the Search articles field has focus](docs/screenshot-ime-normal.png) | ![The same Japanese text being converted inside the focused search field](docs/screenshot-ime-auto.png) |
+
+In an English environment, confirm Japanese, Chinese or Korean text once. The next composition appears at the field. If typing feels slow, turn the setting off.
+
+<details>
+<summary>Example of a visible candidate list with hidden text</summary>
+
+<img width="480" src="docs/screenshot-ime-hidden.png" alt="An empty search field with a Japanese candidate list but no visible reading">
+
+</details>
 
 <br>
 

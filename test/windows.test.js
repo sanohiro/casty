@@ -879,7 +879,7 @@ function terminalProbe(t, env, doctor = false, options = []) {
 }
 
 test('doctor honors --image-layer ahead of the environment and skips unused probes', async t => {
-  for (const mode of ['normal', 'background', 'auto']) {
+  for (const mode of ['normal', 'background', 'native', 'auto']) {
     const { cli, exit, screen } = terminalProbe(t, {
       CASTY_IMAGE_LAYER: mode === 'normal' ? 'background' : 'normal',
     }, true, ['--image-layer', mode]);
@@ -1042,6 +1042,17 @@ for (const tmux of [false, true]) {
       assert.equal((await exit)[0], 0);
     });
 }
+
+test('startup negotiates pixel mouse reports without a terminal name', { skip: !shell, timeout: 15000 }, async t => {
+  const { cli, exit, screen } = terminalProbe(t, { SSH_TTY: '/dev/pts/1' });
+  await waitFor(() => screen().includes('\x1b[?1016$p'), 3000, 'pixel mode query');
+  cli.stdin.write('\x1b[?1016;');
+  cli.stdin.write('2$y\x1b[6;18;9t\x1b[?62;c');
+  await waitFor(() => screen().includes('\x1b[?1016h'), 6000, 'pixel mouse enabled');
+  cli.stdin.write('\x1b[?62;c\x11');
+  assert.equal((await exit)[0], 0);
+  assert.ok(screen().includes('\x1b[?1016l'));
+});
 
 test('SSH inside tmux measures the outer pane offset and keeps keyboard modes local', { skip: !shell, timeout: 15000 }, async t => {
   const { cli, exit, screen } = terminalProbe(t, { TERM_PROGRAM: 'ghostty', SSH_TTY: '/dev/pts/1' });

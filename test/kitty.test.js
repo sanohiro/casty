@@ -570,6 +570,36 @@ test('large local comparisons reuse full-frame storage only when it fits', async
   });
 });
 
+for (const mode of ['inline', 'file', 'shm']) {
+  test(`a full-frame miss sends only the newest queued PNG over ${mode}`, {
+    skip: mode === 'shm' && (process.platform !== 'linux' || !existsSync('/dev/shm')),
+  }, async t => {
+    let now = 1000;
+    t.mock.method(Date, 'now', () => now);
+    await withKitty({ CASTY_TRANSPORT: mode }, async kitty => {
+      kitty.setDisplaySize(40, 10);
+      const [base, miss, latest] = [31, 32, 33].map(seed => noisePng(seed, 400, 200));
+      try {
+        await frameOutput(kitty, base, false, () => { now += 40; });
+        // Queue the next image before the half-reply deadline.
+        assert.equal(captureStdout(() => kitty.sendFrame(miss)), '');
+        now += 1;
+        const sent = await frameOutput(kitty, latest, false, () => { now += 40; });
+        if (mode === 'inline') assert.ok(sent.includes(latest.slice(0, 128)));
+        else {
+          const path = mode === 'file' ? filePath(sent)
+            : '/dev/shm' + Buffer.from(sent.match(/t=s,[^;]+;([^\x1b]+)/)[1], 'base64').toString();
+          assert.ok(readFileSync(path, 'base64') === latest);
+        }
+        // The worker promoted the skipped miss. Re-seed from the actual display.
+        now += 300;
+        const edit = noisePng(33, 400, 200, pixels => { pixels[1] ^= 1; });
+        assert.match(await frameOutput(kitty, edit), /c=1,r=1,/);
+      } finally { kitty.cleanup(); }
+    });
+  });
+}
+
 test('a late comparison yields to the latest frame and reuses its worker with a new base', async t => {
   const post = t.mock.method(Worker.prototype, 'postMessage');
   let now = 1000;
@@ -2309,7 +2339,7 @@ test('auto layers check placement support when shared memory is confirmed', {
 });
 
 test('verified terminals keep page layers below cell backgrounds', async () => {
-  for (const TERM_PROGRAM of ['kitty', 'iTerm.app', 'ghostty', 'bcon', 'WezTerm']) {
+  for (const TERM_PROGRAM of ['kitty', 'iTerm.app', 'ghostty', 'WezTerm']) {
     await withKitty({ TERM_PROGRAM, CASTY_TRANSPORT: 'inline' }, async kitty => {
       try {
         kitty.setDisplaySize(40, 10);
@@ -2509,5 +2539,173 @@ test('page preedit restores the new foreground across terminal theme changes', a
     assert.equal(reply(white), '', 'ignore unsolicited replies');
     kitty.setImeCursor(4, 7);
     assert.equal(kitty.setImeCursor(0, 0), black);
+  });
+});
+
+test('automatic layers replace the full image on page caret transitions only', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    try {
+      kitty.followImeLayer(() => assert.fail('the last image is still cached'));
+      kitty.setDisplaySize(40, 10);
+      const base = noisePng(13, 400, 200);
+      const edit = noisePng(13, 400, 200, pixels => { pixels[40 * 1201 + 1] ^= 1; });
+      assert.match(await frameOutput(kitty, base), /c=40,r=10,m=1;/);
+      assert.match(await frameOutput(kitty, edit), /c=1,r=1,z=1;/);
+      const focus = captureStdout(() => kitty.setImeCursor(6, 12));
+      assert.match(focus, /c=40,r=10,z=-1073741826,m=1;/);
+      assert.ok(focus.indexOf('a=T') < focus.indexOf('a=d,d=i,i=3'));
+      assert.ok(focus.endsWith('\x1b[6;12H' + DA1));
+      kitty.frameAcknowledged();
+      assert.equal(captureStdout(() => kitty.setImeCursor(7, 15)), '');
+      assert.match(await frameOutput(kitty, base), /c=1,r=1,z=-1073741825;/);
+      const blur = captureStdout(() => kitty.setImeCursor(0, 0));
+      assert.match(blur, /c=40,r=10,m=1;/);
+      assert.doesNotMatch(blur, /z=-/);
+      kitty.frameAcknowledged();
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('automatic layers preserve the newest pending frame and request a missing base on focus', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'file' }, kitty => {
+    let redraws = 0;
+    kitty.followImeLayer(() => redraws++);
+    try {
+      captureStdout(() => kitty.sendFrame('AAAA'));
+      assert.equal(captureStdout(() => {
+        kitty.sendFrame('BBBB');
+        kitty.sendFrame('CCCC');
+        kitty.setImeCursor(2, 8);
+      }), '');
+      const next = captureStdout(() => kitty.frameAcknowledged());
+      assert.match(next, /z=-1073741826/);
+      const path = Buffer.from(next.match(/;([^;]+?)\x1b\\/)[1], 'base64').toString();
+      assert.equal(readFileSync(path).toString('base64'), 'CCCC');
+      kitty.frameAcknowledged();
+      kitty.resetFrameCache();
+      kitty.setImeCursor(0, 0);
+      assert.equal(redraws, 0);
+      kitty.setImeCursor(4, 5);
+      assert.equal(redraws, 1);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('explicit image layers and unsupported automatic layers stay fixed', async () => {
+  for (const layer of ['background', 'normal', 'auto']) {
+    await withKitty({ TERM_PROGRAM: 'rio', CASTY_TRANSPORT: 'inline' }, async kitty => {
+      kitty.configureImageLayer(layer);
+      kitty.followImeLayer(() => assert.fail('unexpected layer redraw'));
+      const output = await frameOutput(kitty, 'AAAA');
+      assert.equal(output.includes('z=-1073741826'), layer === 'background');
+      assert.equal(captureStdout(() => {
+        assert.equal(kitty.setImeCursor(3, 7), layer === 'background' ? '\x1b[3;7H' : '\x1b[1;4H');
+        kitty.setImeCursor(0, 0);
+      }), '');
+      kitty.cleanup();
+    });
+  }
+});
+
+test('normal images stay above cell backgrounds through CJK input', async () => {
+  for (const terminal of ['kitty', 'ghostty', 'bcon']) {
+    await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+      try {
+        kitty.configureImageLayer('normal');
+        kitty.setImageLayers(terminal, true);
+        assert.equal(kitty.imageLayerProbe(), undefined);
+        kitty.followImeLayer(() => assert.fail('unexpected redraw'), true);
+        const anchor = terminal === 'bcon' ? '\x1b[3;7H' : '\x1b[1;4H';
+        assert.equal(kitty.setImeCursor(3, 7), anchor);
+        assert.equal(kitty.noteImeText('日本語'), false);
+        const frame = await frameOutput(kitty, 'AAAA');
+        assert.doesNotMatch(frame, /,z=-/);
+        assert.ok(frame.endsWith(anchor + DA1));
+      } finally { kitty.cleanup(); }
+    });
+  }
+});
+
+test('English auto layers wait for CJK text unless the locale already indicates it', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    assert.equal(kitty.deferPageIme('en-US', { LANG: 'en_GB.UTF-8' }), true);
+    assert.equal(kitty.deferPageIme('en', { LC_ALL: 'C', LANG: 'ja_JP.UTF-8' }), false);
+    assert.equal(kitty.deferPageIme('en', { LC_CTYPE: 'zh-TW' }), false);
+    assert.equal(kitty.deferPageIme('ko', {}), false);
+    assert.equal(kitty.deferPageIme('ja-JP', {}), false);
+    kitty.followImeLayer(() => assert.fail('cached base missing'), true);
+    try {
+      kitty.setDisplaySize(40, 10);
+      kitty.readForeground('\x1b]10;rgb:ffff/ffff/ffff\x07');
+      await frameOutput(kitty, 'AAAA');
+      const focus = captureStdout(() => {
+        assert.equal(kitty.setImeCursor(4, 8, true), '\x1b[1;4H');
+        for (const text of ['a', '123', 'é', '😀', undefined]) assert.equal(kitty.noteImeText(text), false);
+        assert.equal(kitty.setImeCursor(5, 3, true), '');
+      });
+      assert.equal(focus, '');
+      assert.doesNotMatch(await frameOutput(kitty, 'BBBB'), /z=-/);
+      const commit = captureStdout(() => {
+        assert.equal(kitty.noteImeText('日本語'), true);
+        assert.equal(kitty.setImeCursor(5, 3, true), '\x1b]10;#757575\x1b\\\x1b[5;3H');
+      });
+      assert.match(commit, /z=-1073741826/);
+      assert.equal(kitty.noteImeText('かな'), false);
+      kitty.frameAcknowledged();
+      captureStdout(() => kitty.setImeCursor(0, 0));
+      kitty.frameAcknowledged();
+      assert.match(captureStdout(() => kitty.setImeCursor(2, 7)), /z=-1073741826/);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('automatic layers recognize kana, Hangul and Bopomofo without a Han character', async () => {
+  for (const text of ['かな', 'カナ', '한글', 'ㄅ']) {
+    await withKitty({}, kitty => {
+      kitty.followImeLayer(() => {}, true);
+      assert.equal(kitty.noteImeText(text), true);
+    });
+  }
+});
+
+test('native composition tracks the field without tinting or replacing normal images', async () => {
+  for (const terminal of ['bcon 1.12.0', 'ghostty 1.4.0']) {
+    await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+      try {
+        if (terminal.startsWith('ghostty')) kitty.configureImageLayer('native');
+        kitty.setImageLayers(terminal);
+        kitty.followImeLayer(() => assert.fail('unexpected redraw'), true);
+        kitty.readForeground('\x1b]10;rgb:ff/ff/ff\x07');
+        assert.equal(kitty.imageLayer, 'native');
+        kitty.setDisplaySize(40, 10);
+        const base = noisePng(42, 400, 200);
+        const edit = noisePng(42, 400, 200, pixels => { pixels[40 * 1201 + 31] ^= 1; });
+        assert.match(await frameOutput(kitty, base), /c=40,r=10,m=1;/);
+        assert.equal(captureStdout(() => {
+          assert.equal(kitty.setImeCursor(3, 7), '\x1b[3;7H');
+          kitty.noteImeText('日本語');
+          assert.equal(kitty.setImeCursor(3, 13), '\x1b[3;13H');
+        }), '');
+        const patch = await frameOutput(kitty, edit);
+        assert.match(patch, /c=1,r=1,z=1;/);
+        assert.ok(patch.endsWith('\x1b[3;13H' + DA1));
+        assert.equal(captureStdout(() => kitty.setImeCursor(0, 0)), '');
+      } finally { kitty.cleanup(); }
+    });
+  }
+});
+
+test('a client change restores the field from a deferred English anchor', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    try {
+      kitty.followImeLayer(() => assert.fail('unexpected redraw'), true);
+      assert.equal(kitty.setImeCursor(3, 7), '\x1b[1;4H');
+      kitty.setImageLayers('bcon 1.12.0');
+      assert.ok((await frameOutput(kitty, 'AAAA')).endsWith('\x1b[3;7H' + DA1));
+      kitty.setImageLayers('kitty');
+      const back = await frameOutput(kitty, 'BBBB');
+      assert.doesNotMatch(back, /z=-/);
+      assert.ok(back.endsWith('\x1b[1;4H' + DA1));
+    } finally { kitty.cleanup(); }
   });
 });

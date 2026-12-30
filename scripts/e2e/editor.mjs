@@ -1,8 +1,8 @@
 // Run with a local monaco-editor@0.52.2 min/vs directory. No runtime dependency.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { monacoServer, openEditor } from './monaco.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -15,20 +15,7 @@ import { loadKeyBindings } from '../../lib/keys.js';
 
 const vs = process.argv[2];
 const directDot = process.argv.includes('--direct-dot');
-assert.ok(vs, 'Pass the local min/vs directory');
-await readFile(join(vs, 'loader.js'));
-const server = createServer(async ({ url }, res) => {
-  if (url === '/') {
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.end('<style>body{margin:0}</style><div id="root" style="width:780px;height:540px"></div><script src="/vs/loader.js"></script>');
-  }
-  if (!/^\/vs\/[a-z0-9_./-]+$/i.test(url) || url.includes('..')) return res.writeHead(404).end();
-  try {
-    const data = await readFile(join(vs, url.slice(4)));
-    res.setHeader('Content-Type', url.endsWith('.css') ? 'text/css' : url.endsWith('.ttf') ? 'font/ttf' : 'text/javascript');
-    res.end(data);
-  } catch { res.writeHead(404).end(); }
-});
+const server = await monacoServer(vs);
 
 const profile = await mkdtemp(join(tmpdir(), 'casty-editor-'));
 let browser, client, capture, active = true, caret;
@@ -52,19 +39,7 @@ try {
     }
     throw Error('Timed out waiting for ' + expression);
   }
-  const source = 'const settings = { color: 1, width: 2, label: 3 };\nsettings';
-  await evaluate(`new Promise(resolve => {
-    require.config({ paths: { vs: location.origin + '/vs' } });
-    require(['vs/editor/editor.main'], () => {
-      window.ed = monaco.editor.create(document.getElementById('root'), {
-        value: ${JSON.stringify(source)}, language: 'javascript', fontSize: 18,
-        minimap: { enabled: false }
-      });
-      ed.setPosition({ lineNumber: 2, column: 9 });
-      ed.focus();
-      resolve(true);
-    });
-  })`);
+  const source = await openEditor(evaluate);
   let frames = 0, bar;
   capture = await startScreencast(client, { ...viewport, motion: true, onFrame: () => { frames++; } });
   const write = process.stdout.write;
@@ -87,16 +62,24 @@ try {
     anchors.push([Date.now(), point]);
   });
   const focused = "document.querySelector('.suggest-widget.visible .focused')?.innerText";
-  async function dotToSuggestion(condition) {
+  // Monaco 0.52.2 adds "visible" 100 ms after showing the widget.
+  // Measure the focused row separately. Neither milestone measures terminal paint.
+  const row = "document.querySelector('.suggest-widget .focused')";
+  const rowMsByTrigger = {};
+  async function suggestion(trigger, condition, start) {
+    rowMsByTrigger[trigger] = await until(row + "?.getClientRects().length && " + row + "?.innerText" + condition, start);
+    return until(focused + condition, start);
+  }
+  async function dotToSuggestion(trigger, condition) {
     const start = performance.now();
     if (directDot) {
       capture.noteMotion();
       await dispatchKey(client, { key: '.', code: 'Period', keyCode: 190, text: '.' });
     } else bar.receive('.');
-    return until(focused + condition, start);
+    return suggestion(trigger, condition, start);
   }
   await wait(250);
-  const automaticMs = await dotToSuggestion("?.startsWith('color')");
+  const automaticMs = await dotToSuggestion('automatic', "?.startsWith('color')");
   bar.receive('\x1b[B');
   await until(focused + "?.startsWith('label')");
   bar.receive('\r');
@@ -105,14 +88,14 @@ try {
   const manualStart = performance.now();
   bar.receive('\x1b[32;5u');
   bar.receive('\x1b[32;5:3u');
-  const manualMs = await until(focused + "?.includes('property')", manualStart);
+  const manualMs = await suggestion('manual', "?.includes('property')", manualStart);
   bar.receive('\x1b[27u');
   bar.receive('\x1b[27;1:3u');
   await until('!' + focused);
   // Filter an open list, accept the remaining property and keep typing
   // without waiting for a render between Tab and the following keys.
   await evaluate("ed.setValue(" + JSON.stringify(source) + "); ed.setPosition({lineNumber:2,column:9}); ed.focus(); true");
-  const warmDotMs = await dotToSuggestion("?.includes('property')");
+  const warmDotMs = await dotToSuggestion('warm', "?.includes('property')");
   const filterStart = performance.now();
   bar.receive('w');
   bar.receive('i');
@@ -151,7 +134,7 @@ try {
   const editMs = stats(sent.map(([length, t]) => times.get(length) - t));
   assert.equal(editMs.missed, 0);
   assert.ok(frames);
-  console.log(JSON.stringify({ directDot, automaticMs, manualMs, warmDotMs, filterMs, acceptMs, editMs, frames, caret, watch, commits: 70, newlines: 10 }));
+  console.log(JSON.stringify({ directDot, rowMsByTrigger, automaticMs, manualMs, warmDotMs, filterMs, acceptMs, editMs, frames, caret, watch, commits: 70, newlines: 10 }));
 } finally {
   active = false;
   if (capture) await stopScreencast(client, capture.cleanup).catch(() => {});

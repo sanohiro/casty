@@ -180,6 +180,7 @@ capture restores the exact frame (its first frame is not skipped: it may
 show a change painted after that capture). Input during a burst also
 schedules a check 250 ms later. If the visible stream has had no input
 or changed frames for 150 ms, return to detection and capture early.
+If frames were still changing at the check, try once more after 250 ms.
 Chrome can otherwise miss the final paint when a key pauses a video.
 A screencast started at the same moment as a
 navigation never delivers frames, so casty-initiated navigation awaits
@@ -194,6 +195,9 @@ a change painted after the picture was taken, so check once more.
 Within one motion stream, acknowledge but skip encodes older than the
 last visible Chrome monotonicTimestamp. Parallel encodes can finish out
 of order. Accept ties and missing timestamps. Reset on stream changes.
+An encode can complete with the next stream's session ID. Acknowledge
+and ignore detection JPEGs during PNG motion, and late PNGs after
+returning to JPEG detection. Initial detection accepts any preview.
 Request sendLastFrame on both streams so Chrome retains the latest paint
 when all slots are busy. Keep the existing checks for older shells.
 While the address bar hides the page, check held acknowledgements every
@@ -483,7 +487,10 @@ in under 8 ms inline or 5 ms over file/shm and no reply is pending.
 When a newer frame arrives during comparison on an idle link, allow half
 the last full-frame reply time for the comparison. If the last inline
 update was a patch, allow the full reply time. Until then keep only the
-newest pending frame. Once over budget, send the newest image immediately.
+newest pending frame. If comparison finishes within budget but cannot
+produce a patch, skip the obsolete full write when a different pending
+frame is ready. Discard the unseen Worker base before draining the queue.
+Once over budget, send the newest image immediately.
 Discard the stale result and base, then reuse the worker with the latest
 full image as seed. An isolated miss adds no retry delay. Viewport movement
 always cancels the comparison without counting as a miss. Trace
@@ -544,7 +551,8 @@ when a narrower PTY leaves extra space.
 - Page search queries and scroll restoration belong to one search and
   one document. Discard queued queries on cancellation. Enter keeps
   the final query unless another search or document supersedes it.
-- Each window chooses its page layers at startup. `--image-layer` takes
+- Windows default to `normal` regardless of locale or committed text.
+  Only `auto` probes layer support at startup. `--image-layer` takes
   precedence over `CASTY_IMAGE_LAYER`, then the saved `imageLayer`.
   In `auto`, send [Kitty feature queries](https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-for-protocol-features)
   for the base (-1073741826) and crop (-1073741825) before the existing
@@ -553,13 +561,30 @@ when a narrower PTY leaves extra space.
   An explicit but incomplete feature report selects `normal`. If no action
   was echoed, fall back to XTVERSION then TERM_PROGRAM. A transfer OK
   alone cannot confirm the drawing order. The fallback selects `background`
-  for kitty, Ghostty, iTerm2, WezTerm and bcon to keep non-default cell
+  for kitty, Ghostty, iTerm2 and WezTerm to keep non-default cell
   backgrounds, including kitty’s contrasting preedit background, visible.
   For other terminals, including Rio 0.5.32 and 0.6.0, use `normal` (default z for the
   base and z=1 for crops). Restore the hidden cursor at the first URL
   cell while a page field has focus so the page cannot cover preedit.
   Both modes apply to reused placements too.
-  bcon paints an opaque preedit background, so keep its own foreground.
+  When auto detects background support, use normal until a page caret
+  has a visible anchor. For an English browser language, first wait for
+  typed Han, kana, Hangul or Bopomofo unless LC_ALL, LC_CTYPE, LC_MESSAGES
+  or LANG indicates Japanese, Chinese or Korean. Until then, use the URL
+  cell for preedit. Bracketed paste does not opt in. Keep the decision
+  across tabs in the same window. Switch to background while a page
+  caret is visible once enabled. A change
+  invalidates the patch and placement caches and replays the newest
+  complete frame through normal flow control. If the cache expired,
+  request a fresh frame on focus. Explicit settings stay fixed.
+  The doctor reports the negotiated composition layer.
+  bcon draws an opaque preedit overlay after foreground images. Select
+  `native` for it in both `normal` and `auto` regardless of negative z support. Other
+  terminals can explicitly select `native` when the system IME draws its
+  own overlay. Use normal placements and restore the hidden cursor at
+  the field even before the first CJK input. Keep the original colors
+  and placements through focus changes. No IME state probe is needed.
+  bcon also keeps its own foreground in explicit background mode.
   On other terminals outside tmux, query OSC 10 at startup. With a valid
   RGB reply in background mode, use #757575 for the default foreground while a page field has
   a visible caret. Refresh the saved color when the terminal reports a new
@@ -580,7 +605,11 @@ when a narrower PTY leaves extra space.
   top-level loader and failed URL for display only. The event identifies
   neither the presented certificate nor whether Chrome would allow an
   exception (e.g. HSTS). Never use the URL and error code as a trust key.
-- SGR 1006 mouse reports for clicks, drag and scroll. Ghostty outside tmux also uses pixel coordinates (1016).
+- SGR 1006 mouse reports for clicks, drag and scroll. Outside tmux,
+  ask the immediate terminal about mode 1016 (DECRQM) before the startup
+  DA1. Use pixel coordinates for set, reset or permanently set replies.
+  If there is no reply, retain the Ghostty fallback. Ignore late replies
+  and keep tmux in cell coordinates even if its client supports pixels.
 - After 100 ms without a hover dispatch, allow one follow-up at 8 ms.
   Sustained hover stays at 16 ms with one command in flight. A press
   still flushes the final pending position before the button event.

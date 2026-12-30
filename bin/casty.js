@@ -41,7 +41,7 @@ Options:
   --help, -h       Show this help
   --version, -v    Show version
   --headless-shell PATH  Use an external headless shell (overrides config)
-  --image-layer MODE     Page image layer for this window (auto, normal, background)
+  --image-layer MODE     Page image layer for this window (auto, normal, background, native)
   --mac-option     Treat Option as Alt over SSH from a Mac
   --no-mac-option  Type Option characters directly on a Mac
 
@@ -82,7 +82,7 @@ const [
   { findChrome },
   kitty,
   { selectKeyboardFlags },
-  { onThemeChange, imagesUseGridMargin, setImageShift },
+  { onThemeChange, imagesUseGridMargin, readPixelMouseReply, setImageShift },
 ] = await Promise.all([
   import('../lib/config.js'),
   import('../lib/chrome.js'),
@@ -358,6 +358,7 @@ function queryTermSize({ keepAlive = false } = {}) {
     if (appearanceQuery) scheme = reportedScheme(buf) || scheme || backgroundScheme(buf);
     if (graphics) {
       if (!tmux) kitty.detectRemoteTmux(buf);
+      if (!kitty.tmux) readPixelMouseReply(buf);
       graphics.read(buf);
     }
     if (probe) checkFileProbeReply(buf);
@@ -396,10 +397,11 @@ function queryTermSize({ keepAlive = false } = {}) {
   process.stdin.on('data', onData);
 
   // Ask the immediate terminal, never the outer terminal through tmux.
+  const mouse = keepAlive || tmux ? '' : '\x1b[?1016$p';
   const keyboard = keepAlive ? '' : '\x1b[?u';
   const sentinel = !useSentinel ? '' : tmux ? wrapKitty('\x1b[c') : '\x1b[c';
   // Answered by iTerm2 and WezTerm, ignored elsewhere
-  process.stdout.write(`${foregroundQuery}${appearanceQuery}\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${graphics?.query ?? ''}${keyboard}${sentinel}`);
+  process.stdout.write(`${mouse}${foregroundQuery}${appearanceQuery}\x1b]1337;ReportCellSize\x1b\\\x1b[16t\x1b[14t${probe}${graphics?.query ?? ''}${keyboard}${sentinel}`);
   return promise;
 }
 
@@ -505,6 +507,9 @@ async function main() {
   let geometry = term, active = null, stream = null, queryingSize = false;
   let stopWatchingPane, paneHidden = false;
   let shuttingDown = false, transition = Promise.resolve();
+  kitty.followImeLayer(() => {
+    if (!shuttingDown && !paneHidden && stream && active && !active.paused && stream.client === active.client) stream.redraw();
+  }, kitty.deferPageIme(config.language));
   let delayedTimers = [], openingTimer;
   const screenshotFormat = selectCaptureFormat(config.format);
   // Lazy-load internal-pages.js (and node:http) only when a casty:// URL is actually opened.

@@ -113,6 +113,35 @@ test('hover tracking does not depend on terminal identity or tmux', () => {
   }
 });
 
+test('pixel reports follow the immediate terminal mode reply outside tmux', () => {
+  const source = `
+    import assert from 'node:assert/strict';
+    import { enableMouse, disableMouse, mouseFormat } from './lib/input.js';
+    import { readPixelMouseReply } from './lib/terminal-input.js';
+    let output = '';
+    process.stdout.write = value => { output += value; return true; };
+    for (const status of [0, 1, 2, 3, 4]) {
+      const reply = '\\x1b[?1016;' + status + '$y';
+      const before = mouseFormat();
+      readPixelMouseReply(reply.slice(0, -1));
+      assert.equal(mouseFormat(), before);
+      readPixelMouseReply('\\x1b[?1006;2$y' + reply + '\\x1b[?62;c');
+      const pixels = !process.env.TMUX && [1, 2, 3].includes(status);
+      assert.equal(mouseFormat(), pixels ? 'pixels' : 'cells');
+      output = '';
+      enableMouse();
+      disableMouse();
+      assert.equal(output.includes('\\x1b[?1016h'), pixels);
+      assert.equal(output.includes('\\x1b[?1016l'), pixels);
+    }
+  `;
+  for (const TMUX of ['', 'test']) {
+    execFileSync(process.execPath, ['--input-type=module', '-e', source], {
+      timeout: 5000, env: { ...process.env, TERM_PROGRAM: '', TMUX },
+    });
+  }
+});
+
 test('input preserves button holds, short drags, event ordering, and address-bar editing', () => {
   // Isolate process.stdin and timer state in a child, feeding real SGR/key chunks.
   const source = `
@@ -1163,8 +1192,9 @@ test('extended keys keep composed text, lock states and editor keys usable', () 
     await input('[53;3;8734u[53;3:3u');
     assert.ok(bar.search);
     await input('[27u[27;1:3u');
-    // A terminal version reply after its startup deadline is not input.
+    // Late terminal version and mouse mode replies are not input.
     calls = [];
+    await input('\x1b[?1016;2$y');
     await input('P>|kitty(0.42)\\');
     assert.equal(calls.length, 0);
 

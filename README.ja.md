@@ -6,17 +6,20 @@
 
 Kitty graphics protocol 対応の[端末](#環境別の設定)で、JavaScript や WebGL を使うページも操作できます。SSH 先の Web アプリにも X11 転送や VNC は不要です。
 
-🚀 **casty 2.x** なら、ターミナルで DOOM が遊べます！ [見どころを見る →](#casty-2x-の見どころ)
+🚀 **casty 2.x** なら、ターミナルで DOOM を遊んだり、Web アプリで絵を描いたりできます。 [見どころを見る →](#casty-2x-の見どころ)
 
 ![Ghostty 上で動作する casty](docs/screenshot-ghostty.png)
 
-[▶ ブラウザ操作 · 41秒](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13秒](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf)
+[▶ ブラウザ操作 · 41秒](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13秒](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf) &nbsp; [▶ Web アプリ · 17秒](docs/casty-web-apps.mp4)
 
 ## casty 2.x の見どころ
 
-<img align="right" width="38%" src="docs/casty-doom.gif" alt="kitty 上の casty で旋回しながら射撃する DOOM">
+<p align="center">
+  <img width="46%" src="docs/casty-doom.gif" alt="kitty 上の casty で旋回しながら射撃する DOOM">
+  <a href="docs/casty-web-apps.mp4"><img width="46%" src="docs/casty-web-apps.gif" alt="Excalidraw で手描き、Monaco でコード補完、tldraw で図形を移動する様子"></a>
+</p>
 
-kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html)を遊ぶときも、旋回しながら連射できます。
+どちらも kitty 上の casty で操作しています。左は [DOOM](https://js-dos.com/games/doom.exe.html) で旋回しながら射撃する様子。右は Excalidraw で絵を描き、Monaco でコードを補完し、tldraw で図形を動かしています。
 
 - **[キーボード](#キーバインド)** — 対応端末では、長押し・同時押し・キーを離した瞬間もページに伝わります。
 - **[アドレスバー](#アドレスバー)** — 最近の URL を補完し、`/` でコマンドを検索。`/zoom` でタブごとに拡大・縮小できます。
@@ -24,8 +27,6 @@ kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html)を遊ぶ
 - **動的解像度** — 転送が追いつかないときに一時的に解像度を下げ、動きを滑らかにします（既定でオン）。
 
 本文中の ![NEW][new] は 2.x の新機能を示します。
-
-<br clear="right">
 
 ## 仕組み
 
@@ -301,7 +302,7 @@ HTTPS または localhost などのループバックアドレスが対象です
 
 アドレスバーで `casty://settings` を開き、変更後に **Save changes** を押します。
 
-<p><img src="docs/screenshot-settings.png" alt="ホームページ、配色、PDF 用紙サイズ、言語、カメラとマイクを選べる設定画面" width="620"></p>
+<p><img src="docs/screenshot-settings.png" alt="ブラウジング設定、キャッシュ、サイトデータ、ドメイン別の Cookie 管理を含む設定画面" width="620"></p>
 
 | 変更した項目 | 反映されるタイミング |
 |---|---|
@@ -331,7 +332,7 @@ HTTPS または localhost などのループバックアドレスが対象です
 | `media` | カメラとマイクの使用を許可できるようにする（実験的） | `false` |
 | `headlessShellPath` | 単体の Headless Shell のパス | 空（自動取得） |
 | `transport` | [画像転送方式](#画像転送方式の選択) | `auto` |
-| `imageLayer` | [ページ画像の描画順](#ime-の変換中の文字がアドレスバーに出る) | `auto` |
+| `imageLayer` | [Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field) | `normal` |
 | `format` | `auto`、`png`、`jpeg`。JPEG は bcon の `file`・`shm` で画面が動いている間のみ | `auto` |
 | `adaptiveResolution` ![NEW][new] | 表示倍率1.5倍以上で、転送が遅れると一時的に解像度を下げる | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | 非表示タブの描画を抑える（実験的）。動画・通話・ゲームが止まる場合あり | `false` |
@@ -359,6 +360,17 @@ casty が Chrome の画面を画像として端末に送る方法を選びます
 
 - **直接接続・tmux** — 手元の端末から SSH 先の一時ファイルや共有メモリを読み取れないため、**Inline** 固定です。
 - **SSH 先の Zellij・Herdr** — casty と同じマシンで Zellij や Herdr が画像を受け取り、手元の端末に送ります。casty 側は **Automatic** のままで使えます。
+
+<br>
+
+### Show Japanese, Chinese and Korean input at the text field
+
+`casty://settings` → **Advanced settings** で切り替えます。**bcon はオフのままで入力欄に表示できます。**
+
+- **オフ**（既定、`normal`） — 変換中の文字をアドレスバーに表示します。
+- **オン**（`auto`） — 対応端末では入力欄に表示します。入力欄にカーソルがある間は、英字入力でも描画が遅くなることがあります。
+
+<img width="540" src="docs/screenshot-ime-settings.png" alt="Show Japanese, Chinese and Korean input at the text field をオンにした状態">
 
 <br>
 
@@ -530,14 +542,27 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 - **`ERR_CERT_…`** — Chrome がサイトの証明書を拒否しました。ホスト名と端末の時計を確認してください。casty では証明書エラーを無視できません。
 - **tmux** — まず tmux の外で試します。表示できたら[パススルーの設定](#tmux)を確認します。[SSH で再接続した場合](#tmux-と-ssh)
 - **Windows 版 WezTerm** — [ConPTY の更新手順](#windows-版-wezterm-でページが表示されない)を確認します。
-- **画像の描画順** — `casty --image-layer normal` でページを表示できたら、**Advanced settings → Page image layer** で **Normal** を選んで保存します。
+- **IME** — `casty --image-layer normal` でページが表示されたら、[Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field) をオフにして保存します。
 - **ローカル端末** — `CASTY_TRANSPORT=inline casty` を試します。表示できたら[画像転送方式](#画像転送方式の選択)に **Inline** を保存し、新しいウィンドウを開きます。
 
 <br>
 
 ### IME の変換中の文字がアドレスバーに出る
 
-確定した文字はページの入力欄に入ります。入力欄で変換したい場合は `casty --image-layer background` を試し、ページと変換中の文字が両方見えたら **Advanced settings → Page image layer** で **Background** を選んで保存します。
+`casty://settings` → **Advanced settings** で [Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field) をオンにし、**Save changes** を押して新しいウィンドウで開きます。
+
+| オフ（kitty） | オン（kitty） |
+|---|---|
+| ![Search articles の入力欄にフォーカスがあり、変換中の「日本語」が URL に重なっている](docs/screenshot-ime-normal.png) | ![同じ「日本語」が検索欄の中に表示されている](docs/screenshot-ime-auto.png) |
+
+英語環境では、日本語・中国語・韓国語の文字を一度確定すると、次の変換から入力欄に表示されます。入力中の描画が遅い場合はオフに戻してください。
+
+<details>
+<summary>変換候補だけが見えて、読みが隠れる例</summary>
+
+<img width="480" src="docs/screenshot-ime-hidden.png" alt="読みが見えず、空の検索欄の下に変換候補だけが出ている">
+
+</details>
 
 <br>
 

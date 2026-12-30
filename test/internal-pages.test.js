@@ -45,7 +45,7 @@ test('management URLs and validation', async t => {
   assert.ok(settingError('scrollStep', 17));
   assert.equal(settingError('adaptiveResolution', false), '');
   assert.ok(settingError('adaptiveResolution', 'false'));
-  for (const layer of ['auto', 'normal', 'background']) assert.equal(settingError('imageLayer', layer), '');
+  for (const layer of ['auto', 'normal', 'background', 'native']) assert.equal(settingError('imageLayer', layer), '');
   assert.ok(settingError('imageLayer', 'inline'));
   assert.equal(settingError('homeUrl', 'casty://settings'), '');
   const url = await pages.resolve('casty://BOOKMARKS/');
@@ -266,8 +266,8 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await click('summary');
   const adaptive = 'document.forms.settings.adaptiveResolution.checked';
   assert.equal(await js(adaptive), true);
-  assert.equal(await js('document.forms.settings.imageLayer.value'), 'auto');
-  await fill('[name=imageLayer]', 'normal');
+  assert.equal(await js('document.forms.settings.imageLayer.checked'), false);
+  await click('[name=imageLayer]');
   await fill('[name=appearance]', 'dark');
   await click('[name=adaptiveResolution]');
   assert.equal(await js('document.forms.settings.minimizeBackgroundTabs.checked'), false);
@@ -285,7 +285,7 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   assert.equal(read('config').language, 'ja-JP');
   assert.equal(read('config').media, true);
   assert.equal(read('config').appearance, 'dark');
-  assert.equal(read('config').imageLayer, 'normal');
+  assert.equal(read('config').imageLayer, 'auto');
   assert.equal(read('config').adaptiveResolution, false);
   assert.equal(read('config').minimizeBackgroundTabs, true);
 
@@ -550,7 +550,7 @@ test('settings sync across tabs, windows and external edits without replacing dr
   const home = mkdtempSync(join(tmpdir(), 'casty-sync-'));
   mkdirSync(join(home, '.casty'));
   const path = join(home, 'settings.json');
-  const initial = { homeUrl: 'casty://settings', searchUrl: 'https://example.org/?q=', custom: 'keep', transport: 'shm' };
+  const initial = { homeUrl: 'casty://settings', searchUrl: 'https://example.org/?q=', custom: 'keep', transport: 'shm', imageLayer: 'background' };
   writeFileSync(path, '{');
   symlinkSync(path, join(home, '.casty/config.json'));
   const windows = [], clients = [];
@@ -618,6 +618,14 @@ test('settings sync across tabs, windows and external edits without replacing dr
   await a.wait("document.forms.settings.searchUrl.value === 'https://search.example/?q='");
   assert.equal(JSON.parse(readFileSync(path)).transport, 'shm');
   assert.deepEqual(await b.js(transfer), ['inline', true, false]);
+
+  const layer = 'document.forms.settings.imageLayer';
+  assert.equal(await a.js(layer + '.checked'), true);
+  assert.equal(JSON.parse(readFileSync(path)).imageLayer, 'background');
+  await a.js(layer + '.click()');
+  await a.save();
+  await b.wait('!' + layer + '.checked');
+  assert.equal(JSON.parse(readFileSync(path)).imageLayer ?? 'normal', 'normal');
 
   await b.fill('homeUrl', 'https://mine.example/');
   await b.js('document.forms.settings.homeUrl.setSelectionRange(2,6)');

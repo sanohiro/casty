@@ -70,7 +70,9 @@ without pausing. Only the final Japanese newline trial disables quick
 and word-based suggestions. Use default casty key bindings. Append
 `--direct-dot` to bypass the input queue for both dots via dispatchKey.
 Timings cover decoded input to the suggestion DOM (polled every 5 ms)
-or Monaco model change. The test also checks the final IME coordinates and
+or Monaco model change. Compare `rowMsByTrigger` (focused row with layout)
+with the later `visible` class. See [video, capture and completion trials](../docs/v8/interactive-latency.md)
+for reproduction and limits. The test also checks the final IME coordinates and
 a running screencast. During the Japanese burst, `watch.requestBytes`
 counts the JSON method and params of caret requests, excluding setup,
 replies and transport headers. `watch.rowMs` measures from Enter to
@@ -602,9 +604,14 @@ once following its `tests/automation/README.md`. For the default layout run
 ```sh
 (cd ../bcon && tests/automation/qemu/test --only casty)
 npm run e2e:bcon
+npm run e2e:bcon -- --ime file shm
 npm run bench:bcon
 npm run bench:bcon -- file shm shm file
 ```
+
+The optional `--ime` case needs Fcitx5 and Mozc in the guest. It clicks
+inside two fields near their lower edges, where cell centres would miss.
+Check both preedit and conversion at the caret and both submitted values.
 
 Each invocation builds release bcon and boots a disposable overlay with
 external networking disabled. Only the overlay enables bcon's
@@ -673,7 +680,9 @@ can change while the page stays blank. With Japanese input, check the
 uncommitted text separately from the candidate popup and the final field
 value on both light and dark fields. Repeat with TERM_PROGRAM unset.
 
-Run `casty doctor` and check **Page image layer**. With `auto`, a terminal
+With no overrides, check that `casty doctor` reports **Page image layer**
+as `normal` (`native` on bcon), even in a Japanese locale. Repeat with
+`casty doctor --image-layer auto`. With `auto`, a terminal
 can report both background z values via Kitty feature queries. Check
 kitty 0.51.1 for explicit support and kitty 0.41.1 and WezTerm 20240203
 for the terminal-name fallback. Check that `--image-layer normal` wins
