@@ -536,7 +536,7 @@ test('a hidden animation stops and resumes on input, exact redraw or timer', asy
     assert.deepEqual(streams, ['png', 'stop']);
     paused = false;
     await stream.noteMotion();
-    assert.deepEqual(acks, [1, 1, 1]);
+    assert.deepEqual(acks, []);
     assert.deepEqual(streams.splice(0), ['png', 'stop', 'png']);
     paused = true;
     await burst(2);
@@ -556,7 +556,7 @@ test('a hidden animation stops and resumes on input, exact redraw or timer', asy
     t.mock.timers.tick(250);
     await nextTurn();
     assert.deepEqual(streams.splice(0), ['stop', 'jpeg']);
-    assert.deepEqual(acks, [1, 1, 1, 2, 2, 2, 3, 3, 3]);
+    assert.deepEqual(acks, []);
     paused = true;
     await burst(4);
   } finally { await stream.cleanup(); }
@@ -564,14 +564,15 @@ test('a hidden animation stops and resumes on input, exact redraw or timer', asy
   t.mock.timers.tick(1000);
   await nextTurn();
   assert.deepEqual(streams, ['stop']);
-  assert.equal(acks.length, 9);
+  assert.deepEqual(acks, []);
 });
 
 test('resuming during a failed suspension retries the stop before restarting', async t => {
   enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
   const client = new EventEmitter(), log = [];
-  let paused = true, rejectStop;
+  let paused = true, rejectStop, acks = 0;
   client.send = async method => {
+    if (method === 'Page.screencastFrameAck') acks++;
     if (method === 'Page.startScreencast') log.push('start');
     if (method === 'Page.stopScreencast') {
       log.push('stop');
@@ -589,6 +590,7 @@ test('resuming during a failed suspension retries the stop before restarting', a
     paused = false;
     const resumed = stream.noteMotion();
     assert.deepEqual(log, ['start', 'stop']);
+    assert.equal(acks, 3);
     rejectStop(new Error('interrupted'));
     await resumed;
     assert.deepEqual(log, ['start', 'stop', 'stop', 'start']);

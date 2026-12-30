@@ -202,6 +202,7 @@ an older preview reservation.
 If it fails on the same stream, retry the outstanding change. A later
 preview can still request another capture.
 Input and explicit redraws release held replies immediately on resume.
+Discard those replies if Chrome already confirmed the stream stopped.
 
 Each terminal reads `adaptiveResolution` (default true) at startup.
 `CASTY_ADAPTIVE_RESOLUTION=1` or `0` overrides it for that window only.

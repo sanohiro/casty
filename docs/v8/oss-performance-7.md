@@ -685,3 +685,28 @@ from 3.8–4.8 to 34–55 ms. Restricting the extra wait to idle eight-report
 reads at least 30 ms apart helped the 32 ms case but required a cadence
 guess. With reports 1 ms apart instead of 4, one trial had 64 px RMS
 vs 45. Keep production ordering and thresholds unchanged.
+
+### Replies left over from a hidden animation
+
+At 032c54a, [stop clears the pending frame](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L1896-L1913)
+and [start resets the count and replaces the session ID](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L1663-L1671).
+Skip the held ACKs only after a successful stop. Preserve the normal
+drain for a lone frame, a rejected stop and input during the stop.
+
+Run the three hidden modes of capture-schedule.mjs above in ABBA order
+on Linux x64, Node 24.18.0 and Chrome 159.0.8154.59. The baseline browser
+code is identical to 95a8ee3. Each baseline run sent three ACKs between
+stop and restart. Each changed run sent zero. All twelve final PNGs
+matched. First changed callback in ms, two runs per case.
+
+| Resume | Baseline | Skip retired ACKs |
+|---|---:|---:|
+| Input | 46.9 / 30.0 | 28.4 / 25.8 |
+| Redraw | 56.3 / 48.0 | 48.3 / 55.4 |
+| Timer | 56.7 / 74.8 | 55.1 / 61.6 |
+
+This removes three CDP round trips issued in parallel. The small sample
+does not establish an improvement in visible latency. A separate Monaco
+0.52.2 run with scripts/e2e/editor.mjs delivered 70 Japanese commits and
+ten newlines. Model change median was 2 ms, p95 3 ms. Filtering and
+accepting the completion took 12 and 27 ms. No physical IME was involved.

@@ -63,8 +63,15 @@ try {
   await evaluate('(' + initPage + ')()');
   const send = client.send.bind(client);
   let hidden = false, last, frames = 0, changes = 0, captures = 0, unseen = 0, bytes = 0;
+  let stoppedStream = false, lateAcks = 0;
   let held = saturated ? [] : null;
   client.send = async (method, ...args) => {
+    if (method === 'Page.stopScreencast' || method === 'Page.startScreencast') {
+      const result = await send(method, ...args);
+      stoppedStream = method === 'Page.stopScreencast';
+      return result;
+    }
+    if (stoppedStream && method === 'Page.screencastFrameAck') lateAcks++;
     if (held && method === 'Page.screencastFrameAck') {
       held.push(args);
       return {};
@@ -139,7 +146,7 @@ try {
   if (format === 'jpeg') await delay(800);
   const elapsed = performance.now() - start, usage = process.cpuUsage(cpu);
   const result = { root, mode, format, count: +count, node: process.version, captures, unseen,
-    frames, changes, bytes, castFrames, castBytes, resumeMs, elapsed, cpu: (usage.user + usage.system) / 1000, chrome: await chromeCPU() - chrome };
+    frames, changes, bytes, castFrames, castBytes, lateAcks, resumeMs, elapsed, cpu: (usage.user + usage.system) / 1000, chrome: await chromeCPU() - chrome };
   console.log(JSON.stringify(result));
   await stopScreencast(client, stream.cleanup);
   const { data } = await send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, captureBeyondViewport: false });
