@@ -7,11 +7,12 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const [root = '.', mode = 'refresh', format = 'png', count = '7'] = process.argv.slice(2);
-assert(['refresh', 'pause', 'late', 'normal', 'hidden', 'hidden-input', 'hidden-timer', 'saturated', 'saturated-detect'].includes(mode));
+assert(['refresh', 'pause', 'late', 'normal', 'order', 'hidden', 'hidden-input', 'hidden-timer', 'saturated', 'saturated-detect'].includes(mode));
 assert(['png', 'jpeg'].includes(format) && Number.isInteger(+count) && +count > 0);
 const saturated = mode.startsWith('saturated');
 const animation = mode.startsWith('hidden');
-if (animation) assert(format === 'png');
+const order = mode === 'order';
+if (animation || order) assert(format === 'png');
 if (saturated) assert(format === 'png' && +count >= 5 && +count <= 10);
 const home = await mkdtemp(join(tmpdir(), 'casty-schedule-'));
 process.env.HOME = home;
@@ -19,14 +20,14 @@ const load = name => import(resolve(root, 'lib/' + name + '.js'));
 const view = { width: 1280, height: 720, zoom: 1 };
 
 // Keep encoding and serializing the unchanged top band expensive.
-function initPage() {
+function initPage(order) {
   document.body.style = 'margin:0;overflow:hidden';
   const canvas = document.createElement('canvas');
   document.body.append(canvas);
   canvas.width = 1280;
   canvas.height = 720;
   const ctx = canvas.getContext('2d', { alpha: false });
-  const band = ctx.createImageData(1280, 240);
+  const band = ctx.createImageData(1280, order ? 720 : 240);
   let seed = 17;
   for (let i = 0; i < band.data.length; i += 4) {
     seed = Math.imul(seed, 1664525) + 1013904223;
@@ -36,6 +37,18 @@ function initPage() {
     band.data[i + 3] = 255;
   }
   ctx.putImageData(band, 0, 0);
+  if (order) {
+    // Give the first encode more work than the paint immediately after it.
+    canvas.style.visibility = 'hidden';
+    window.paint = n => requestAnimationFrame(() => {
+      canvas.style.visibility = 'visible';
+      requestAnimationFrame(() => {
+        canvas.style.visibility = 'hidden';
+        document.body.style.background = 'rgb(' + (n * 71 % 256) + ',45,128)';
+      });
+    });
+    return;
+  }
   window.paint = n => {
     ctx.fillStyle = 'rgb(' + (n * 71 % 256) + ',45,128)';
     ctx.fillRect(0, 240, 1280, 480);
@@ -60,7 +73,7 @@ try {
     const reply = await client.send('Runtime.evaluate', { expression });
     assert.equal(reply.exceptionDetails, undefined);
   }
-  await evaluate('(' + initPage + ')()');
+  await evaluate('(' + initPage + ')(' + order + ')');
   const send = client.send.bind(client);
   let hidden = false, last, frames = 0, changes = 0, captures = 0, unseen = 0, bytes = 0;
   let stoppedStream = false, lateAcks = 0;
@@ -90,7 +103,7 @@ try {
   });
   const chrome = await chromeCPU(), cpu = process.cpuUsage(), start = performance.now();
   const stream = await startScreencast(client, {
-    ...view, format, motion: animation || mode === 'saturated', paused: () => hidden,
+    ...view, format, motion: animation || order || mode === 'saturated', paused: () => hidden,
     onFrame(data) {
       if (hidden) return;
       if (resumeAt && last !== data) resumeMs ??= performance.now() - resumeAt;
@@ -116,6 +129,12 @@ try {
     if (mode !== 'hidden') assert.equal(captures, 0, 'idle recovery masked a missed paint');
   } else await delay(300);
   for (let i = 1; !animation && i <= +count; i++) {
+    if (order) {
+      await stream.noteMotion();
+      await evaluate('paint(' + i + ')');
+      await delay(350);
+      continue;
+    }
     if (held) {
       await evaluate('paint(' + i + ')');
       await delay(85);

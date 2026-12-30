@@ -77,6 +77,34 @@ test('screencast marks viewport changes for the inline sender', async () => {
   } finally { stream.cleanup(); }
 });
 
+test('late motion encodes are acknowledged without rolling back pixels or scroll', async () => {
+  const client = new EventEmitter(), acks = [], shown = [];
+  client.send = async (method, params) => {
+    if (method === 'Page.screencastFrameAck') acks.push(params.sessionId);
+    return {};
+  };
+  const stream = await startScreencast(client, { width: 800, height: 600, motion: true, playback: false,
+    onFrame: (data, moved) => shown.push([data, moved]) });
+  function emit(data, monotonicTimestamp, scrollOffsetY = 0, sessionId = 1) {
+    client.emit('Page.screencastFrame', {
+      data, sessionId, metadata: { monotonicTimestamp, scrollOffsetY, timestamp: 100 - shown.length },
+    });
+  }
+  try {
+    emit('new', 10);
+    emit('old', 8, 50);
+    emit('also old', 9, 20);
+    emit('tie', 10);
+    emit('moved', 11, 10);
+    emit('missing', undefined, 10);
+    emit('resumed', 2, 10);
+    emit('restart', 1, 10, 2);
+    assert.deepEqual(shown, [['new', false], ['tie', false], ['moved', true],
+      ['missing', false], ['resumed', false], ['restart', false]]);
+    assert.deepEqual(acks, [1, 1, 1, 1, 1, 1, 1, 2]);
+  } finally { await stream.cleanup(); }
+});
+
 test('matching screencast suffixes still require a complete frame match', async () => {
   const { client } = delayedClient(), frames = [];
   const stream = await startScreencast(client, { width: 800, height: 600, motion: true,

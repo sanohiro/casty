@@ -839,3 +839,47 @@ from 10970880 to 9259488, file and shm PNG bytes from 8199936 to 6924288.
 Node 24 CPU ms were 168–177 → 165–173 inline, 175 → 173–187 file and
 174–196 → 174–175 shm. Elapsed ms were 155–162 → 155–158, 163–166 →
 160–173 and 161–172 → 162 respectively. No clear CPU or latency win.
+
+## Late motion encodes and backpressure
+
+At f4750ba [Chrome 159 encodes on the thread pool](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L2096-L2125).
+Its [monotonic timestamp](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L167-L203)
+uses the frame's display reference. Compare only values from the same
+motion stream. Never compare to Node time or infer order from wall time.
+Keep ties and missing values. ACK every late frame. Restart the ordering
+check on stream changes and leave idle change detection alone.
+
+Run `node scripts/v8/capture-schedule.mjs . order` with the shell set.
+Show a full noisy canvas for one animation frame and hide it over a new
+solid color. The baseline displayed all 15 frames and failed the final
+PNG comparison. The change displayed eight and passed. Both received
+19640152 bytes of Base64. The reversal depends on Chrome scheduling.
+
+Also repeat with a white background, eight flashes at 350 ms intervals
+after 300 ms startup, checking the last PNG against the initial white
+PNG each time. Fill a Uint32Array over ImageData, seed 123, LCG as in
+noisePng, high 24 bits and opaque alpha. Two runs per side in ABBA order
+on Node 24.18.0 Linux x64. Wrong images at 350 ms went from 15/16 at
+1280×720 and 16/16 each at 1920×1080 and 2560×1440 to zero at all sizes.
+At 1080p the Base64 delivered to onFrame went from 67038632 to 413064
+bytes per run. This excludes terminal dedup. CPU ranges overlapped.
+With a 1280×720 canvas the new runs saw 8 and 5 reversed arrivals.
+
+Recheck [holding ACKs](oss-performance-5.md) with sendLastFrame enabled.
+Use 960×540 tiles moving 7 px per animation frame and 12 raw x key
+presses after 460 ms, waiting 167 + 11 × (index modulo 5) ms before
+each, index starting at 1. Key 12 stops the animation. Use full inline
+PNG and decode the marker from each write. Hold on displacement until
+the next DA1 or input. At 150 ms service + 25 ms reply this cut CDP
+frames from 137 to 83 per run. Both paths made 16 writes. Worst
+key-to-simulated-service-completion rose from 431–434 to 476–481 ms.
+At 60+20 ms CDP frames stayed at 137–138. All markers arrived. Keep
+the existing ACK scheduling.
+
+Record consecutive distinct frames in scripts/e2e/editor.mjs with
+Monaco 0.52.2. Replay inline at 80×30 with the same simulated ACKs
+as the crop tests. Compare ca229bc and f4750ba output on identical
+input. Plain editing gave 87 frames, 98 transmits and 1783645 bytes
+both ways. Overlay a fixed 350×420 noise canvas at bottom right
+(seed 984 with the flash generator). 85 frames, 95 → 91 transmits,
+5544650 → 5529187 bytes. Reconstructed pixels matched throughout.

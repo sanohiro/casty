@@ -191,6 +191,9 @@ a regular capture or motion. Ignore the first matching echo within 100 ms
 of verification or refinement to avoid screenshot feedback. During a capture
 the first matching preview is its echo, however late. A second one may show
 a change painted after the picture was taken, so check once more.
+Within one motion stream, acknowledge but skip encodes older than the
+last visible Chrome monotonicTimestamp. Parallel encodes can finish out
+of order. Accept ties and missing timestamps. Reset on stream changes.
 Request sendLastFrame on both streams so Chrome retains the latest paint
 when all slots are busy. Keep the existing checks for older shells.
 While the address bar hides the page, check held acknowledgements every
