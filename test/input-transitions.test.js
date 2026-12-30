@@ -1578,3 +1578,50 @@ test('vertical wheel releases do not add line ticks or erase a short reversal', 
   await turn();
   assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => e.deltaY), [20, -20]);
 }));
+
+test('pending page searches cannot change a replacement document or a newer search', () => terminal(async () => {
+  bindings['alt+s'] = 'search';
+  const origins = [], queries = [];
+  const { client, bar } = tab({}, (_, params) => {
+    const source = params.expression;
+    if (!source?.includes('function findInPage')) return {};
+    if (source.endsWith(')(null)')) return new Promise(resolve => origins.push(resolve));
+    queries.push(source.slice(source.lastIndexOf(')(') + 2, -1));
+    return { result: { value: true } };
+  });
+  const start = async () => {
+    bar.receive('\x1bs');
+    await turn();
+    bar.receive('x');
+    await turn();
+    assert.ok(bar.search);
+  };
+  const resolve = async () => {
+    origins.shift()({ result: { value: [0, 100] } });
+    await turn();
+  };
+  await start();
+  client.emit('Page.frameNavigated', { frame: { id: 'main', url: 'https://next.test/' } });
+  await resolve();
+  assert.deepEqual(queries, []);
+  await start();
+  client.emit('Page.documentOpened', { frame: { id: 'main' } });
+  await resolve();
+  assert.equal(bar.search, null);
+  assert.deepEqual(queries, []);
+  await start();
+  bar.receive('\x07');
+  await turn();
+  await start();
+  await resolve();
+  assert.deepEqual(queries, []);
+  bar.receive('\r');
+  await turn();
+  await resolve();
+  assert.deepEqual(queries, ['"x",0']);
+  await start();
+  bar.receive('\x07');
+  await turn();
+  await resolve();
+  assert.deepEqual(queries, ['"x",0', 'null,0,[0,100]']);
+}));
