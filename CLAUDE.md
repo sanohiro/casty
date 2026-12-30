@@ -503,10 +503,12 @@ when a narrower PTY leaves extra space.
 ### Input
 
 - The terminal owns IME composition. Restore its hidden cursor after each
-  frame so candidates follow the field. In kitty background mode outside
-  tmux, let the next frame carry same-row page cursor moves. Send the
-  latest position separately after 16 ms without a frame. Keep the first position,
-  row and tint transitions immediate.
+  frame so candidates follow the field. Use the effective image layer
+  to handle same-row page moves. In background mode, send the latest
+  position with the next frame or separately after 16 ms. In normal
+  mode the anchor stays at the first URL cell, so skip redundant moves.
+  Send the first position, row changes and tint changes immediately.
+  Keep IME coordinates local to the pane under tmux.
   `lib/ime.js` watches focus, selection
   and scrolling in the top document. Only coordinates cross CDP. Native
   controls use estimated text widths, so wrapping and complex layouts can

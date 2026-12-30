@@ -170,3 +170,57 @@ All 480 model prefixes and glyph positions passed.
 The fast run shows greater variance. Keep the change scoped to kitty.
 This measures presentation latency on Xvfb. It does not measure CPU
 savings or establish an improvement on a physical display.
+
+### IME moves across terminals
+
+Follow-up to 34e06d6. Replace the kitty-only check with the active
+image layer. In background mode coalesce same-row moves with a frame,
+retaining the 16 ms fallback. In normal mode each page position maps
+to the same URL cell. Skip the redundant standalone write, retaining
+the restoration after every frame. Invalidate the row when changing
+layers moves the anchor. With tmux keep the cursor outside passthrough.
+
+[Ghostty queues rendering on PTY output](https://github.com/ghostty-org/ghostty/blob/v1.4.0/src/termio/Termio.zig#L705-L721).
+In bcon (checkout 2f7e3cc, src/main.rs near line 5719), a cursor move
+can itself request a redraw when preedit or candidate state is present.
+The following synthetic input does not exercise OS composition.
+
+Use the Linux QEMU environment from test/README.md with the existing
+bcon apps and desktop overlays, KVM, 1024×768, Chromium Headless Shell
+156.0.8078.149 and shm. Use compare.upload for all four terminals and
+serve the visible typing fixture above in images/index.html with the
+Monaco min/vs directory at images/vs. Start casty from the guest worker.
+After four seconds calibrate the glyph using the difference in green
+pixels (green minus red over 45) in the second line before and after
+an x. Send QMP x and BackSpace alternately with 15 ms holds. Poll QMP
+screendump until the green pixel count inside the glyph box crosses
+the midpoint between empty and filled. Fail after one second.
+
+Compare ABBA in one session, switching only the same-line branch in
+a disposable checkout between blocks. First run 34 events per block,
+waiting 43–59 ms after visibility. This showed little median difference
+except on Rio (48 to 43 ms with deferred writes). Repeat at 123 ms
+intervals for 50 events per block, testing suppression on Rio instead.
+Exclude the first pair of each block for latency. Report pooled median
+and nearest rank p95 of 96 events per condition, in ms. CPU seconds
+are the sum of terminal process user and system ticks over both full
+blocks, divided by 100. All glyph transitions passed and final screen
+captures matched byte for byte within each terminal.
+
+| Terminal | Median before / after | p95 before / after | CPU s before / after |
+|---|---:|---:|---:|
+| Ghostty 1.4.0 | 70.2 / 71.7 | 82.0 / 80.3 | 13.25 / 11.65 |
+| WezTerm 20240203 | 65.4 / 64.8 | 84.5 / 71.3 | 9.25 / 8.93 |
+| bcon 1.12.0 | 33.5 / 33.6 | 38.7 / 38.3 | 1.88 / 1.84 |
+| Rio 0.5.32 | 49.1 / 44.5 | 53.9 / 48.0 | 4.49 / 2.31 |
+
+Keep the common behavior for lower output overhead. Ghostty traded
+a slightly higher median for lower terminal CPU. Small differences in
+these virtual displays may be scheduling noise. No physical monitor,
+iTerm2, remote SSH link or candidate-window timing was measured.
+
+Separately repeat the 40-character Xvfb test above in kitty 0.41.1
+with tmux 3.7c, status off and allow-passthrough on. With 85 ms
+spacing and shm, ABBA medians were 45, 38, 38, 45 ms. The pane cursor
+moved from (15, 2) to (16, 2) and back on x and BackSpace. A final
+run of the integrated code gave 40 ms and identical terminal pixels.

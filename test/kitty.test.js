@@ -2255,8 +2255,44 @@ test('kitty restores the latest same-line IME move with the frame or at the orig
       assert.equal(move(0, 0), '');
       assert.equal(tick(30), '');
       assert.equal(move(6, 5), '\x1b[6;5H');
-      kitty.setImageLayers('ghostty');
-      assert.equal(move(6, 6), '\x1b[6;6H');
+      for (const name of ['ghostty 1.4.0', 'WezTerm', 'bcon', 'iTerm2', 'unknown']) {
+        kitty.setImageLayers(name, true);
+        assert.equal(move(6, 6), '');
+        assert.equal(tick(16), '\x1b[6;6H');
+      }
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('normal layers skip only redundant page moves and still restore the URL anchor', async t => {
+  enableTimers(t.mock, { apis: ['setTimeout'] });
+  await withKitty({ TERM_PROGRAM: 'Rio', CASTY_TRANSPORT: 'inline' }, async kitty => {
+    try {
+      const anchor = '\x1b[1;4H';
+      assert.equal(kitty.setImeCursor(5, 8, true), anchor);
+      assert.equal(kitty.setImeCursor(5, 9, true), '');
+      assert.equal(captureStdout(() => t.mock.timers.tick(30)), '');
+      assert.ok((await frameOutput(kitty, 'AAAA')).endsWith(anchor + DA1));
+      assert.equal(kitty.setImeCursor(5, 10), anchor);
+      assert.equal(kitty.setImeCursor(6, 10, true), anchor);
+      kitty.setImageLayers('bcon');
+      assert.equal(kitty.setImeCursor(6, 11, true), '\x1b[6;11H');
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('local tmux keeps the batched kitty cursor in pane coordinates outside passthrough', async t => {
+  enableTimers(t.mock, { apis: ['setTimeout'] });
+  await withKitty({ TMUX: '/tmp/example', TERM_PROGRAM: 'tmux', CASTY_TRANSPORT: 'inline' }, async kitty => {
+    try {
+      kitty.setImageLayers('kitty(0.41.1)');
+      assert.equal(kitty.setImeCursor(5, 8, true), '\x1b[5;8H');
+      assert.equal(kitty.setImeCursor(5, 9, true), '');
+      assert.ok((await frameOutput(kitty, 'AAAA')).endsWith('\x1b\\\x1b[5;9H' + tmuxWrap(DA1)));
+      assert.equal(captureStdout(() => t.mock.timers.tick(30)), '');
+      kitty.setImageLayers('ghostty 1.4.0');
+      assert.equal(kitty.setImeCursor(5, 10, true), '');
+      assert.equal(captureStdout(() => t.mock.timers.tick(16)), '\x1b[5;10H');
     } finally { kitty.cleanup(); }
   });
 });
