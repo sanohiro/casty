@@ -59,7 +59,8 @@ const cases = {
   middle: () => images(length, length >> 1),
   early: () => images(length, 42),
   same: () => images(length),
-  identity: () => Array(8).fill(Buffer.alloc(length, 65).toString('latin1')),
+  // A previous equal fixture would keep its own string in the browser cache.
+  identity: () => Array(8).fill(Buffer.alloc(length, 66).toString('latin1')),
   resized: () => images(length, 0, true),
   small: () => images(384, 100),
   shortRepeat: () => images(3176),
