@@ -784,3 +784,41 @@ from 49 in the 800 px control. All 26,640,000 pixels matched. The Kitty
 suite also checks a missing placement reply restores the complete PNG.
 The fixture favors a large stationary patch. These reductions in traffic
 do not predict a general speedup for drawing or typing.
+
+### Avoiding a repeated deflate
+
+At 1e4b7f1, retaining a placement still compresses its pixels on each
+comparison. Store one filtered crop plus its zlib stream in a dedicated
+allocation of at most 65536 bytes on the decoded base. Try the largest
+rectangle of a multi-crop frame. Compare the entire input including
+reconstructed top row before reuse. The PNG header and placement can
+change independently. Never transfer either cached view.
+
+Use the initPage fixture in scripts/v8/capture-schedule.mjs at 1280×720
+and grid 128×30. Capture a fast PNG base. For i=1 through 8 copy the
+240×48 canvas region at (0,0) to (400,408), fill (10,600,120,24) with
+rgb(100,50,200), then (10+10i,600,5,18) with #fafafa. Capture after each
+step. Replay these eight Chrome PNGs with the same mock ACKs as above,
+16 warmups, 128 timed frames, ABBA on CPUs 18 and 20. Linux x64,
+Chrome 159.0.8154.59. CPU and wall times are total ms for 128 updates.
+
+| Node inline | Process CPU | Wall | Wire bytes |
+|---|---:|---:|---:|
+| 22.24.0 | 399–403 → 345–358 | 388–395 → 336–346 | 41280 |
+| 24.18.0 | 450–453 → 366–374 | 413–432 → 342–346 | 41280 |
+| 26.15.1 | 431–445 → 342–348 | 407–427 → 333–338 | 41280 |
+
+Node 24 shm took 448–474 → 374–378 CPU ms, 424–450 → 361–362 wall ms
+with 24000 PNG bytes either way. Pixel check the base, all eight, then
+1, 3 and the base again. All 12 full images matched on each transport.
+On a separate 160-update inline run ca229bc sent 5514800 wire bytes and
+1e4b7f1 sent 51600. The byte saving comes from placement retention.
+
+For misses copy from (0,i) instead. On Node 26 an initial 128-update
+pair suggested a slowdown. Six alternating pairs of 224 updates gave
+median CPU 829.5 → 826 ms and wall 785 → 778 ms, 7715456 bytes in either
+case. No clear win on misses. In the synthetic pair fixture with both
+regions changing, copying the latest raw crop on every miss cost 365–370
+vs 346–351 CPU ms for 512 updates on Node 24. Reject that replacement
+policy. The chosen cache can miss indefinitely after the first popup
+changes. Only a new base makes room for a new entry.

@@ -792,6 +792,25 @@ test('separated changes yield exact crops as the cached PNG prefix grows in both
   } finally { await worker.terminate(); }
 });
 
+test('reusing a compressed band checks the last byte and survives local transfers', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    worker.postMessage({ seed: noisePng(43, 400, 200) });
+    for (const [value, local] of [[3, true], [3, false], [4, true], [3, true]]) {
+      const data = noisePng(43, 400, 200, pixels => {
+        pixels[1] ^= value;
+        for (let y = 80; y < 100; y++) pixels.fill(7, y * 1201 + 1, y * 1201 + 61);
+        pixels[99 * 1201 + 60] = value;
+      });
+      worker.postMessage({ data, cols: 40, rows: 10, local });
+      const [parts] = await once(worker, 'message');
+      assert.equal(parts.length, 2);
+      const band = decodePng(Buffer.from(parts[1].data, 'base64'));
+      assert.deepEqual(band.px(19, 19), [7, 7, value]);
+    }
+  } finally { await worker.terminate(); }
+});
+
 async function frameOutput(kitty, data, moved = false, beforeAck) {
   const original = process.stdout.write;
   const output = [];

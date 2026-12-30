@@ -436,7 +436,9 @@ cached spans of up to three preceding base rows. For Up, reuse the last
 row only when it covers the whole missing span on the same base and is
 closer than the top. Add or subtract four rows at a time modulo 256.
 Reuse the decode buffer
-for packing crops. Transfer the resulting PNG buffers directly to the
+for packing crops. On a multi-crop update the Worker can save the largest
+crop's filtered rows and zlib stream together in at most 64 KiB per base.
+Fill this cache once, then only reuse the stream on an exact byte match. Transfer the resulting PNG buffers directly to the
 file/shm writer and encode only inline patches as base64.
 
 For comparison candidates up to 2 MiB of compressed PNG, decode base64
