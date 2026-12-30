@@ -10,13 +10,13 @@ Kitty graphics protocol 対応の[端末](#環境別の設定)で、JavaScript �
 
 ![Ghostty 上で動作する casty](docs/screenshot-ghostty.png)
 
-[▶ ブラウザ操作 · 41秒](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13秒](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf) &nbsp; [▶ Web アプリ · 17秒](docs/casty-web-apps.mp4)
+[▶ ブラウザ操作 · 41秒](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13秒](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf) &nbsp; [▶ Web アプリ · 17秒](https://github.com/user-attachments/assets/b4b84cb0-1353-496a-b314-a249a62d5c54)
 
 ## casty 2.x の見どころ
 
 <p align="center">
   <img width="46%" src="docs/casty-doom.gif" alt="kitty 上の casty で旋回しながら射撃する DOOM">
-  <a href="docs/casty-web-apps.mp4"><img width="46%" src="docs/casty-web-apps.gif" alt="Excalidraw で手描き、Monaco でコード補完、tldraw で図形を移動する様子"></a>
+  <a href="https://github.com/user-attachments/assets/b4b84cb0-1353-496a-b314-a249a62d5c54"><img width="46%" src="docs/casty-web-apps.gif" alt="Excalidraw で手描き、Monaco でコード補完、tldraw で図形を移動する様子"></a>
 </p>
 
 どちらも kitty 上の casty で操作しています。左は [DOOM](https://js-dos.com/games/doom.exe.html) で旋回しながら射撃する様子。右は Excalidraw で絵を描き、Monaco でコードを補完し、tldraw で図形を動かしています。
