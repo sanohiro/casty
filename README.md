@@ -538,16 +538,30 @@ To try a fresh profile and default settings, close all windows and rename `~/.ca
 
 ### IME text appears on the address bar
 
-Choose **Advanced settings → Page image layer** in `casty://settings`, save and open a new window. Confirmed text always goes to the focused page field.
+On most terminals, text like **日本語** appears over the URL during conversion. When you confirm it, the text goes into the focused page field. On bcon, keep **Normal** for composition at the field.
 
-| Mode | Where unconfirmed text appears | Effect on drawing |
-|---|---|---|
-| **Normal** (default) | Address bar. On bcon it appears at the field. | Keeps normal drawing in every language. Leave this on for bcon. |
-| **Automatic** | At the field on supported terminals, otherwise on the address bar. | Background drawing can slow updates while the caret is in the field, even when typing English. bcon keeps normal drawing. |
-| **Background** | At the field on supported terminals from the first character. | Always uses background drawing, which may slow the whole page. |
-| **Native IME overlay** | At the field if your IME draws over images. Otherwise the text may be hidden. | Keeps normal drawing. |
+| Normal (default) · Address bar | Automatic · At the field in kitty |
+|---|---|
+| ![Japanese text being converted over the URL while the Search articles field has focus](docs/screenshot-ime-normal.png) | ![The same Japanese text being converted inside the focused search field](docs/screenshot-ime-auto.png) |
 
-To try **Automatic** once, run `casty --image-layer auto`. In Japanese, Chinese or Korean environments it works from the first character. In an English environment, the first composition appears on the address bar. After you confirm Chinese, Japanese or Korean text, subsequent compositions appear at the field on supported terminals in that window. If text disappears, switch back to **Normal**.
+To compose at the field, try `casty --image-layer auto`. In an English environment, confirm some Japanese, Chinese or Korean text once, then type again in the same window. On supported terminals the next composition appears at the field, as shown above. In Japanese, Chinese or Korean environments this works from the first character.
+
+To save your choice, open `casty://settings` → **Advanced settings → Page image layer**, select a mode, save and open a new window.
+
+| Symptom | What to try |
+|---|---|
+| Typing feels slower with Automatic | Choose **Normal**. Automatic can slow updates while the field has a caret, even when typing English. |
+| You want the first composition at the field in an English environment | Try **Background**. It keeps background drawing on even outside fields, which can slow the whole page. |
+| Only the candidate list appears, or the page disappears | Try `casty --image-layer normal`, then save **Normal**. **Native IME overlay** keeps normal drawing and positions the IME at the field, but requires an IME that can draw over images. |
+
+<details>
+<summary>Example of a visible candidate list with hidden text</summary>
+
+In this kitty setup, **Native IME overlay** shows candidates below the field, but the reading にほんご is hidden. Switch to **Automatic** to see it at the field.
+
+<img width="480" src="docs/screenshot-ime-hidden.png" alt="An empty search field with a Japanese candidate list but no visible reading">
+
+</details>
 
 <br>
 
