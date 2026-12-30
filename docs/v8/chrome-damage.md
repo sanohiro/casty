@@ -84,3 +84,53 @@ per run before terminal headers.
 Separate stock Worker profile had 507 samples in processChunkSync,
 160 in expand, 86 in compare and 59 in compareOffset. Reject the
 extra observer and band search. Neither reduces the cost of inflation.
+
+## Can an oracle clip beat a full stream?
+
+Run `node scripts/e2e/clip-race.mjs MODE ZOOM 20` at 4d5c0d3 plus
+the probe. Use a 960×640 CSS page with a canvas backed at native DPR.
+Every 150 ms dispatch one pointer move and change two distant marks
+with a unique red value. One lies inside the 160×80 oracle clip. The
+other lies outside it. Check all pixels offline including the white
+background. Wait for input acknowledgement before requesting a shot.
+For the manual modes send the input directly before issuing beginFrame
+without waiting for the input ACK. No terminal or patch Worker here.
+
+| DPR | Mode | Clip median ms | Exact full frames | Full median / p95 ms | Chrome / Node CPU ms | Socket bytes |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | stream | — | 20 | 9.9 / 10.7 | 250 / 24 | 319806 |
+| 1 | race | 26.5 | 9 | 98.5 / — | 760 / 64 | 183667 |
+| 1 | verify | 34.9 | 20 | 75.9 / 77.3 | 480 / 36 | 333864 |
+| 1 | full | — | 20 | 37.4 / 38.9 | 340 / 26 | 315952 |
+| 1.25 | stream | — | 20 | 13.2 / 14.6 | 320 / 27 | 469360 |
+| 1.25 | race | 28.9 | 20 | 75.9 / 86.9 | 780 / 48 | 521717 |
+| 1.25 | verify | 23.5 | 20 | 67.3 / 67.9 | 580 / 40 | 490376 |
+| 1.25 | full | — | 20 | 36.2 / 57.6 | 610 / 43 | 465504 |
+
+Stream alone won. Race keeps the stream on during clips. It produced
+20 extra wrong-size images at each scale. In a reverse-scale repeat it
+again produced 20 wrong-size images per scale and only 11/19 distinct
+complete updates at DPR 1/1.25. Smaller traffic can mean lost updates.
+Verify takes a full shot after each clip without streaming. Even a
+correct crop leaves the second mark stale until verification. Chrome
+[changes viewport offset and view size for a clip](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L1524-L1579)
+even with captureBeyondViewport false. Keep clips out of motion capture.
+
+### Driving the compositor
+
+[HeadlessExperimental.beginFrame](https://github.com/chromium/chromium/blob/159.0.8154.59/headless/lib/browser/protocol/headless_handler.cc#L135-L153)
+requires a controlled target and run-all-compositor-stages-before-draw.
+[The callback](https://github.com/chromium/chromium/blob/159.0.8154.59/headless/lib/browser/headless_web_contents_impl.cc#L346-L371)
+returns a damage bit without coordinates. Try one tick per input after
+five warmup ticks, with a screenshot (begin) or a screencast (manual).
+
+| DPR | Stream median / p95 ms | Manual | Begin |
+|---|---:|---:|---:|
+| 1 | 11.5 / 18.3 | 10.2 / 11.7 | 11.1 / 17.3 |
+| 1.25 | 14.8 / 16.2 | 14.6 / 17.5 | 18.9 / 25.0 |
+
+All three paths returned all 20 changes. Every begin screenshot reported
+damage. In an earlier version a tick could overtake queued pointer input,
+causing a 1500 ms mouse timeout. Use sendRaw only in this fixed viewport
+probe. This does not solve scheduling autonomous animation, idle changes,
+or concurrent viewport operations. No consistent advantage.
