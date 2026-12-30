@@ -224,3 +224,66 @@ with tmux 3.7c, status off and allow-passthrough on. With 85 ms
 spacing and shm, ABBA medians were 45, 38, 38, 45 ms. The pane cursor
 moved from (15, 2) to (16, 2) and back on x and BackSpace. A final
 run of the integrated code gave 40 ms and identical terminal pixels.
+
+## Page hints and the first nonblank frame
+
+Starting at 8e2f533, run `node scripts/e2e/damage.mjs`. On Chrome
+159.0.8154.59 with Node 22, 24 and 26 the six final images matched
+pixel for pixel with and without the isolated-world observer. Compare
+the first and last PNG for each action. Count changed pixels outside
+the reported CSS rectangles at DPR 1.
+
+| Action | Changed | Missed | Missed with previous rectangles |
+|---|---:|---:|---:|
+| Color | 2400 | 0 | 0 |
+| Move | 4800 | 2400 | 0 |
+| Inner scroll | 1800 | 0 | 0 |
+| Canvas | 1000 | 1000 | 1000 |
+| Opacity animation | 2400 | 2400 | 2400 |
+| Removal | 2400 | 2400 | 0 |
+
+An isolated world after load can return coordinates through a pending
+Runtime.evaluate promise. No Runtime.enable is needed. History only
+works when the element has been measured before. Canvas and compositor
+updates can have no DOM mutations. Page lifecycle events can signal first
+contentful paint on a Page-enabled session. On the Monaco fixture one
+notification arrived 1 ms after the first content frame. There is no
+damage rectangle in [Chrome's screencast metadata](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L173-L204).
+Keep this observer in the test only. Never skip pixels or frames based
+on a missing hint.
+
+### Blank PNG base
+
+Repeat the kitty Xvfb typing trial above on Node 24, with a 40vh editor,
+a blank 850×300 canvas below and a local inline PTY. The first full
+1044×720 PNG can be solid white. In that case one overlay kept sending
+the top 116×16 cells of the editor with each key. When a single crop
+costs more bytes than the entire solid base, send the new full PNG and
+let the usual full-frame retry behavior apply. Check uniform RGB and
+all scanlines exactly for both None and Up. Leave small crops and
+multiple independent regions eligible. The first update can cost more
+if there is no further activity.
+
+Candidate, baseline, baseline, candidate in fresh processes. Count
+Base64 payload during 40 keys plus 250 ms, excluding startup. Both
+final editor strips (840×86 below y=24) matched the baseline.
+
+| Interval | Payload before / after | Median key to visible ms before / after |
+|---|---:|---|
+| 85 ms | 947592 / 202628 | 39, 39.5 / 37, 37 |
+| 40 ms | 923576 / 196068 | 54, 54.5 / 50.5, 54 |
+
+At 40 ms, continuously translate a synthetic 850×300 canvas by one CSS
+pixel per 4 ms via requestAnimationFrame. Median 99, 104 / 98, 101 ms,
+99–100 / 97–99 frames sent, 26.9–27.2 / 26.4–26.9 MB. No clear gain
+under load. One inline frame in flight reduced output to 86 frames
+in an exploratory run. Starting synchronized output before every inline
+comparison gave 51.5 ms for fast typing. Neither change was adopted.
+
+Replaying one startup and typing sequence directly to the worker
+without sender backoff gave more modest savings. Seed the second blank
+frame, then compare the next 51 PNGs at 116×40 cells in order, one
+warmup and five timed passes per process, ABBA. Per pass, Base64
+1181944 → 1061484 bytes, wall 64.5–65.6 → 63.6–64.6 ms, process CPU
+69–71 → 75–76 ms. Retain for output savings only. No native ARM64
+measurement or terminal-independent latency claim.

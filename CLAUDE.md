@@ -419,7 +419,10 @@ entire axis if the pixels do not divide evenly across the grid.
 Send the original PNG above 50% combined cell-aligned area inline or
 25% over file/shm (37.5% when the image does not divide evenly into
 the grid and the last full reply took at least 16 ms), or if estimated savings fall below 10% including
-96 bytes per image. Reconstruct only the first row of each crop using
+96 bytes per image. When a single crop exceeds the compressed size of a solid-color base,
+send the full image to replace that base. This avoids resending the
+static editor after a blank startup frame.
+Reconstruct only the first row of each crop using
 cached spans of up to three preceding base rows. For Up, reuse the last
 row only when it covers the whole missing span on the same base and is
 closer than the top. Add or subtract four rows at a time modulo 256.

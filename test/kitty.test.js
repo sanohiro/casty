@@ -278,6 +278,44 @@ function noisePng(seed, width = 64, height = 32, edit) {
   ]).toString('base64');
 }
 
+test('a large first paint replaces a solid base without penalizing small edits', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  const width = 800, height = 600, stride = width * 3 + 1;
+  async function compare(seed, data) {
+    worker.postMessage({ seed, data, cols: 80, rows: 30 });
+    return (await once(worker, 'message'))[0];
+  }
+  try {
+    for (const filter of [0, 2]) {
+      const frame = (paint, dot, uniform = true) => noisePng(42, width, height, bytes => {
+        for (let y = 0; y < height; y++) {
+          const pos = y * stride;
+          bytes[pos] = filter;
+          const start = paint && y >= 20 && y < 40 ? 300 : 0;
+          bytes.fill(filter && y ? 0 : 255, pos + 1 + start, pos + stride);
+        }
+        if (!uniform) bytes[bytes.length - 1]--;
+        if (dot) {
+          bytes[100 * stride + 1]++;
+          if (filter) bytes[101 * stride + 1]--;
+        }
+      });
+      const blank = frame(false, false);
+      assert.equal((await compare(blank, frame(false, true))).length, 1);
+      assert.equal((await compare(frame(false, false, false), frame(true, false, false))).length, 1);
+      assert.equal(await compare(blank, frame(true, false)), undefined);
+      const updated = frame(true, true);
+      const [patch] = await compare(undefined, updated);
+      assert.deepEqual([patch.col, patch.row, patch.cols, patch.rows], [0, 5, 1, 1]);
+      const crop = decodePng(Buffer.from(patch.data, 'base64'));
+      const full = decodePng(Buffer.from(updated, 'base64'));
+      for (let y = 0; y < 20; y++) {
+        for (let x = 0; x < 10; x++) assert.deepEqual(crop.px(x, y), full.px(x, 100 + y));
+      }
+    }
+  } finally { worker.postMessage({ close: true }); }
+});
+
 test('a failed PNG seed cannot reply on behalf of the next comparison', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   try {

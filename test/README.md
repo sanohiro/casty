@@ -1235,6 +1235,15 @@ Related work includes [dynamic region detection](https://backoffice.biblio.ugent
 [TurboVNC's comparison tradeoffs](https://github.com/TurboVNC/turbovnc/blob/main/doc/performance.txt)
 and [desktui's cell-aligned tiles over shared memory](https://github.com/mishushakov/desktui/blob/505a831a8a4c66b94b202b76f1dfcfd61bc50bd5/RENDERING.md).
 
+### Page-side damage hints
+
+Run `node scripts/e2e/damage.mjs` with a managed headless shell or set
+`CASTY_TEST_HEADLESS_SHELL`. Replay a local fixture twice, enabling
+lifecycle events and isolated DOM, scroll and paint observers on the
+second run. Compare each final frame against the control. The script
+reports changed pixels outside current and previously observed bounds.
+See [results and limitations](../docs/v8/oss-performance-7.md#page-hints-and-the-first-nonblank-frame).
+
 ### LayerTree coverage
 
 After page load send `LayerTree.enable` and start a PNG screencast.
