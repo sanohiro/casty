@@ -994,6 +994,67 @@ test('a completed bracketed paste interrupts a pending horizontal edge check', (
   assert.equal(text(), 'one two');
 }));
 
+test('reversing a short swipe keeps both deltas without waiting for a stale edge', () => terminal(async () => {
+  const probes = [];
+  const { events } = tab({}, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => probes.push(resolve));
+    return {};
+  });
+  const right = '\x1b[<67;5;6M', left = '\x1b[<66;5;6M';
+  const deltas = () => events.filter(e => e.type === 'mouseWheel').map(e => e.deltaX);
+  input(right.repeat(3));
+  await turn();
+  input(left);
+  await turn();
+  assert.deepEqual(deltas(), [300, -100]);
+  probes[0]({ result: { value: true } });
+  probes[1]({ result: { value: false } });
+  await turn();
+  input(right + left);
+  await turn();
+  assert.deepEqual(deltas(), [300, -100, 100, -100]);
+  assert.equal(probes.length, 3);
+}));
+
+test('wheel releases and tab strip reports do not reverse a page swipe', () => terminal(async () => {
+  let finish;
+  const { events } = tab({ tabs: { row: () => 20, hit: () => null } }, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => { finish = resolve; });
+    return {};
+  });
+  for (const suffix of ['\x1b[<66;5;6m', '\x1b[<66;5;20M', '', '']) {
+    finish = null;
+    input('\x1b[<67;5;6M' + suffix);
+    await turn();
+    assert.ok(finish);
+    finish({ result: { value: true } });
+    await turn();
+  }
+  assert.equal(events.filter(e => e.method === 'Page.getNavigationHistory').length, 1);
+}));
+
+test('a reversal cannot interrupt the deciding edge tick of a swipe', () => terminal(async () => {
+  const probes = [];
+  const { events } = tab({ tabs: { row: () => 0 } }, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => probes.push(resolve));
+    return {};
+  });
+  const right = '\x1b[<67;5;6M';
+  input(right.repeat(3));
+  await turn();
+  probes[0]({ result: { value: true } });
+  await turn();
+  input(right);
+  await turn();
+  input('\x1b[<66;5;6M');
+  await turn();
+  assert.equal(probes.length, 2);
+  probes[1]({ result: { value: true } });
+  await turn();
+  assert.equal(events.filter(e => e.method === 'Page.getNavigationHistory').length, 1);
+  assert.equal(probes.length, 3);
+}));
+
 test('a held key can be released while a horizontal edge check is waiting', () => terminal(async () => {
   let finish;
   const { events } = tab({ keyboardFlags: 31 }, (_, p) => {

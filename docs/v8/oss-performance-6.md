@@ -355,3 +355,45 @@ each) was 190.26 → 4.67 ms with propagation stopped, 4.60 → 4.91 ms
 normally. Input requests took 30,208 method and params bytes per run,
 excluding test probes. Polling affects the latency floor and CPU, so
 these are neither CPU nor terminal presentation measurements.
+
+## Reversing before a horizontal swipe can navigate
+
+[Moonlight](https://github.com/moonlight-stream/moonlight-common-c/blob/44e770af3c04c440bca21856785bde3e936bf163/src/InputStream.c#L1137-L1154)
+resets unsent fractional movement on reversal for certain hosts. Casty
+must deliver both directions. Only the history edge decision for a
+short swipe becomes redundant when the next report will reverse it.
+Check before installing a listener, during dispatch and while waiting
+for the result. Include prior ticks and the merged count when checking
+whether this report could reach the existing four-tick threshold. Keep
+the decision in that case. Ignore release reports, invalid coordinates
+and the tab strip as evidence of reversal.
+
+Repeat the paste trial against `b5cf763`, replacing paste with SGR 66.
+Verify +100 then -100 on each round. When the page blocked the positive
+wheel listener, waiting for its 200 ms timeout aged the negative report
+past the 150 ms queue limit. No timeouts or thresholds changed.
+
+| Propagation | Reversals received | Median time to observe reversal | Request bytes per run |
+|---|---:|---:|---:|
+| Stopped on +100 | 0/16 → 16/16 | no event → 29.10 ms | 15,192 → 30,400 |
+| Normal | 16/16 → 16/16 | 28.97 → 29.41 ms | 30,400 → 30,400 |
+
+The extra traffic restores the missing wheel. The 260 ms test deadline
+is not a baseline latency. As a separate control, press the left button
+before the positive wheel and release it instead of reversing. All eight
+releases reached the page on each revision. The ordinary button path
+already interrupts the listener. Repeated reports in the same direction
+can still wait when their edge decisions matter. The remedy applies
+only to an adjacent reversal below the threshold.
+
+Compare HistorySwipe against the baseline on Node 24. For previous
+direction −1/0/1 and new direction −1/1, start on the page at time zero,
+set ticks to 0/1/2/3/4/10 and vary the navigation latch. Update after
+0/249/250/251 ms on the page or bar. Accumulate 1/2/3/4/12 ticks with
+each edge result. All 5,760 return values and resulting states matched.
+Node 22 and 26 also delivered all eight reversals and all eight pastes
+in one stopped-propagation run each with both changes.
+
+With the same test commands as the preceding combined checks, Node 24
+passed 476 tests with three macOS skips. Node 22 and 26 passed all 147
+input and headless tests each. Linux x64, synthetic SGR and real Chrome.
