@@ -46,3 +46,5 @@ measurements of input, rendering and CDP traffic.
 [Frame pacing and pending PNGs](frame-pacing.md)
 
 [Drawing from input through terminal presentation](drawing-pipeline.md)
+
+[Monaco input through terminal presentation](editor-presentation.md)
