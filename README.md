@@ -332,7 +332,7 @@ Open `casty://settings` in the address bar and click **Save changes** after edit
 | `media` | Allow camera and microphone requests (experimental) | `false` |
 | `headlessShellPath` | Path to a standalone Headless Shell | Empty (automatic download) |
 | `transport` | [Image transfer](#image-transfer) | `auto` |
-| `imageLayer` | [Page image layer](#ime-text-appears-on-the-address-bar). On bcon, **Normal** already shows IME composition at the field. On other supported terminals, **Automatic** can slow rendering while the caret is in a text field. | `normal` |
+| `imageLayer` | [Page image layer](#page-image-layer) | `normal` |
 | `format` | `auto`, `png` or `jpeg`. JPEG is available during motion in bcon with `file` or `shm`. | `auto` |
 | `adaptiveResolution` ![NEW][new] | Temporarily reduce resolution when transfers fall behind at terminal scales of 1.5× or higher | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | Reduce background rendering (experimental). May pause video, calls or games. | `false` |
@@ -360,6 +360,23 @@ To try a mode once, run a command such as `CASTY_TRANSPORT=inline casty`. To kee
 
 - **Direct connection or tmux** — casty always uses **Inline** because your terminal can't read temporary files or shared memory on the remote host.
 - **Zellij or Herdr on the remote host** — The multiplexer receives images on the same machine as casty and forwards them to your terminal. You can leave casty on **Automatic**.
+
+<br>
+
+### Page image layer
+
+Choose where IME composition appears under `casty://settings` → **Advanced settings** → **Page image layer (IME composition)**. **On bcon, keep Normal** to see composition at the field.
+
+| Mode | Where composition appears | Rendering speed |
+|---|---|---|
+| Normal (`normal`, default) | Address bar, or at the field on bcon | Normal speed |
+| Automatic (`auto`) | At the field on supported terminals | May slow down while the caret is in a text field, even when typing English |
+| Background (`background`) | At the field from the first composition on supported terminals | May slow down the whole page, even outside text fields |
+| Native IME overlay (`native`) | At the field if your IME can draw over images | Normal speed |
+
+**Automatic** works immediately in Japanese, Chinese and Korean environments. In an English environment, confirm text in one of those languages once. The next composition in that window appears at the field.
+
+<img width="540" src="docs/screenshot-ime-settings.png" alt="Page image layer (IME composition) with Automatic selected">
 
 <br>
 
@@ -538,33 +555,21 @@ To try a fresh profile and default settings, close all windows and rename `~/.ca
 
 ### IME text appears on the address bar
 
-On most terminals, text like **日本語** appears over the URL during conversion. When you confirm it, the text goes into the focused page field. On bcon, keep **Normal** for composition at the field.
+To see composition at the field, open `casty://settings` → **Advanced settings** and change [Page image layer](#page-image-layer) to **Automatic**. Click **Save changes** and open a new casty window. On bcon, keep **Normal**.
 
 | Normal (default) · Address bar | Automatic · At the field in kitty |
 |---|---|
 | ![Japanese text being converted over the URL while the Search articles field has focus](docs/screenshot-ime-normal.png) | ![The same Japanese text being converted inside the focused search field](docs/screenshot-ime-auto.png) |
 
-**To show composition at the field**
-
-1. Enter `casty://settings` in the address bar and expand **Advanced settings**.
-2. Set **Page image layer (IME composition)** to **Automatic**.
-
-   <img width="540" src="docs/screenshot-ime-settings.png" alt="Page image layer (IME composition) with Automatic selected">
-
-3. Click **Save changes** at the top of the page and open a new casty window.
-
-In an English environment, confirm some Japanese, Chinese or Korean text once. On supported terminals the next composition in that window appears at the field. In Japanese, Chinese or Korean environments this works from the first character.
-
-| Symptom | What to try |
+| Symptom | What to change |
 |---|---|
-| Typing feels slower with Automatic | Choose **Normal**. Automatic can slow updates while the field has a caret, even when typing English. |
-| You want the first composition at the field in an English environment | Try **Background**. It keeps background drawing on even outside fields, which can slow the whole page. |
-| Only the candidate list appears, or the page disappears | Try `casty --image-layer normal`, then save **Normal**. **Native IME overlay** keeps normal drawing and positions the IME at the field, but requires an IME that can draw over images. |
+| Rendering slows down while typing | Switch back to **Normal**. |
+| Only the first composition appears on the address bar in an English environment | Select **Background**. |
+| Only the candidate list appears with Native IME overlay | Select **Automatic**. |
+| The page disappears and you can't open settings | Run `casty --image-layer normal`, then save **Normal**. |
 
 <details>
 <summary>Example of a visible candidate list with hidden text</summary>
-
-In this kitty setup, **Native IME overlay** shows candidates below the field, but the reading にほんご is hidden. Switch to **Automatic** to see it at the field.
 
 <img width="480" src="docs/screenshot-ime-hidden.png" alt="An empty search field with a Japanese candidate list but no visible reading">
 
