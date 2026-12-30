@@ -198,9 +198,14 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
         const restored = read(outside);
         await new Promise(r => setTimeout(r, 50));
         field.style.left = '160px';
-        return [initial, second, outside, await restored];
+        const visible = await restored;
+        const movedByClass = read(visible);
+        document.head.appendChild(document.createElement('style')).textContent = '.shifted { transform: translateX(30px) }';
+        await new Promise(r => setTimeout(r, 50));
+        field.className = 'shifted';
+        return [initial, second, outside, visible, await movedByClass];
       })()`), 1500);
-      assert.deepEqual(points, [[80, 24], [134, 24], [-1, -1], [160, 24]]);
+      assert.deepEqual(points, [[80, 24], [134, 24], [-1, -1], [160, 24], [190, 24]]);
     } finally { await navigate(); }
   });
 

@@ -710,3 +710,21 @@ does not establish an improvement in visible latency. A separate Monaco
 0.52.2 run with scripts/e2e/editor.mjs delivered 70 Japanese commits and
 ten newlines. Model change median was 2 ms, p95 3 ms. Filtering and
 accepting the completion took 12 and 27 ms. No physical IME was involved.
+
+### Class changes on the editor anchor
+
+At 21aea88 a one-pixel textarea moved from x=50 to 190 by a class
+change. The pending read timed out at 500 ms even though a fresh read
+returned 190. Add class to the existing attribute filter for the focused
+one-pixel editor control. The headless regression also moves it by a CSS
+transform after an offscreen round trip.
+
+Watching style and class on every native field also caught a 64 px
+spacing change without input or scroll. To check the cost, use the
+scrollBatch loop in scripts/v8/caret.mjs with 60 alternating red and blue
+inline background writes instead of the 60 scroll events. Keep the final
+scroll event, run three pairs and measure Chrome ScriptDuration. Median
+µs per write rose from 5 to 22 for a short input and from 18 to 215
+for the visible 16,384-line textarea scrolled to its end. Reject this
+broader watch. In regular fields a CSS-only change can still leave a
+stale anchor until the next input, selection, resize or scroll event.
