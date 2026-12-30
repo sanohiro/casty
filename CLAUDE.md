@@ -191,10 +191,14 @@ a regular capture or motion. Ignore the first matching echo within 100 ms
 of verification or refinement to avoid screenshot feedback. During a capture
 the first matching preview is its echo, however late. A second one may show
 a change painted after the picture was taken, so check once more.
+Request sendLastFrame on both streams so Chrome retains the latest paint
+when all slots are busy. Keep the existing checks for older shells.
 While the address bar hides the page, check held acknowledgements every
-250 ms. Drain a lone notification, but let a burst fill Chrome's in-flight
-window until the page is visible. Skip forced and scheduled screenshots
-while hidden. A forced capture replaces an older preview reservation.
+250 ms. Drain a lone notification. For a burst stop the stream through
+the switch queue, since Chrome can still copy each paint while blocked.
+Resume on input, exact redraw or the first visible timer check. Skip
+forced and scheduled screenshots while hidden. A forced capture replaces
+an older preview reservation.
 If it fails on the same stream, retry the outstanding change. A later
 preview can still request another capture.
 Input and explicit redraws release held replies immediately on resume.

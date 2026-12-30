@@ -1,4 +1,4 @@
-// Replay a forced refresh or a pause that overtakes a pending preview.
+// Replay refresh, pause and backpressure against a real Chrome stream.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -7,8 +7,12 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const [root = '.', mode = 'refresh', format = 'png', count = '7'] = process.argv.slice(2);
-assert(['refresh', 'pause', 'late', 'normal'].includes(mode));
+assert(['refresh', 'pause', 'late', 'normal', 'hidden', 'hidden-input', 'hidden-timer', 'saturated', 'saturated-detect'].includes(mode));
 assert(['png', 'jpeg'].includes(format) && Number.isInteger(+count) && +count > 0);
+const saturated = mode.startsWith('saturated');
+const animation = mode.startsWith('hidden');
+if (animation) assert(format === 'png');
+if (saturated) assert(format === 'png' && +count >= 5 && +count <= 10);
 const home = await mkdtemp(join(tmpdir(), 'casty-schedule-'));
 process.env.HOME = home;
 const load = name => import(resolve(root, 'lib/' + name + '.js'));
@@ -59,7 +63,12 @@ try {
   await evaluate('(' + initPage + ')()');
   const send = client.send.bind(client);
   let hidden = false, last, frames = 0, changes = 0, captures = 0, unseen = 0, bytes = 0;
+  let held = saturated ? [] : null;
   client.send = async (method, ...args) => {
+    if (held && method === 'Page.screencastFrameAck') {
+      held.push(args);
+      return {};
+    }
     if (method !== 'Page.captureScreenshot') return send(method, ...args);
     captures++;
     if (hidden) unseen++;
@@ -67,18 +76,44 @@ try {
     bytes += result.data.length;
     return result;
   };
+  let castBytes = 0, castFrames = 0, resumeAt, resumeMs;
+  client.on('Page.screencastFrame', ({ data }) => {
+    castFrames++;
+    castBytes += data.length;
+  });
   const chrome = await chromeCPU(), cpu = process.cpuUsage(), start = performance.now();
   const stream = await startScreencast(client, {
-    ...view, format, paused: () => hidden,
+    ...view, format, motion: animation || mode === 'saturated', paused: () => hidden,
     onFrame(data) {
       if (hidden) return;
+      if (resumeAt && last !== data) resumeMs ??= performance.now() - resumeAt;
       if (last !== data) changes++;
       last = data;
       frames++;
     },
   });
-  await delay(300);
-  for (let i = 1; i <= +count; i++) {
+  if (animation) {
+    await delay(150);
+    hidden = true;
+    await evaluate(`window.n = 0;
+      window.animate = () => { paint(++n); window.raf = requestAnimationFrame(animate); };
+      animate()`);
+    await delay(1200);
+    await evaluate('cancelAnimationFrame(raf); paint(201)');
+    await delay(50);
+    resumeAt = performance.now();
+    hidden = false;
+    if (mode === 'hidden-input') await stream.noteMotion();
+    if (mode === 'hidden') await stream.redraw();
+    await delay(450);
+    if (mode !== 'hidden') assert.equal(captures, 0, 'idle recovery masked a missed paint');
+  } else await delay(300);
+  for (let i = 1; !animation && i <= +count; i++) {
+    if (held) {
+      await evaluate('paint(' + i + ')');
+      await delay(85);
+      continue;
+    }
     await stream.forceCapture();
     await evaluate('paint(' + i + ')');
     await delay(mode === 'late' ? 65 : 24);
@@ -93,14 +128,22 @@ try {
       await delay(190);
     }
   }
+  if (held) {
+    // Release the ACKs without another paint or an explicit refresh.
+    const pending = held;
+    held = null;
+    assert.equal(pending.length, 3, 'expected all three Chrome slots to be occupied');
+    for (const args of pending) await send('Page.screencastFrameAck', ...args);
+    await delay(250);
+  }
   if (format === 'jpeg') await delay(800);
   const elapsed = performance.now() - start, usage = process.cpuUsage(cpu);
   const result = { root, mode, format, count: +count, node: process.version, captures, unseen,
-    frames, changes, bytes, elapsed, cpu: (usage.user + usage.system) / 1000, chrome: await chromeCPU() - chrome };
+    frames, changes, bytes, castFrames, castBytes, resumeMs, elapsed, cpu: (usage.user + usage.system) / 1000, chrome: await chromeCPU() - chrome };
+  console.log(JSON.stringify(result));
   await stopScreencast(client, stream.cleanup);
   const { data } = await send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, captureBeyondViewport: false });
   assert.ok(last === data, 'final PNG differs from the displayed frame');
-  console.log(JSON.stringify(result));
 } finally {
   if (browser) {
     const exited = browser.proc.exitCode === null ? once(browser.proc, 'exit') : Promise.resolve();

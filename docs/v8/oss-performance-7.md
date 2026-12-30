@@ -575,3 +575,74 @@ process CPU µs per frame across two processes per path. For a change at
 length minus 20 the browser went from 4.14 to 4.55 and pending from
 119.29 to 125.07. The pending transition mix went from 80.33 to 80.78.
 Do not adopt. No terminal presentation or ARM64 results in this round.
+
+## Chrome's last pending paint
+
+Baseline 5dcc089, Linux x64, Node 24.18.0, Chrome Headless Shell
+159.0.8154.59. [PageHandler defaults to three slots](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L1663-L1671).
+With sendLastFrame, [capture replaces a pending bitmap](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L2033-L2100)
+and [an ACK can start encoding it](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L1907-L1913).
+No damage rectangle is needed. Keep the quiet-stream recovery for
+other dropped paints and shells that ignore the optional field.
+
+Use the current script with a baseline checkout or the current tree.
+Set CASTY_TEST_HEADLESS_SHELL to the shell executable.
+
+```sh
+for mode in saturated saturated-detect hidden hidden-input hidden-timer normal refresh late pause
+do
+  node scripts/v8/capture-schedule.mjs . "$mode" png
+done
+```
+
+Hold ACKs from startup through seven paints 85 ms apart. Release all
+three and allow 250 ms with no further page changes. Compare the last
+displayed PNG to a fresh screenshot after stopping capture. The baseline
+failed in both motion and detection. Both passed with sendLastFrame.
+Motion delivered four frames with zero screenshot calls. A direct CDP
+control with five paints 90 ms apart also missed the final PNG at both
+one and three slots without retention and matched at both depths with it.
+
+### Hidden animation
+
+Keeping ACKs outstanding still incurs bitmap work. Suspend a busy hidden
+stream at the existing 250 ms check. The hidden case animates for 1.2 s,
+paints a final solid band, waits 50 ms and requests an exact redraw.
+Measure the whole 1.86 s run including startup of the stream and 450 ms
+after resume. Two runs per variant in reverse order on the second pass.
+The middle variant sets both sendLastFrame options on the baseline.
+
+| Variant | Chrome CPU ms | Node CPU ms | Cast frames | Cast Base64 MB | First changed frame after redraw ms |
+|---|---:|---:|---:|---:|---:|
+| Baseline | 720 / 830 | 24 / 34 | 7 / 8 | 3.82 / 3.84 | 56 / 62 |
+| Retain only | 1010 / 980 | 31 / 26 | 8 / 7 | 3.84 / 3.82 | 57 / 46 |
+| Retain and suspend | 380 / 390 | 25 / 23 | 7 / 7 | 3.82 / 3.82 | 54 / 56 |
+
+All six delivered the exact final PNG and two screenshots (1.91 MB
+Base64 total). Separate input and timer resumes delivered it without
+a screenshot. First changed frames took 26 and 79 ms in those runs.
+These are callbacks in casty. The terminal is outside this benchmark.
+
+### Terminal and Chrome queue depth
+
+Following the Moonlight queue experiment above, measure a local PTY
+through kitty 0.41.1, default settings, X11 software rendering on Xvfb
+1100×800, initial window 1050×750. Use the same noise generator with
+a 1000×310 canvas and translation modulo 100 below a 72 px square.
+Increment its red channel by four on each x keydown, green 215, blue 89.
+Start about 1.05 s after the first frame. Send 40 XTest keys 40 ms apart.
+Poll pixel (34,49) with XGetImage about every 1.35 ms. Count the first
+visible counter at or above each target. All runs reached 40. Exclude
+a run overlapping the full test suite. These small samples exclude SSH,
+physical scanout and IME composition.
+
+Continuous animation over inline gave 138–148 ms median key to pixel
+and 50–51 sends in 1.6 s. One outstanding terminal query gave 152–159 ms
+and 34–35 sends. Keep two. Stop animation on key 40 and vary Chrome
+instead. Defaults gave 142–146 ms and 50–52 sends. One Chrome slot gave
+119 ms and 43 sends but failed the direct final-paint check. Adding
+retention to that slot gave 140 ms and 49–52 sends. Retention at default
+depth gave 145–147 ms and 49–52 sends. Keep Chrome's default depth.
+With a static canvas, baseline and retention gave 61 ms median inline.
+With continuous animation over shm a single pair gave 114 and 119 ms.
+There is no demonstrated general input latency win.

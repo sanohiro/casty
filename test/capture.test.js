@@ -510,11 +510,13 @@ test('a hidden motion stream is acknowledged slowly until it is shown again', as
   } finally { stream.cleanup(); }
 });
 
-test('a hidden animation holds its acknowledgements until input or an exact redraw', async t => {
+test('a hidden animation stops and resumes on input, exact redraw or timer', async t => {
   enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
-  const client = new EventEmitter(), acks = [], shown = [];
+  const client = new EventEmitter(), acks = [], shown = [], streams = [];
   let paused = true, captures = 0;
   client.send = async (method, params) => {
+    if (method === 'Page.startScreencast') streams.push(params.format);
+    if (method === 'Page.stopScreencast') streams.push('stop');
     if (method === 'Page.screencastFrameAck') acks.push(params.sessionId);
     if (method === 'Page.captureScreenshot') return { data: 'exact' + ++captures };
     return {};
@@ -522,40 +524,75 @@ test('a hidden animation holds its acknowledgements until input or an exact redr
   const stream = await startScreencast(client, {
     width: 800, height: 600, motion: true, paused: () => paused, onFrame: data => shown.push(data),
   });
-  function burst(sessionId) {
+  async function burst(sessionId) {
     for (let i = 0; i < 3; i++) client.emit('Page.screencastFrame', { data: 'frame' + i, sessionId });
     t.mock.timers.tick(250);
     t.mock.timers.tick(250);
+    await nextTurn();
   }
   try {
-    burst(1);
+    await burst(1);
     assert.deepEqual(acks, []);
+    assert.deepEqual(streams, ['png', 'stop']);
     paused = false;
     await stream.noteMotion();
     assert.deepEqual(acks, [1, 1, 1]);
+    assert.deepEqual(streams.splice(0), ['png', 'stop', 'png']);
     paused = true;
-    burst(1);
+    await burst(2);
     t.mock.timers.tick(1500);
     await nextTurn();
     assert.equal(stream.motion, false);
     assert.equal(captures, 0);
-    burst(2);
+    assert.deepEqual(streams, ['stop']);
     assert.deepEqual(shown, []);
     paused = false;
     await stream.redraw();
     assert.deepEqual(shown, ['exact1']);
-    assert.deepEqual(acks, [1, 1, 1, 1, 1, 1, 2, 2, 2]);
+    assert.deepEqual(streams.splice(0), ['stop', 'jpeg']);
     paused = true;
-    burst(2);
+    await burst(3);
     paused = false;
     t.mock.timers.tick(250);
-    assert.equal(acks.length, 12);
+    await nextTurn();
+    assert.deepEqual(streams.splice(0), ['stop', 'jpeg']);
+    assert.deepEqual(acks, [1, 1, 1, 2, 2, 2, 3, 3, 3]);
     paused = true;
-    burst(2);
+    await burst(4);
   } finally { await stream.cleanup(); }
   paused = false;
   t.mock.timers.tick(1000);
-  assert.equal(acks.length, 12);
+  await nextTurn();
+  assert.deepEqual(streams, ['stop']);
+  assert.equal(acks.length, 9);
+});
+
+test('resuming during a failed suspension retries the stop before restarting', async t => {
+  enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
+  const client = new EventEmitter(), log = [];
+  let paused = true, rejectStop;
+  client.send = async method => {
+    if (method === 'Page.startScreencast') log.push('start');
+    if (method === 'Page.stopScreencast') {
+      log.push('stop');
+      if (!rejectStop) return new Promise((_, reject) => { rejectStop = reject; });
+    }
+    return {};
+  };
+  const stream = await startScreencast(client, {
+    width: 800, height: 600, motion: true, paused: () => paused, onFrame() {},
+  });
+  try {
+    for (let i = 0; i < 3; i++) client.emit('Page.screencastFrame', { data: 'busy', sessionId: 1 });
+    t.mock.timers.tick(250);
+    await nextTurn();
+    paused = false;
+    const resumed = stream.noteMotion();
+    assert.deepEqual(log, ['start', 'stop']);
+    rejectStop(new Error('interrupted'));
+    await resumed;
+    assert.deepEqual(log, ['start', 'stop', 'stop', 'start']);
+  } finally { await stream.cleanup(); }
 });
 
 test('a failed screenshot does not suppress the next identical change notification', async () => {
@@ -597,6 +634,7 @@ test('motion mode shows stream frames only and drops captures from before it', a
     client.emit('Page.screencastFrame', { data: 'old jpeg', sessionId: 6 });
     await delay(5);
     assert.equal(casts.at(-1).format, 'png');
+    assert.deepEqual(casts.map(opts => opts.sendLastFrame), [true, true]);
     assert.ok(casts.at(-1).maxWidth > 800 * 4, 'motion frames keep native resolution');
     captures[0]({ data: 'stale capture' });
     await nextTurn();
