@@ -248,3 +248,48 @@ and [TWeb passes paint damage to its frame queue](https://github.com/keyolk/tweb
 The TWeb pilot also logged raw shm patches. These runs change several
 parts of the pipeline together and cannot attribute the gap to the
 rectangle information alone.
+
+## Why the terminal delay differs on the same kitty
+
+At a4aff9e, alternate CASTY_IMAGE_LAYER=normal, auto, auto, normal
+in fresh windows on the preceding fixtures. With kitty 0.41.1 auto
+uses background images for IME preedit. A normal layer instead keeps
+the preedit at the URL row. [kitty selects the interleaved drawing
+path for underlying images](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/shaders.c#L1135-L1143).
+[That path has additional cell passes](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/shaders.c#L975-L998).
+
+| tldraw | Input to visible median / p95 ms | 4 ms stroke positions |
+|---|---:|---:|
+| Normal | 71.8 / 89.0 | 29, 29 |
+| Auto | 97.9 / 129.0 | 18, 20 |
+| Auto | 104.7 / 129.5 | 19, 19 |
+| Normal | 69.3 / 89.4 | 28, 31 |
+
+One normal Excalidraw run measured 109.3 / 122.0 ms with 32 and
+31 positions. A separate tldraw trial forcing pixel input mode 1016
+on the default layer gave 96.9 / 125.2 ms. Keep the IME tradeoff
+explicit. This evidence is specific to software GL.
+
+For terminal-browser, insert a raw PTY proxy with the same window size.
+Timestamp Kitty transmissions just before forwarding. For this local
+fixture copy the browser's own shm RGBA buffers before forwarding the
+commands. Recover the origin from the cursor row and column plus X/Y
+pixel offsets. Read s times v pixels, ignoring unused shm capacity.
+Scan the same ink band using blue below 155 and alpha above 127.
+Match the first patch reaching each target x with the first XGetImage
+observation. The transmitted patches used positive z and often covered
+only tens of pixels on each axis. Repeat on casty normal with the
+original PNG logged at sendFrame entry and after commitFrameOutput.
+
+| tldraw | Input to write ms | Write to visible ms | Input to visible ms |
+|---|---:|---:|---:|
+| terminal-browser | 28.9 | 18.0 | 48.6 |
+| casty normal | 49.0 | 17.2 | 67.5 |
+
+Independent medians from 480 matched positions each. The medians do
+not add. The proxy observes bytes before forward, whereas the casty
+timestamp follows the write. Sampling, diagnostic I/O and coalescing
+limit precision. With command headers alone terminal-browser also
+gave 48.6 ms end to end. The normal-layer casty PNG arrived at 46.3 ms
+median. Most of the remaining difference precedes the terminal write.
+No DA1 or fixed terminal delay is assumed in this comparison.
