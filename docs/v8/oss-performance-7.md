@@ -1111,3 +1111,72 @@ away from the cursor. 627 pixels differed. Undo and history reapplication
 each matched the corresponding reference exactly. No physical trackpad,
 IME composition, pressure input, WAN transport or prolonged work session
 was tested. No drawing thresholds or app-specific behavior changed.
+
+### Can page hints get drawing to 30–40 ms?
+
+Repeat the preceding Xvfb test on 75850a0 with a blank document, the
+same draw tools and one stroke each at 4 and 8 ms. In a temporary copy,
+log Date.now() and the complete PNG at sendFrame entry and outputFrame
+entry. Decode offline, scanning the same band minus 18 terminal pixels
+for the URL row. Compare the progress of the same x positions at each
+stage. Logging the PNGs synchronously adds overhead. The second timing column
+is the time at entry to terminal output preparation, before the write.
+These are cumulative medians in ms, not additive budgets.
+
+| App and spacing | PNG at casty | Output preparation | Visible in kitty |
+|---|---:|---:|---:|
+| tldraw 4 ms | 53 | 60 | 106 |
+| tldraw 8 ms | 55 | 59 | 97 |
+| Excalidraw 4 ms | 90 | 105 | 153 |
+| Excalidraw 8 ms | 86 | 102 | 153 |
+
+For tldraw at 8 ms, log incoming PNGs but suppress terminal frames
+for 1400 ms from the mouse press. Median arrival was still 41 ms, p95
+56 ms. This drops the output workload and all visible progress. It is
+only a diagnostic. The arrival time can vary with output load.
+
+Try kitty input_delay=0, repaint_delay=2 and sync_to_monitor=no together.
+Visible medians at 4/8 ms were 117/97 ms. In separate trials on top of
+these settings, disabling patches gave 116/90, two shm frames in flight
+118/106, disabling GPU 114/97, and disabling Chrome's frame rate limit
+and GPU vsync 109/105. Setting vblank_mode=0 gave 115/103. No consistent
+win approaching the target. Retain the existing defaults.
+
+#### Known region without a hint detector
+
+Use the same local component pages with setupPage at 1260×828 physical
+pixels, zoom and native scale 1.125. Check innerWidth/innerHeight are
+1120×736. Remove the terminal entirely. Send the same 8 ms stroke as
+CDP mouse events at fractional CSS positions (subtract the URL row and
+divide by DPR). Send moves without waiting on replies. Use one of:
+
+- Uncapped PNG screencast with immediate ACKs. Warm for 240 ms.
+- Serial Page.captureScreenshot with optimizeForSpeed, PNG and
+  captureBeyondViewport=false. Start at the press. Use either the
+  whole viewport or clip x=160, y=368, width=784, height=160, scale=1.
+  Bypass the production viewport queue with sendRaw for this isolated
+  fixed-geometry experiment. The clip already covers the entire stroke.
+
+Keep recording 230 ms after release. Decode the PNGs offline. Adjust
+for the clip's physical origin (180,414). Use the preceding distance
+criterion. Repeat the stream and clip in reverse order. Check the last
+ink x and the application's stroke model. Capture callback latency
+here excludes input decoding, hint discovery, validation and display.
+
+| App | Stream median / p95 ms | Known clip median / p95 ms | Full screenshot median / p95 ms |
+|---|---:|---:|---:|
+| tldraw | 26 / 34–39 | 31–34 / 53–56 | 51 / 81 |
+| Excalidraw | 73–74 / 84–85 | 58 / 80 | 99 / 139 |
+
+The clip arrived roughly every 50 ms versus 16–17 for streaming. The
+stream retained 56–58 updates per trial vs 24 for the clip. Setting
+captureBeyondViewport=true in the concurrent clip trial left both
+editors with no stroke and missed all 120 positions. Reject that path.
+The direct CDP trials establish neither a 30 ms display result nor a
+universal Chrome limit.
+
+Prioritize separating terminal presentation cost from capture on a
+hardware-accelerated display. A comparison-only hint cannot bypass
+Chrome encoding or terminal presentation. Keep real-time page hints
+experimental. Revisit clipped reads only if pixel verification, concurrent
+input and the loss of update rate can all be accounted for.
