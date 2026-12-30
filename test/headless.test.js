@@ -327,6 +327,25 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await navigate();
   });
 
+  await t.test('a stopped wheel ends the edge check without waiting for its timeout', async () => {
+    try {
+      await evaluate(`window.expired = false;
+        const schedule = window.setTimeout;
+        window.setTimeout = (fn, ms, ...args) => ms === 200
+          ? schedule(() => { expired = true; fn(...args); }, ms)
+          : schedule(fn, ms, ...args);
+        window.addEventListener('wheel', e => e.stopImmediatePropagation(), { capture: true, once: true })`);
+      for (const expected of [false, true]) {
+        const boundary = observeHorizontalWheel(client, 40, 30, -1);
+        await client.send('Input.dispatchMouseEvent', {
+          type: 'mouseWheel', x: 40, y: 30, deltaX: -40, deltaY: 0,
+        });
+        assert.equal(await boundary, expected);
+        assert.equal(await evaluate('expired'), false);
+      }
+    } finally { await navigate(); }
+  });
+
   await t.test('captures retain DPR resolution and clicks hit after zoom changes', async () => {
     for (const zoom of [1.25, 2, 0.75]) {
       await client.setViewport({ width: 800, height: 600, zoom, nativeScale: 1.25 });

@@ -397,3 +397,62 @@ in one stopped-propagation run each with both changes.
 With the same test commands as the preceding combined checks, Node 24
 passed 476 tests with three macOS skips. Node 22 and 26 passed all 147
 input and headless tests each. Linux x64, synthetic SGR and real Chrome.
+
+## Repeated horizontal wheels with stopped propagation
+
+Baseline `4ee03dd`. [Blink stops dispatching listeners on the same
+target](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/core/dom/events/event_target.cc#L1073-L1080)
+after stopImmediatePropagation. A page can therefore prevent casty's
+temporary window capture listener from ever seeing the wheel. Each
+200 ms wait can combine more reports than the 300 px dispatch cap
+allows. Simply trusting the CDP ACK would lose the composed path and
+the final cancellation state.
+
+Register a passive window listener before page scripts in the top
+document. When armed by a probe, a matching trusted wheel moves its
+fallback to the next task. The ordinary listener cancels that fallback
+during dispatch and checks defaultPrevented after propagation as before.
+Only that listener can return true. Keep the original timeout if there
+is no matching event. An already loaded document without the guard,
+or a document.open() that installs a blocking listener before the guard
+can be reattached, can still hit the original timeout.
+
+### Reproduction
+
+Use the same Linux x64 Node 24 input harness and Chrome version as
+above. Navigate a fresh page to a data URL with a 5000×10000 CSS px
+body. For horizontal trials install a non-passive capture listener on
+window that logs deltaX and prevents default. Optionally also call
+stopImmediatePropagation. For the vertical control install no page
+wheel handler. Wait two animation frames. Send 24 separate SGR 67
+(or 65 for vertical) presses at (5,6), 50 ms apart, then allow 450 ms
+to drain. Run ABBA, one browser per condition. Pool probe durations
+from Runtime.evaluate submission to reply. Count serialized method
+and params bytes for input only, excluding setup and measurement.
+CPU is the median Node process CPU per run, excluding Chrome.
+
+| Page | Events dispatched | Total CSS px | Median probe ms | CPU ms | CDP bytes |
+|---|---:|---:|---:|---:|---:|
+| Propagation stopped | 7 → 24 | 1,900 → 2,400 | 201.82 → 26.75 | 14.09 → 21.53 | 13,293 → 48,288 |
+| Default prevented | 24 → 24 | 2,400 → 2,400 | 22.00 → 21.24 | 23.27 → 20.93 | 45,576 → 48,288 |
+| Vertical | 24 → 24 | 2,400 → 2,400 | none | 18.99 → 16.42 | 2,544 → 2,544 |
+
+Horizontal totals are deltas received by the page. Vertical totals
+are actual scrollY. No history lookups in any run. The additional
+horizontal traffic includes 113 more bytes per probe. The vertical
+control had median wheel ACK times of 12.47 → 12.87 ms. This sample
+cannot establish a general CPU or latency improvement. One additional
+stopped run on each of Node 22 and 26 delivered 24 reports totaling
+2,400 px each. No physical trackpad or terminal presentation timing.
+
+A stress run of 100 reports 4 ms apart with propagation stopped
+delivered 700 → 4,000 of the requested 10,000 px (3 → 14 events).
+The existing delta cap still limits very fast input. Keep it to bound
+jumps after a stall. On Node 24, four left edge checks on about:blank
+and four after document.open()/write()/close() all returned true on
+an empty document. The headless regression also checks that an
+immediately stopped wheel returns false before the 200 ms fallback
+fires and the following unobstructed wheel returns true.
+
+With the preceding test commands, Node 24 passed 477 tests with three
+macOS skips. Node 22 and 26 passed all 148 input and headless tests each.
