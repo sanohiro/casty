@@ -330,3 +330,28 @@ Run `node --test --test-concurrency=4` with the local shell and kitty on
 Node 24 (472 passed, three macOS skips). Limit the same command to
 `test/input*.test.js test/headless.test.js` on Node 22 and 26 (143 passed
 each). No physical trackpad, remote display or native ARM64 measurements.
+
+## Paste during a blocked horizontal edge check
+
+Baseline `b5cf763`. [xterm.js](https://github.com/xtermjs/xterm.js/blob/32553b413592d236a386b905e8331444df1f0364/src/browser/Clipboard.ts#L46-L59)
+brackets a paste before sending it. In casty a completed paste takes a
+different queue path from a key. Interrupt the optional edge check when
+the paste is queued. Keep partial input, destination binding, the wheel
+ACK and paste ordering unchanged.
+
+Use the Node 24 release setup above, focusing a textarea in an 800×600
+page. Set the actual main frame from Page.getFrameTree to exercise
+the isolated paste world. Prevent default on both directions. Optionally
+stopImmediatePropagation on positive deltaX only. Inject SGR 67 at
+(5,6), wait for its ACK plus 5 ms, read the page event count, then
+inject bracketed text `ok`. Poll the count via Runtime.evaluate with
+3 ms sleeps until the next event or 260 ms, then wait 30 ms. Repeat
+eight times per process in ABBA order with fresh Chrome processes.
+Check alternating wheel and input events and exactly eight copies of
+the text. All runs passed.
+
+Median time from paste injection to detecting the page event (16 samples
+each) was 190.26 → 4.67 ms with propagation stopped, 4.60 → 4.91 ms
+normally. Input requests took 30,208 method and params bytes per run,
+excluding test probes. Polling affects the latency floor and CPU, so
+these are neither CPU nor terminal presentation measurements.

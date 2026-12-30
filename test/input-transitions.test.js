@@ -974,6 +974,26 @@ test('a queued key skips the horizontal edge probe but preserves scroll order', 
   assert.equal(probes().length, 1);
 }));
 
+test('a completed bracketed paste interrupts a pending horizontal edge check', () => terminal(async () => {
+  let finish;
+  const { text } = tab({}, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => { finish = resolve; });
+    return {};
+  });
+  input('\x1b[<67;5;6M');
+  await turn();
+  assert.ok(finish);
+  input('\x1b[200~one');
+  await turn();
+  assert.equal(text(), '');
+  input(' two\x1b[201~');
+  await turn();
+  assert.equal(text(), 'one two');
+  finish({ result: { value: true } });
+  await turn();
+  assert.equal(text(), 'one two');
+}));
+
 test('a held key can be released while a horizontal edge check is waiting', () => terminal(async () => {
   let finish;
   const { events } = tab({ keyboardFlags: 31 }, (_, p) => {
