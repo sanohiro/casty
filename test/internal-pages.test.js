@@ -266,8 +266,8 @@ test('manage bookmarks, live settings and HTTP cache in Chrome', { skip: !shell,
   await click('summary');
   const adaptive = 'document.forms.settings.adaptiveResolution.checked';
   assert.equal(await js(adaptive), true);
-  assert.equal(await js('document.forms.settings.imageLayer.value'), 'normal');
-  await fill('[name=imageLayer]', 'auto');
+  assert.equal(await js('document.forms.settings.imageLayer.checked'), false);
+  await click('[name=imageLayer]');
   await fill('[name=appearance]', 'dark');
   await click('[name=adaptiveResolution]');
   assert.equal(await js('document.forms.settings.minimizeBackgroundTabs.checked'), false);
@@ -550,7 +550,7 @@ test('settings sync across tabs, windows and external edits without replacing dr
   const home = mkdtempSync(join(tmpdir(), 'casty-sync-'));
   mkdirSync(join(home, '.casty'));
   const path = join(home, 'settings.json');
-  const initial = { homeUrl: 'casty://settings', searchUrl: 'https://example.org/?q=', custom: 'keep', transport: 'shm' };
+  const initial = { homeUrl: 'casty://settings', searchUrl: 'https://example.org/?q=', custom: 'keep', transport: 'shm', imageLayer: 'background' };
   writeFileSync(path, '{');
   symlinkSync(path, join(home, '.casty/config.json'));
   const windows = [], clients = [];
@@ -618,6 +618,14 @@ test('settings sync across tabs, windows and external edits without replacing dr
   await a.wait("document.forms.settings.searchUrl.value === 'https://search.example/?q='");
   assert.equal(JSON.parse(readFileSync(path)).transport, 'shm');
   assert.deepEqual(await b.js(transfer), ['inline', true, false]);
+
+  const layer = 'document.forms.settings.imageLayer';
+  assert.equal(await a.js(layer + '.checked'), true);
+  assert.equal(JSON.parse(readFileSync(path)).imageLayer, 'background');
+  await a.js(layer + '.click()');
+  await a.save();
+  await b.wait('!' + layer + '.checked');
+  assert.equal(JSON.parse(readFileSync(path)).imageLayer ?? 'normal', 'normal');
 
   await b.fill('homeUrl', 'https://mine.example/');
   await b.js('document.forms.settings.homeUrl.setSelectionRange(2,6)');

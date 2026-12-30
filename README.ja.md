@@ -332,7 +332,7 @@ HTTPS または localhost などのループバックアドレスが対象です
 | `media` | カメラとマイクの使用を許可できるようにする（実験的） | `false` |
 | `headlessShellPath` | 単体の Headless Shell のパス | 空（自動取得） |
 | `transport` | [画像転送方式](#画像転送方式の選択) | `auto` |
-| `imageLayer` | [Page image layer](#page-image-layer) | `normal` |
+| `imageLayer` | [IME composition at the text field](#ime-composition-at-the-text-field) | `normal` |
 | `format` | `auto`、`png`、`jpeg`。JPEG は bcon の `file`・`shm` で画面が動いている間のみ | `auto` |
 | `adaptiveResolution` ![NEW][new] | 表示倍率1.5倍以上で、転送が遅れると一時的に解像度を下げる | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | 非表示タブの描画を抑える（実験的）。動画・通話・ゲームが止まる場合あり | `false` |
@@ -363,20 +363,14 @@ casty が Chrome の画面を画像として端末に送る方法を選びます
 
 <br>
 
-### Page image layer
+### IME composition at the text field
 
-`casty://settings` → **Advanced settings** → **Page image layer (IME composition)** で、IME の変換中の文字を表示する位置を選びます。**bcon は既定の Normal のままで入力欄に表示できます。**
+`casty://settings` → **Advanced settings** で切り替えます。**bcon はオフのままで入力欄に表示できます。**
 
-| 選択肢 | 変換中の文字の位置 | 描画速度への影響 |
-|---|---|---|
-| Normal（`normal`、既定） | アドレスバー。bcon では入力欄 | 通常の速度 |
-| Automatic（`auto`） | 対応端末では入力欄 | 入力欄にカーソルがある間は、英字入力でも遅くなる場合あり |
-| Background（`background`） | 対応端末では最初の変換から入力欄 | 入力時以外も遅くなる場合あり |
-| Native IME overlay（`native`） | 入力欄。画像の上に文字を表示できる IME が必要 | 通常の速度 |
+- **オフ**（既定、`normal`） — 変換中の文字をアドレスバーに表示します。
+- **オン**（`auto`） — 対応端末では入力欄に表示します。入力欄にカーソルがある間は、英字入力でも描画が遅くなることがあります。
 
-**Automatic** は日本語・中国語・韓国語環境では最初から有効です。英語環境では、これらの言語の文字を一度確定すると、同じウィンドウの次の変換から有効になります。
-
-<img width="540" src="docs/screenshot-ime-settings.png" alt="Page image layer (IME composition) で Automatic を選んだ状態">
+<img width="540" src="docs/screenshot-ime-settings.png" alt="IME composition at the text field をオンにした状態">
 
 <br>
 
@@ -548,25 +542,20 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 - **`ERR_CERT_…`** — Chrome がサイトの証明書を拒否しました。ホスト名と端末の時計を確認してください。casty では証明書エラーを無視できません。
 - **tmux** — まず tmux の外で試します。表示できたら[パススルーの設定](#tmux)を確認します。[SSH で再接続した場合](#tmux-と-ssh)
 - **Windows 版 WezTerm** — [ConPTY の更新手順](#windows-版-wezterm-でページが表示されない)を確認します。
-- **画像の描画順** — `casty --image-layer normal` でページを表示できたら、**Advanced settings → Page image layer** で **Normal** を選んで保存します。
+- **IME** — `casty --image-layer normal` でページが表示されたら、[IME composition at the text field](#ime-composition-at-the-text-field) をオフにして保存します。
 - **ローカル端末** — `CASTY_TRANSPORT=inline casty` を試します。表示できたら[画像転送方式](#画像転送方式の選択)に **Inline** を保存し、新しいウィンドウを開きます。
 
 <br>
 
 ### IME の変換中の文字がアドレスバーに出る
 
-変換中の文字を入力欄に表示するには、`casty://settings` → **Advanced settings** → [Page image layer](#page-image-layer) を **Automatic** に変更します。**Save changes** を押し、casty を新しいウィンドウで開きます。bcon では **Normal** のままで使えます。
+`casty://settings` → **Advanced settings** で [IME composition at the text field](#ime-composition-at-the-text-field) をオンにし、**Save changes** を押して新しいウィンドウで開きます。
 
-| Normal（既定）・アドレスバー | Automatic・入力欄の近く（kitty） |
+| オフ（kitty） | オン（kitty） |
 |---|---|
 | ![Search articles の入力欄にフォーカスがあり、変換中の「日本語」が URL に重なっている](docs/screenshot-ime-normal.png) | ![同じ「日本語」が検索欄の中に表示されている](docs/screenshot-ime-auto.png) |
 
-| 症状 | 対処 |
-|---|---|
-| 入力中の描画が遅い | **Normal** に戻します。 |
-| 英語環境で最初の変換だけアドレスバーに出る | **Background** に変更します。 |
-| Native IME overlay で変換候補しか見えない | **Automatic** に変更します。 |
-| ページが消えて設定を開けない | `casty --image-layer normal` で起動し、**Normal** を保存します。 |
+英語環境では、日本語・中国語・韓国語の文字を一度確定すると、次の変換から入力欄に表示されます。入力中の描画が遅い場合はオフに戻してください。
 
 <details>
 <summary>変換候補だけが見えて、読みが隠れる例</summary>
