@@ -110,6 +110,7 @@ lib/cli.js           Command-line options
 lib/doctor.js        Read-only browser and terminal diagnostics
 lib/browser.js       CDP browser control, hybrid frame capture, stealth patches
 lib/cdp.js           Lightweight CDP WebSocket client
+lib/page-watch.js    Document-scoped CDP watches for caret and tab metadata
 lib/chrome.js        Chrome binary detection and process launch
 lib/window-host.js   Shared Chrome lifetime, tab ownership, media and settings writes
 lib/window-session.js Private terminal-to-host socket and per-tab CDP routing
@@ -515,14 +516,19 @@ when a narrower PTY leaves extra space.
   `lib/ime.js` watches focus, selection and scrolling in the top document
   and along the focused path through open shadow roots. Watch readonly
   and type changes on the focused control and style changes on one-pixel
-  editor textareas, even off screen. Reuse a CDP function handle for the
-  watch, release it on exit and fall back to direct evaluation on failure.
+  editor textareas, even off screen. Each caret or tab metadata watch
+  keeps its reader and last value in a CDP object. Retain the previous
+  icon on both sides when only the title changes. Release the object
+  on exit and fall back to direct evaluation if the handle fails.
   Only coordinates and focus state return from the field. Native
   controls use estimated text widths, so wrapping and complex layouts can
   shift the anchor. A selected URL anchors at the start of the edit area.
   `document.open()` clears window listeners but preserves pending evaluations
   and mutation observers. Reuse the caret and metadata watches and reattach
   their listeners when the document root changes.
+- Page search queries and scroll restoration belong to one search and
+  one document. Discard queued queries on cancellation. Enter keeps
+  the final query unless another search or document supersedes it.
 - Each window chooses its page layers at startup. `--image-layer` takes
   precedence over `CASTY_IMAGE_LAYER`, then the saved `imageLayer`.
   In `auto`, send [Kitty feature queries](https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-for-protocol-features)

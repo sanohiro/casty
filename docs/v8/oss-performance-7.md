@@ -511,3 +511,67 @@ and ten timed passes. Level 3 took 40396 bytes and 4.84–5.10 ms wall
 per popup sequence versus 4.88–4.93 ms at level 1. Level 6 took 37248
 bytes and 6.25–6.29 ms, process CPU 9.26–9.46 vs 6.74–8.09 ms.
 Keep level 1 pending broader transport and CPU measurements.
+
+## Reusing document watches and testing one-shot calls
+
+Baseline 507e6c0, retained watches 8de8239. Linux x64, Node 24.18.0,
+Chrome Headless Shell 159.0.8154.59. Earlier [title-only replies](ui.md)
+omitted the unchanged icon but the next request sent it back to Chrome.
+Use a CDP object with the reader and previous value, keeping a local copy
+for fallback. No global or extra session domain is needed.
+
+Run `node scripts/v8/tab-watch.mjs` on the managed shell. Compare direct
+and retained readers in ABBA order for 100 successive title edits per
+block. Both wait for the edit and the pending notification. Exclude the
+UI throttle. Count UTF-8 JSON method and params for the watch only, not
+the test edits, replies, cleanup, session envelopes or terminal output.
+Setup through the first read grew from 1800 to 2119 bytes and adds one
+round trip. The table excludes setup. Times are the two run medians.
+
+| Icon URL characters | Direct bytes | Retained bytes | Direct µs | Retained µs |
+|---:|---:|---:|---:|---:|
+| 0 | 182889–182890 | 18000 | 864–1077 | 831–834 |
+| 38 | 186689–186690 | 18000 | 827–1070 | 795–805 |
+| 65536 | 6736489–6736490 | 18000 | 2018–2110 | 805–811 |
+
+Node CPU for the largest fixture fell from 68–70 to 16–17 ms per
+100 updates. Ordinary short URLs had overlapping CPU ranges. On the
+Monaco fixture 42 requests took 7560 bytes, previously about 9 KB.
+Exercise title changes, icon replacement and removal, document.open(),
+pagehide and fallback after handle loss with the headless and tab tests.
+
+For the following prototypes pre-register `({read: ...})` in a disposable
+page and invoke it via Runtime.callFunctionOn with arguments by value.
+Compare direct, retained, retained, direct. Include registration bytes
+but exclude its latency. Use an 800×600 viewport and a width-fitting div
+with two occurrences of alphabet.
+
+* Alternate 24 horizontal edge checks at (40,30) with trusted ±40 px
+  wheels. Send the probe before dispatch and require all 24 true results.
+  Probe requests fell from 50700 to 8219 bytes, but both paths took
+  about 33.3 ms median. Keep the existing synchronous submission order.
+  Waiting for registration at gesture start risks missing the first event.
+* Cycle through the eight prefixes of alphabet 20 times with step zero.
+  All 160 searches succeeded. Requests fell from 162800 to 38011 bytes,
+  medians 0.70–0.73 vs 0.70–0.74 ms. Keep direct calls. Instead fix the
+  search lifetime in e3b1d7f. Hold the origin reply while navigating,
+  replacing the document or canceling and reopening search. Previously
+  the delayed query ran in the new document. The transition test also
+  verifies that Enter preserves a queued match and Ctrl+G restores once.
+
+### Frame equality controls
+
+In the combined frame replay, the identity fixture reused the content
+of the preceding equal-string fixture. Browser deduplication retained
+the old reference. The identity case therefore compared distinct strings
+on every iteration. Give it different content (834960a). This fixes
+the benchmark only. The isolated identity case was already independent.
+
+On the same Node and CPU, run `node scripts/v8/frames.mjs . all 384
+1249588 browser` and repeat with pending. In a disposable copy replace
+the 24-character suffix check with charCodeAt comparisons at length
+minus 19 and minus 20, keeping full equality on a match. ABBA, mean
+process CPU µs per frame across two processes per path. For a change at
+length minus 20 the browser went from 4.14 to 4.55 and pending from
+119.29 to 125.07. The pending transition mix went from 80.33 to 80.78.
+Do not adopt. No terminal presentation or ARM64 results in this round.
