@@ -204,3 +204,47 @@ All 480 positions per retained condition reached the distance criterion.
 More visible intermediate positions need not mean lower latency.
 This small software-rendered sample cannot rank hardware-accelerated
 terminals or predict Apple Silicon performance.
+
+## Other browsers on the same freehand fixtures
+
+At 5c0e808 run the same 1260×850 kitty 0.41.1 window with no tmux.
+Use the [Linux browser comparison environment](../../test/README.md#click-to-display-comparison-on-linux)
+and separate HOME and runtime directories per condition. TWeb logged
+80% zoom. Set PIXEL_DISABLE_GPU=1
+for terminal-browser 0.19.0. Use TWeb 0.1.57 with headless Electron
+43.2.0 and GPU disabled. Repeat with
+`tweb open --frame-rate 60 --no-adaptive-frame-rate`. Use shm for
+casty. Keep each browser's pointer reporting, application chrome,
+zoom and rendering pipeline. The physical trajectory and window match,
+but CSS viewports and DPR can differ.
+
+The first TWeb pilot left ink after Ctrl+Z. Drop that pilot. For all
+browsers attach a capturing pointerup listener in the fixture to undo
+in tldraw or reset the scene and reselect freedraw in Excalidraw
+830 ms later. Poll 155 times after release as above and wait 650 ms
+before the next move to the start. Require a blank scan before each
+press and ink in at least 650 distinct columns at the end of each
+stroke. Polling uses XGetImage, with no per-browser timing hooks.
+Each latency pair is pooled median / p95 ms from 480 correlated
+positions. The last columns count distinct rightmost ink positions
+for each 4 ms stroke. They do not count stored points or exact frames.
+
+| Browser | tldraw ms | Excalidraw ms | tldraw positions | Excalidraw positions |
+|---|---:|---:|---:|---:|
+| casty | 113.7 / 184.3 | 153.2 / 183.2 | 14, 21 | 22, 18 |
+| terminal-browser 0.19.0 | 49.4 / 77.0 | 78.1 / 94.5 | 28, 24 | 28, 28 |
+| TWeb 0.1.57 default | 62.0 / 95.2 | 165.9 / 205.0 | 15, 16 | 14, 15 |
+| TWeb 0.1.57 fixed 60 | 64.7 / 85.3 | 130.9 / 186.4 | 20, 24 | 19, 19 |
+
+All measured strokes reached the end with ink in at least 720 columns along
+the 720-pixel path. This does not assess line smoothness at tight bends,
+handwriting accuracy, pressure or actual hardware. One run per condition,
+in order TWeb then terminal-browser for each app, casty for both and
+finally TWeb with the higher limit. The gap to terminal-browser merits
+investigation. A terminal-wide fixed minimum latency cannot explain it.
+
+[terminal-browser describes its Electron offscreen path](https://github.com/zenbu-labs/terminal-browser/blob/v0.19.0/README.md)
+and [TWeb passes paint damage to its frame queue](https://github.com/keyolk/tweb/blob/v0.1.57/electron/main.cjs#L10234-L10263).
+The TWeb pilot also logged raw shm patches. These runs change several
+parts of the pipeline together and cannot attribute the gap to the
+rectangle information alone.
