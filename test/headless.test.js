@@ -17,7 +17,7 @@ import { HintMode } from '../lib/hints.js';
 import { printableKey, dispatchKey, startInputHandling } from '../lib/input.js';
 import { observeHorizontalWheel } from '../lib/swipe.js';
 import { nextCaret, watchCaret } from '../lib/ime.js';
-import { nextTabMetadata, pageIcon } from '../lib/tabbar.js';
+import { nextTabMetadata, pageIcon, watchTabMetadata } from '../lib/tabbar.js';
 import { saveMhtml, savePdf, saveShot } from '../lib/save-page.js';
 
 const headlessShellPath = process.env.CASTY_TEST_HEADLESS_SHELL;
@@ -127,6 +127,145 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await watching;
   });
 
+  await t.test('a pending IME watch measures the current font after scrolling', async () => {
+    try {
+      const [start, moved, fresh] = await within(evaluate(`(async () => {
+        document.body.innerHTML = '<input value="hello" style="width:400px;height:60px;font:12px monospace">';
+        const field = document.querySelector('input');
+        field.focus();
+        field.setSelectionRange(5, 5);
+        const read = (${nextCaret});
+        const initial = read(null);
+        const pending = read(initial);
+        window.dispatchEvent(new Event('scroll'));
+        await new Promise(r => setTimeout(r, 20));
+        field.style.font = '24px monospace';
+        window.dispatchEvent(new Event('scroll'));
+        return [initial, await pending, read(null)];
+      })()`), 1500);
+      assert.ok(moved[0] > start[0]);
+      assert.deepEqual(moved, fresh);
+    } finally { await navigate(); }
+  });
+
+  await t.test('native IME anchors include letter and word spacing and reset to normal', async () => {
+    try {
+      const points = await within(evaluate(`(async () => {
+        const read = (${nextCaret});
+        const points = [];
+        for (const tag of ['input', 'textarea']) {
+          const field = document.createElement(tag);
+          document.body.replaceChildren(field);
+          field.style.cssText = 'position:fixed;left:40px;top:50px;width:700px;border:0;padding:0;font:20px monospace';
+          field.value = 'abc 日本語 def';
+          field.focus();
+          field.setSelectionRange(field.value.length, field.value.length);
+          const start = read(null);
+          field.style.letterSpacing = '4px';
+          field.style.wordSpacing = '10px';
+          const spaced = read(null);
+          const pending = read(spaced);
+          field.style.letterSpacing = field.style.wordSpacing = 'normal';
+          window.dispatchEvent(new Event('scroll'));
+          points.push({ start, spaced, reset: await pending });
+        }
+        return points;
+      })()`), 1500);
+      for (const { start, spaced, reset } of points) {
+        assert.equal(spaced[0] - start[0], 64);
+        assert.deepEqual(reset, start);
+      }
+    } finally { await navigate(); }
+  });
+
+  await t.test('the IME follows a one-pixel editor textarea after a delayed layout', async () => {
+    try {
+      const points = await within(evaluate(`(async () => {
+        document.body.innerHTML = '<textarea style="position:absolute;left:80px;top:24px;width:1px;height:1px;padding:0;border:0;resize:none"></textarea>';
+        const field = document.querySelector('textarea');
+        field.value = '日本語';
+        field.focus();
+        field.setSelectionRange(3, 3);
+        const read = (${nextCaret});
+        const initial = read(null);
+        const moved = read(initial);
+        await new Promise(r => setTimeout(r, 50));
+        field.style.left = '134px';
+        const second = await moved;
+        const hidden = read(second);
+        field.style.left = '-100px';
+        const outside = await hidden;
+        const restored = read(outside);
+        await new Promise(r => setTimeout(r, 50));
+        field.style.left = '160px';
+        const visible = await restored;
+        const movedByClass = read(visible);
+        document.head.appendChild(document.createElement('style')).textContent = '.shifted { transform: translateX(30px) }';
+        await new Promise(r => setTimeout(r, 50));
+        field.className = 'shifted';
+        return [initial, second, outside, visible, await movedByClass];
+      })()`), 1500);
+      assert.deepEqual(points, [[80, 24], [134, 24], [-1, -1], [160, 24], [190, 24]]);
+    } finally { await navigate(); }
+  });
+
+  await t.test('the IME follows a focused input across read-only transitions', async () => {
+    try {
+      const points = await within(evaluate(`(async () => {
+        document.body.innerHTML = '<input style="position:fixed;left:60px;top:90px;height:20px;padding:0;border:0">';
+        const field = document.querySelector('input');
+        field.focus();
+        await new Promise(r => setTimeout(r, 50));
+        const read = (${nextCaret});
+        const start = read(null);
+        const hidden = read(start);
+        field.readOnly = true;
+        const locked = await hidden;
+        const restored = read(locked);
+        field.readOnly = false;
+        const unlocked = await restored;
+        const nonText = read(unlocked);
+        field.type = 'button';
+        const button = await nonText;
+        const text = read(button);
+        field.type = 'text';
+        return [start, locked, unlocked, button, await text];
+      })()`), 1500);
+      assert.deepEqual(points, [[60, 100], null, [60, 100], null, [60, 100]]);
+    } finally { await navigate(); }
+  });
+
+  await t.test('the IME follows focus and scrolling inside an open shadow root', async () => {
+    try {
+      const points = await within(evaluate(`(async () => {
+        const root = document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'open' });
+        root.innerHTML = '<style>section{position:fixed;left:60px;top:90px;height:100px;overflow:auto}input{display:block;height:20px;padding:0;border:0}</style>' +
+          '<section><input><input><div style="height:400px"></div></section>';
+        const [first, second] = root.querySelectorAll('input');
+        first.focus();
+        await new Promise(r => setTimeout(r, 50));
+        const read = (${nextCaret});
+        const start = read(null);
+        const moved = read(start);
+        second.focus();
+        const focused = await moved;
+        const scrolled = read(focused);
+        await new Promise(r => setTimeout(r, 50));
+        second.parentNode.scrollTop = 10;
+        const afterScroll = await scrolled;
+        second.value = 'abc';
+        second.setSelectionRange(0, 0);
+        await new Promise(r => setTimeout(r, 50));
+        const selected = read(afterScroll);
+        second.setSelectionRange(3, 3);
+        return [start, focused, afterScroll, await selected];
+      })()`), 1500);
+      assert.deepEqual(points.slice(0, 3), [[60, 100], [60, 120], [60, 110]]);
+      assert.ok(points[3][0] > 60);
+      assert.equal(points[3][1], 110);
+    } finally { await navigate(); }
+  });
+
   await t.test('scrolling a focused input back into view restores the IME anchor', async () => {
     try {
       const points = await within(evaluate(`(async () => {
@@ -140,6 +279,42 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       })()`), 1500);
       assert.deepEqual(points, [[-1, -1], [120, 100]]);
     } finally { await navigate(); }
+  });
+
+  await t.test('a retained tab watch follows title, icon, document replacement and pagehide', async () => {
+    const calls = [];
+    const watch = watchTabMetadata({
+      send(method, params, timeout) {
+        calls.push([method, params]);
+        return client.send(method, params, timeout);
+      },
+    }, () => true);
+    const icon = 'data:image/png;base64,'.padEnd(65536, 'A');
+    try {
+      await evaluate(`document.head.innerHTML = '<title>One</title><link rel="icon" href="${icon}">'`);
+      assert.deepEqual((await within(watch.next(), 1500)).value, { title: 'One', icon });
+      const change = async expression => {
+        const next = watch.next();
+        await evaluate(expression);
+        return (await within(next, 1500)).value;
+      };
+      assert.deepEqual(await change("document.title = 'Two'"), { title: 'Two', icon });
+      assert.deepEqual(await change("document.querySelector('link').href = '/new.ico'"),
+        { title: 'Two', icon: url + '/new.ico' });
+      assert.deepEqual(await change("document.querySelector('link').remove()"), { title: 'Two', icon: '' });
+      assert.deepEqual(await change("document.open(); document.write('<title>New</title>'); document.close()"),
+        { title: 'New', icon: '' });
+      assert.equal(await change("window.dispatchEvent(new Event('pagehide'))"), null);
+      assert.equal(calls[0][0], 'Runtime.evaluate');
+      for (const [method, params] of calls.slice(1)) {
+        assert.equal(method, 'Runtime.callFunctionOn');
+        assert.ok(JSON.stringify(params).length < 512);
+      }
+    } finally {
+      await navigate();
+      await watch.return();
+    }
+    assert.equal(calls.at(-1)[0], 'Runtime.releaseObject');
   });
 
   await t.test('pending caret and metadata watches survive repeated document.open() and settle on pagehide', async () => {
@@ -169,7 +344,7 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
   });
 
   await t.test('single selects stay in the page and native pickers are recognized before clicking', async () => {
-    await evaluate(`document.body.innerHTML = '<select id="choice"><option>A</option><option>A longer choice</option></select><input id="day" type="date"><button onclick="day.showPicker()">Show</button>';
+    await evaluate(`document.body.innerHTML = '<details open><summary>Info</summary></details><select id="choice"><option>A</option><option>A longer choice</option></select><input id="day" type="date"><button onclick="day.showPicker()">Show</button>';
       window.rect = el => {const r=el.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]};
       choice.onchange = e => window.changed = e.isTrusted; true`);
     const width = await evaluate('choice.offsetWidth');
@@ -325,6 +500,43 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await evaluate(`document.body.innerHTML = '<iframe src="about:blank"></iframe>'`);
     assert.equal(await wheel(1), false);
     await navigate();
+  });
+
+  await t.test('paired wheels require two uncanceled edge events before navigating', async () => {
+    try {
+      await evaluate(`window.ticks = [];
+        window.addEventListener('wheel', e => {
+          ticks.push(e.deltaX);
+          if (ticks.length === window.cancelTick) e.preventDefault();
+        }, { passive: false })`);
+      const wheel = { type: 'mouseWheel', x: 40, y: 30, deltaX: -300, deltaY: 0 };
+      for (const cancel of [0, 1, 2]) {
+        await evaluate('ticks.length = 0; window.cancelTick = ' + cancel);
+        const boundary = observeHorizontalWheel(client, 40, 30, -1, true);
+        await client.sendMousePair(wheel, { ...wheel, deltaX: -100 });
+        assert.equal(await boundary, !cancel);
+        assert.deepEqual(await evaluate('ticks'), [-300, -100]);
+      }
+    } finally { await navigate(); }
+  });
+
+  await t.test('a stopped wheel ends the edge check without waiting for its timeout', async () => {
+    try {
+      await evaluate(`window.expired = false;
+        const schedule = window.setTimeout;
+        window.setTimeout = (fn, ms, ...args) => ms === 200
+          ? schedule(() => { expired = true; fn(...args); }, ms)
+          : schedule(fn, ms, ...args);
+        window.addEventListener('wheel', e => e.stopImmediatePropagation(), { capture: true, once: true })`);
+      for (const expected of [false, true]) {
+        const boundary = observeHorizontalWheel(client, 40, 30, -1);
+        await client.send('Input.dispatchMouseEvent', {
+          type: 'mouseWheel', x: 40, y: 30, deltaX: -40, deltaY: 0,
+        });
+        assert.equal(await boundary, expected);
+        assert.equal(await evaluate('expired'), false);
+      }
+    } finally { await navigate(); }
   });
 
   await t.test('captures retain DPR resolution and clicks hit after zoom changes', async () => {
@@ -596,6 +808,32 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal((await evaluate('keys')).join(''), ascii);
   });
 
+  await t.test('text keyDown respects cancellation and follows focus through keypress', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML = '<input id="first"><input id="second">';
+      window.phases = [];
+      for (const type of ['keydown', 'keypress', 'beforeinput', 'input', 'keyup']) {
+        document.addEventListener(type, e => {
+          phases.push(type + ':' + e.target.id);
+          if (type === window.cancelPhase) e.preventDefault();
+          if (type === 'keydown' && !window.cancelPhase) second.focus();
+        });
+      }
+      first.focus();`);
+    const key = printableKey('a');
+    const order = ['keydown:first', 'keypress:first', 'beforeinput:first', 'input:first'];
+    for (const [i, phase] of ['keydown', 'keypress', 'beforeinput'].entries()) {
+      await evaluate(`phases.length = 0; window.cancelPhase = '${phase}'`);
+      await dispatchKey(client, key);
+      assert.deepEqual(await evaluate('[first.value, second.value, phases]'),
+        ['', '', [...order.slice(0, i + 1), 'keyup:first']]);
+    }
+    await evaluate('phases.length = 0; window.cancelPhase = null');
+    await dispatchKey(client, key);
+    assert.deepEqual(await evaluate('[first.value, second.value, phases]'),
+      ['', 'a', ['keydown:first', 'keypress:second', 'beforeinput:second', 'input:second', 'keyup:second']]);
+  });
+
   await t.test('fast local navigation delivers a new frame without waiting for an abandoned capture', async () => {
     for (let i = 0; i < 5; i++) {
       let loaded = false, frameReady;
@@ -779,6 +1017,17 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       for (let i = 0; i < 100 && await evaluate('keys.length') < 8; i++) await delay(10);
       assert.deepEqual(await evaluate('keys.slice(6)'), [['keydown', 'a', false], ['keyup', 'a', false]]);
       assert.equal(await evaluate('document.querySelector("textarea").value'), 'wdddabcde');
+
+      // No waits between repeats, overlapping presses and the next chord.
+      const expected = [];
+      for (let i = 0; i < 32; i++) {
+        for (const key of ['97u', '98u', '97;1:2u', '98;1:3u', '97;1:3u']) bar.receive('\x1b[' + key);
+        expected.push(['keydown', 'a', false], ['keydown', 'b', false], ['keydown', 'a', true],
+          ['keyup', 'b', false], ['keyup', 'a', false]);
+      }
+      for (let i = 0; i < 200 && await evaluate('keys.length') < 8 + expected.length; i++) await delay(10);
+      assert.deepEqual(await evaluate('keys.slice(8)'), expected);
+      assert.equal(await evaluate('document.querySelector("textarea").value'), 'wdddabcde' + 'aba'.repeat(32));
     } finally {
       bar.setActive(false);
       process.stdin.pause();

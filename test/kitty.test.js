@@ -9,7 +9,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import childProcess, { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 import { transferContext } from '../lib/config.js';
@@ -83,6 +83,50 @@ test('sendFrame emits raw inline kitty graphics outside tmux', async () => {
     kitty.setDisplaySize(10, 5);
     const output = captureStdout(() => kitty.sendFrame('abc'));
     assert.equal(output, `${CURSOR_HOME}\x1b_Ga=T,f=100,q=2,C=1,i=1,c=10,r=5,z=-1073741826;abc\x1b\\${DA1}`);
+  });
+});
+
+test('a sliced frame finishes before resize and never overwrites a queued stream write', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, kitty => {
+    kitty.finishTransportProbe();
+    const stdout = process.stdout;
+    const tty = Object.getOwnPropertyDescriptor(stdout, 'isTTY');
+    const writeSync = fs.writeSync, write = stdout.write;
+    const queued = [], sent = [];
+    let pause = true;
+    try {
+      Object.defineProperty(stdout, 'isTTY', { value: true, configurable: true });
+      stdout.write = data => { if (Buffer.isBuffer(data)) queued.push(data); return true; };
+      fs.writeSync = (fd, buffer, offset, length) => {
+        if (pause) { pause = false; return 0; }
+        sent.push(Buffer.from(buffer.subarray(offset, offset + length)));
+        return length;
+      };
+      syncBuiltinESMExports();
+      kitty.sendFrame('A'.repeat(100000));
+      assert.ok(stdout.writableCorked);
+      kitty.sendFrame('B'.repeat(90000));
+      kitty.clearForResize();
+      kitty.frameAcknowledged();
+      assert.equal(stdout.writableCorked, 0);
+      stdout.cork();
+      try { kitty.sendFrame('C'.repeat(85000)); }
+      finally { stdout.uncork(); }
+      kitty.frameAcknowledged();
+      kitty.sendFrame('D'.repeat(80000));
+      kitty.holdFrames();
+      const payloads = chunks => [...Buffer.concat(chunks).toString()
+        .replaceAll(/\x1b\\\x1b_Gm=[01];/g, '').matchAll(/a=T,[^;]*;([^\x1b]+)/g)].map(m => m[1]);
+      assert.deepEqual(payloads(sent), ['A'.repeat(100000), 'D'.repeat(80000)]);
+      assert.deepEqual(payloads(queued), ['C'.repeat(85000)]);
+    } finally {
+      kitty.cleanup();
+      fs.writeSync = writeSync;
+      syncBuiltinESMExports();
+      stdout.write = write;
+      if (tty) Object.defineProperty(stdout, 'isTTY', tty);
+      else delete stdout.isTTY;
+    }
   });
 });
 
@@ -234,6 +278,44 @@ function noisePng(seed, width = 64, height = 32, edit) {
   ]).toString('base64');
 }
 
+test('a large first paint replaces a solid base without penalizing small edits', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  const width = 800, height = 600, stride = width * 3 + 1;
+  async function compare(seed, data) {
+    worker.postMessage({ seed, data, cols: 80, rows: 30 });
+    return (await once(worker, 'message'))[0];
+  }
+  try {
+    for (const filter of [0, 2]) {
+      const frame = (paint, dot, uniform = true) => noisePng(42, width, height, bytes => {
+        for (let y = 0; y < height; y++) {
+          const pos = y * stride;
+          bytes[pos] = filter;
+          const start = paint && y >= 20 && y < 40 ? 300 : 0;
+          bytes.fill(filter && y ? 0 : 255, pos + 1 + start, pos + stride);
+        }
+        if (!uniform) bytes[bytes.length - 1]--;
+        if (dot) {
+          bytes[100 * stride + 1]++;
+          if (filter) bytes[101 * stride + 1]--;
+        }
+      });
+      const blank = frame(false, false);
+      assert.equal((await compare(blank, frame(false, true))).length, 1);
+      assert.equal((await compare(frame(false, false, false), frame(true, false, false))).length, 1);
+      assert.equal(await compare(blank, frame(true, false)), undefined);
+      const updated = frame(true, true);
+      const [patch] = await compare(undefined, updated);
+      assert.deepEqual([patch.col, patch.row, patch.cols, patch.rows], [0, 5, 1, 1]);
+      const crop = decodePng(Buffer.from(patch.data, 'base64'));
+      const full = decodePng(Buffer.from(updated, 'base64'));
+      for (let y = 0; y < 20; y++) {
+        for (let x = 0; x < 10; x++) assert.deepEqual(crop.px(x, y), full.px(x, 100 + y));
+      }
+    }
+  } finally { worker.postMessage({ close: true }); }
+});
+
 test('a failed PNG seed cannot reply on behalf of the next comparison', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   try {
@@ -312,6 +394,27 @@ test('PNG Up comparisons preserve changes through unchanged filtered rows', asyn
       }
     }
   } finally { await worker.terminate(); }
+});
+
+test('expanding PNG edges include one-byte changes beyond cell boundaries', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const seed = noisePng(42, 400, 200);
+    for (const step of [63, 64, 65, 255]) {
+      const data = noisePng(42, 400, 200, pixels => {
+        for (const [row, inset] of [[40, step], [41, 0]]) {
+          const start = row * 1201 + 1;
+          for (let x = 299 + inset; x < 901 - inset; x++) pixels[start + x] ^= 1;
+        }
+      });
+      worker.postMessage({ seed, data, cols: 40, rows: 10 });
+      const [patches] = await once(worker, 'message');
+      assert.deepEqual(patches.map(p => [p.col, p.row, p.cols, p.rows]), [[9, 2, 22, 1]]);
+      const crop = decodePng(Buffer.from(patches[0].data, 'base64'));
+      const full = decodePng(Buffer.from(data, 'base64'));
+      for (let x = 0; x < crop.width; x++) assert.deepEqual(crop.px(x, 1), full.px(x + 90, 41));
+    }
+  } finally { worker.postMessage({ close: true }); }
 });
 
 test('Up crops retain exact pixels across row changes, gaps and reseeding', async () => {
@@ -433,6 +536,38 @@ test('opposite sidebars with an unchanged center still use narrow patches', asyn
     const [parts] = await once(worker, 'message');
     assert.deepEqual(parts.map(p => [p.col, p.row, p.cols, p.rows]), [[0, 0, 1, 10], [19, 0, 1, 10]]);
   } finally { await worker.terminate(); }
+});
+
+test('large local comparisons reuse full-frame storage only when it fits', async t => {
+  const post = t.mock.method(Worker.prototype, 'postMessage');
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  await withKitty({ CASTY_TRANSPORT: 'file' }, async kitty => {
+    kitty.setDisplaySize(100, 36);
+    const send = data => {
+      now += 400;
+      return frameOutput(kitty, data, false, () => { now += 32; });
+    };
+    const request = () => post.mock.calls.at(-1).arguments[0];
+    try {
+      await send(noisePng(5, 400, 200));
+      const base = noisePng(6, 1000, 720);
+      const edit = noisePng(6, 1000, 720, pixels => { pixels[1] ^= 1; });
+      const next = noisePng(7, 1000, 720);
+      assert.ok(Buffer.byteLength(base, 'base64') > 2 * 1024 * 1024);
+      assert.equal(readFileSync(filePath(await send(base)), 'base64'), base);
+      assert.equal(typeof request().data, 'string');
+      const crop = decodePng(readFileSync(filePath(await send(edit))));
+      assert.equal(crop.width, 10);
+      assert.ok(Buffer.isBuffer(request().data));
+      assert.equal(request().data.byteLength, 0);
+      assert.equal(request().wireSize, edit.length);
+      assert.equal(readFileSync(filePath(await send(next)), 'base64'), next);
+      assert.ok(Buffer.isBuffer(request().data));
+      assert.equal(request().data.byteLength, 0);
+      assert.equal(request().wireSize, next.length);
+    } finally { kitty.cleanup(); }
+  });
 });
 
 test('a late comparison yields to the latest frame and reuses its worker with a new base', async t => {
@@ -657,6 +792,25 @@ test('separated changes yield exact crops as the cached PNG prefix grows in both
   } finally { await worker.terminate(); }
 });
 
+test('reusing a compressed band checks the last byte and survives local transfers', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    worker.postMessage({ seed: noisePng(43, 400, 200) });
+    for (const [value, local] of [[3, true], [3, false], [4, true], [3, true]]) {
+      const data = noisePng(43, 400, 200, pixels => {
+        pixels[1] ^= value;
+        for (let y = 80; y < 100; y++) pixels.fill(7, y * 1201 + 1, y * 1201 + 61);
+        pixels[99 * 1201 + 60] = value;
+      });
+      worker.postMessage({ data, cols: 40, rows: 10, local });
+      const [parts] = await once(worker, 'message');
+      assert.equal(parts.length, 2);
+      const band = decodePng(Buffer.from(parts[1].data, 'base64'));
+      assert.deepEqual(band.px(19, 19), [7, 7, value]);
+    }
+  } finally { await worker.terminate(); }
+});
+
 async function frameOutput(kitty, data, moved = false, beforeAck) {
   const original = process.stdout.write;
   const output = [];
@@ -704,6 +858,71 @@ for (const mode of ['inline', 'file', 'shm']) {
         await update(scene([1, 1], [4, 2]), [], [7]);
         await update(scene([1, 5], [4, 6]), [3, 6], [4, 5]);
         await update(base, [], [3, 6]);
+
+        // The middle crop changes index even when replaying a cached pair.
+        const upper = scene([0, 1], [4, 2]), lower = scene([4, 2], [8, 3]);
+        await update(upper, [3, 5], []);
+        await update(lower, [4], [3]);
+        await update(upper, [3], [4]);
+        // Leave the first slot vacant, then reuse it without disturbing the rest.
+        await update(first, [7], []);
+        await update(lower, [], [3]);
+        await update(first, [3], []);
+        await update(scene([0, 1], [8, 3]), [], [5]);
+        await update(scene([0, 1], [8, 4]), [5], [7]);
+        await update(scene([8, 4]), [], [3]);
+        await update(base, [], [5]);
+      } finally { kitty.cleanup(); }
+    });
+  });
+
+  test(`large frames retain small unchanged overlays over ${mode}`, {
+    skip: mode === 'shm' && (process.platform !== 'linux' || !existsSync('/dev/shm')),
+  }, async () => {
+    await withKitty({ CASTY_TRANSPORT: mode }, async kitty => {
+      const scene = value => noisePng(43, 800, 200, pixels => {
+        if (!value) return;
+        pixels[1] ^= value;
+        pixels[80 * 2401 + 1] ^= 5;
+      });
+      try {
+        kitty.setDisplaySize(80, 10);
+        const base = scene(0);
+        assert.ok(base.length > 512 * 1024);
+        await frameOutput(kitty, base);
+        assert.match(await frameOutput(kitty, scene(1)), /a=T,.*i=3,.*a=T,.*i=5,/);
+        const changed = await frameOutput(kitty, scene(2));
+        assert.match(changed, /a=T,.*i=4,.*d=i,i=3,/);
+        assert.doesNotMatch(changed, /,i=[56],/);
+        assert.match(await frameOutput(kitty, base), /d=i,i=4,.*d=i,i=5,/);
+      } finally { kitty.cleanup(); }
+    });
+  });
+
+  test(`oversized crop sets retain small placements without replaying incomplete frames over ${mode}`, {
+    skip: mode === 'shm' && (process.platform !== 'linux' || !existsSync('/dev/shm')),
+  }, async () => {
+    await withKitty({ CASTY_TRANSPORT: mode }, async kitty => {
+      const scene = value => noisePng(43, 500, 240, pixels => {
+        if (!value) return;
+        for (let y = 0; y < 60; y++) {
+          const start = y * 1501 + 1;
+          for (let i = start; i < start + 1200; i++) pixels[i] ^= value;
+        }
+        pixels[160 * 1501 + 1] ^= 5;
+      });
+      try {
+        kitty.setDisplaySize(50, 12);
+        const first = scene(1);
+        assert.ok(first.length <= 512 * 1024);
+        await frameOutput(kitty, scene(0));
+        assert.match(await frameOutput(kitty, first), /a=T,.*i=3,.*a=T,.*i=5,/);
+        const second = await frameOutput(kitty, scene(2));
+        assert.match(second, /a=T,.*i=4,.*d=i,i=3,/);
+        assert.doesNotMatch(second, /,i=[56],/);
+        const again = await frameOutput(kitty, first);
+        assert.match(again, /a=T,.*i=3,.*d=i,i=4,/);
+        assert.doesNotMatch(again, /,i=[56],/);
       } finally { kitty.cleanup(); }
     });
   });
@@ -761,12 +980,33 @@ test('reusing one shm crop preserves its base and retries the whole PNG on evict
       kitty.placementAcknowledged('i=3,p=1;OK');
       assert.equal(captureStdout(kitty.frameAcknowledged), '');
       now += 250;
+      const pair = noisePng(42, 400, 200, pixels => {
+        pixels[40 * 1201 + 1 + 30] ^= 1;
+        pixels[160 * 1201 + 1] ^= 1;
+      });
+      const multi = await frameOutput(kitty, pair);
+      assert.match(multi, /i=5,c=1,r=1,/);
+      assert.doesNotMatch(multi, /,i=[34],/);
+      const single = await frameOutput(kitty, left);
+      assert.match(single, /d=i,i=5,/);
+      assert.doesNotMatch(single, /a=[Tp]|,i=3,/);
+      // A lone survivor can still occupy the second slot after a replay.
+      const lower = noisePng(42, 400, 200, pixels => { pixels[160 * 1201 + 1] ^= 1; });
+      assert.match(await frameOutput(kitty, pair), /a=T,.*i=5,/);
+      assert.match(await frameOutput(kitty, lower), /d=i,i=3,/);
+      now += 250;
       const restore = await frameOutput(kitty, base);
-      assert.ok(restore.includes('d=i,i=3,') && !restore.includes('a=T'));
-      assert.ok(captureStdout(() => kitty.sendFrame(left)).includes('a=p,i=3,p=2'));
+      assert.ok(restore.includes('d=i,i=5,') && !restore.includes('a=T'));
+      assert.match(captureStdout(() => kitty.sendFrame(lower)), /a=p,i=5,p=2,/);
+      kitty.placementAcknowledged('i=5,p=2;OK');
+      assert.equal(captureStdout(kitty.frameAcknowledged), '');
+      assert.match(await frameOutput(kitty, pair), /a=T,.*i=3,/);
+      assert.match(await frameOutput(kitty, lower), /d=i,i=3,/);
+      assert.match(await frameOutput(kitty, base), /d=i,i=5,/);
+      assert.match(captureStdout(() => kitty.sendFrame(lower)), /a=p,i=5,p=3,/);
       const retry = captureStdout(kitty.frameAcknowledged);
       assert.match(retry, /a=T,f=100,t=s,.*i=2,c=40,r=10,z=-1073741826;/);
-      assert.ok(retry.includes('d=i,i=3,') && retry.includes('d=i,i=1,'));
+      assert.ok(retry.includes('d=i,i=5,') && retry.includes('d=i,i=1,'));
     } finally { kitty.cleanup(); }
   });
 });
@@ -1933,6 +2173,58 @@ test('same-size tmux reattaches repaint with the new client’s image layers', a
   }
 });
 
+test('a grid fractional on both axes still distinguishes identical PNGs from full replacements', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const compare = async (data, cols, rows) => {
+      worker.postMessage({ data, cols, rows });
+      return (await once(worker, 'message'))[0];
+    };
+    for (const filter of [0, 2]) {
+      const frame = bit => noisePng(42, 201, 99, pixels => {
+        for (let y = 0; y < 99; y++) pixels[y * (201 * 3 + 1)] = filter;
+        pixels[pixels.length - 1] ^= bit;
+      });
+      const seed = frame(0), edited = frame(1);
+      worker.postMessage({ seed });
+      assert.deepEqual(await compare(seed, 20, 10), []);
+      assert.equal(await compare(edited, 20, 10), undefined);
+      assert.deepEqual(await compare(edited, 20, 10), []);
+      // A single fractional axis still permits a strip on the other axis.
+      assert.equal((await compare(seed, 67, 10))[0].cols, 1);
+      assert.equal((await compare(seed, 20, 9))[0].rows, 1);
+    }
+  } finally { worker.postMessage({ close: true }); }
+});
+
+test('a final Up cancellation row does not push a full-width band over its area limit', async () => {
+  const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
+  try {
+    const width = 201, height = 160, stride = width * 3 + 1;
+    function frame(bands) {
+      return noisePng(42, width, height, pixels => {
+        for (let y = 0; y < height; y++) pixels[y * stride] = 2;
+        for (const [start, rows] of bands) {
+          for (let i = 0; i < rows; i++) pixels[(start + i) * 20 * stride + 1]++;
+          pixels[(start + rows) * 20 * stride + 1] -= rows;
+        }
+      });
+    }
+    const seed = frame([]);
+    for (const [local, slowFull, limit] of [[true, false, 2], [true, true, 3], [false, false, 4]]) {
+      const compare = async bands => {
+        worker.postMessage({ seed, data: frame(bands), cols: 20, rows: 8, local, slowFull });
+        return (await once(worker, 'message'))[0];
+      };
+      const [strip] = await compare([[1, limit]]);
+      assert.deepEqual([strip.row, strip.rows, strip.cols], [1, limit, 20]);
+      assert.equal(await compare([[1, limit + 1]]), undefined);
+      const separate = await compare([[0, 1], [6, 1]]);
+      assert.deepEqual(separate.map(p => [p.row, p.rows]), [[0, 1], [6, 1]]);
+    }
+  } finally { worker.postMessage({ close: true }); }
+});
+
 test('a slow local full reply permits wider strips only on fractional grids', async () => {
   const worker = new Worker(new URL('../lib/png-patch.js', import.meta.url));
   try {
@@ -2047,6 +2339,78 @@ test('unknown terminals keep the original layer order and compose above the page
       assert.ok(patch.endsWith('\x1b[1;4H' + DA1));
       assert.equal(kitty.setImeCursor(1, 12), '\x1b[1;12H');
       assert.equal(kitty.setImeCursor(0, 0), '');
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('kitty restores the latest same-line IME move with the frame or at the original deadline', async t => {
+  enableTimers(t.mock, { apis: ['setTimeout'] });
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    const move = (row, col) => kitty.setImeCursor(row, col, true);
+    const tick = ms => captureStdout(() => t.mock.timers.tick(ms));
+    try {
+      assert.equal(move(5, 7), '\x1b[5;7H');
+      assert.equal(move(5, 8), '');
+      assert.equal(tick(10), '');
+      assert.equal(move(5, 9), '');
+      assert.equal(tick(6), '\x1b[5;9H');
+      assert.equal(move(5, 10), '');
+      assert.equal(move(5, 11), '');
+      assert.ok((await frameOutput(kitty, 'AAAA')).endsWith('\x1b[5;11H' + DA1));
+      assert.equal(tick(30), '');
+      assert.equal(move(5, 12), '');
+      assert.equal(move(6, 1), '\x1b[6;1H');
+      assert.equal(tick(30), '');
+      assert.equal(move(6, 2), '');
+      assert.equal(kitty.setImeCursor(1, 4), '\x1b[1;4H');
+      assert.equal(tick(30), '');
+      assert.equal(move(6, 3), '\x1b[6;3H');
+      assert.equal(move(6, 4), '');
+      kitty.resetFrameCache();
+      assert.equal(tick(30), '');
+      assert.equal(move(6, 5), '\x1b[6;5H');
+      assert.equal(move(6, 7), '');
+      assert.equal(move(0, 0), '');
+      assert.equal(tick(30), '');
+      assert.equal(move(6, 5), '\x1b[6;5H');
+      for (const name of ['ghostty 1.4.0', 'WezTerm', 'bcon', 'iTerm2', 'unknown']) {
+        kitty.setImageLayers(name, true);
+        assert.equal(move(6, 6), '');
+        assert.equal(tick(16), '\x1b[6;6H');
+      }
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('normal layers skip only redundant page moves and still restore the URL anchor', async t => {
+  enableTimers(t.mock, { apis: ['setTimeout'] });
+  await withKitty({ TERM_PROGRAM: 'Rio', CASTY_TRANSPORT: 'inline' }, async kitty => {
+    try {
+      const anchor = '\x1b[1;4H';
+      assert.equal(kitty.setImeCursor(5, 8, true), anchor);
+      assert.equal(kitty.setImeCursor(5, 9, true), '');
+      assert.equal(captureStdout(() => t.mock.timers.tick(30)), '');
+      assert.ok((await frameOutput(kitty, 'AAAA')).endsWith(anchor + DA1));
+      assert.equal(kitty.setImeCursor(5, 10), anchor);
+      assert.equal(kitty.setImeCursor(6, 10, true), anchor);
+      kitty.setImageLayers('bcon');
+      assert.equal(kitty.setImeCursor(6, 11, true), '\x1b[6;11H');
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('local tmux keeps the batched kitty cursor in pane coordinates outside passthrough', async t => {
+  enableTimers(t.mock, { apis: ['setTimeout'] });
+  await withKitty({ TMUX: '/tmp/example', TERM_PROGRAM: 'tmux', CASTY_TRANSPORT: 'inline' }, async kitty => {
+    try {
+      kitty.setImageLayers('kitty(0.41.1)');
+      assert.equal(kitty.setImeCursor(5, 8, true), '\x1b[5;8H');
+      assert.equal(kitty.setImeCursor(5, 9, true), '');
+      assert.ok((await frameOutput(kitty, 'AAAA')).endsWith('\x1b\\\x1b[5;9H' + tmuxWrap(DA1)));
+      assert.equal(captureStdout(() => t.mock.timers.tick(30)), '');
+      kitty.setImageLayers('ghostty 1.4.0');
+      assert.equal(kitty.setImeCursor(5, 10, true), '');
+      assert.equal(captureStdout(() => t.mock.timers.tick(16)), '\x1b[5;10H');
     } finally { kitty.cleanup(); }
   });
 });

@@ -13,6 +13,7 @@ function terminal(run) {
     process.stdin.setRawMode = () => {};
     let output = '';
     process.stdout.write = chunk => { output += chunk; return true; };
+    const isKeyDown = e => e.type === 'rawKeyDown' || e.type === 'keyDown';
     const input = str => process.stdin.emit('data', str);
     const bindings = { 'alt+l':'url_bar', 'alt+c':'copy', 'alt+f':'hints', 'ctrl+v':'paste', 'ctrl+q':'quit' };
     function tab(options = {}, handle = () => ({})) {
@@ -24,7 +25,7 @@ function terminal(run) {
       };
       const bar = startInputHandling(client, 10, 20, 1, bindings, () => {}, () => {}, () => {}, { macOption:true, ...options });
       bar.setFrame({ id:'main', url:'https://home.test/' });
-      const text = () => events.filter(e => e.method === 'Input.insertText' || e.type === 'char').map(e => e.text).join('');
+      const text = () => events.filter(e => e.method === 'Input.insertText' || e.method === 'Input.dispatchKeyEvent').map(e => e.text).join('');
       return { client, events, bar, text };
     }
     await (${run.toString()})();
@@ -56,7 +57,7 @@ test('a tab switch consumes old partial keys and clicks, and releases the origin
     next.bar.setActive(false); first.bar.setActive(true);
   }
   assert.equal(next.text(), '');
-  assert.ok(!next.events.some(e => e.type === 'rawKeyDown' || e.type === 'mousePressed'));
+  assert.ok(!next.events.some(e => isKeyDown(e) || e.type === 'mousePressed'));
   input('\x1b[<0;10;20M'); await turn();
   input('\x1b[<0;10;'); first.bar.setActive(false); next.bar.setActive(true);
   input('20m\x1b[A'); await turn();
@@ -615,7 +616,7 @@ test('a cell size reply split across reads during a size query is never typed', 
     input(tail); await turn();
   }
   assert.equal(text(), '');
-  assert.ok(!events.some(e => e.type === 'rawKeyDown'));
+  assert.ok(!events.some(isKeyDown));
   // After its query timed out, a reply split after its head is never typed
   querying = false;
   for (const [head, tail] of [['\x1b]1337;Report', 'CellSize=17.00;8.00;2.0\x1b\\'], ['\x1b', ']1337;ReportCellSize=17.00;8.00;2.0\x07']]) {
@@ -694,7 +695,7 @@ test('Kitty and tmux extended keys preserve modifiers without typing shortcuts',
   input('2u\x1b[13;5u\x1b[27;2;13~\x1b[27;5;13~');
   input('\x1b[104;5u\x1b[105;5u\x1b[106;5u\x1b[109;5u\x1b[114;6u\x1b[27u');
   await turn();
-  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.modifiers]), [
+  assert.deepEqual(events.filter(isKeyDown).map(e => [e.key, e.modifiers]), [
     ['Enter', 0], ['Enter', 8], ['Enter', 2], ['Enter', 8], ['Enter', 2],
     ['h', 2], ['i', 2], ['j', 2], ['m', 2], ['R', 10], ['Escape', 0],
   ]);
@@ -730,7 +731,7 @@ test('Kitty keypad, function keys and split sequences keep their destinations', 
   const { events, text } = tab();
   input('2u\x1b[1;2R\x1b[57414u\x1b[57417u\x1b[P\x1b[Q\x1b[13~\x1b[S');
   await turn();
-  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => e.key),
+  assert.deepEqual(events.filter(isKeyDown).map(e => e.key),
     ['Enter', 'ArrowLeft', 'F1', 'F2', 'F3', 'F4']);
   assert.equal(text(), '\r');
   assert.equal(first.text(), '');
@@ -741,7 +742,7 @@ test('extended shortcuts retain shifted punctuation and Unicode keys', () => ter
   input('\x1b[61;6u\x1b[49;6u\x1b[47;4u\x1b[233;5u\x1b[27;6;43~');
   input('\x1b[97;2u\x1b[57399;2u\x1b[57358u\x1b[55296u');
   await turn();
-  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.code, e.modifiers]), [
+  assert.deepEqual(events.filter(isKeyDown).map(e => [e.key, e.code, e.modifiers]), [
     ['+', 'Equal', 10], ['!', 'Digit1', 10], ['?', 'Slash', 9], ['é', '', 2],
     ['+', 'Equal', 10], ['A', 'KeyA', 8], ['0', 'Digit0', 8],
   ]);
@@ -837,9 +838,9 @@ test('Kitty events preserve simultaneous presses, auto-repeat and independent re
   input('2;119u\x1b[1;1:3A\x1b[119;1:3u');
   await turn();
   assert.equal(text(), 'ww');
-  assert.deepEqual(events.filter(e => e.type && e.type !== 'char').map(e => [e.type, e.key, !!e.autoRepeat]), [
-    ['rawKeyDown', 'w', false], ['rawKeyDown', 'ArrowUp', false],
-    ['rawKeyDown', 'w', true], ['keyUp', 'ArrowUp', false], ['keyUp', 'w', false],
+  assert.deepEqual(events.filter(e => e.type).map(e => [e.type, e.key, !!e.autoRepeat]), [
+    ['keyDown', 'w', false], ['rawKeyDown', 'ArrowUp', false],
+    ['keyDown', 'w', true], ['keyUp', 'ArrowUp', false], ['keyUp', 'w', false],
   ]);
 }));
 
@@ -848,7 +849,7 @@ test('Kitty associated text, alternate layouts and releases respect editor bound
   input('\x1b[57441;2u\x1b[49:43;2;43u\x1b[49;2:3u\x1b[57441;1:3u\x1b[0;;12354:12356u');
   await turn();
   assert.equal(text(), '+あい');
-  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.code]), [['Shift', 'ShiftLeft'], ['+', 'Digit1']]);
+  assert.deepEqual(events.filter(isKeyDown).map(e => [e.key, e.code]), [['Shift', 'ShiftLeft'], ['+', 'Digit1']]);
   input('\x1b[1083::108;3u\x1b[1083::108;3:3u\x1b[97:65;2;65u\x1b[97;2:3u\x1b[0;;12354u');
   await turn();
   assert.equal(bar.text, 'Aあ');
@@ -919,11 +920,12 @@ test('all-key reporting without event types uses taps and respects layout and te
 test('SGR bursts preserve the final hover, wheel count and following Mac Option shortcut', () => terminal(async () => {
   Date.now = () => 10000;
   const { bar, events } = tab({ ready: false });
-  input('\x1b[<35;4;6M\x1b[<35;9;6M\x1b[<65;9;6M\x1b[<65;9;6M¬');
+  const wheel = '\x1b[<65;9;6M';
+  input(wheel + '\x1b[<35;4;6M\x1b[<35;9;6M' + wheel + wheel + '¬');
   bar.ready();
   await turn();
   assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.x, e.deltaY]),
-    [['mouseMoved', 85, undefined], ['mouseWheel', 85, 200]]);
+    [['mouseMoved', 85, undefined], ['mouseWheel', 85, 300]]);
   assert.equal(bar.editing, true);
 }));
 
@@ -943,6 +945,211 @@ test('wheel merging respects modifiers and the age of queued reports', () => ter
     [[200, 0], [100, 2], [100, 0]]);
 }));
 
+test('only fresh matching notch reports from separate reads can send a second wheel', () => terminal(async () => {
+  let now = 1000, unblock;
+  Date.now = () => now;
+  const { client, events } = tab({}, async (_, p) => {
+    if (p.type === 'mouseWheel' && !unblock) await new Promise(resolve => { unblock = resolve; });
+    return {};
+  });
+  client.sendMousePair = (a, b) => Promise.all([a, b].map(p => client.send('Input.dispatchMouseEvent', p)));
+  const down = '\x1b[<65;5;6M', right = '\x1b[<67;5;6M';
+  async function burst(wheel, split, elapsed, suffix = '') {
+    now += 300;
+    events.length = 0;
+    unblock = null;
+    input(wheel);
+    await turn();
+    now += elapsed - 4;
+    if (split) input(wheel.repeat(2));
+    now += 4;
+    input(wheel.repeat(split ? 3 : 5) + suffix);
+    unblock();
+    await turn();
+    return events.filter(e => e.type === 'mouseWheel').map(e => e.deltaX || e.deltaY);
+  }
+  assert.deepEqual(await burst(down, true, 16), [100, 300, 200]);
+  assert.deepEqual(await burst(right, true, 16), [100, 300, 200]);
+  assert.deepEqual(await burst(down, false, 16), [100, 300]);
+  assert.deepEqual(await burst(down, true, 151), [100, 300]);
+  assert.deepEqual(await burst(down, true, 16, 'a'), [100, 300]);
+  assert.deepEqual(await burst('\x1b[<69;5;6M', true, 16), [100, 300]);
+}));
+
+test('horizontal wheels merge only adjacent ticks in the same cell and phase', () => terminal(async () => {
+  const { events, bar } = tab();
+  let now = 10000;
+  Date.now = () => now;
+  const right = '\x1b[<67;5;6M';
+  input(right + '\x1b[<67;05;06M\x1b[<67;5;6m' + right + '\x1b[<71;5;6M\x1b[<66;5;6M\x1b[<66;6;6M');
+  await turn();
+  bar.ready(false);
+  input(right);
+  now += 200;
+  input(right);
+  bar.ready();
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => [e.x, e.deltaX, e.modifiers ?? 0]),
+    [[45, 200, 0], [45, 100, 0], [45, 100, 8], [45, -100, 0], [55, -100, 0], [45, 100, 0]]);
+}));
+
+test('a queued key skips the horizontal edge probe but preserves scroll order', () => terminal(async () => {
+  const { events } = tab();
+  const right = '\x1b[<67;5;6M';
+  const probes = () => events.filter(e => e.expression?.includes('wheelAtBoundary'));
+  input(right.repeat(4) + 'a');
+  await turn();
+  assert.equal(probes().length, 0);
+  assert.deepEqual(events.filter(e => e.deltaX || e.type === 'keyDown').map(e => e.deltaX || e.key), [300, 'a']);
+  input(right + '\x1b[<35;6;6M');
+  await turn();
+  assert.equal(probes().length, 1);
+}));
+
+test('a completed bracketed paste interrupts a pending horizontal edge check', () => terminal(async () => {
+  let finish;
+  const { text } = tab({}, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => { finish = resolve; });
+    return {};
+  });
+  input('\x1b[<67;5;6M');
+  await turn();
+  assert.ok(finish);
+  input('\x1b[200~one');
+  await turn();
+  assert.equal(text(), '');
+  input(' two\x1b[201~');
+  await turn();
+  assert.equal(text(), 'one two');
+  finish({ result: { value: true } });
+  await turn();
+  assert.equal(text(), 'one two');
+}));
+
+test('reversing a short swipe keeps both deltas without waiting for a stale edge', () => terminal(async () => {
+  const probes = [];
+  const { events } = tab({}, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => probes.push(resolve));
+    return {};
+  });
+  const right = '\x1b[<67;5;6M', left = '\x1b[<66;5;6M';
+  const deltas = () => events.filter(e => e.type === 'mouseWheel').map(e => e.deltaX);
+  input(right.repeat(3));
+  await turn();
+  input(left);
+  await turn();
+  assert.deepEqual(deltas(), [300, -100]);
+  probes[0]({ result: { value: true } });
+  probes[1]({ result: { value: false } });
+  await turn();
+  input(right + left);
+  await turn();
+  assert.deepEqual(deltas(), [300, -100, 100, -100]);
+  assert.equal(probes.length, 3);
+}));
+
+test('wheel releases and tab strip reports do not reverse a page swipe', () => terminal(async () => {
+  let finish;
+  const { events } = tab({ tabs: { row: () => 20, hit: () => null } }, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => { finish = resolve; });
+    return {};
+  });
+  for (const suffix of ['\x1b[<66;5;6m', '\x1b[<66;5;20M', '', '']) {
+    finish = null;
+    input('\x1b[<67;5;6M' + suffix);
+    await turn();
+    assert.ok(finish);
+    finish({ result: { value: true } });
+    await turn();
+  }
+  assert.equal(events.filter(e => e.method === 'Page.getNavigationHistory').length, 1);
+}));
+
+test('a reversal cannot interrupt the deciding edge tick of a swipe', () => terminal(async () => {
+  const probes = [];
+  const { events } = tab({ tabs: { row: () => 0 } }, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => probes.push(resolve));
+    return {};
+  });
+  const right = '\x1b[<67;5;6M';
+  input(right.repeat(3));
+  await turn();
+  probes[0]({ result: { value: true } });
+  await turn();
+  input(right);
+  await turn();
+  input('\x1b[<66;5;6M');
+  await turn();
+  assert.equal(probes.length, 2);
+  probes[1]({ result: { value: true } });
+  await turn();
+  assert.equal(events.filter(e => e.method === 'Page.getNavigationHistory').length, 1);
+  assert.equal(probes.length, 3);
+}));
+
+test('a held key can be released while a horizontal edge check is waiting', () => terminal(async () => {
+  let finish;
+  const { events } = tab({ keyboardFlags: 31 }, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => { finish = resolve; });
+    return {};
+  });
+  input('\x1b[119u' + '\x1b[<67;5;6M'.repeat(4));
+  await turn();
+  assert.ok(finish);
+  const historyRequests = () => events.filter(e => e.method === 'Page.getNavigationHistory').length;
+  const before = historyRequests();
+  input('\x1b[119;1:3u');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type).map(e => e.type), ['keyDown', 'mouseWheel', 'keyUp']);
+  finish({ result: { value: true } });
+  await turn();
+  assert.equal(historyRequests(), before);
+}));
+
+test('a swipe cannot carry edge ticks or a pending history lookup across tab changes', () => terminal(async () => {
+  let finish;
+  const { bar, events, client } = tab({ tabs: { row: () => 0 } }, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => { finish = resolve; });
+    return {};
+  });
+  const right = '\x1b[<67;5;6M';
+  const switchBack = () => { bar.setActive(false); bar.setActive(true); };
+  const history = () => events.filter(e => e.method === 'Page.getNavigationHistory').length;
+  const edge = async count => {
+    input(right.repeat(count));
+    await turn();
+    finish({ result: { value: true } });
+    await turn();
+  };
+  await edge(3);
+  switchBack();
+  await edge(1);
+  assert.equal(history(), 0);
+  for (const reset of [switchBack, () => client.emit('Page.documentOpened', { frame: { id: 'main' } })]) {
+    input(right.repeat(4));
+    await turn();
+    reset();
+    finish({ result: { value: true } });
+    await turn();
+    assert.equal(history(), 0);
+  }
+
+  const send = client.send;
+  let reply;
+  client.send = (method, params) => method === 'Page.getNavigationHistory'
+    ? new Promise(resolve => { reply = resolve; }) : send(method, params);
+  const entries = [{ id: 1 }, { id: 2 }];
+  await edge(4);
+  switchBack();
+  reply({ currentIndex: 0, entries });
+  await turn();
+  assert.ok(!events.some(e => e.method === 'Page.navigateToHistoryEntry'));
+  await edge(4);
+  reply({ currentIndex: 0, entries });
+  await turn();
+  assert.ok(events.some(e => e.method === 'Page.navigateToHistoryEntry' && e.entryId === 2));
+}));
+
 test('click count uses arrival intervals even when dispatch stalls', () => terminal(async () => {
   let now = 10000, unblock;
   Date.now = () => now;
@@ -958,6 +1165,65 @@ test('click count uses arrival intervals even when dispatch stalls', () => termi
   unblock();
   await turn();
   assert.deepEqual(events.filter(e => e.type === 'mousePressed').map(e => e.clickCount), [1, 1, 2]);
+}));
+
+test('a busy left drag retains one earlier sample before the endpoint and release', () => terminal(async () => {
+  let now = 10000;
+  Date.now = () => now;
+  const { client, events, bar } = tab();
+  client.sendMousePair = (a, b) => Promise.all([a, b].map(p => client.send('Input.dispatchMouseEvent', p)));
+  input('\x1b[<0;5;6M');
+  await turn();
+  bar.ready(false);
+  input('\x1b[<32;6;7M');
+  now += 4;
+  input('\x1b[<32;8;8M');
+  now += 4;
+  // A burst at the end must not displace the earlier timestamp.
+  input('\x1b[<32;10;9M\x1b[<32;11;9M\x1b[<32;9;9M\x1b[<0;9;9m');
+  bar.ready();
+  await turn();
+  assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.x, e.y]),
+    [['mousePressed', 45, 90], ['mouseMoved', 55, 110], ['mouseMoved', 85, 150], ['mouseReleased', 85, 150]]);
+}));
+
+test('a batch of left drag reports keeps a real interior point and the endpoint', () => terminal(async () => {
+  Date.now = () => 10000;
+  const { client, events, bar } = tab();
+  client.sendMousePair = (a, b) => Promise.all([a, b].map(p => client.send('Input.dispatchMouseEvent', p)));
+  for (const length of [4, 8, 16]) {
+    input('\x1b[<0;5;6M');
+    await turn();
+    events.length = 0;
+    bar.ready(false);
+    for (let i = 1; i <= length; i++) input('\x1b[<32;' + (5 + i) + ';' + (i === length / 2 ? 12 : 7) + 'M');
+    input('\x1b[<0;' + (5 + length) + ';7m');
+    bar.ready();
+    await turn();
+    assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.x, e.y]),
+      [['mouseMoved', 45 + length * 5, 210], ['mouseMoved', 45 + length * 10, 110],
+        ['mouseReleased', 45 + length * 10, 110]]);
+  }
+}));
+
+test('same-tick pairs, duplicates and stale drag samples need only one command', () => terminal(async () => {
+  let now = 10000;
+  Date.now = () => now;
+  const { client, events, bar } = tab();
+  client.sendMousePair = (a, b) => Promise.all([a, b].map(p => client.send('Input.dispatchMouseEvent', p)));
+  input('\x1b[<0;5;6M');
+  await turn();
+  for (const [x, gap] of [[6, 0], [9, 4], [7, 151]]) {
+    bar.ready(false);
+    input('\x1b[<32;' + x + ';9M');
+    now += gap;
+    input('\x1b[<32;9;9M');
+    bar.ready();
+    await turn();
+  }
+  input('\x1b[<0;9;9m');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseMoved').map(e => e.x), [85, 85, 85]);
 }));
 
 test('focus loss releases a queued drag once and ignores stale drag motion', () => terminal(async () => {
@@ -1042,10 +1308,10 @@ test('a letter release can pass matching wheel ticks under pressure, but presses
   input(wheel + '\x1b[119;1:3u' + wheel + '\x1b[100u' + wheel + '\x1b[100;1:3u\x1b[<65;6;6M');
   unblock();
   await turn();
-  assert.deepEqual(events.filter(e => e.type && e.type !== 'char').map(e =>
+  assert.deepEqual(events.filter(e => e.type).map(e =>
     e.type === 'mouseWheel' ? [e.x, e.deltaY] : [e.type, e.key]), [
-    ['rawKeyDown', 'w'], [45, 100], ['keyUp', 'w'], [45, 200],
-    ['rawKeyDown', 'd'], [45, 100], ['keyUp', 'd'], [55, 100],
+    ['keyDown', 'w'], [45, 100], ['keyUp', 'w'], [45, 200],
+    ['keyDown', 'd'], [45, 100], ['keyUp', 'd'], [55, 100],
   ]);
 }));
 
@@ -1317,4 +1583,66 @@ test('a late image layer reply after an expired introducer stays out of page tex
     await turn();
   }
   assert.equal(text(), 'typedtyped');
+}));
+
+test('vertical wheel releases do not add line ticks or erase a short reversal', () => terminal(async () => {
+  const { events, bar } = tab({ lineScroll: true });
+  const up = '\x1b[<64;5;6M', down = '\x1b[<65;5;6M';
+  const release = '\x1b[<65;5;6m';
+  input(down + release);
+  await turn();
+  bar.ready(false);
+  input(up + release);
+  bar.ready();
+  await turn();
+  input(release);
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => e.deltaY), [20, -20]);
+}));
+
+test('pending page searches cannot change a replacement document or a newer search', () => terminal(async () => {
+  bindings['alt+s'] = 'search';
+  const origins = [], queries = [];
+  const { client, bar } = tab({}, (_, params) => {
+    const source = params.expression;
+    if (!source?.includes('function findInPage')) return {};
+    if (source.endsWith(')(null)')) return new Promise(resolve => origins.push(resolve));
+    queries.push(source.slice(source.lastIndexOf(')(') + 2, -1));
+    return { result: { value: true } };
+  });
+  const start = async () => {
+    bar.receive('\x1bs');
+    await turn();
+    bar.receive('x');
+    await turn();
+    assert.ok(bar.search);
+  };
+  const resolve = async () => {
+    origins.shift()({ result: { value: [0, 100] } });
+    await turn();
+  };
+  await start();
+  client.emit('Page.frameNavigated', { frame: { id: 'main', url: 'https://next.test/' } });
+  await resolve();
+  assert.deepEqual(queries, []);
+  await start();
+  client.emit('Page.documentOpened', { frame: { id: 'main' } });
+  await resolve();
+  assert.equal(bar.search, null);
+  assert.deepEqual(queries, []);
+  await start();
+  bar.receive('\x07');
+  await turn();
+  await start();
+  await resolve();
+  assert.deepEqual(queries, []);
+  bar.receive('\r');
+  await turn();
+  await resolve();
+  assert.deepEqual(queries, ['"x",0']);
+  await start();
+  bar.receive('\x07');
+  await turn();
+  await resolve();
+  assert.deepEqual(queries, ['"x",0', 'null,0,[0,100]']);
 }));

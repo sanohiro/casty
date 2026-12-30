@@ -12,6 +12,14 @@ Remote desktop-like architecture: Chrome renders everything, casty bridges scree
 
 ## JavaScript performance
 
+Pursue performance in vanilla JavaScript on stock Node.js. Use Node's
+built-in native operations through public APIs such as `Buffer`, `node:zlib`
+and `node:worker_threads`. Study other runtimes and native projects for algorithms,
+data layout, scheduling and measurement techniques. Do not add native
+addons, FFI, WebAssembly, external helpers or custom Node builds for speed.
+The existing optional Darwin Koffi bindings are confined to macOS POSIX
+shared memory.
+
 For implementation ideas, see [OSS references by operation](docs/oss-references.md)
 (Japanese). Upstream benchmarks help choose what to investigate. Measure
 the effect on casty separately.
@@ -102,6 +110,7 @@ lib/cli.js           Command-line options
 lib/doctor.js        Read-only browser and terminal diagnostics
 lib/browser.js       CDP browser control, hybrid frame capture, stealth patches
 lib/cdp.js           Lightweight CDP WebSocket client
+lib/page-watch.js    Document-scoped CDP watches for caret and tab metadata
 lib/chrome.js        Chrome binary detection and process launch
 lib/window-host.js   Shared Chrome lifetime, tab ownership, media and settings writes
 lib/window-session.js Private terminal-to-host socket and per-tab CDP routing
@@ -182,8 +191,21 @@ a regular capture or motion. Ignore the first matching echo within 100 ms
 of verification or refinement to avoid screenshot feedback. During a capture
 the first matching preview is its echo, however late. A second one may show
 a change painted after the picture was taken, so check once more.
-While the address bar hides the page, hold motion acks for 250 ms so Chrome
-does not encode unseen frames at full rate.
+Within one motion stream, acknowledge but skip encodes older than the
+last visible Chrome monotonicTimestamp. Parallel encodes can finish out
+of order. Accept ties and missing timestamps. Reset on stream changes.
+Request sendLastFrame on both streams so Chrome retains the latest paint
+when all slots are busy. Keep the existing checks for older shells.
+While the address bar hides the page, check held acknowledgements every
+250 ms. Drain a lone notification. For a burst stop the stream through
+the switch queue, since Chrome can still copy each paint while blocked.
+Resume on input, exact redraw or the first visible timer check. Skip
+forced and scheduled screenshots while hidden. A forced capture replaces
+an older preview reservation.
+If it fails on the same stream, retry the outstanding change. A later
+preview can still request another capture.
+Input and explicit redraws release held replies immediately on resume.
+Discard those replies if Chrome already confirmed the stream stopped.
 
 Each terminal reads `adaptiveResolution` (default true) at startup.
 `CASTY_ADAPTIVE_RESOLUTION=1` or `0` overrides it for that window only.
@@ -359,6 +381,8 @@ slices. After 2 ms yield to input between writes. A single blocking write
 can take longer. Cork terminal output during yields so UI and diagnostic
 text cannot bisect a Kitty command. Finish the buffer before resize, clear
 or exit and restart the reply timeout after writing the final query.
+Reuse the packed frame buffer only on this sliced path. Ordinary stream
+writes can retain their buffer. Release the allocation after 5 s idle.
 The PNG worker uses native CRC-32 when available and a local table on
 Node 22.0–22.1.
 
@@ -373,8 +397,15 @@ or after 16 ms. Resize retains its own 300 ms deadline.
 The first paint, JPEGs and
 unsupported PNGs go through whole. `CASTY_PARTIAL=0` disables comparisons.
 The base alternates IDs 1–2. Three opaque overlay slots independently alternate
-IDs 3/4, 5/6 and 7/8. Between multi-crop updates, retain a visible slot
-when its cached PNG bytes and cell rectangle still match exactly. Send all new placements before retiring the old ones
+IDs 3/4, 5/6 and 7/8. Across updates, retain a visible slot
+when its cached PNG bytes and cell rectangle still match exactly, even
+if it moved in the list or became the only crop. The 64 KiB crop budget
+also applies above the 512 KiB previous-frame limit. When only some crops
+fit, match them against visible images but never replay them as a complete
+frame. Reserve surviving
+slots before assigning new images. Replaying a lone shm placement keeps
+its slot. Never place and retire the same image in one update.
+Send all new placements before retiring the old ones
 in a single write with one DA1. Returning to the base only removes overlays.
 Count a deletion-only write as a `frame-sent` patch with zero images and
 zero payload bytes so the trace includes the corresponding visible change.
@@ -383,11 +414,16 @@ A cache reset cancels outstanding comparisons.
 Accept opaque RGB8 with uniform None or Up filters and at most 32 MiB
 inflated. Sample the left, center and right of four
 bands of up to eight rows. Only use sampling to reject broad changes.
-Compare the remaining candidates exactly with native Buffer comparisons
+When neither axis splits into whole cells, a single exact comparison
+decides between removing overlays and replacing the full image.
+Compare other candidates exactly with native Buffer comparisons
 in 16-row strips, then individual rows. For Up, accumulate differences
 modulo 256 so a persistent change survives matching filtered rows. For
 spans over 1024 bytes skip identical 512-byte blocks before adding. Split
-at gaps of two cell rows once all differences cancel. Collect up to 16
+at gaps of two cell rows once all differences cancel. When a band must
+span the full width, consecutive changed cell rows cannot split. Stop
+comparing if they already exceed the area limit even after excluding
+the last cell row, which could merely cancel an Up delta. Collect up to 16
 bands and, if more than three, minimize cell-aligned area over all pairs
 of cut points (at most 105). The final band absorbs any overflow. With
 placements remaining, look for clear vertical strips at the midpoint
@@ -397,19 +433,27 @@ entire axis if the pixels do not divide evenly across the grid.
 Send the original PNG above 50% combined cell-aligned area inline or
 25% over file/shm (37.5% when the image does not divide evenly into
 the grid and the last full reply took at least 16 ms), or if estimated savings fall below 10% including
-96 bytes per image. Reconstruct only the first row of each crop using
+96 bytes per image. When a single crop exceeds the compressed size of a solid-color base,
+send the full image to replace that base. This avoids resending the
+static editor after a blank startup frame.
+Reconstruct only the first row of each crop using
 cached spans of up to three preceding base rows. For Up, reuse the last
 row only when it covers the whole missing span on the same base and is
 closer than the top. Add or subtract four rows at a time modulo 256.
 Reuse the decode buffer
-for packing crops. Transfer the resulting PNG buffers directly to the
+for packing crops. On a multi-crop update the Worker can save the largest
+crop's filtered rows and zlib stream together in at most 64 KiB per base.
+Fill this cache once, then only reuse the stream on an exact byte match. Transfer the resulting PNG buffers directly to the
 file/shm writer and encode only inline patches as base64.
 
 For comparison candidates up to 2 MiB of compressed PNG, decode base64
 into a dedicated buffer on the input thread and transfer ownership to the
 worker. Return it with the result for reuse, including on decode errors.
-Keep the original string for full output. Seeds and larger inputs use
-worker-side base64 decoding. PNG inflation always runs in the worker.
+For larger local candidates, use the same transfer only if the existing
+file/shm output buffer has room. A superseding write can replace that
+buffer while the worker owns it. Keep the replacement on a late reply.
+Keep the original string for full output. Seeds and other large inputs
+use worker-side base64 decoding. PNG inflation stays in the worker.
 
 Reset on top-level navigation or document.open(), tab switch and resize.
 Bypass comparison for a frame whose CDP root scroll offsets, top offset,
@@ -478,13 +522,28 @@ when a narrower PTY leaves extra space.
 ### Input
 
 - The terminal owns IME composition. Restore its hidden cursor after each
-  frame so candidates follow the field. `lib/ime.js` watches focus, selection
-  and scrolling in the top document. Only coordinates cross CDP. Native
+  frame so candidates follow the field. Use the effective image layer
+  to handle same-row page moves. In background mode, send the latest
+  position with the next frame or separately after 16 ms. In normal
+  mode the anchor stays at the first URL cell, so skip redundant moves.
+  Send the first position, row changes and tint changes immediately.
+  Keep IME coordinates local to the pane under tmux.
+  `lib/ime.js` watches focus, selection and scrolling in the top document
+  and along the focused path through open shadow roots. Watch readonly
+  and type changes on the focused control and style changes on one-pixel
+  editor textareas, even off screen. Each caret or tab metadata watch
+  keeps its reader and last value in a CDP object. Retain the previous
+  icon on both sides when only the title changes. Release the object
+  on exit and fall back to direct evaluation if the handle fails.
+  Only coordinates and focus state return from the field. Native
   controls use estimated text widths, so wrapping and complex layouts can
   shift the anchor. A selected URL anchors at the start of the edit area.
   `document.open()` clears window listeners but preserves pending evaluations
   and mutation observers. Reuse the caret and metadata watches and reattach
   their listeners when the document root changes.
+- Page search queries and scroll restoration belong to one search and
+  one document. Discard queued queries on cancellation. Enter keeps
+  the final query unless another search or document supersedes it.
 - Each window chooses its page layers at startup. `--image-layer` takes
   precedence over `CASTY_IMAGE_LAYER`, then the saved `imageLayer`.
   In `auto`, send [Kitty feature queries](https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-for-protocol-features)
@@ -525,6 +584,12 @@ when a narrower PTY leaves extra space.
 - After 100 ms without a hover dispatch, allow one follow-up at 8 ms.
   Sustained hover stays at 16 ms with one command in flight. A press
   still flushes the final pending position before the button event.
+- Preserve one intermediate position for consecutive unmodified left drag
+  reports. Keep the earlier timestamp across reads. Within a millisecond,
+  retain report 2, 4, 8 and so on when a later endpoint arrives. Submit at
+  most two distinct moves on the same viewport. Blink may deliver one
+  pointermove with both samples available through getCoalescedEvents().
+- Ignore vertical wheel releases before merging queued deltas.
 - Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 300 px); stale wheel reports are discarded
 - A wheel report scrolls 100 CSS px (a notch), or one terminal row (config `scrollStep`,
   `auto` = row when macOption):
@@ -543,7 +608,10 @@ when a narrower PTY leaves extra space.
   Caps Lock using US punctuation when the layout is unknown.
 - With flag 2, track physical presses across tabs. Normalize duplicate presses
   before resolving shortcuts and keep repeats with the original input owner.
-  Send multi-character associated text via Input.insertText between key events.
+  With one UTF-16 unit send keyDown with text. Blink dispatches keypress
+  after an uncanceled keydown. Keep rawKeyDown plus char for U+F700–F7FF,
+  reserved by macOS Blink, and rawKeyDown alone for non-text presses.
+  Send longer associated text via Input.insertText between key events.
   Release held keys on terminal blur, deactivation and
   switches to casty UI. Navigation drops the previous document's keys.
   Unencoded text and legacy keys keep their immediate key-up.

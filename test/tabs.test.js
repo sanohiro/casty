@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { CDPClient } from '../lib/cdp.js';
-import { layoutTabs, nextTabMetadata, TabBar, windowTitle } from '../lib/tabbar.js';
+import { layoutTabs, nextTabMetadata, TabBar, watchTabMetadata, windowTitle } from '../lib/tabbar.js';
 import { decodePng, waitFor } from '../scripts/e2e/harness.mjs';
 
 test('window titles fit the terminal byte limit and stay on one line', () => {
@@ -542,4 +542,22 @@ test('dark tabs recolor the whole strip without moving targets or tinting favico
     else assert.notEqual(art.data, before.art.data);
   }
   assert.equal(dark.images.get(2997).art, layout('dark').images.get(2997).art);
+});
+
+test('a lost watch keeps the full previous icon when falling back after a title change', async () => {
+  const replies = [{ title: 'A', icon: 'one' }, { title: 'B' }];
+  const calls = [];
+  const reader = watchTabMetadata({ async send(method, params) {
+    calls.push([method, params]);
+    if (calls.length === 1) return { result: { objectId: 'metadata' } };
+    if (method === 'Runtime.callFunctionOn') {
+      if (!replies.length) throw Error('Object no longer available');
+      return { result: { value: replies.shift() } };
+    }
+    if (method === 'Runtime.evaluate') return { result: { value: { title: 'C' } } };
+  } }, () => true);
+  for (const title of ['A', 'B', 'C']) assert.deepEqual((await reader.next()).value, { title, icon: 'one' });
+  await reader.return();
+  assert.ok(calls.at(-2)[1].expression.endsWith('({"title":"B","icon":"one"})'));
+  assert.deepEqual(calls.at(-1), ['Runtime.releaseObject', { objectId: 'metadata' }]);
 });

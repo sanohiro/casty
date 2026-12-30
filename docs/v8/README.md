@@ -32,3 +32,11 @@ measurements of input, rendering and CDP traffic.
 [Second pass through the OSS index](oss-performance-2.md)
 
 [Further profiles from the OSS index](oss-performance-3.md)
+
+[Frame delivery and input experiments](oss-performance-4.md)
+
+[Capture deadlines and interactive streaming](oss-performance-5.md)
+
+[Wheel input and full-width PNG updates](oss-performance-6.md)
+
+[Editing and drawing in web apps](oss-performance-7.md)

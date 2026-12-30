@@ -46,6 +46,35 @@ test('viewport updates set capture scale and visible size before pointer input',
   await wheel;
 });
 
+test('a wheel pair shares committed geometry and holds resize until both replies', async t => {
+  const { client, commands, reply } = connection(t);
+  const metrics = client.setViewport({ width: 800, height: 600, zoom: 2, nativeScale: 1 });
+  const wheel = { type: 'mouseWheel', x: 20, y: 30, deltaX: 0, deltaY: 300 };
+  const pair = client.sendMousePair(wheel, { ...wheel, deltaY: 100 });
+  const resize = client.setViewport({ width: 900, height: 600, zoom: 1 });
+  await turn();
+  assert.equal(commands.length, 1);
+  reply(commands[0]);
+  await turn();
+  reply(commands[1]);
+  await metrics;
+  await turn();
+  assert.deepEqual(commands.slice(2).map(c => c.params), [
+    { ...wheel, x: 40, y: 60 }, { ...wheel, x: 40, y: 60, deltaY: 100 },
+  ]);
+  reply(commands[3]);
+  await turn();
+  assert.equal(commands.length, 4);
+  reply(commands[2]);
+  await pair;
+  await turn();
+  assert.equal(commands[4].method, 'Emulation.setDeviceMetricsOverride');
+  reply(commands[4]);
+  await turn();
+  reply(commands[5]);
+  await resize;
+});
+
 test('navigation restores capture scale and visible size before releasing input', async t => {
   const { client, commands, reply } = connection(t);
   const metrics = client.setViewport({ width: 800, height: 600, zoom: 2, nativeScale: 1.25 });

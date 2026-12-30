@@ -1,9 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cellToPixel, imagesUseGridMargin, pixelToViewport, setImageShift } from '../lib/input.js';
+import { dispatchKey, cellToPixel, imagesUseGridMargin, pixelToViewport, setImageShift } from '../lib/input.js';
 import { toURL } from '../lib/urlbar.js';
 import { HistorySwipe, WheelAxis } from '../lib/swipe.js';
+
+test('one text keyDown keeps repeats, private function characters and longer commits distinct', async () => {
+  const calls = [];
+  const client = { send(method, params) { calls.push([params.type ?? method, params.text, !!params.autoRepeat]); } };
+  const key = { key: 'a', code: 'KeyA', keyCode: 65 };
+  for (const text of ['a', '\uf701', '日本語', '😀']) await dispatchKey(client, { ...key, text }, 2);
+  assert.deepEqual(calls, [
+    ['keyDown', 'a', true],
+    ['rawKeyDown', undefined, true], ['char', '\uf701', true],
+    ['rawKeyDown', undefined, true], ['Input.insertText', '日本語', false],
+    ['rawKeyDown', undefined, true], ['Input.insertText', '😀', false],
+  ]);
+});
 
 test('a wheel gesture keeps its main axis and drops stray off-axis reports', () => {
   const axis = new WheelAxis();
@@ -711,6 +724,13 @@ for (const terminal of ['ghostty', 'kitty']) {
       assert.equal(events.filter(e => e.type === 'mouseWheel').length, 2);
       assert.equal(events.at(-1).type, 'mouseReleased');
 
+      // Merge equal numeric coordinates and pixels in one cell, stopping at the next cell.
+      const begin = events.length;
+      input('\\x1b[<065;029;029M\\x1b[<65;29;29M' + down + '\\x1b[<65;31;30M');
+      await turn();
+      assert.deepEqual(events.slice(begin).filter(e => e.type === 'mouseWheel').map(e => e.deltaY),
+        process.env.TERM_PROGRAM === 'ghostty' ? [300, 100] : [200, 100, 100]);
+
       // A quit key batched with a trackpad burst bypasses the blocked CDP command.
       blockedType = 'mouseWheel';
       input(down);
@@ -847,7 +867,7 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     const bar = startInputHandling(client, 10, 20, 1, bindings, () => {}, () => {});
     const input = str => process.stdin.emit('data', Buffer.from(str));
     // Typed text: inserted, or a key press carrying text (printable ASCII)
-    const texts = () => events.filter(e => e.method === 'Input.insertText' || e.type === 'char').map(e => e.text);
+    const texts = () => events.filter(e => e.method === 'Input.insertText' || e.type === 'char' || e.type === 'keyDown').map(e => e.text);
     const settle = async () => { for (let i = 0; i < 5; i++) await turn(); };
 
     // A lone Alt+] is a key, and input after it is not swallowed
@@ -856,7 +876,7 @@ test('keys, clipboard replies, Ctrl+C, and wheel bursts are routed correctly', (
     input('a');
     await settle();
     assert.deepEqual(texts(), ['a']);
-    assert.ok(events.some(e => e.type === 'rawKeyDown' && e.key === 'a' && e.code === 'KeyA'), 'ASCII is a real key press');
+    assert.ok(events.some(e => e.type === 'keyDown' && e.key === 'a' && e.code === 'KeyA'), 'ASCII is a real key press');
     assert.ok(events.some(e => e.type === 'rawKeyDown' && e.key === ']' && e.modifiers === 1));
 
     // Option-layer characters that are not bound are typed as text
@@ -1040,7 +1060,7 @@ test('split paste markers retain their destination and stalled pastes release th
     const client = new EventEmitter(), text = [];
     client.send = async (method, params) => {
       if (method === 'Page.getNavigationHistory') return { entries: [], currentIndex: 0 };
-      if (method === 'Input.insertText' || params?.type === 'char') text.push(params.text);
+      if (method === 'Input.insertText' || params?.type === 'char' || params?.type === 'keyDown') text.push(params.text);
       return {};
     };
     const bar = startInputHandling(client, 10, 20, 1, { 'alt+l': 'url_bar', 'ctrl+q': 'quit' }, () => {}, () => {});
@@ -1127,7 +1147,7 @@ test('extended keys keep composed text, lock states and editor keys usable', () 
     const bindings = { 'alt+l': 'url_bar', 'alt+5': 'search' };
     const bar = startInputHandling(client, 10, 20, 1, bindings, () => {}, () => {}, () => {}, { keyboardFlags: 31, macOption: true });
     const input = async s => { process.stdin.emit('data', s); await delay(5); };
-    const typed = () => calls.splice(0).map(([m, p]) => m === 'Input.insertText' ? p.text : p?.type === 'char' ? p.text : '').join('');
+    const typed = () => calls.splice(0).map(([m, p]) => m === 'Input.insertText' || m === 'Input.dispatchKeyEvent' ? p.text : '').join('');
 
     await input('[53;3;91u[53;3:3u');
     assert.equal(typed(), '[');
@@ -1195,7 +1215,7 @@ test('a blocked or crashed page does not hold up browser commands', () => {
     assert.equal(bar.editing, false, 'a slow page keeps its input order');
     await delay(500);
     assert.equal(bar.editing, true);
-    assert.equal(calls.filter(c => c === 'rawKeyDown').length, 1, 'input for the blocked page is dropped');
+    assert.equal(calls.filter(c => c === 'keyDown').length, 1, 'input for the blocked page is dropped');
     blocked = false;
     input('xyz');
     await delay(10);
@@ -1244,7 +1264,7 @@ test('interrupting a blocked page keeps split commands, held keys and the clipbo
     client.send = (method, p) => {
       calls.push(p?.type ?? method);
       if (method === 'Page.getNavigationHistory') return Promise.resolve({ currentIndex: 0, entries: [{ id: 1, url: 'https://a.example/' }] });
-      return blocked && (p?.type === 'rawKeyDown' || p?.expression?.includes('getSelection')) ?
+      return blocked && (p?.type === 'keyDown' || p?.expression?.includes('getSelection')) ?
         new Promise(resolve => { answer = resolve; }) : Promise.resolve({ result: {} });
     };
     const bar = startInputHandling(client, 10, 20, 1, { 'alt+l': 'url_bar', 'alt+c': 'copy', 'alt+left': 'back' },

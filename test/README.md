@@ -55,6 +55,48 @@ across plain letter releases preserved all 12000 px, with P95 of 64,
 55 and 59 ms for Node 22, 24 and 26 respectively. Each runtime delivered
 all keys in order. These figures depend on renderer load and scheduling.
 
+### Monaco Editor
+
+Run `node scripts/e2e/editor.mjs /path/to/monaco-editor/min/vs` with
+a trusted local copy of monaco-editor 0.52.2 (AMD build). For example,
+unpack `npm pack --ignore-scripts monaco-editor@0.52.2` in a temporary
+directory and pass its `package/min/vs` path. No project install is
+required. The script serves the assets on loopback for the trial and
+uses a disposable browser profile.
+
+Check JavaScript member suggestions, Down and Enter, Ctrl+Space and
+Escape. Reopen with a dot, type `wi`, then send Tab and `; //日本語`
+without pausing. Only the final Japanese newline trial disables quick
+and word-based suggestions. Use default casty key bindings. Append
+`--direct-dot` to bypass the input queue for both dots via dispatchKey.
+Timings cover decoded input to the suggestion DOM (polled every 5 ms)
+or Monaco model change. The test also checks the final IME coordinates and
+a running screencast. During the Japanese burst, `watch.requestBytes`
+counts the JSON method and params of caret requests, excluding setup,
+replies and transport headers. `watch.rowMs` measures from Enter to
+the first reported position on that row. OS composition, terminal drawing
+and remote language servers are outside this test.
+See [caret and frame replay results](../docs/v8/oss-performance-7.md#caret-traffic-input-bursts-and-editor-frame-replay).
+
+### Canvas and SVG
+
+Set `CASTY_TEST_HEADLESS_SHELL` to an absolute shell path. Run
+`node scripts/e2e/drawing.mjs . 1`, replacing the dot with another
+checkout containing its dependencies to compare revisions. Repeat with
+4 and 8 reports per read. The script sends a pixel press, waits 45 ms,
+then sends 120 moves in batches spaced by 4 ms times the batch size.
+A PNG screencast is acknowledged immediately. Check a painted Canvas
+endpoint, monotonic trusted drag positions, SVG coordinates, release
+and the next key. RMS compares the interpolated stroke with the original
+sine wave at all 120 x positions. See the [results](../docs/v8/oss-performance-7.md#canvas-strokes-and-svg-drags).
+
+Add `--samples` to draw with the real positions returned by
+`getCoalescedEvents()` on a temporary local file page. Compare
+`sampleRms` with `rms` computed from the outer pointermove events.
+`predicted` counts predictions separately. Add `--raw` to also count
+pointerrawupdate callbacks. Test that listener separately since it can
+change dispatch timing. See [Blink input measurements](../docs/v8/oss-performance-7.md#blink-pointer-history).
+
 For release testing, run the suite on Node.js 22, 24 and 26 with the browser and Kitty checks enabled as described below.
 
 The hover integration tests automatically use an installed casty-managed headless
@@ -1203,6 +1245,39 @@ small PNG because of the 32 KiB base64 cutoff.
 Related work includes [dynamic region detection](https://backoffice.biblio.ugent.be/download/3004076/3004095),
 [TurboVNC's comparison tradeoffs](https://github.com/TurboVNC/turbovnc/blob/main/doc/performance.txt)
 and [desktui's cell-aligned tiles over shared memory](https://github.com/mishushakov/desktui/blob/505a831a8a4c66b94b202b76f1dfcfd61bc50bd5/RENDERING.md).
+
+### Page-side damage hints
+
+Run `node scripts/e2e/damage.mjs` with a managed headless shell or set
+`CASTY_TEST_HEADLESS_SHELL`. Replay a local fixture twice, enabling
+lifecycle events and isolated DOM, scroll and paint observers on the
+second run. Compare each final frame against the control. The script
+reports changed pixels outside current and previously observed bounds.
+See [results and limitations](../docs/v8/oss-performance-7.md#page-hints-and-the-first-nonblank-frame).
+
+### Viz damage over CDP
+
+Run `node scripts/e2e/viz-damage.mjs` with the same shell selection.
+The isolated fixture records the `viz` trace category while receiving PNG
+frames. Compare the two sequences separately. A display draw and a captured
+frame have no guaranteed one-to-one correspondence.
+
+Linux x64, Node 24.18.0, Headless Shell 159.0.8154.59, three runs at DPR 1.
+Rectangles use pixel coordinates and dimensions.
+
+| Operation | Changed PNG bounds | Viz root damage |
+|---|---|---|
+| First canvas fill | 37,41 53x27 | 0,0 480x320 |
+| Second canvas fill | 110,41 53x27 | 109,40 55x29 |
+| Translate by 13 px | 31,147 63x30 | 31,147 63x30 |
+
+Four PNGs including the initial frame arrived before any trace events.
+All three rectangles arrived after `Tracing.end`, when the
+[handler selects the trace endpoint](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/tracing_handler.cc#L970-L997).
+Use this for offline diagnostics only. The
+[display rectangle](https://github.com/chromium/chromium/blob/159.0.8154.59/components/viz/service/display/direct_renderer.cc#L333-L335)
+can differ from the [capture update rectangle](https://github.com/chromium/chromium/blob/159.0.8154.59/components/viz/service/frame_sinks/video_capture/frame_sink_video_capturer_impl.cc#L1031-L1049),
+which accounts for changes accumulated between captures and output scaling.
 
 ### LayerTree coverage
 
