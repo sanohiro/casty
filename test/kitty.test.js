@@ -2225,6 +2225,42 @@ test('unknown terminals keep the original layer order and compose above the page
   });
 });
 
+test('kitty restores the latest same-line IME move with the frame or at the original deadline', async t => {
+  enableTimers(t.mock, { apis: ['setTimeout'] });
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    const move = (row, col) => kitty.setImeCursor(row, col, true);
+    const tick = ms => captureStdout(() => t.mock.timers.tick(ms));
+    try {
+      assert.equal(move(5, 7), '\x1b[5;7H');
+      assert.equal(move(5, 8), '');
+      assert.equal(tick(10), '');
+      assert.equal(move(5, 9), '');
+      assert.equal(tick(6), '\x1b[5;9H');
+      assert.equal(move(5, 10), '');
+      assert.equal(move(5, 11), '');
+      assert.ok((await frameOutput(kitty, 'AAAA')).endsWith('\x1b[5;11H' + DA1));
+      assert.equal(tick(30), '');
+      assert.equal(move(5, 12), '');
+      assert.equal(move(6, 1), '\x1b[6;1H');
+      assert.equal(tick(30), '');
+      assert.equal(move(6, 2), '');
+      assert.equal(kitty.setImeCursor(1, 4), '\x1b[1;4H');
+      assert.equal(tick(30), '');
+      assert.equal(move(6, 3), '\x1b[6;3H');
+      assert.equal(move(6, 4), '');
+      kitty.resetFrameCache();
+      assert.equal(tick(30), '');
+      assert.equal(move(6, 5), '\x1b[6;5H');
+      assert.equal(move(6, 7), '');
+      assert.equal(move(0, 0), '');
+      assert.equal(tick(30), '');
+      assert.equal(move(6, 5), '\x1b[6;5H');
+      kitty.setImageLayers('ghostty');
+      assert.equal(move(6, 6), '\x1b[6;6H');
+    } finally { kitty.cleanup(); }
+  });
+});
+
 test('outer terminal identity overrides the environment and updates a focused field', async () => {
   await withKitty({ TERM_PROGRAM: 'kitty', CASTY_TRANSPORT: 'inline' }, async kitty => {
     kitty.setImeCursor(5, 11);

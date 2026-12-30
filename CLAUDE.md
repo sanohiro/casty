@@ -503,7 +503,11 @@ when a narrower PTY leaves extra space.
 ### Input
 
 - The terminal owns IME composition. Restore its hidden cursor after each
-  frame so candidates follow the field. `lib/ime.js` watches focus, selection
+  frame so candidates follow the field. In kitty background mode outside
+  tmux, let the next frame carry same-row page cursor moves. Send the
+  latest position separately after 16 ms without a frame. Keep the first position,
+  row and tint transitions immediate.
+  `lib/ime.js` watches focus, selection
   and scrolling in the top document. Only coordinates cross CDP. Native
   controls use estimated text widths, so wrapping and complex layouts can
   shift the anchor. A selected URL anchors at the start of the edit area.

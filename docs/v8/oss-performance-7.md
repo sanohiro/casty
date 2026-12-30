@@ -137,3 +137,36 @@ gave 43 ms. input_delay=0 gave 40 ms even with default repaint settings.
 kitty options/definition.py (892–924) notes CPU and flicker tradeoffs.
 Keep user settings and casty thresholds unchanged. These results do
 not establish a benefit from switching transport for small text edits.
+
+### Sending the IME cursor with the glyph
+
+Repeat the visible typing experiment above on 5ace2a3. Use the same
+page and XTest driver, with frame tracing and no dispatch instrumentation.
+[kitty's parser](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/vt-parser.c#L1456-L1469)
+batches input. Its [main loop](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/child-monitor.c#L1280-L1292)
+can render after parsing an isolated cursor write, before the glyph
+arrives. [Chromium](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L2099-L2124)
+encodes screencast images asynchronously. Suppressing standalone page
+cursor writes as a diagnostic reduced the 85 ms interval median from
+43 to 38 ms, but could strand an IME candidate when no frame follows.
+
+Instead let a frame carry the latest same-row position. Send separately
+after 16 ms if no frame starts output. Further moves do not restart
+that timer. Leave the first position, row changes, tint changes, visible
+cursor, normal layer, tmux and other terminals alone. This can delay the
+terminal's IME anchor by one frame. No actual OS composition was tested.
+
+Each cell below is the median and p95 in ms for 40 visible glyphs per
+run, including startup of motion. Inline ran candidate, baseline,
+baseline, candidate at both intervals. Shared memory reversed that order.
+All 480 model prefixes and glyph positions passed.
+
+| Transport | Interval ms | Baseline runs | Candidate runs |
+|---|---:|---|---|
+| inline | 85 | 43/45, 43/44 | 37/40, 37/39 |
+| inline | 40 | 56.5/68, 54/65 | 53/67, 48.5/64 |
+| shm | 85 | 43/45, 43/44 | 36/39, 36/38 |
+
+The fast run shows greater variance. Keep the change scoped to kitty.
+This measures presentation latency on Xvfb. It does not measure CPU
+savings or establish an improvement on a physical display.
