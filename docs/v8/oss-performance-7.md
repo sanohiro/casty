@@ -354,3 +354,25 @@ at 100 µs sampled getContext 52 times before reuse and measureText
 outside the top ten. This targets repeated checks while the anchor stays
 put. One-pixel editor fields skip canvas measurement. No terminal latency,
 physical IME or ARM64 performance claim.
+
+### Rechecking the caret sooner
+
+At c595ac3 repeat the Monaco trial on Node 24 in fresh processes, ABBA,
+changing only the watchCaret delay from 32 to 16 ms in a disposable
+copy. Wait 150 ms after clearing the editor. During the 80 edits at
+17 ms spacing and 150 ms settling time, count Runtime.evaluate expressions
+containing function nextCaret and their UTF-8 bytes before JSON encoding.
+Timestamp the watch callback with Date.now(). For each Enter use the
+first subsequent report at the new row (y = 24 × newline count), even
+if a later key has already moved the column.
+
+| Delay | Evaluations per run | Expression bytes | New row median / p95 ms |
+|---|---:|---:|---:|
+| 32 ms | 42 | 192748–192749 | 21 / 38 |
+| 16 ms | 78 | 357965 | 16 / 23 |
+
+All 20 rows per condition appeared. These are Node callbacks, not visible
+candidate windows. Model edits stayed at 2 ms median and 3 ms p95.
+Keep 32 ms. The small sample suggests faster row tracking at the cost
+of 86% more evaluations and expression bytes. Terminal presentation
+and IME behavior during composition remain unmeasured.
