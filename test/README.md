@@ -602,9 +602,14 @@ once following its `tests/automation/README.md`. For the default layout run
 ```sh
 (cd ../bcon && tests/automation/qemu/test --only casty)
 npm run e2e:bcon
+npm run e2e:bcon -- --ime file shm
 npm run bench:bcon
 npm run bench:bcon -- file shm shm file
 ```
+
+The optional `--ime` case needs Fcitx5 and Mozc in the guest. It clicks
+inside two fields near their lower edges, where cell centres would miss.
+Check both preedit and conversion at the caret and both submitted values.
 
 Each invocation builds release bcon and boots a disposable overlay with
 external networking disabled. Only the overlay enables bcon's

@@ -241,3 +241,24 @@ without changing pixels. Real typing and blinking carets still generate
 frames. A separate two-field inline edit run sent 110292 bytes before
 and 119164 after. No general bandwidth, CPU or typing latency gain
 is established by these trials.
+
+## Near-edge clicks and IME placement on bcon
+
+At 86be47d repeat the two-field test above with borderless inputs using
+border-box sizing. In QEMU click at (230,190) and (400,390). Each point
+is inside the corresponding field. Log click targets in the test page.
+With SGR cells on file and shm, Chrome received (180,136) and (316,296).
+Both y values are exactly the exclusive bottom edges. The target was the
+body, and preedit appeared at (0,1). Centre clicks worked in six windows.
+This explains a reproducible miss. The earlier incident submitted both
+values and has no click trace, so its cause is still unknown.
+
+[bcon reports mode 1016](https://github.com/sanohiro/bcon/blob/v1.12.0/src/terminal/parser.rs)
+and sends [grid-relative pixels](https://github.com/sanohiro/bcon/blob/v1.12.0/src/main.rs).
+With DECRQM at startup, the same clicks reached the inputs at (178,129)
+and (314,289). In four fresh windows (file, shm, inline, file), both
+readings, conversions and submitted values matched. Run
+`npm run e2e:bcon -- --ime file shm` to repeat the field checks.
+The regression uses bcon's Mozc glyph matching and checks a new HTTP
+request for each window. The earlier URL conversion check is separate.
+No change to IME placement or drawing order.

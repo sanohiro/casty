@@ -605,7 +605,11 @@ when a narrower PTY leaves extra space.
   top-level loader and failed URL for display only. The event identifies
   neither the presented certificate nor whether Chrome would allow an
   exception (e.g. HSTS). Never use the URL and error code as a trust key.
-- SGR 1006 mouse reports for clicks, drag and scroll. Ghostty outside tmux also uses pixel coordinates (1016).
+- SGR 1006 mouse reports for clicks, drag and scroll. Outside tmux,
+  ask the immediate terminal about mode 1016 (DECRQM) before the startup
+  DA1. Use pixel coordinates for set, reset or permanently set replies.
+  If there is no reply, retain the Ghostty fallback. Ignore late replies
+  and keep tmux in cell coordinates even if its client supports pixels.
 - After 100 ms without a hover dispatch, allow one follow-up at 8 ms.
   Sustained hover stays at 16 ms with one command in flight. A press
   still flushes the final pending position before the button event.

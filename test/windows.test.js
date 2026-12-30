@@ -1043,6 +1043,17 @@ for (const tmux of [false, true]) {
     });
 }
 
+test('startup negotiates pixel mouse reports without a terminal name', { skip: !shell, timeout: 15000 }, async t => {
+  const { cli, exit, screen } = terminalProbe(t, { SSH_TTY: '/dev/pts/1' });
+  await waitFor(() => screen().includes('\x1b[?1016$p'), 3000, 'pixel mode query');
+  cli.stdin.write('\x1b[?1016;');
+  cli.stdin.write('2$y\x1b[6;18;9t\x1b[?62;c');
+  await waitFor(() => screen().includes('\x1b[?1016h'), 6000, 'pixel mouse enabled');
+  cli.stdin.write('\x1b[?62;c\x11');
+  assert.equal((await exit)[0], 0);
+  assert.ok(screen().includes('\x1b[?1016l'));
+});
+
 test('SSH inside tmux measures the outer pane offset and keeps keyboard modes local', { skip: !shell, timeout: 15000 }, async t => {
   const { cli, exit, screen } = terminalProbe(t, { TERM_PROGRAM: 'ghostty', SSH_TTY: '/dev/pts/1' });
   await waitFor(() => screen().includes('\x1b[>0q'), 3000, 'version query');

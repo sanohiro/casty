@@ -11,7 +11,7 @@ import traceback
 
 import compare
 from playback import clip, sample_ppm, SECONDS
-from run import Guest, machine, ROOT
+from run import Guest, machine, ROOT, wait_for
 
 CASTY = Path(__file__).resolve().parents[2]
 
@@ -100,6 +100,20 @@ exec node "$HOME/checkout/scripts/qemu/replay.mjs"
         self.result.update(version=self.version, requested=self.mode, actual=expected, grid=info["grid"])
 
     def interactive(self, name):
+        if args.ime:
+            self.expect("fields", lambda im: im.getpixel((80, 100)) == (237, 91, 63))
+            # The centre of each clicked cell lies just below its input.
+            for x, y, anchor in [(230, 190, (20, 8)), (400, 390, (36, 18))]:
+                self.pointer(x, y, "left")
+                self.pointer(x, y, "left", False)
+                self.compose(f"field-{x}", anchor)
+            self.key("ret")
+            value = "%E6%97%A5%E6%9C%AC%E8%AA%9E"
+            wait_for("both IME commits", lambda: f"GET /done.html?a={value}&b={value} HTTP" in
+                     self.shell(f"tail -n +{self.http_start} http.log"))
+            self.keys("ctrl+q")
+            self.check_transport()
+            return
         if not args.bench:
             super().interactive(name)
             self.check_transport()
@@ -135,6 +149,12 @@ def run(term, path):
         base = compare.RIO_GUI if term == "rio" else compare.GUI
     with machine(path, base=base, guest_cls=Browser) as guest:
         guest.install(term)
+        if args.ime:
+            guest.shell("cat >images/index.html", b"""<meta charset=utf-8><body style="background:#ed5b3f">
+                <style>input{position:absolute;width:270px;height:46px;padding:5px;border:0;
+                    font:20px monospace;box-sizing:border-box}</style>
+                <form action="done.html"><input name=a style="left:156px;top:90px">
+                <input name=b style="left:288px;top:250px"><button>go</button></form>""")
         if args.bench:
             guest.video()
         for i, mode in enumerate(args.modes or ["file", "shm"]):
@@ -142,6 +162,8 @@ def run(term, path):
             guest.artifacts = path / f"{i}-{mode}"
             guest.artifacts.mkdir()
             guest.configure(mode)
+            if args.ime:
+                guest.http_start = int(guest.shell("wc -l < http.log")) + 1
             if term == "bcon":
                 guest.case("casty")
             else:
@@ -164,10 +186,14 @@ def run(term, path):
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--bench", action="store_true")
+scenario = parser.add_mutually_exclusive_group()
+scenario.add_argument("--bench", action="store_true")
+scenario.add_argument("--ime", action="store_true", help="Check bcon pixel clicks and Japanese composition")
 parser.add_argument("--term", nargs="+", choices=["bcon", "ghostty", "wezterm", "kitty", "rio"], default=["bcon"])
 parser.add_argument("modes", nargs="*")
 args = parser.parse_args()
+if args.ime and args.term != ["bcon"]:
+    parser.error("--ime requires bcon")
 allowed = {"file", "shm"} if "bcon" in args.term else {"auto", "file", "shm", "inline"}
 if set(args.modes) - allowed:
     parser.error("expected one of " + ", ".join(sorted(allowed)))
