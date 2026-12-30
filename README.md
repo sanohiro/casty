@@ -537,7 +537,9 @@ To try a fresh profile and default settings, close all windows and rename `~/.ca
 
 ### IME text appears on the address bar
 
-On supported terminals, **Automatic** switches to the background layer while a page caret is visible. Committed text goes to the focused field. To compose there, try `casty --image-layer background`. If the page and text both appear, save **Background** under **Advanced settings → Page image layer**.
+With **Automatic** and an English `language` setting, casty starts with normal image placement to reduce typing latency. The first Chinese, Japanese or Korean composition appears on the address bar. After you commit text in one of those scripts, supported terminals show subsequent composition at the page caret for that window. A Chinese, Japanese or Korean locale enables this from the start. Committed text always goes to the focused field.
+
+To compose at the field from the first character, try `casty --image-layer background`. If the page and text both appear, save **Background** under **Advanced settings → Page image layer**.
 
 <br>
 

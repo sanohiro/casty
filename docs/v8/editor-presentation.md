@@ -122,3 +122,37 @@ Later first-dot samples in these retries were 135.3 and 207.4 ms,
 the latter overlapping the normal-layer control. Keep these checks
 separate from full VS Code, extension host or remote language server
 latency. No production setting changes.
+
+## English sessions before the first CJK input
+
+On 3a0318c plus this change, repeat plain typing with LANG=en_US.UTF-8,
+LC_ALL, LANGUAGE and LC_CTYPE unset. Use fresh kitty windows in order
+background, auto, auto, background. Keep the caret visible throughout.
+Fixed background reproduces the old focused placement. This comparison
+does not measure the extra frame previously sent on focus. Use the
+same XTest glyph edges, 24 measured keys per run after two warmups.
+All four first lines contained the expected 27 m characters.
+
+| Layer | Run medians (ms) | Pooled median / p95 (ms) |
+|---|---:|---:|
+| Background | 92.3, 54.2 | 82.4 / 98.6 |
+| Auto | 38.5, 41.5 | 40.9 / 44.3 |
+
+The control varied considerably. Both auto runs had lower medians,
+but this does not predict a fixed saving on other machines. No change
+to compression, thresholds or transport. No CPU or byte comparison.
+
+[Kitty's IME handling](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/keys.c)
+updates its own overlay on preedit and sends the commit to the child.
+There is no advance notice here to move the first composition. Keep
+it visible on the address row while waiting. With the same Fcitx5
+setup as above on a fresh display, repeat nihongo, Space, Enter twice
+without moving focus. Verify both intermediate strings by screenshot
+and the final line m日本語日本語 via the loopback server. With English
+LANG the first pair appeared on the address row, the second near
+the caret. With ja_JP.UTF-8 both appeared near the caret. The second
+session used a different terminal cell size. No timing comparison
+between locales. The session remembers the first typed CJK signal
+until exit. Unmarked pasted text can look like typing. For other
+scripts on English systems use explicit background to compose in
+the field. No new check on macOS, Ghostty or over SSH in this trial.

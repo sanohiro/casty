@@ -2606,3 +2606,45 @@ test('explicit image layers and unsupported automatic layers stay fixed', async 
     });
   }
 });
+
+test('English auto layers wait for CJK text unless the locale already indicates it', async () => {
+  await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+    assert.equal(kitty.deferPageIme('en-US', { LANG: 'en_GB.UTF-8' }), true);
+    assert.equal(kitty.deferPageIme('en', { LC_ALL: 'C', LANG: 'ja_JP.UTF-8' }), false);
+    assert.equal(kitty.deferPageIme('en', { LC_CTYPE: 'zh-TW' }), false);
+    assert.equal(kitty.deferPageIme('ko', {}), false);
+    assert.equal(kitty.deferPageIme('ja-JP', {}), false);
+    kitty.followImeLayer(() => assert.fail('cached base missing'), true);
+    try {
+      kitty.setDisplaySize(40, 10);
+      kitty.readForeground('\x1b]10;rgb:ffff/ffff/ffff\x07');
+      await frameOutput(kitty, 'AAAA');
+      const focus = captureStdout(() => {
+        assert.equal(kitty.setImeCursor(4, 8, true), '\x1b[1;4H');
+        for (const text of ['a', '123', 'é', '😀', undefined]) assert.equal(kitty.noteImeText(text), false);
+        assert.equal(kitty.setImeCursor(5, 3, true), '');
+      });
+      assert.equal(focus, '');
+      assert.doesNotMatch(await frameOutput(kitty, 'BBBB'), /z=-/);
+      const commit = captureStdout(() => {
+        assert.equal(kitty.noteImeText('日本語'), true);
+        assert.equal(kitty.setImeCursor(5, 3, true), '\x1b]10;#757575\x1b\\\x1b[5;3H');
+      });
+      assert.match(commit, /z=-1073741826/);
+      assert.equal(kitty.noteImeText('かな'), false);
+      kitty.frameAcknowledged();
+      captureStdout(() => kitty.setImeCursor(0, 0));
+      kitty.frameAcknowledged();
+      assert.match(captureStdout(() => kitty.setImeCursor(2, 7)), /z=-1073741826/);
+    } finally { kitty.cleanup(); }
+  });
+});
+
+test('automatic layers recognize kana, Hangul and Bopomofo without a Han character', async () => {
+  for (const text of ['かな', 'カナ', '한글', 'ㄅ']) {
+    await withKitty({}, kitty => {
+      kitty.followImeLayer(() => {}, true);
+      assert.equal(kitty.noteImeText(text), true);
+    });
+  }
+});

@@ -507,7 +507,7 @@ async function main() {
   let shuttingDown = false, transition = Promise.resolve();
   kitty.followImeLayer(() => {
     if (!shuttingDown && !paneHidden && stream && active && !active.paused && stream.client === active.client) stream.redraw();
-  });
+  }, kitty.deferPageIme(config.language));
   let delayedTimers = [], openingTimer;
   const screenshotFormat = selectCaptureFormat(config.format);
   // Lazy-load internal-pages.js (and node:http) only when a casty:// URL is actually opened.

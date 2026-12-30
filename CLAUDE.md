@@ -567,7 +567,12 @@ when a narrower PTY leaves extra space.
   cell while a page field has focus so the page cannot cover preedit.
   Both modes apply to reused placements too.
   When auto detects background support, use normal until a page caret
-  has a visible anchor. Switch to background while it does. A change
+  has a visible anchor. For an English browser language, first wait for
+  typed Han, kana, Hangul or Bopomofo unless LC_ALL, LC_CTYPE, LC_MESSAGES
+  or LANG indicates Japanese, Chinese or Korean. Until then, use the URL
+  cell for preedit. Bracketed paste does not opt in. Keep the decision
+  across tabs in the same window. Switch to background while a page
+  caret is visible once enabled. A change
   invalidates the patch and placement caches and replays the newest
   complete frame through normal flow control. If the cache expired,
   request a fresh frame on focus. Explicit settings stay fixed.
