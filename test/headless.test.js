@@ -148,6 +148,36 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { await navigate(); }
   });
 
+  await t.test('native IME anchors include letter and word spacing and reset to normal', async () => {
+    try {
+      const points = await within(evaluate(`(async () => {
+        const read = (${nextCaret});
+        const points = [];
+        for (const tag of ['input', 'textarea']) {
+          const field = document.createElement(tag);
+          document.body.replaceChildren(field);
+          field.style.cssText = 'position:fixed;left:40px;top:50px;width:700px;border:0;padding:0;font:20px monospace';
+          field.value = 'abc 日本語 def';
+          field.focus();
+          field.setSelectionRange(field.value.length, field.value.length);
+          const start = read(null);
+          field.style.letterSpacing = '4px';
+          field.style.wordSpacing = '10px';
+          const spaced = read(null);
+          const pending = read(spaced);
+          field.style.letterSpacing = field.style.wordSpacing = 'normal';
+          window.dispatchEvent(new Event('scroll'));
+          points.push({ start, spaced, reset: await pending });
+        }
+        return points;
+      })()`), 1500);
+      for (const { start, spaced, reset } of points) {
+        assert.equal(spaced[0] - start[0], 64);
+        assert.deepEqual(reset, start);
+      }
+    } finally { await navigate(); }
+  });
+
   await t.test('the IME follows a one-pixel editor textarea after a delayed layout', async () => {
     try {
       const points = await within(evaluate(`(async () => {

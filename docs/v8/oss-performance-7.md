@@ -646,3 +646,42 @@ depth gave 145–147 ms and 49–52 sends. Keep Chrome's default depth.
 With a static canvas, baseline and retention gave 61 ms median inline.
 With continuous animation over shm a single pair gave 114 and 119 ms.
 There is no demonstrated general input latency win.
+
+### Spacing in native IME anchors
+
+At 95a8ee3 on Linux x64, Chrome Headless Shell 159.0.8154.59, Node
+24.18.0, follow [textarea-caret-position's spacing properties](https://github.com/component/textarea-caret-position/blob/master/index.js#L37-L45).
+Use the detached context already measuring the text. Reset both properties
+for normal spacing. Run test/headless.test.js with CASTY_TEST_HEADLESS_SHELL.
+
+In a separate 800×600 page, place the same input and textarea at (40,50)
+with 20 px monospace, no padding or border and white-space pre. Compare
+the anchor after abc 日本語 def with the right edge after select(), styling
+both selection colors lime and sampling the PNG at y=60. Letter spacing
+0, 4 and −1 px crossed with word spacing 0 and 10 px gave edges 196,
+216, 240, 260, 185 and 205 for each control. The old estimate stayed
+at 196. All twelve new estimates matched. This checks horizontal position
+on one line. Wrapping, complex scripts and OS candidate placement remain
+outside this test.
+
+Keep the last applied font and spacing within the pending watch, without
+retaining any text. Run scripts/v8/caret.mjs on the visible input row
+alone, alternating order with 60 synthetic scroll events per sample.
+Median Chrome ScriptDuration per event was 44.3 µs writing every time
+and 39.3 µs with reuse (ten pairs). Against 95a8ee3 it was 41.3 to
+38.7 µs (eight pairs). No end-to-end latency claim.
+
+### Drag sampling under bursty reads
+
+[Excalidraw stores distinct freehand points](https://github.com/excalidraw/excalidraw/blob/master/packages/excalidraw/components/App.tsx#L9578-L9602).
+Repeat scripts/e2e/drawing.mjs at 95a8ee3, ABBA for each batch. Keep
+report 2 for four reports and report 4 for eight as the extra point.
+Parallel CDP commands for eight reports gave 16–17 delivered moves from
+30 commands vs 15 from 15. RMS error remained 17.82–19.64 px vs 19.70.
+Waiting for the first reply before sending the endpoint delivered all
+30 and reduced RMS to 5.15 px. With single reports this same serialization
+cut 60–61 delivered moves to 33–34 and increased the following key reply
+from 3.8–4.8 to 34–55 ms. Restricting the extra wait to idle eight-report
+reads at least 30 ms apart helped the 32 ms case but required a cadence
+guess. With reports 1 ms apart instead of 4, one trial had 64 px RMS
+vs 45. Keep production ordering and thresholds unchanged.
