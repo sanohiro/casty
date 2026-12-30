@@ -332,7 +332,7 @@ Open `casty://settings` in the address bar and click **Save changes** after edit
 | `media` | Allow camera and microphone requests (experimental) | `false` |
 | `headlessShellPath` | Path to a standalone Headless Shell | Empty (automatic download) |
 | `transport` | [Image transfer](#image-transfer) | `auto` |
-| `imageLayer` | [Page image layer](#ime-text-appears-on-the-address-bar) | `normal` |
+| `imageLayer` | [Page image layer](#ime-text-appears-on-the-address-bar). On bcon, **Normal** already shows IME composition at the field. On other supported terminals, **Automatic** can slow rendering while the caret is in a text field. | `normal` |
 | `format` | `auto`, `png` or `jpeg`. JPEG is available during motion in bcon with `file` or `shm`. | `auto` |
 | `adaptiveResolution` ![NEW][new] | Temporarily reduce resolution when transfers fall behind at terminal scales of 1.5× or higher | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | Reduce background rendering (experimental). May pause video, calls or games. | `false` |

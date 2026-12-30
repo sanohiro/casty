@@ -332,7 +332,7 @@ HTTPS または localhost などのループバックアドレスが対象です
 | `media` | カメラとマイクの使用を許可できるようにする（実験的） | `false` |
 | `headlessShellPath` | 単体の Headless Shell のパス | 空（自動取得） |
 | `transport` | [画像転送方式](#画像転送方式の選択) | `auto` |
-| `imageLayer` | [ページ画像の描画順](#ime-の変換中の文字がアドレスバーに出る) | `normal` |
+| `imageLayer` | [ページ画像の描画順](#ime-の変換中の文字がアドレスバーに出る)。bcon では **Normal** のまま入力欄に変換中の文字が表示されます。他の対応端末で **Automatic** にすると、入力欄にカーソルがある間は描画が遅くなることがあります。 | `normal` |
 | `format` | `auto`、`png`、`jpeg`。JPEG は bcon の `file`・`shm` で画面が動いている間のみ | `auto` |
 | `adaptiveResolution` ![NEW][new] | 表示倍率1.5倍以上で、転送が遅れると一時的に解像度を下げる | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | 非表示タブの描画を抑える（実験的）。動画・通話・ゲームが止まる場合あり | `false` |
