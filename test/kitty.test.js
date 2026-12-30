@@ -851,8 +851,8 @@ for (const mode of ['inline', 'file', 'shm']) {
         await update(first, [3], []);
         await update(scene([0, 1], [8, 3]), [], [5]);
         await update(scene([0, 1], [8, 4]), [5], [7]);
-        await update(scene([8, 4]), [4], [3, 5]);
-        await update(base, [], [4]);
+        await update(scene([8, 4]), [], [3]);
+        await update(base, [], [5]);
       } finally { kitty.cleanup(); }
     });
   });
@@ -938,18 +938,28 @@ test('reusing one shm crop preserves its base and retries the whole PNG on evict
         pixels[160 * 1201 + 1] ^= 1;
       });
       const multi = await frameOutput(kitty, pair);
-      assert.match(multi, /i=4,c=1,r=1,.*i=5,c=1,r=1,.*d=i,i=3,/);
-      const single = captureStdout(() => kitty.sendFrame(left));
-      assert.match(single, /a=p,i=3,p=2,.*d=i,i=4,.*d=i,i=5,/);
-      kitty.placementAcknowledged('i=3,p=2;OK');
-      assert.equal(captureStdout(kitty.frameAcknowledged), '');
+      assert.match(multi, /i=5,c=1,r=1,/);
+      assert.doesNotMatch(multi, /,i=[34],/);
+      const single = await frameOutput(kitty, left);
+      assert.match(single, /d=i,i=5,/);
+      assert.doesNotMatch(single, /a=[Tp]|,i=3,/);
+      // A lone survivor can still occupy the second slot after a replay.
+      const lower = noisePng(42, 400, 200, pixels => { pixels[160 * 1201 + 1] ^= 1; });
+      assert.match(await frameOutput(kitty, pair), /a=T,.*i=5,/);
+      assert.match(await frameOutput(kitty, lower), /d=i,i=3,/);
       now += 250;
       const restore = await frameOutput(kitty, base);
-      assert.ok(restore.includes('d=i,i=3,') && !restore.includes('a=T'));
-      assert.ok(captureStdout(() => kitty.sendFrame(left)).includes('a=p,i=3,p=3'));
+      assert.ok(restore.includes('d=i,i=5,') && !restore.includes('a=T'));
+      assert.match(captureStdout(() => kitty.sendFrame(lower)), /a=p,i=5,p=2,/);
+      kitty.placementAcknowledged('i=5,p=2;OK');
+      assert.equal(captureStdout(kitty.frameAcknowledged), '');
+      assert.match(await frameOutput(kitty, pair), /a=T,.*i=3,/);
+      assert.match(await frameOutput(kitty, lower), /d=i,i=3,/);
+      assert.match(await frameOutput(kitty, base), /d=i,i=5,/);
+      assert.match(captureStdout(() => kitty.sendFrame(lower)), /a=p,i=5,p=3,/);
       const retry = captureStdout(kitty.frameAcknowledged);
       assert.match(retry, /a=T,f=100,t=s,.*i=2,c=40,r=10,z=-1073741826;/);
-      assert.ok(retry.includes('d=i,i=3,') && retry.includes('d=i,i=1,'));
+      assert.ok(retry.includes('d=i,i=5,') && retry.includes('d=i,i=1,'));
     } finally { kitty.cleanup(); }
   });
 });

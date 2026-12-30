@@ -762,3 +762,25 @@ noisePng seed 43, first the base then two passes over masks
 0–19,80–99,160–179 by 8,5,3 respectively when bits 0,1,2 are set.
 Apply each transmit and placement deletion by ID. All 5,920,000 pixels
 per transport matched the corresponding full PNG.
+
+### Keeping the last visible crop
+
+At aede2f2 repeat the same ABBA run, omitting the moving block on
+odd frames. One surviving crop previously forced the stationary band
+to be resent on both transitions. Reuse its original slot and only
+retire the disappearing block. For direct shm check the image is no
+longer visible before re-placing it. Restoring an image in slot 2 or
+3 must leave slot 1 free.
+
+| Transport | Images | Wire bytes | Local PNG bytes | CPU ms | Wall ms |
+|---|---:|---:|---:|---:|---:|
+| Inline | 144 → 48 | 1720080 → 8688 | — | 62–65 → 57–64 | 55–59 → 53–58 |
+| File | 144 → 48 | 16800 → 5760 | 1279488 → 3840 | 73–80 → 63–66 | 67–74 → 58–61 |
+| shm | 144 → 48 | 17952 → 6144 | 1279488 → 3840 | 71–77 → 65–66 | 66–68 → 60 |
+
+Replay the 37 masks at both widths on all three transports, including
+successful placement replies on shm. Each run used 26 transmits, down
+from 49 in the 800 px control. All 26,640,000 pixels matched. The Kitty
+suite also checks a missing placement reply restores the complete PNG.
+The fixture favors a large stationary patch. These reductions in traffic
+do not predict a general speedup for drawing or typing.

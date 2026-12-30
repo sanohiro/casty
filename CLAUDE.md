@@ -394,9 +394,12 @@ or after 16 ms. Resize retains its own 300 ms deadline.
 The first paint, JPEGs and
 unsupported PNGs go through whole. `CASTY_PARTIAL=0` disables comparisons.
 The base alternates IDs 1–2. Three opaque overlay slots independently alternate
-IDs 3/4, 5/6 and 7/8. Between multi-crop updates, retain a visible slot
+IDs 3/4, 5/6 and 7/8. Across updates, retain a visible slot
 when its cached PNG bytes and cell rectangle still match exactly, even
-if it moved in the list. Reserve those slots before assigning new images.
+if it moved in the list or became the only crop. The 64 KiB crop budget
+also applies above the 512 KiB previous-frame limit. Reserve surviving
+slots before assigning new images. Replaying a lone shm placement keeps
+its slot. Never place and retire the same image in one update.
 Send all new placements before retiring the old ones
 in a single write with one DA1. Returning to the base only removes overlays.
 Count a deletion-only write as a `frame-sent` patch with zero images and
