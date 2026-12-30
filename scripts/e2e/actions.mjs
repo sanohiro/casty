@@ -130,8 +130,8 @@ async function runVariant(variant) {
   for (let i = 0; i < reps * 2; i++) await measure('type', 'abcdefghij'[i % 10], 'type', { settle: 150 });
   s.input(press(0.9, 0.9) + release(0.9, 0.9)); await sleep(800); // blur the field
   for (let i = 0; i < reps; i++) {
-    await measure('PageDown', '\x1b[6~', 'scroll');
-    await measure('PageUp', '\x1b[5~', 'scroll', { settle: 2500 });
+    await measure('PageDown', s.tap('\x1b[6~'), 'scroll');
+    await measure('PageUp', s.tap('\x1b[5~'), 'scroll', { settle: 2500 });
   }
   for (let i = 0; i < reps; i++) {
     await measure('hints (Alt+F)', s.info.macOption ? 'ƒ' : '\x1bf', null, { settle: 300 });
@@ -139,13 +139,13 @@ async function runVariant(variant) {
   }
   for (let i = 0; i < Math.min(reps, 3); i++) {
     await measure('link click', press(0.1, 0.62) + release(0.1, 0.62), 'show2', { settle: 1500 });
-    await measure('back (Alt+Left)', '\x1b[1;3D', 'show', { settle: 2500 });
+    await measure('back (Alt+Left)', s.tap('\x1b[1;3D'), 'show', { settle: 2500 });
   }
   for (let i = 0; i < Math.min(reps, 3); i++) {
     s.input(s.info.macOption ? '¬' : '\x1bl'); await sleep(300);
     s.input(`${base}/two`); await sleep(200);
     await measure('address bar Enter', '\r', 'show2', { settle: 1500 });
-    s.input('\x1b[1;3D'); await sleep(2500);
+    s.input(s.tap('\x1b[1;3D')); await sleep(2500);
   }
   const frames = s.trace().filter(e => e.event === 'frame-sent');
   await s.quit();

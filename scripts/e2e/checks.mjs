@@ -114,7 +114,7 @@ addEventListener('pageshow', () => mark({ e: 'show' }));
 new MutationObserver(() => {
   const c = document.getElementById('__casty_hints');
   if (!c) return mark({ e: 'hints', on: false });
-  const labels = [...c.children].map((s, i) => ({ label: s.dataset.label, id: c.targets[i].id }));
+  const labels = [...c.shadowRoot.children].map((s, i) => ({ label: s.dataset.label, id: c.targets[i].id }));
   const visible = [...document.querySelectorAll('a')].filter(a => { const r = a.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length;
   mark({ e: 'hints', on: true, labels, visible });
 }).observe(document.documentElement, { childList: true });
@@ -365,7 +365,7 @@ try {
   for (const [name, seq] of history) {
     await check(name, async () => {
       const t0 = Date.now();
-      s.input(seq);
+      s.input(s.tap(seq));
       const want = name.startsWith('back') ? '/w' : '/two';
       await markAfter(t0, m => m.e === 'show' && m.path === want, 4000, want);
       return { ms: Date.now() - t0 };
@@ -504,7 +504,7 @@ try {
     return {};
   });
   await check('hints: after scroll, all visible links reachable', async () => {
-    s.input('\x1b[6~'); await sleep(900);
+    s.input(s.tap('\x1b[6~')); await sleep(900);
     const t0 = Date.now();
     s.input(OPT.f);
     const h = await markAfter(t0, m => m.e === 'hints' && m.on, 3000, 'hint overlay');
@@ -580,10 +580,10 @@ try {
     s.input('one two'); await sleep(50);
     s.input('\x17'); await sleep(50);           // "one "
     s.input('thrxx'); await sleep(50);
-    s.input('\x1b[D\x1b[D'); await sleep(50);    // before "xx"
+    s.input(s.tap('\x1b[D\x1b[D')); await sleep(50);    // before "xx"
     s.input('ee'); await sleep(50);              // "one threexx"
-    s.input('\x1b[3~\x1b[3~'); await sleep(50);  // delete "xx"
-    s.input('\x1b[H'); s.input('>'); await sleep(50);
+    s.input(s.tap('\x1b[3~\x1b[3~')); await sleep(50);  // delete "xx"
+    s.input(s.tap('\x1b[H')); s.input('>'); await sleep(50);
     const t0 = Date.now();
     s.input('\r');
     const m = await markAfter(t0, m => m.e === 'search', 5000, 'search page');
@@ -676,7 +676,7 @@ try {
     const click = (button, x, y) => s.input(s.mouse(button, x, y) + s.mouse(button, x, y, true));
     async function focused(path) {
       const start = marks.length;
-      const timer = setInterval(() => s.input('\x1b[C'), 100);
+      const timer = setInterval(() => s.input(s.tap('\x1b[C')), 100);
       try {
         return await waitFor(() => marks.slice(start).find(m => m.e === 'tab-key' && m.path === path),
           4000, 'focus on ' + path);
@@ -704,7 +704,7 @@ try {
       click(button, .3, .16);
       await waitFor(() => marks.slice(opened).some(m => m.e === 'tab-ready' && m.path === '/tab-child'), 4000, 'background link');
       await focused('/tab-root');
-      s.input('\x1b[1;3B');
+      s.input(s.tap('\x1b[1;3B'));
       await focused('/tab-child');
       s.input('\x17');
       await focused('/tab-root');
@@ -745,8 +745,13 @@ try {
     await expectPage(menu(18), '/w'); // Reload
     await expectPage(bar(67, 12).repeat(16), '/two');
     await expectPage(s.mouse(66, .5, .5).repeat(16), '/w');
+    // Shift+wheel belongs to the page. Only an unmodified swipe navigates.
+    const start = marks.length;
+    s.input(s.mouse(67 + 4, .5, .5).repeat(8));
+    await sleep(500);
+    if (marks.slice(start).some(m => m.e === 'show')) throw new Error('Shift+wheel navigated');
     const swipeWithMotion = Array.from({ length: 8 }, (_, i) =>
-      s.mouse(67 + 4, .5, .5) + s.mouse(35, .5 + (i % 2) * .002, .5)).join('');
+      s.mouse(67, .5, .5) + s.mouse(35, .5 + (i % 2) * .01, .5)).join('');
     await expectPage(swipeWithMotion, '/two');
     await expectPage(menu(26), '/t'); // Configured home
     return {};
@@ -759,7 +764,7 @@ try {
     await markAfter(t0, m => m.e === 'show' && m.path === '/two', 5000, 'page two');
     await sleep(500);
     t0 = Date.now();
-    s.input('\x1b[1;3D');
+    s.input(s.tap('\x1b[1;3D'));
     await markAfter(t0, m => m.e === 'show' && m.path === '/t', 5000, 'targets page');
     await sleep(800);
     return accuracy(s, 'acc-back');
