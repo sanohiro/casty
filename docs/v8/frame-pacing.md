@@ -147,3 +147,105 @@ test in test/capture.test.js injects both mismatches with current IDs.
 It checks ACKs, exact capture count and continued delivery. The original
 test for PNG playback also exercises initial synthetic PNG notifications
 before any stream switch.
+
+## Throughput versus input backlog
+
+Repeat the Xvfb trials in order 3, 1, 1, 3. Thin is a translated
+60-row noise band. Pen clears a white canvas and advances a 40×40
+blue rectangle eight pixels per animation frame. Both use the same
+fixed counter and tap schedule. No real network in the inline runs.
+
+| Transport | Scene | Default visible medians ms | One slot ms |
+|---|---|---:|---:|
+| Inline | Pen | 98, 133 | 102, 135 |
+| Inline | Thin | 79, 71 | 99, 84 |
+| Inline | Video | 335, 341 | 230, 230 |
+| shm | Pen | 127, 116 | 109, 115 |
+| shm | Thin | 130, 67 | 113, 76 |
+| shm | Video | 208, 207 | 169, 185 |
+
+Remove the terminal and isolate the stream with
+`node scripts/v8/encoder-depth.mjs SCENE DEPTH PATH`. Use 1280×720,
+DPR 1, fixed marker, noise band up to 720 rows and a black square
+for pen. No screenshot calls allowed during the measurement. Verify
+that the last PNG exactly matches a fresh capture after stopping the
+stream. Count frames through the final key acknowledgement and include
+200 ms of drain time in CPU and received socket bytes. Chrome CPU uses
+live process totals and can be affected by process exits. Compare
+shared path depth 3, 1, 1, 3 per scene. Two trials each.
+
+| Scene | Depth | fps | Key dispatch to PNG median ms | Chrome CPU ms | Node CPU ms | Received MB |
+|---|---:|---:|---:|---:|---:|---:|
+| pen | 3 | 60 | 20–24 | 1510–1580 | 82–90 | 2.1 |
+| pen | 1 | 60–61 | 21–25 | 1490–1800 | 87–114 | 2.1 |
+| thin | 3 | 60 | 26–28 | 1830–1940 | 156–175 | 30–31 |
+| thin | 1 | 60 | 26 | 1880 | 133–167 | 30–31 |
+| video | 3 | 60 | 69–71 | 3720–3800 | 473–491 | 154–157 |
+| video | 1 | 38–40 | 75–79 | 3120–3210 | 371–458 | 100–105 |
+| busy | 3 | 33–38 | 162–182 | 4780–12600 | 687–1557 | 217–603 |
+| busy | 1 | 21–22 | 119–125 | 2850–2950 | 343–350 | 132–136 |
+| static | 3 | 24 | 33–38 | 1280–1400 | 216–227 | 62 |
+| static | 1 | 25 | 37–50 | 1410–1760 | 235–327 | 64 |
+
+One busy depth-3 run finished sending 2596 ms behind schedule. The
+larger CPU and byte totals include that extra time. Dispatch-to-PNG
+timing alone hides input backlog. Keep the default depth. Continuous
+video on a fast receiver lost about a third of its updates at depth 1.
+
+The split path sends keys on a separate direct CDP socket. Run busy,
+video and pen in order shared 3, split 3, shared 1 and reverse. A busy
+split trial still slipped 2557 ms. The first busy shared trial overlapped
+the end of a stream restart stress test. Exclude it from comparisons.
+No second connection in production. All 38 last PNGs matched.
+
+## Give outstanding keys a turn
+
+[WebRTC checks for a newer queued frame before encoding](https://webrtc.googlesource.com/src/+/5c0bb061f7997cf33ba577030bf5efd4f4ee4d4b/video/video_stream_encoder.cc#1959).
+Chrome owns the encoder here. Instead of discarding its bytes after
+receipt, test temporarily withholding space for more encodes. This
+differs from the [terminal-driven hold](oss-performance-7.md#when-to-restart-comparisons-during-editing)
+which waits on a display reply. Key completion does not depend on DA1.
+
+Run the depth probe at 3, same 40 taps. Each reported key awaits
+keyDown then keyUp. An independent 40 ms schedule makes backlog
+visible. Measure from the intended send time to the first PNG that
+includes the change or a later count (scheduled.p95), including time
+waiting for earlier keys. Hold defers at most two ACKs while the tap
+is outstanding. Release after the tap if the next one is not overdue.
+Debt waits until a tap has already missed the next deadline to begin
+holding. Tap uses the existing legacy keyboard path to post down and
+up together. It cannot preserve distinct physical press durations.
+
+Run shared, hold, debt then reverse. Repeat with tap in place of debt.
+All final PNGs matched, including the busy cases. Scheduled p95 ms:
+
+| Scene | Shared | Hold | Debt | Tap |
+|---|---|---|---|---|
+| Busy | 239, 2319, 1669, 2091 | 186, 152, 200, 193 | 232, 203 | 185, 280 |
+| Video | 126, 51, 59, 122 | 97, 103, 85, 78 | 65, 67 | 75, 80 |
+
+Test a temporary window client that counts outstanding dispatchKeyEvent
+commands, holds up to two screencast ACKs during those commands and
+flushes via setImmediate when the count drops to zero. Cancel that
+flush if another key starts first. Keep mouse, screenshot and stop
+commands independent. Repeat the Xvfb trials without tracing in ABBA
+order. Timings are visible medians, followed by p95 in parentheses.
+
+| Transport | Scene | Shared ms | Hold ms |
+|---|---|---|---|
+| shm | Busy | 2023 (3641), 697 (1072) | 329 (414), 310 (357) |
+| shm | Video | 225 (267), 235 (348) | 193 (275), 171 (191) |
+| Inline | Busy | 619 (706), 1711 (3551) | 407 (507), 449 (554) |
+| Inline | Video | 307 (364), 240 (302) | 223 (233), 225 (271) |
+
+Busy shm showed only 16–18 noninitial states with hold versus 26–40
+without. All runs reached the final value. These are correlated samples
+from artificial workloads on an oversubscribed software display.
+
+On shm, controls in the same ABBA order gave 152, 109, 125, 104 ms
+for pen, 76, 66, 69, 75 for thin and 126, 123, 126, 116 for static.
+Releasing immediately on the key reply instead of using setImmediate
+gave 301, 308 ms busy and 195, 192 ms video. The corresponding
+setImmediate trials were 260, 290 and 192, 182. Default was 1486, 363
+and 184, 188. The smaller video gains were not repeatable. Next test
+retaining only a single ACK against the outstanding key reply.
