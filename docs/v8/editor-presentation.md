@@ -156,3 +156,88 @@ between locales. The session remembers the first typed CJK signal
 until exit. Unmarked pasted text can look like typing. For other
 scripts on English systems use explicit background to compose in
 the field. No new check on macOS, Ghostty or over SSH in this trial.
+
+## Native IME overlays
+
+Starting at 04b3808, isolate placement order from cursor position. A
+control checkout forces normal z values in selectLayers with the cursor
+still at the field. Compare with fixed background, then repeat with
+`--image-layer native` on the candidate. This mode keeps the cursor at
+the page caret even in English and leaves terminal colors alone.
+`--image-layer normal` still puts composition on the address row.
+
+### Where composition is drawn
+
+* [bcon 1.12.0](https://github.com/sanohiro/bcon/blob/v1.12.0/src/main.rs#L7721-L7729)
+  renders nonnegative image placements before its
+  [preedit overlay](https://github.com/sanohiro/bcon/blob/v1.12.0/src/main.rs#L7971-L8037).
+  The same order exists in 1.11.0. Use the existing bcon identification
+  for automatic native placement. No negative z capability is required.
+* [Kitty](https://github.com/kovidgoyal/kitty/blob/v0.41.1/kitty/keys.c)
+  can consume composition updates locally. A visible candidate popup
+  alone does not establish that the reading is visible.
+* [WezTerm](https://wezterm.org/config/lua/config/ime_preedit_rendering.html)
+  can delegate composition to the system on X11. Its
+  [composition status](https://wezterm.org/config/lua/window/composition_status.html)
+  belongs to the terminal's Lua environment. No portable notification of
+  the start of composition was found for a PTY application over SSH.
+
+### Desktop checks
+
+Use Xvfb 1320×840, software GL, Headless Shell 159.0.8154.59 and
+Fcitx5/Mozc in a private D-Bus session and profile. Open a loopback page
+with two inputs (white autofocus, then black, 24 px text). Activate
+Mozc, type nihongo at 105 ms intervals, Space then Enter. Tab to the
+second field and repeat. Capture the X root during reading, conversion
+and after commit. Check both values in the local HTTP log.
+
+| Terminal | Observed with normal z and field anchor |
+|---|---|
+| kitty 0.41.1, IBus | Default inline preedit hidden. The separate candidate list could still appear. |
+| Ghostty 1.4.0, GTK fcitx | Default inline preedit hidden. With external preedit, reading and conversion appeared near both fields. |
+| WezTerm 20240203-110809-5046fc22, XIM | Builtin showed boxes in this setup. System showed the reading and conversion in an external window. |
+
+Both fields received 日本語 for all three. Kitty and Ghostty rendered
+inline preedit with background placement. For the external trial set
+`PreeditEnabledByDefault=False` in the isolated Fcitx5 Behavior section.
+For WezTerm also use `ime_preedit_rendering="System"`. Kitty's external
+window started at the top left. Sending Left after focus moved it to
+the first field, but Tab to the next field left the popup behind. Do
+not inject keys to reposition it. Keep native opt-in outside bcon.
+No system IME settings are changed by casty. No macOS or SSH test.
+
+### bcon on QEMU/KVM
+
+Use the sibling bcon apps overlay, release bcon 1.12.0, Node 24.18.0,
+Chromium Headless Shell 156.0.8078.149, Fcitx5 5.1.12 and Mozc
+2.29.5160.102. At 1024×768 use 10×20 cells, zoom 1.25. Place 270×46
+inputs with 5 px padding at CSS (156,90) and (288,250). Click each,
+activate Mozc with Ctrl+Space, type nihongo, Space, Enter and deactivate.
+Match the reading and conversion glyphs at cells (20,8) and (36,18),
+zero based. Repeat at (3,0) after Alt+L. Cancel URL editing, submit
+and check both query values.
+
+In an initial auto trial, shm, inline and auto passed. File transfer
+once put the second preedit and conversion at (0,1). The form received
+both values. The cause remains unresolved. After retaining the actual
+page anchor across layer changes, repeat file, shm, file, inline,
+auto and file in fresh casty windows. All six passed all positions
+and values. This does not prove the initial offset is fixed.
+
+For a separate focus control use inline transport, Japanese locale,
+transparent CSS carets and no focus outlines. Wait 2.6 s after the
+first page paint. Alternate clicks at (240,170) and (900,600) six times
+with 320 ms after each release. Count frame-sent from the first press
+until quit. Sum the trace bytes field, including any unrelated frames.
+
+| Mode | Sends | Payload bytes |
+|---|---:|---:|
+| Auto at 04b3808 | 12 | 216192 |
+| Auto with native bcon overlay | 1 | 18016 |
+| Fixed background control | 1 | 18016 |
+
+One trial each. This isolates redundant sends when focus changes
+without changing pixels. Real typing and blinking carets still generate
+frames. A separate two-field inline edit run sent 110292 bytes before
+and 119164 after. No general bandwidth, CPU or typing latency gain
+is established by these trials.

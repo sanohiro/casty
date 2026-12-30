@@ -560,7 +560,7 @@ when a narrower PTY leaves extra space.
   An explicit but incomplete feature report selects `normal`. If no action
   was echoed, fall back to XTVERSION then TERM_PROGRAM. A transfer OK
   alone cannot confirm the drawing order. The fallback selects `background`
-  for kitty, Ghostty, iTerm2, WezTerm and bcon to keep non-default cell
+  for kitty, Ghostty, iTerm2 and WezTerm to keep non-default cell
   backgrounds, including kitty’s contrasting preedit background, visible.
   For other terminals, including Rio 0.5.32 and 0.6.0, use `normal` (default z for the
   base and z=1 for crops). Restore the hidden cursor at the first URL
@@ -577,7 +577,13 @@ when a narrower PTY leaves extra space.
   complete frame through normal flow control. If the cache expired,
   request a fresh frame on focus. Explicit settings stay fixed.
   The doctor reports the negotiated composition layer.
-  bcon paints an opaque preedit background, so keep its own foreground.
+  bcon draws an opaque preedit overlay after foreground images. Select
+  `native` automatically for it regardless of negative z support. Other
+  terminals can explicitly select `native` when the system IME draws its
+  own overlay. Use normal placements and restore the hidden cursor at
+  the field even before the first CJK input. Keep the original colors
+  and placements through focus changes. No IME state probe is needed.
+  bcon also keeps its own foreground in explicit background mode.
   On other terminals outside tmux, query OSC 10 at startup. With a valid
   RGB reply in background mode, use #757575 for the default foreground while a page field has
   a visible caret. Refresh the saved color when the terminal reports a new

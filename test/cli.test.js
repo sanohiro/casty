@@ -58,10 +58,11 @@ test('--mac-option is a flag before or after the URL', () => {
 test('--image-layer accepts a mode before or after a URL and with doctor', () => {
   assert.deepEqual(parseArgs(['--image-layer', 'normal', 'example.com']), { imageLayer: 'normal', url: 'example.com' });
   assert.deepEqual(parseArgs(['example.com', '--image-layer=background']), { url: 'example.com', imageLayer: 'background' });
+  assert.deepEqual(parseArgs(['--image-layer=native']), { imageLayer: 'native' });
   assert.deepEqual(parseArgs(['doctor', '--image-layer=auto']), { doctor: true, imageLayer: 'auto' });
   assert.deepEqual(parseArgs(['--', '--image-layer=normal']), { url: '--image-layer=normal' });
   for (const args of [['--image-layer'], ['--image-layer='], ['--image-layer', 'other'], ['--image-layer', '--help']]) {
-    assert.throws(() => parseArgs(args), /--image-layer requires auto, normal or background/);
+    assert.throws(() => parseArgs(args), /--image-layer requires auto, normal, background or native/);
   }
 });
 

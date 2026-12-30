@@ -41,7 +41,7 @@ Options:
   --help, -h       Show this help
   --version, -v    Show version
   --headless-shell PATH  Use an external headless shell (overrides config)
-  --image-layer MODE     Page image layer for this window (auto, normal, background)
+  --image-layer MODE     Page image layer for this window (auto, normal, background, native)
   --mac-option     Treat Option as Alt over SSH from a Mac
   --no-mac-option  Type Option characters directly on a Mac
 

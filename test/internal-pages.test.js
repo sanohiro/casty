@@ -45,7 +45,7 @@ test('management URLs and validation', async t => {
   assert.ok(settingError('scrollStep', 17));
   assert.equal(settingError('adaptiveResolution', false), '');
   assert.ok(settingError('adaptiveResolution', 'false'));
-  for (const layer of ['auto', 'normal', 'background']) assert.equal(settingError('imageLayer', layer), '');
+  for (const layer of ['auto', 'normal', 'background', 'native']) assert.equal(settingError('imageLayer', layer), '');
   assert.ok(settingError('imageLayer', 'inline'));
   assert.equal(settingError('homeUrl', 'casty://settings'), '');
   const url = await pages.resolve('casty://BOOKMARKS/');

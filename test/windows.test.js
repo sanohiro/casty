@@ -879,7 +879,7 @@ function terminalProbe(t, env, doctor = false, options = []) {
 }
 
 test('doctor honors --image-layer ahead of the environment and skips unused probes', async t => {
-  for (const mode of ['normal', 'background', 'auto']) {
+  for (const mode of ['normal', 'background', 'native', 'auto']) {
     const { cli, exit, screen } = terminalProbe(t, {
       CASTY_IMAGE_LAYER: mode === 'normal' ? 'background' : 'normal',
     }, true, ['--image-layer', mode]);
