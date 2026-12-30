@@ -65,9 +65,12 @@ required. The script serves the assets on loopback for the trial and
 uses a disposable browser profile.
 
 Check JavaScript member suggestions, Down and Enter, Ctrl+Space and
-Escape, then committed Japanese strings and newlines. Timings cover
-decoded input to the suggestion DOM (polled every 5 ms) or Monaco model
-change. The test also checks the final IME coordinates and a running
+Escape. Reopen with a dot, type `wi`, then send Tab and `; //日本語`
+without pausing. Only the final Japanese newline trial disables quick
+and word-based suggestions. Use default casty key bindings. Append
+`--direct-dot` to bypass the input queue for both dots via dispatchKey.
+Timings cover decoded input to the suggestion DOM (polled every 5 ms)
+or Monaco model change. The test also checks the final IME coordinates and a running
 screencast. OS composition, terminal drawing and remote language servers
 are outside this test.
 

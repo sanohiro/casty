@@ -9,11 +9,12 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { setupPage, startScreencast, stopScreencast } from '../../lib/browser.js';
 import { launchChrome } from '../../lib/chrome.js';
 import { watchCaret } from '../../lib/ime.js';
-import { startInputHandling } from '../../lib/input.js';
+import { dispatchKey, startInputHandling } from '../../lib/input.js';
 import { stats } from './metrics.mjs';
 import { loadKeyBindings } from '../../lib/keys.js';
 
 const vs = process.argv[2];
+const directDot = process.argv.includes('--direct-dot');
 assert.ok(vs, 'Pass the local min/vs directory');
 await readFile(join(vs, 'loader.js'));
 const server = createServer(async ({ url }, res) => {
@@ -44,8 +45,7 @@ try {
     if (exceptionDetails) throw Error(exceptionDetails.exception?.description || exceptionDetails.text);
     return result.value;
   };
-  async function until(expression) {
-    const start = performance.now();
+  async function until(expression, start = performance.now()) {
     while (performance.now() - start < 5000) {
       if (await evaluate(expression)) return Math.round(performance.now() - start);
       await wait(5);
@@ -58,7 +58,7 @@ try {
     require(['vs/editor/editor.main'], () => {
       window.ed = monaco.editor.create(document.getElementById('root'), {
         value: ${JSON.stringify(source)}, language: 'javascript', fontSize: 18,
-        minimap: { enabled: false }, quickSuggestions: false, wordBasedSuggestions: 'off'
+        minimap: { enabled: false }
       });
       ed.setPosition({ lineNumber: 2, column: 9 });
       ed.focus();
@@ -75,21 +75,40 @@ try {
   } finally { process.stdout.write = write; }
   void watchCaret(client, () => active, point => { caret = point; });
   const focused = "document.querySelector('.suggest-widget.visible .focused')?.innerText";
+  async function dotToSuggestion(condition) {
+    const start = performance.now();
+    if (directDot) {
+      capture.noteMotion();
+      await dispatchKey(client, { key: '.', code: 'Period', keyCode: 190, text: '.' });
+    } else bar.receive('.');
+    return until(focused + condition, start);
+  }
   await wait(250);
-  bar.receive('.');
-  const automaticMs = await until(focused + "?.startsWith('color')");
+  const automaticMs = await dotToSuggestion("?.startsWith('color')");
   bar.receive('\x1b[B');
   await until(focused + "?.startsWith('label')");
   bar.receive('\r');
   await until("ed.getValue().endsWith('settings.label')");
   await evaluate("ed.setValue(" + JSON.stringify(source + '.') + "); ed.setPosition({lineNumber:2,column:10}); ed.focus(); true");
+  const manualStart = performance.now();
   bar.receive('\x1b[32;5u');
   bar.receive('\x1b[32;5:3u');
-  const manualMs = await until(focused + "?.includes('property')");
+  const manualMs = await until(focused + "?.includes('property')", manualStart);
   bar.receive('\x1b[27u');
   bar.receive('\x1b[27;1:3u');
   await until('!' + focused);
-  await evaluate("ed.setValue(''); ed.focus(); window.edits = []; ed.onDidChangeModelContent(() => edits.push([ed.getModel().getValueLength(), Date.now()])); true");
+  // Filter an open list, accept the remaining property and keep typing
+  // without waiting for a render between Tab and the following keys.
+  await evaluate("ed.setValue(" + JSON.stringify(source) + "); ed.setPosition({lineNumber:2,column:9}); ed.focus(); true");
+  const warmDotMs = await dotToSuggestion("?.includes('property')");
+  const filterStart = performance.now();
+  bar.receive('w');
+  bar.receive('i');
+  const filterMs = await until(focused + "?.startsWith('width') && ed.getValue().endsWith('settings.wi')", filterStart);
+  const acceptStart = performance.now();
+  for (const key of ['\t', ';', ' ', '/', '/', '日本語']) bar.receive(key);
+  const acceptMs = await until("ed.getValue().endsWith('settings.width; //日本語')", acceptStart);
+  await evaluate("ed.updateOptions({quickSuggestions:false, wordBasedSuggestions:'off'}); ed.setValue(''); ed.focus(); window.edits = []; ed.onDidChangeModelContent(() => edits.push([ed.getModel().getValueLength(), Date.now()])); true");
   const sent = [];
   let expected = '';
   for (let i = 0; i < 10; i++) {
@@ -110,7 +129,7 @@ try {
   const editMs = stats(sent.map(([length, t]) => times.get(length) - t));
   assert.equal(editMs.missed, 0);
   assert.ok(frames);
-  console.log(JSON.stringify({ automaticMs, manualMs, editMs, frames, caret, commits: 70, newlines: 10 }));
+  console.log(JSON.stringify({ directDot, automaticMs, manualMs, warmDotMs, filterMs, acceptMs, editMs, frames, caret, commits: 70, newlines: 10 }));
 } finally {
   active = false;
   if (capture) await stopScreencast(client, capture.cleanup).catch(() => {});

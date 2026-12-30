@@ -42,6 +42,29 @@ the page. Disable word and automatic typing suggestions in the fixture
 to isolate plain newlines, and test deliberate acceptance separately.
 Leave application settings and key routing unchanged in casty.
 
+### Filtering and accepting a suggestion
+
+After 636d909, enable default suggestions until the newline trial.
+Monaco 0.52.2 suggestModel.js (138–149, 292–299) refilters on model
+changes outside composition and rechecks at composition end.
+suggestController.js (689–706) accepts Tab with a focused suggestion.
+Reopen the list, filter with `wi`, then send Tab immediately followed
+by `; //日本語`. Check for `settings.width; //日本語` in the model.
+
+Use the editor check in separate Node 24 processes, ABBA BAAB with
+B passing `--direct-dot`. This bypasses input routing for both dots
+but keeps the same CDP key phases, motion signal and screencast.
+Measure from before submission, polling every 5 ms. First-dot median
+379 ms in both paths. Second-dot median 123 ms (111–128) through
+the queue and 114.5 ms (112–123) directly. Both include the language
+service and browser. The direct trial awaits the key reply before
+its first poll. Four observations per path with overlapping ranges
+give little reason to bypass ordering guarantees in production.
+
+Normal path medians for Ctrl+Space, filtering and the complete Tab
+burst were 121, 12 and 22 ms. All eight trials and one normal run
+each on Node 22 and 26 passed, including the Japanese text and caret.
+
 ## Canvas strokes and SVG drags
 
 Compare 8423e92 and the drag change following 8c2fc14 using the
