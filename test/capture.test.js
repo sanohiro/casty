@@ -77,6 +77,38 @@ test('screencast marks viewport changes for the inline sender', async () => {
   } finally { stream.cleanup(); }
 });
 
+test('late encodes tagged with the new session cannot replace motion or trigger idle captures', async t => {
+  enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
+  const client = new EventEmitter(), acks = [], shown = [];
+  let captures = 0;
+  client.send = async (method, params) => {
+    if (method === 'Page.screencastFrameAck') acks.push(params.sessionId);
+    if (method === 'Page.captureScreenshot') return { data: 'exact' + ++captures };
+    return {};
+  };
+  const stream = await startScreencast(client, { width: 800, height: 600, playback: false, motion: true,
+    onFrame: data => shown.push(data) });
+  const emit = (sessionId, data) => client.emit('Page.screencastFrame', { data, sessionId });
+  try {
+    emit(1, 'iVBORw0KGgoA');
+    stream.redraw();
+    await nextTurn();
+    assert.equal(captures, 1);
+    t.mock.timers.tick(100);
+    emit(2, 'iVBORw0KGgoB');
+    await nextTurn();
+    assert.equal(captures, 1);
+    emit(2, '/9j/preview');
+    await nextTurn();
+    assert.equal(captures, 2);
+    await stream.noteMotion();
+    emit(3, '/9j/late');
+    emit(3, 'iVBORw0KGgoC');
+    assert.deepEqual(shown, ['iVBORw0KGgoA', 'exact1', 'exact2', 'iVBORw0KGgoC']);
+    assert.deepEqual(acks, [1, 2, 2, 3, 3]);
+  } finally { await stream.cleanup(); }
+});
+
 test('late motion encodes are acknowledged without rolling back pixels or scroll', async () => {
   const client = new EventEmitter(), acks = [], shown = [];
   client.send = async (method, params) => {

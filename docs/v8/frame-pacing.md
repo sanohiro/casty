@@ -104,3 +104,46 @@ states despite the long delay. The two one-slot busy runs displayed
 24 and 25 intermediate or final states. Frame count alone can reward
 a growing backlog. The video and static measurements fluctuate. Check
 lighter motion and other transports before drawing a general conclusion.
+
+## Late frames across a stream restart
+
+[Chrome stops the consumer](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L1897-L1913)
+without cancelling encodes already posted to the pool. The
+[callback uses the current session ID](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/page_handler.cc#L2099-L2126).
+Consequently a matching ID alone cannot tell a detection JPEG from a
+native PNG. In PNG motion mode a stale JPEG reaches a terminal that
+cannot decode it. On return to detection a stale PNG can start another
+capture. Reject the contradictory signatures before changing geometry,
+timestamps or playback state. ACK each one. Keep initial idle detection
+permissive. JPEG motion and JPEG detection still share a format.
+
+Reproduce on the same browser at 1600×900 DPR 1. Fill a 1750×900
+canvas with the busy pattern above. Translate left one pixel modulo
+140 per animation frame. Use direct CDP with immediate ACKs. Alternate
+quarter-size JPEG quality 30 and uncapped PNG with sendLastFrame and
+everyNthFrame 1. Stop before each start. Hold each mode for
+60 + 4 × (cycle index modulo 20) ms after its start reply.
+Ignore notifications while switching. Of 398 events during JPEG
+detection across 60 cycles, 29 contained PNG. All session IDs matched
+the current mode. At 2560×1440 only one of 91 crossed over.
+
+Repeat with startScreencast in PNG motion mode, playback disabled.
+After 200 ms run 30 cycles. Wait the same varying interval in motion,
+call redraw, wait 140 ms and await noteMotion. End by freezing the
+translation, restoring the canvas origin and painting a blue 120×120
+square at the origin. Wait 550 ms, stop, then compare the last onFrame
+PNG with a fresh optimizeForSpeed screenshot. All four runs matched.
+
+| Version | Late PNGs in detection | Late JPEGs in motion | JPEG passed to onFrame | Screenshot calls |
+|---|---:|---:|---:|---:|
+| 7ad0dc7 | 31 | 0 | 0 | 29 |
+| Filter | 15 | 0 | 0 | 24 |
+| Filter | 29 | 0 | 0 | 30 |
+| 7ad0dc7 | 12 | 2 | 2 | 25 |
+
+Timing changes which encodes cross over. These counts establish the
+race but do not establish a net capture-rate improvement. The deterministic
+test in test/capture.test.js injects both mismatches with current IDs.
+It checks ACKs, exact capture count and continued delivery. The original
+test for PNG playback also exercises initial synthetic PNG notifications
+before any stream switch.
