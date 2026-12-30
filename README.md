@@ -10,13 +10,13 @@ Use your mouse and keyboard on interactive sites, including WebGL apps, in a [te
 
 ![casty running on Ghostty](docs/screenshot-ghostty.png)
 
-[▶ Browser demo · 41s](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13s](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf) &nbsp; [▶ Web apps · 17s](docs/casty-web-apps.mp4)
+[▶ Browser demo · 41s](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13s](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf) &nbsp; [▶ Web apps · 17s](https://github.com/user-attachments/assets/b4b84cb0-1353-496a-b314-a249a62d5c54)
 
 ## What's new in casty 2.x
 
 <p align="center">
   <img width="46%" src="docs/casty-doom.gif" alt="Turning and firing together in DOOM with casty in kitty">
-  <a href="docs/casty-web-apps.mp4"><img width="46%" src="docs/casty-web-apps.gif" alt="Drawing in Excalidraw, completing code in Monaco and moving shapes in tldraw"></a>
+  <a href="https://github.com/user-attachments/assets/b4b84cb0-1353-496a-b314-a249a62d5c54"><img width="46%" src="docs/casty-web-apps.gif" alt="Drawing in Excalidraw, completing code in Monaco and moving shapes in tldraw"></a>
 </p>
 
 Both demos run in kitty. Turn and fire in [DOOM](https://js-dos.com/games/doom.exe.html), draw in Excalidraw, complete code in Monaco and move shapes in tldraw.
