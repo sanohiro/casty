@@ -6,17 +6,20 @@ Run a real Chrome browser inside your terminal.
 
 Use your mouse and keyboard on interactive sites, including WebGL apps, in a [terminal with Kitty graphics support](#platform-and-terminal-setup). Browse over SSH without X11 forwarding or VNC.
 
-🚀 **casty 2.x** lets you play DOOM in your terminal! [See what’s new →](#whats-new-in-casty-2x)
+🚀 **casty 2.x** lets you play DOOM and draw in web apps right in your terminal. [See what’s new →](#whats-new-in-casty-2x)
 
 ![casty running on Ghostty](docs/screenshot-ghostty.png)
 
-[▶ Browser demo · 41s](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13s](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf)
+[▶ Browser demo · 41s](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13s](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf) &nbsp; [▶ Web apps · 17s](docs/casty-web-apps.mp4)
 
 ## What's new in casty 2.x
 
-<img align="right" width="38%" src="docs/casty-doom.gif" alt="Turning and firing together in DOOM with casty in kitty">
+<p align="center">
+  <img width="46%" src="docs/casty-doom.gif" alt="Turning and firing together in DOOM with casty in kitty">
+  <a href="docs/casty-web-apps.mp4"><img width="46%" src="docs/casty-web-apps.gif" alt="Drawing in Excalidraw, completing code in Monaco and moving shapes in tldraw"></a>
+</p>
 
-In kitty, you can turn and fire at the same time while playing [DOOM in the browser](https://js-dos.com/games/doom.exe.html).
+Both demos run in kitty. Turn and fire in [DOOM](https://js-dos.com/games/doom.exe.html), draw in Excalidraw, complete code in Monaco and move shapes in tldraw.
 
 - **[Keyboard](#keybindings)** — On supported terminals, pages can track held keys, simultaneous presses and releases.
 - **[Address bar](#address-bar)** — Complete recent URLs, find commands with `/` and zoom individual tabs with `/zoom`.
@@ -24,8 +27,6 @@ In kitty, you can turn and fire at the same time while playing [DOOM in the brow
 - **Adaptive resolution** — When transfers fall behind, casty briefly lowers resolution to keep motion smooth. Enabled by default.
 
 ![NEW][new] marks features introduced in 2.x.
-
-<br clear="right">
 
 ## How It Works
 

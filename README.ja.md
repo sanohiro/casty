@@ -6,17 +6,20 @@
 
 Kitty graphics protocol 対応の[端末](#環境別の設定)で、JavaScript や WebGL を使うページも操作できます。SSH 先の Web アプリにも X11 転送や VNC は不要です。
 
-🚀 **casty 2.x** なら、ターミナルで DOOM が遊べます！ [見どころを見る →](#casty-2x-の見どころ)
+🚀 **casty 2.x** なら、ターミナルで DOOM を遊んだり、Web アプリで絵を描いたりできます。 [見どころを見る →](#casty-2x-の見どころ)
 
 ![Ghostty 上で動作する casty](docs/screenshot-ghostty.png)
 
-[▶ ブラウザ操作 · 41秒](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13秒](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf)
+[▶ ブラウザ操作 · 41秒](https://github.com/user-attachments/assets/552f1972-bb53-481e-9516-c36b7e5085d8) &nbsp; [▶ DOOM · 13秒](https://github.com/user-attachments/assets/73ffc41d-2dc1-4708-b22d-79d70341eeaf) &nbsp; [▶ Web アプリ · 17秒](docs/casty-web-apps.mp4)
 
 ## casty 2.x の見どころ
 
-<img align="right" width="38%" src="docs/casty-doom.gif" alt="kitty 上の casty で旋回しながら射撃する DOOM">
+<p align="center">
+  <img width="46%" src="docs/casty-doom.gif" alt="kitty 上の casty で旋回しながら射撃する DOOM">
+  <a href="docs/casty-web-apps.mp4"><img width="46%" src="docs/casty-web-apps.gif" alt="Excalidraw で手描き、Monaco でコード補完、tldraw で図形を移動する様子"></a>
+</p>
 
-kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html)を遊ぶときも、旋回しながら連射できます。
+どちらも kitty 上の casty で操作しています。左は [DOOM](https://js-dos.com/games/doom.exe.html) で旋回しながら射撃する様子。右は Excalidraw で絵を描き、Monaco でコードを補完し、tldraw で図形を動かしています。
 
 - **[キーボード](#キーバインド)** — 対応端末では、長押し・同時押し・キーを離した瞬間もページに伝わります。
 - **[アドレスバー](#アドレスバー)** — 最近の URL を補完し、`/` でコマンドを検索。`/zoom` でタブごとに拡大・縮小できます。
@@ -24,8 +27,6 @@ kitty で[ブラウザ版 DOOM](https://js-dos.com/games/doom.exe.html)を遊ぶ
 - **動的解像度** — 転送が追いつかないときに一時的に解像度を下げ、動きを滑らかにします（既定でオン）。
 
 本文中の ![NEW][new] は 2.x の新機能を示します。
-
-<br clear="right">
 
 ## 仕組み
 
