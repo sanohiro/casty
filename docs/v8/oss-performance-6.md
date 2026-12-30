@@ -262,3 +262,32 @@ on the Node 24 baseline and on all three versions with the changes.
 After moving the selector comment outside the serialized function,
 `node --test --test-concurrency=1 test/input-transitions.test.js test/headless.test.js`
 passed all 110 on each version. No changed timers or rendering thresholds.
+
+## Releasing a held key during horizontal scrolling
+
+Baseline `299ede0`. [Chromium](https://github.com/chromium/chromium/blob/159.0.8154.59/components/input/input_router_impl.cc#L154-L169)
+stops a fling before forwarding a keyboard event. In casty the analogous
+wait is for a page wheel listener to decide whether history navigation
+is possible. A Kitty release bypassed the interruption used by other
+keys. Interrupt that decision for keys held by the page. Keep dispatch
+ordered behind the wheel ACK. An already queued release still suppresses
+the probe. Ignore any edge result arriving after interruption.
+
+On the Node 24 setup above, enable Kitty flags 31, use a blank page
+and register a capture-phase non-passive window wheel listener before
+input. Always preventDefault, optionally stopImmediatePropagation to
+hide the wheel from the later edge listener. In 12 rounds per process
+send CSI 119u, wait for char ACK, send SGR 67 at (5,6), wait for wheel
+ACK plus 5 ms, send CSI 119;1:3u and wait for keyUp ACK plus 12 ms.
+Verify the page log repeats keydown w, deltaX 100, keyup w. Run ABBA
+with a fresh browser per condition. Pool all 24 releases per variant.
+
+| Propagation | Release to ACK p50 / p95 ms | Median Node CPU ms per run |
+|---|---:|---:|
+| Stopped | 186.99 / 191.29 → 1.24 / 1.43 | 29.70 → 27.22 |
+| Normal | 1.16 / 1.31 → 1.19 / 1.47 | 25.72 → 28.16 |
+
+All runs sent 27,804 serialized method and params bytes. The gain is
+avoiding the remainder of the 200 ms observer deadline. No evidence of
+a general CPU or throughput gain. The test uses synthetic terminal
+input with real Chrome and no frame output.

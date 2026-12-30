@@ -974,6 +974,25 @@ test('a queued key skips the horizontal edge probe but preserves scroll order', 
   assert.equal(probes().length, 1);
 }));
 
+test('a held key can be released while a horizontal edge check is waiting', () => terminal(async () => {
+  let finish;
+  const { events } = tab({ keyboardFlags: 31 }, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => { finish = resolve; });
+    return {};
+  });
+  input('\x1b[119u' + '\x1b[<67;5;6M'.repeat(4));
+  await turn();
+  assert.ok(finish);
+  const historyRequests = () => events.filter(e => e.method === 'Page.getNavigationHistory').length;
+  const before = historyRequests();
+  input('\x1b[119;1:3u');
+  await turn();
+  assert.deepEqual(events.filter(e => e.type).map(e => e.type), ['rawKeyDown', 'char', 'mouseWheel', 'keyUp']);
+  finish({ result: { value: true } });
+  await turn();
+  assert.equal(historyRequests(), before);
+}));
+
 test('click count uses arrival intervals even when dispatch stalls', () => terminal(async () => {
   let now = 10000, unblock;
   Date.now = () => now;
