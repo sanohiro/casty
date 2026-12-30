@@ -38,3 +38,5 @@ measurements of input, rendering and CDP traffic.
 [Capture deadlines and interactive streaming](oss-performance-5.md)
 
 [Wheel input and full-width PNG updates](oss-performance-6.md)
+
+[Editing and drawing in web apps](oss-performance-7.md)

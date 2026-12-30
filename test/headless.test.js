@@ -127,6 +127,25 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await watching;
   });
 
+  await t.test('the IME follows a one-pixel editor textarea after a delayed layout', async () => {
+    try {
+      const points = await within(evaluate(`(async () => {
+        document.body.innerHTML = '<textarea style="position:absolute;left:80px;top:24px;width:1px;height:1px;padding:0;border:0;resize:none"></textarea>';
+        const field = document.querySelector('textarea');
+        field.value = '日本語';
+        field.focus();
+        field.setSelectionRange(3, 3);
+        const read = (${nextCaret});
+        const initial = read(null);
+        const moved = read(initial);
+        await new Promise(r => setTimeout(r, 50));
+        field.style.left = '134px';
+        return [initial, await moved];
+      })()`), 1500);
+      assert.deepEqual(points, [[80, 24], [134, 24]]);
+    } finally { await navigate(); }
+  });
+
   await t.test('scrolling a focused input back into view restores the IME anchor', async () => {
     try {
       const points = await within(evaluate(`(async () => {

@@ -55,6 +55,22 @@ across plain letter releases preserved all 12000 px, with P95 of 64,
 55 and 59 ms for Node 22, 24 and 26 respectively. Each runtime delivered
 all keys in order. These figures depend on renderer load and scheduling.
 
+### Monaco Editor
+
+Run `node scripts/e2e/editor.mjs /path/to/monaco-editor/min/vs` with
+a trusted local copy of monaco-editor 0.52.2 (AMD build). For example,
+unpack `npm pack --ignore-scripts monaco-editor@0.52.2` in a temporary
+directory and pass its `package/min/vs` path. No project install is
+required. The script serves the assets on loopback for the trial and
+uses a disposable browser profile.
+
+Check JavaScript member suggestions, Down and Enter, Ctrl+Space and
+Escape, then committed Japanese strings and newlines. Timings cover
+decoded input to the suggestion DOM (polled every 5 ms) or Monaco model
+change. The test also checks the final IME coordinates and a running
+screencast. OS composition, terminal drawing and remote language servers
+are outside this test.
+
 For release testing, run the suite on Node.js 22, 24 and 26 with the browser and Kitty checks enabled as described below.
 
 The hover integration tests automatically use an installed casty-managed headless
