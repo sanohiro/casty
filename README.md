@@ -302,7 +302,7 @@ Only HTTPS and loopback pages such as localhost can request access. All windows 
 
 Open `casty://settings` in the address bar and click **Save changes** after editing.
 
-<p><img src="docs/screenshot-settings.png" alt="Settings for the home page, colors, PDF paper size, language, camera and microphone" width="620"></p>
+<p><img src="docs/screenshot-settings.png" alt="Settings page with browsing preferences, browser cache, site data and cookies by domain" width="620"></p>
 
 | Setting | When it takes effect |
 |---|---|

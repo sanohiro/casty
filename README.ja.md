@@ -302,7 +302,7 @@ HTTPS または localhost などのループバックアドレスが対象です
 
 アドレスバーで `casty://settings` を開き、変更後に **Save changes** を押します。
 
-<p><img src="docs/screenshot-settings.png" alt="ホームページ、配色、PDF 用紙サイズ、言語、カメラとマイクを選べる設定画面" width="620"></p>
+<p><img src="docs/screenshot-settings.png" alt="ブラウジング設定、キャッシュ、サイトデータ、ドメイン別の Cookie 管理を含む設定画面" width="620"></p>
 
 | 変更した項目 | 反映されるタイミング |
 |---|---|
