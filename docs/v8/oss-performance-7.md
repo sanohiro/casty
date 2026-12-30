@@ -883,3 +883,53 @@ input. Plain editing gave 87 frames, 98 transmits and 1783645 bytes
 both ways. Overlay a fixed 350×420 noise canvas at bottom right
 (seed 984 with the flash generator). 85 frames, 95 → 91 transmits,
 5544650 → 5529187 bytes. Reconstructed pixels matched throughout.
+
+### When to restart comparisons during editing
+
+Node 24.18.0, cfb51b4, same Monaco captures as above. Keep the existing
+policy. Three experiments gave misleading wins on serial replays.
+
+* Charge each base the accumulated crop payload (inline Base64 length
+  times 0.75). Try sending a new full image when the charge covers the
+  current PNG size and the crop area exceeds its previous maximum.
+  At 125 ms per frame plain traffic fell from 1783645 to 1559049 bytes
+  but the canvas case rose from 5529187 to 7374837. Suppressing backoff
+  for these promotions gave 1119439 and 5451793 respectively. A popup
+  about to close can still cost an unnecessary full transmission.
+* After the first inline miss on a solid base growing into a larger PNG,
+  allow one immediate exact comparison. Keep the original retry deadline
+  on failure. Replaying plain frames 1 ms after each ACK, a 40 ms ACK
+  increased traffic from 1968153 to 2006999 bytes. With 80 ms ACKs
+  traffic fell from 2134999 to 2006775. Subsequent misses move relative
+  to completion and editor layout changes.
+* Instead try one extra comparison after an initial inline miss where
+  Base64 size at least doubled. Replay the canvas sequence as above
+  with 20, 40, 80 and 150 ms ACKs. Baseline bytes were 17652120,
+  10917274, 7186831 and 5529187. The trial used 3655301 each time.
+  This assumes every intermediate frame reaches output.
+
+Record Date.now() on each distinct onFrame callback for three fresh runs.
+Draw the canvas before startScreencast. In A and B a 25336-character
+editor image preceded the textured canvas. In C the canvas was already
+visible. Preserve recorded times but wait for each 20 ms ACK to finish.
+A and B fell from 7.82 MB to 3.70–3.72 MB. C stayed at 3.74 MB.
+
+Now replay in real time in separate processes. Schedule sendFrame from
+the recorded offsets regardless of pending comparisons or replies.
+Serialize stdout service at decimal MB/s, then ACK 20 ms later. Tail is
+the last write's simulated service completion minus the last arrival.
+CPU covers the Node process including the worker. Single runs illustrate
+scheduling sensitivity. They cannot establish small timing differences.
+
+| Capture | MB/s | Writes | Wire bytes | CPU ms | Tail ms |
+|---|---:|---:|---:|---:|---:|
+| A | 5 | 82 → 82 | 3483962 → 3483962 | 389 → 391 | 52 → 53 |
+| A | 20 | 85 → 86 | 4340377 → 3722376 | 585 → 411 | 11 → 11 |
+| C | 5 | 84 → 84 | 3495897 → 3497425 | 461 → 491 | 56 → 57 |
+| C | 20 | 88 → 88 | 3734311 → 3734311 | 390 → 403 | 12 → 11 |
+
+Add 120 ms after A's first arrival. Both variants sent 3483962 bytes
+at 5 MB/s and 3722376 at 20 MB/s. The large apparent savings were
+sensitive to worker startup and queue displacement. No repeatable tail
+win justified another trigger. Terminal presentation, actual network
+delays, ARM64 and OS composition remain unmeasured.
