@@ -154,3 +154,37 @@ binaries passed 469 tests on each x64 version, with three macOS skips.
 QEMU ARM64 passed the fractional-grid and exact-limit tests on all
 three versions and delivered the same horizontal delta in the 550-read
 control. No native ARM64 timing or actual SSH display measurement.
+
+## Avoiding unused horizontal wheel observers
+
+Baseline `c560666`. [Xpra](https://github.com/Xpra-org/xpra/blob/v6.3.2/xpra/client/base/client.py#L574-L616)
+keeps pending pointer positions separate from priority traffic.
+[Chrome](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/input_handler.cc#L1439-L1447)
+waits for fresh compositor state before dispatching a wheel so a newly
+installed listener can see it. Casty already discards the listener result
+if a key or other interrupting action is queued. Check before installing
+it too. Keep the check after dispatch for arrivals during the wait.
+Hover and horizontal reversals alone still permit an edge check.
+
+Use Node 24 on CPUs 2,4,6,8 with a fresh shell per run, 800×600 at 1×,
+`setupPage` and `startInputHandling` (10×20 cells, streamingMotion true,
+stub stdout, no capture). Use a 600×400 div and 60,000 empty spans.
+Cancel wheel events with a non-passive listener, record deltaX and keys
+and change the div color on keydown. After two animation frames, inject
+16 stdin reads of five SGR 67 presses at cell (5,6), optionally one 66,
+then `a` in the same read. Wait 12 ms after each rawKeyDown reply.
+Verify [300, a] or [300, -100, a] each time.
+
+| Read | Edge probes per run | CDP request bytes | Node CPU ms | Read to key ACK ms |
+|---|---:|---:|---:|---:|
+| Right + key | 16 → 0 | 37,072 → 8,384 | 45.95 → 39.35 | 21.23 → 21.13 |
+| Right + left + key | 32 → 0 | 67,488 → 10,096 | 78.66 → 74.31 | 54.96 → 54.37 |
+
+ABBA, median CPU per process, pooled median latency excluding the first
+read. Count serialized method and params only, excluding IDs, responses
+and framing. Four earlier pairs with the check inline gave 35.69 → 28.71
+and 61.80 → 55.41 ms. Only the traffic reduction was consistent in size.
+A cold baseline without the two animation frames took about 160 ms on
+the first read and lost a reversal to the existing 150 ms expiry. Keep
+the expiry unchanged. This exercise isolates input, with no terminal
+throughput or display latency measurement.

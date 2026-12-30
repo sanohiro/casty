@@ -961,6 +961,19 @@ test('horizontal wheels merge only adjacent ticks in the same cell and phase', (
     [[45, 200, 0], [45, 100, 0], [45, 100, 8], [45, -100, 0], [55, -100, 0], [45, 100, 0]]);
 }));
 
+test('a queued key skips the horizontal edge probe but preserves scroll order', () => terminal(async () => {
+  const { events } = tab();
+  const right = '\x1b[<67;5;6M';
+  const probes = () => events.filter(e => e.expression?.includes('wheelAtBoundary'));
+  input(right.repeat(4) + 'a');
+  await turn();
+  assert.equal(probes().length, 0);
+  assert.deepEqual(events.filter(e => e.deltaX || e.type === 'rawKeyDown').map(e => e.deltaX || e.key), [300, 'a']);
+  input(right + '\x1b[<35;6;6M');
+  await turn();
+  assert.equal(probes().length, 1);
+}));
+
 test('click count uses arrival intervals even when dispatch stalls', () => terminal(async () => {
   let now = 10000, unblock;
   Date.now = () => now;
