@@ -40,3 +40,5 @@ measurements of input, rendering and CDP traffic.
 [Wheel input and full-width PNG updates](oss-performance-6.md)
 
 [Editing and drawing in web apps](oss-performance-7.md)
+
+[Chrome damage experiments](chrome-damage.md)
