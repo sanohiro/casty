@@ -822,3 +822,20 @@ regions changing, copying the latest raw crop on every miss cost 365–370
 vs 346–351 CPU ms for 512 updates on Node 24. Reject that replacement
 policy. The chosen cache can miss indefinitely after the first popup
 changes. Only a new base makes room for a new entry.
+
+### Mixed-size overlays
+
+At 829060e, the 64 KiB limit still discarded all crops if one was too
+large. Keep the ones that fit in order. Require the complete set when
+returning to a previous frame. The Kitty test alternates states below
+the frame limit with one crop over the budget, checking both the retained
+placement and the replacement on the way back.
+
+Use the 800×200 two-band ABBA fixture above but XOR the first 1800 color
+bytes of rows 0–39 by index + 1 instead of painting the small moving
+block. Keep the stationary center. Across 96 updates the number of
+transmits went from 192 to 96 per transport. Inline wire bytes went
+from 10970880 to 9259488, file and shm PNG bytes from 8199936 to 6924288.
+Node 24 CPU ms were 168–177 → 165–173 inline, 175 → 173–187 file and
+174–196 → 174–175 shm. Elapsed ms were 155–162 → 155–158, 163–166 →
+160–173 and 161–172 → 162 respectively. No clear CPU or latency win.

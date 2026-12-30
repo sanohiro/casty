@@ -899,6 +899,34 @@ for (const mode of ['inline', 'file', 'shm']) {
     });
   });
 
+  test(`oversized crop sets retain small placements without replaying incomplete frames over ${mode}`, {
+    skip: mode === 'shm' && (process.platform !== 'linux' || !existsSync('/dev/shm')),
+  }, async () => {
+    await withKitty({ CASTY_TRANSPORT: mode }, async kitty => {
+      const scene = value => noisePng(43, 500, 240, pixels => {
+        if (!value) return;
+        for (let y = 0; y < 60; y++) {
+          const start = y * 1501 + 1;
+          for (let i = start; i < start + 1200; i++) pixels[i] ^= value;
+        }
+        pixels[160 * 1501 + 1] ^= 5;
+      });
+      try {
+        kitty.setDisplaySize(50, 12);
+        const first = scene(1);
+        assert.ok(first.length <= 512 * 1024);
+        await frameOutput(kitty, scene(0));
+        assert.match(await frameOutput(kitty, first), /a=T,.*i=3,.*a=T,.*i=5,/);
+        const second = await frameOutput(kitty, scene(2));
+        assert.match(second, /a=T,.*i=4,.*d=i,i=3,/);
+        assert.doesNotMatch(second, /,i=[56],/);
+        const again = await frameOutput(kitty, first);
+        assert.match(again, /a=T,.*i=3,.*d=i,i=4,/);
+        assert.doesNotMatch(again, /,i=[56],/);
+      } finally { kitty.cleanup(); }
+    });
+  });
+
   test(`one write and acknowledgement per multi-image update over ${mode}`, {
     skip: mode === 'shm' && (process.platform !== 'linux' || !existsSync('/dev/shm')),
   }, async () => {

@@ -397,7 +397,9 @@ The base alternates IDs 1–2. Three opaque overlay slots independently alternat
 IDs 3/4, 5/6 and 7/8. Across updates, retain a visible slot
 when its cached PNG bytes and cell rectangle still match exactly, even
 if it moved in the list or became the only crop. The 64 KiB crop budget
-also applies above the 512 KiB previous-frame limit. Reserve surviving
+also applies above the 512 KiB previous-frame limit. When only some crops
+fit, match them against visible images but never replay them as a complete
+frame. Reserve surviving
 slots before assigning new images. Replaying a lone shm placement keeps
 its slot. Never place and retire the same image in one update.
 Send all new placements before retiring the old ones
