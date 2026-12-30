@@ -48,3 +48,5 @@ measurements of input, rendering and CDP traffic.
 [Drawing from input through terminal presentation](drawing-pipeline.md)
 
 [Monaco input through terminal presentation](editor-presentation.md)
+
+[Input, capture, video and SSH latency](interactive-latency.md)

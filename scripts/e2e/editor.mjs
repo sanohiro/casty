@@ -62,16 +62,24 @@ try {
     anchors.push([Date.now(), point]);
   });
   const focused = "document.querySelector('.suggest-widget.visible .focused')?.innerText";
-  async function dotToSuggestion(condition) {
+  // Monaco 0.52.2 adds "visible" 100 ms after showing the widget.
+  // Measure the focused row separately. Neither milestone measures terminal paint.
+  const row = "document.querySelector('.suggest-widget .focused')";
+  const rowMsByTrigger = {};
+  async function suggestion(trigger, condition, start) {
+    rowMsByTrigger[trigger] = await until(row + "?.getClientRects().length && " + row + "?.innerText" + condition, start);
+    return until(focused + condition, start);
+  }
+  async function dotToSuggestion(trigger, condition) {
     const start = performance.now();
     if (directDot) {
       capture.noteMotion();
       await dispatchKey(client, { key: '.', code: 'Period', keyCode: 190, text: '.' });
     } else bar.receive('.');
-    return until(focused + condition, start);
+    return suggestion(trigger, condition, start);
   }
   await wait(250);
-  const automaticMs = await dotToSuggestion("?.startsWith('color')");
+  const automaticMs = await dotToSuggestion('automatic', "?.startsWith('color')");
   bar.receive('\x1b[B');
   await until(focused + "?.startsWith('label')");
   bar.receive('\r');
@@ -80,14 +88,14 @@ try {
   const manualStart = performance.now();
   bar.receive('\x1b[32;5u');
   bar.receive('\x1b[32;5:3u');
-  const manualMs = await until(focused + "?.includes('property')", manualStart);
+  const manualMs = await suggestion('manual', "?.includes('property')", manualStart);
   bar.receive('\x1b[27u');
   bar.receive('\x1b[27;1:3u');
   await until('!' + focused);
   // Filter an open list, accept the remaining property and keep typing
   // without waiting for a render between Tab and the following keys.
   await evaluate("ed.setValue(" + JSON.stringify(source) + "); ed.setPosition({lineNumber:2,column:9}); ed.focus(); true");
-  const warmDotMs = await dotToSuggestion("?.includes('property')");
+  const warmDotMs = await dotToSuggestion('warm', "?.includes('property')");
   const filterStart = performance.now();
   bar.receive('w');
   bar.receive('i');
@@ -126,7 +134,7 @@ try {
   const editMs = stats(sent.map(([length, t]) => times.get(length) - t));
   assert.equal(editMs.missed, 0);
   assert.ok(frames);
-  console.log(JSON.stringify({ directDot, automaticMs, manualMs, warmDotMs, filterMs, acceptMs, editMs, frames, caret, watch, commits: 70, newlines: 10 }));
+  console.log(JSON.stringify({ directDot, rowMsByTrigger, automaticMs, manualMs, warmDotMs, filterMs, acceptMs, editMs, frames, caret, watch, commits: 70, newlines: 10 }));
 } finally {
   active = false;
   if (capture) await stopScreencast(client, capture.cleanup).catch(() => {});

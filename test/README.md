@@ -70,7 +70,9 @@ without pausing. Only the final Japanese newline trial disables quick
 and word-based suggestions. Use default casty key bindings. Append
 `--direct-dot` to bypass the input queue for both dots via dispatchKey.
 Timings cover decoded input to the suggestion DOM (polled every 5 ms)
-or Monaco model change. The test also checks the final IME coordinates and
+or Monaco model change. Compare `rowMsByTrigger` (focused row with layout)
+with the later `visible` class. See [video, capture and completion trials](../docs/v8/interactive-latency.md)
+for reproduction and limits. The test also checks the final IME coordinates and
 a running screencast. During the Japanese burst, `watch.requestBytes`
 counts the JSON method and params of caret requests, excluding setup,
 replies and transport headers. `watch.rowMs` measures from Enter to
