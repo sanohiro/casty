@@ -188,3 +188,77 @@ A cold baseline without the two animation frames took about 160 ms on
 the first read and lost a reversal to the existing 150 ms expiry. Keep
 the expiry unchanged. This exercise isolates input, with no terminal
 throughput or display latency measurement.
+
+## Checking native pickers before a press
+
+[Blink's SelectorQuery::Execute](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/core/css/selector_query.cc#L416-L428)
+takes the slow path for a top-level selector list. Match the same
+elements in tree order with `:open:is(select,input)`. Retain the CSS
+appearance check and traversal of focused roots. An open details
+element before a select must be ignored. Check the real date picker
+and keyboard-opened select with `node --test test/headless.test.js`.
+
+Compare against `c560666` in the same shell on Node 24. In a single
+Runtime.evaluate loop, time the complete pickerCheck with performance.now
+on each body below. Alternate order over six trials, take the upper
+median in microseconds per call. Use 5,000 calls for empty and small,
+60 otherwise. The split control queries select:open first. On a hit
+it repeats the original query to preserve order, otherwise it queries
+input:open.
+
+| Body | Original | Single selector | Split |
+|---|---:|---:|---:|
+| Empty | 0.20 | 0.18 | 0.18 |
+| 40 divs with input and select | 3.60 | 1.82 | 2.52 |
+| 60,000 spans | 1,210 | 670 | 298 |
+| 8,000 labels with input | 418 | 195 | 252 |
+| 1,500 divs with bold text, input, span, select and option | 280 | 163 | 222 |
+
+Splitting wins on spans but costs more on forms and adds a second
+lookup. Keep the single selector. The other selector list in tab
+metadata only searches the head when attaching observers, outside
+the pointer path. Leave it alone.
+
+### From stdin to a PNG
+
+Use the wheel setup on CPUs 24,26,28,30. Click a single button or the
+div before 60,000 spans, setting the background to rgb(n,88,110) on
+click n. Inject 38 left press/release pairs at (5,6) per process,
+waiting 6 ms after release ACK. Repeat with Page.captureScreenshot
+after each release, before the 6 ms delay. Run ABBA twice per scene,
+pool the final 36 clicks per process. Times below are p50 / p95 ms from
+stdin to sending mousePressed or receiving the requested PNG.
+
+| Scene | Press without capture | Press with capture | PNG response |
+|---|---:|---:|---:|
+| Button | 2.32 / 3.96 → 1.62 / 2.71 | 1.43 / 1.81 → 1.44 / 1.73 | 43.76 / 44.82 → 43.72 / 44.96 |
+| Spans | 5.20 / 10.07 → 3.97 / 6.39 | 2.63 / 3.19 → 2.39 / 2.87 | 45.13 / 61.54 → 44.51 / 61.82 |
+
+The first series overlapped other tests. In the capture series each
+large-page candidate run had a lower median time to press than every
+baseline run. PNG medians varied from 44 to 60 ms per process. No
+clear gain in frame latency. All 608 PNGs matched the reference bytes
+at the corresponding click, including 38 distinct pictures per scene.
+Check pixel (50,50) for the expected counter on the large page. Forced
+screenshots do not measure screencast scheduling or terminal presentation.
+
+Repeat the large page with a running PNG screencast (4096 caps).
+Wait for the first frame and 50 ms. ACK each event immediately. Record
+its arrival time before decoding and accept the first frame with the
+expected RGB at (50,50). Wait for both the match and release ACK before
+the 6 ms delay. All 304 clicks matched. Compare pixels here because a
+screenshot byte string did not match the first streamed update.
+Press p50 / p95 was 2.35 / 4.55 → 2.01 / 4.01 ms. Matching frame arrival
+was 26.71 / 41.79 → 25.96 / 39.54 ms. Process medians overlap (26.19–26.96
+vs 25.61–26.82 ms). This excludes stream startup, terminal I/O and display.
+
+### Combined input checks
+
+Running all three versions concurrently with `node --test --test-concurrency=4`
+and the local shell and kitty passed 468 tests per version with three
+macOS skips and two failures checking hover color during continuous
+motion. Run `node --test test/hover.test.js` separately. Both cases passed
+on the Node 24 baseline and on all three versions with the changes.
+After moving the selector comment outside the serialized function,
+`node --test --test-concurrency=1 test/input-transitions.test.js test/headless.test.js`
+passed all 110 on each version. No changed timers or rendering thresholds.

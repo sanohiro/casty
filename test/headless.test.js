@@ -169,7 +169,7 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
   });
 
   await t.test('single selects stay in the page and native pickers are recognized before clicking', async () => {
-    await evaluate(`document.body.innerHTML = '<select id="choice"><option>A</option><option>A longer choice</option></select><input id="day" type="date"><button onclick="day.showPicker()">Show</button>';
+    await evaluate(`document.body.innerHTML = '<details open><summary>Info</summary></details><select id="choice"><option>A</option><option>A longer choice</option></select><input id="day" type="date"><button onclick="day.showPicker()">Show</button>';
       window.rect = el => {const r=el.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]};
       choice.onchange = e => window.changed = e.isTrusted; true`);
     const width = await evaluate('choice.offsetWidth');
