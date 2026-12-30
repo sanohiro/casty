@@ -332,7 +332,7 @@ HTTPS または localhost などのループバックアドレスが対象です
 | `media` | カメラとマイクの使用を許可できるようにする（実験的） | `false` |
 | `headlessShellPath` | 単体の Headless Shell のパス | 空（自動取得） |
 | `transport` | [画像転送方式](#画像転送方式の選択) | `auto` |
-| `imageLayer` | [IME composition at the text field](#ime-composition-at-the-text-field) | `normal` |
+| `imageLayer` | [Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field) | `normal` |
 | `format` | `auto`、`png`、`jpeg`。JPEG は bcon の `file`・`shm` で画面が動いている間のみ | `auto` |
 | `adaptiveResolution` ![NEW][new] | 表示倍率1.5倍以上で、転送が遅れると一時的に解像度を下げる | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | 非表示タブの描画を抑える（実験的）。動画・通話・ゲームが止まる場合あり | `false` |
@@ -363,14 +363,14 @@ casty が Chrome の画面を画像として端末に送る方法を選びます
 
 <br>
 
-### IME composition at the text field
+### Show Japanese, Chinese and Korean input at the text field
 
 `casty://settings` → **Advanced settings** で切り替えます。**bcon はオフのままで入力欄に表示できます。**
 
 - **オフ**（既定、`normal`） — 変換中の文字をアドレスバーに表示します。
 - **オン**（`auto`） — 対応端末では入力欄に表示します。入力欄にカーソルがある間は、英字入力でも描画が遅くなることがあります。
 
-<img width="540" src="docs/screenshot-ime-settings.png" alt="IME composition at the text field をオンにした状態">
+<img width="540" src="docs/screenshot-ime-settings.png" alt="Show Japanese, Chinese and Korean input at the text field をオンにした状態">
 
 <br>
 
@@ -542,14 +542,14 @@ mv ~/.casty/browsers ~/.casty/browsers.backup-$(date +%s) && casty
 - **`ERR_CERT_…`** — Chrome がサイトの証明書を拒否しました。ホスト名と端末の時計を確認してください。casty では証明書エラーを無視できません。
 - **tmux** — まず tmux の外で試します。表示できたら[パススルーの設定](#tmux)を確認します。[SSH で再接続した場合](#tmux-と-ssh)
 - **Windows 版 WezTerm** — [ConPTY の更新手順](#windows-版-wezterm-でページが表示されない)を確認します。
-- **IME** — `casty --image-layer normal` でページが表示されたら、[IME composition at the text field](#ime-composition-at-the-text-field) をオフにして保存します。
+- **IME** — `casty --image-layer normal` でページが表示されたら、[Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field) をオフにして保存します。
 - **ローカル端末** — `CASTY_TRANSPORT=inline casty` を試します。表示できたら[画像転送方式](#画像転送方式の選択)に **Inline** を保存し、新しいウィンドウを開きます。
 
 <br>
 
 ### IME の変換中の文字がアドレスバーに出る
 
-`casty://settings` → **Advanced settings** で [IME composition at the text field](#ime-composition-at-the-text-field) をオンにし、**Save changes** を押して新しいウィンドウで開きます。
+`casty://settings` → **Advanced settings** で [Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field) をオンにし、**Save changes** を押して新しいウィンドウで開きます。
 
 | オフ（kitty） | オン（kitty） |
 |---|---|

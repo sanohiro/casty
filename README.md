@@ -332,7 +332,7 @@ Open `casty://settings` in the address bar and click **Save changes** after edit
 | `media` | Allow camera and microphone requests (experimental) | `false` |
 | `headlessShellPath` | Path to a standalone Headless Shell | Empty (automatic download) |
 | `transport` | [Image transfer](#image-transfer) | `auto` |
-| `imageLayer` | [IME composition at the text field](#ime-composition-at-the-text-field) | `normal` |
+| `imageLayer` | [Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field) | `normal` |
 | `format` | `auto`, `png` or `jpeg`. JPEG is available during motion in bcon with `file` or `shm`. | `auto` |
 | `adaptiveResolution` ![NEW][new] | Temporarily reduce resolution when transfers fall behind at terminal scales of 1.5× or higher | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | Reduce background rendering (experimental). May pause video, calls or games. | `false` |
@@ -363,14 +363,14 @@ To try a mode once, run a command such as `CASTY_TRANSPORT=inline casty`. To kee
 
 <br>
 
-### IME composition at the text field
+### Show Japanese, Chinese and Korean input at the text field
 
 Open `casty://settings` → **Advanced settings**. **On bcon, leave this off.** Composition already appears at the field.
 
 - **Off** (default, `normal`) shows composition on the address bar.
 - **On** (`auto`) shows it at the field on supported terminals. Rendering may slow down while a text field is focused, even when typing English.
 
-<img width="540" src="docs/screenshot-ime-settings.png" alt="IME composition at the text field enabled">
+<img width="540" src="docs/screenshot-ime-settings.png" alt="Show Japanese, Chinese and Korean input at the text field enabled">
 
 <br>
 
@@ -542,14 +542,14 @@ To try a fresh profile and default settings, close all windows and rename `~/.ca
 - **`ERR_CERT_…`** — Chrome rejected the site's certificate. Check the hostname and system clock. casty has no certificate bypass.
 - **tmux** — Try outside tmux first. If the page appears, check [passthrough](#tmux). [Reattached over SSH?](#tmux-and-ssh)
 - **WezTerm on Windows** — [Update ConPTY](#blank-pages-in-wezterm-on-windows).
-- **IME** — If `casty --image-layer normal` restores the page, turn off [IME composition at the text field](#ime-composition-at-the-text-field) and save.
+- **IME** — If `casty --image-layer normal` restores the page, turn off [Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field) and save.
 - **Local terminal** — Try `CASTY_TRANSPORT=inline casty`. If that works, save **Inline** under [Image transfer](#image-transfer) and open a new window.
 
 <br>
 
 ### IME text appears on the address bar
 
-In `casty://settings` → **Advanced settings**, turn on [IME composition at the text field](#ime-composition-at-the-text-field). Click **Save changes** and open a new casty window.
+In `casty://settings` → **Advanced settings**, turn on [Show Japanese, Chinese and Korean input at the text field](#show-japanese-chinese-and-korean-input-at-the-text-field). Click **Save changes** and open a new casty window.
 
 | Off in kitty | On in kitty |
 |---|---|
