@@ -331,7 +331,7 @@ Open `casty://settings` in the address bar and click **Save changes** after edit
 | `media` | Allow camera and microphone requests (experimental) | `false` |
 | `headlessShellPath` | Path to a standalone Headless Shell | Empty (automatic download) |
 | `transport` | [Image transfer](#image-transfer) | `auto` |
-| `imageLayer` | [Page image layer](#ime-text-appears-on-the-address-bar) | `auto` |
+| `imageLayer` | [Page image layer](#ime-text-appears-on-the-address-bar) | `normal` |
 | `format` | `auto`, `png` or `jpeg`. JPEG is available during motion in bcon with `file` or `shm`. | `auto` |
 | `adaptiveResolution` ![NEW][new] | Temporarily reduce resolution when transfers fall behind at terminal scales of 1.5× or higher | `true` |
 | `minimizeBackgroundTabs` ![NEW][new] | Reduce background rendering (experimental). May pause video, calls or games. | `false` |
@@ -537,11 +537,16 @@ To try a fresh profile and default settings, close all windows and rename `~/.ca
 
 ### IME text appears on the address bar
 
-**Automatic** uses the native IME overlay on bcon. On other supported terminals with an English `language` setting, casty starts with normal image placement to reduce typing latency. The first Chinese, Japanese or Korean composition appears on the address bar. After you commit text in one of those scripts, supported terminals show subsequent composition at the page caret for that window. A Chinese, Japanese or Korean locale enables this from the start. Committed text always goes to the focused field.
+Choose **Advanced settings → Page image layer** in `casty://settings`, save and open a new window. Confirmed text always goes to the focused page field.
 
-To compose at the field from the first character, try `casty --image-layer background`. If the page and text both appear, save **Background** under **Advanced settings → Page image layer**.
+| Mode | Where unconfirmed text appears | Effect on drawing |
+|---|---|---|
+| **Normal** (default) | Address bar. On bcon it appears at the field. | Keeps normal drawing in every language. Leave this on for bcon. |
+| **Automatic** | At the field on supported terminals, otherwise on the address bar. | Background drawing can slow updates while the caret is in the field, even when typing English. bcon keeps normal drawing. |
+| **Background** | At the field on supported terminals from the first character. | Always uses background drawing, which may slow the whole page. |
+| **Native IME overlay** | At the field if your IME draws over images. Otherwise the text may be hidden. | Keeps normal drawing. |
 
-If your IME already draws over images in its own window, try `casty --image-layer native`. This keeps the normal image order and positions the IME at the field. If composition disappears or follows the wrong field, return to **Automatic**.
+To try **Automatic** once, run `casty --image-layer auto`. In Japanese, Chinese or Korean environments it works from the first character. In an English environment, the first composition appears on the address bar. After you confirm Chinese, Japanese or Korean text, subsequent compositions appear at the field on supported terminals in that window. If text disappears, switch back to **Normal**.
 
 <br>
 

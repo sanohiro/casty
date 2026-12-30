@@ -113,8 +113,10 @@ test('image layer overrides apply to one window and survive terminal identificat
       console.log(unknown, kitty.imageLayer);
     `], { encoding: 'utf8', env: { ...process.env, HOME: home, CASTY_IMAGE_LAYER: layer, TMUX: '' } }).trim();
   }
-  assert.equal(read(), 'normal background');
+  assert.equal(read(), 'normal normal');
   writeFileSync(path, JSON.stringify({ imageLayer: 'invalid' }));
+  assert.equal(read(), 'normal normal');
+  writeFileSync(path, JSON.stringify({ imageLayer: 'auto' }));
   assert.equal(read(), 'normal background');
   writeFileSync(path, JSON.stringify({ imageLayer: 'background' }));
   assert.equal(read('invalid'), 'background background');

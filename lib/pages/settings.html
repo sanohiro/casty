@@ -41,8 +41,18 @@
               <p id="format-help" class="hint">With local bcon file or shared memory transfer, Automatic and JPEG use JPEG during motion and PNG when idle. Choose PNG for lossless motion. Other terminals and all inline transfers use PNG.</p>
             </div>
           </div>
-          <label>Page image layer<select name="imageLayer" aria-describedby="layer-help"><option value="auto">Automatic (recommended)</option><option value="normal">Normal</option><option value="background">Background</option><option value="native">Native IME overlay</option></select></label>
-          <p id="layer-help" class="hint">Automatic uses Native on bcon. Normal keeps composition on the address bar. Background shows it at the field on supported terminals. Native positions the IME at the field without changing image order. Use it only if the IME draws over images.</p>
+          <label>Page image layer (IME composition)<select name="imageLayer" aria-describedby="layer-help">
+            <option value="normal">Normal (default)</option>
+            <option value="auto">Automatic</option>
+            <option value="background">Background</option>
+            <option value="native">Native IME overlay</option>
+          </select></label>
+          <div id="layer-help" class="hint">
+            <strong>Normal</strong> avoids background drawing in every language. Japanese, Chinese and Korean composition appears on the address bar. On bcon, keep Normal to see it at the field. Confirmed text always goes to the field.
+            <br><strong>Automatic</strong> shows composition at the field on supported terminals. Background drawing can slow updates while the caret is in the field, even when typing English. In English environments, the first composition may appear on the address bar before switching to the field.
+            <br><strong>Background</strong> shows composition at the field on supported terminals. It uses background drawing all the time and may slow the whole page.
+            <br><strong>Native IME overlay</strong> keeps normal drawing. Choose it only if your IME can display text over images at the field.
+          </div>
           <label class="check"><input type="checkbox" name="adaptiveResolution" aria-describedby="resolution-help">Adaptive resolution</label>
           <p id="resolution-help" class="hint">On by default. At terminal scales of 1.5× or higher, casty can lower resolution when image transfer falls behind. Text may soften during motion. Full detail returns when motion stops. Page zoom stays fixed.</p>
           <label class="check"><input type="checkbox" name="minimizeBackgroundTabs" aria-describedby="background-help">Reduce background tab rendering (experimental)</label>

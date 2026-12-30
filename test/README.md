@@ -673,7 +673,9 @@ can change while the page stays blank. With Japanese input, check the
 uncommitted text separately from the candidate popup and the final field
 value on both light and dark fields. Repeat with TERM_PROGRAM unset.
 
-Run `casty doctor` and check **Page image layer**. With `auto`, a terminal
+With no overrides, check that `casty doctor` reports **Page image layer**
+as `normal` (`native` on bcon), even in a Japanese locale. Repeat with
+`casty doctor --image-layer auto`. With `auto`, a terminal
 can report both background z values via Kitty feature queries. Check
 kitty 0.51.1 for explicit support and kitty 0.41.1 and WezTerm 20240203
 for the terminal-name fallback. Check that `--image-layer normal` wins

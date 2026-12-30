@@ -2607,6 +2607,25 @@ test('explicit image layers and unsupported automatic layers stay fixed', async 
   }
 });
 
+test('normal images stay above cell backgrounds through CJK input', async () => {
+  for (const terminal of ['kitty', 'ghostty', 'bcon']) {
+    await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
+      try {
+        kitty.configureImageLayer('normal');
+        kitty.setImageLayers(terminal, true);
+        assert.equal(kitty.imageLayerProbe(), undefined);
+        kitty.followImeLayer(() => assert.fail('unexpected redraw'), true);
+        const anchor = terminal === 'bcon' ? '\x1b[3;7H' : '\x1b[1;4H';
+        assert.equal(kitty.setImeCursor(3, 7), anchor);
+        assert.equal(kitty.noteImeText('日本語'), false);
+        const frame = await frameOutput(kitty, 'AAAA');
+        assert.doesNotMatch(frame, /,z=-/);
+        assert.ok(frame.endsWith(anchor + DA1));
+      } finally { kitty.cleanup(); }
+    });
+  }
+});
+
 test('English auto layers wait for CJK text unless the locale already indicates it', async () => {
   await withKitty({ CASTY_TRANSPORT: 'inline' }, async kitty => {
     assert.equal(kitty.deferPageIme('en-US', { LANG: 'en_GB.UTF-8' }), true);

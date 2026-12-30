@@ -551,7 +551,8 @@ when a narrower PTY leaves extra space.
 - Page search queries and scroll restoration belong to one search and
   one document. Discard queued queries on cancellation. Enter keeps
   the final query unless another search or document supersedes it.
-- Each window checks page layer support at startup. `--image-layer` takes
+- Windows default to `normal` regardless of locale or committed text.
+  Only `auto` probes layer support at startup. `--image-layer` takes
   precedence over `CASTY_IMAGE_LAYER`, then the saved `imageLayer`.
   In `auto`, send [Kitty feature queries](https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-for-protocol-features)
   for the base (-1073741826) and crop (-1073741825) before the existing
@@ -578,7 +579,7 @@ when a narrower PTY leaves extra space.
   request a fresh frame on focus. Explicit settings stay fixed.
   The doctor reports the negotiated composition layer.
   bcon draws an opaque preedit overlay after foreground images. Select
-  `native` automatically for it regardless of negative z support. Other
+  `native` for it in both `normal` and `auto` regardless of negative z support. Other
   terminals can explicitly select `native` when the system IME draws its
   own overlay. Use normal placements and restore the hidden cursor at
   the field even before the first CJK input. Keep the original colors
