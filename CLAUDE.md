@@ -512,8 +512,10 @@ when a narrower PTY leaves extra space.
   mode the anchor stays at the first URL cell, so skip redundant moves.
   Send the first position, row changes and tint changes immediately.
   Keep IME coordinates local to the pane under tmux.
-  `lib/ime.js` watches focus, selection
-  and scrolling in the top document. Only coordinates cross CDP. Native
+  `lib/ime.js` watches focus, selection and scrolling in the top document
+  and along the focused path through open shadow roots. Watch readonly
+  and type changes on the focused control and style changes on one-pixel
+  editor textareas, even off screen. Only coordinates cross CDP. Native
   controls use estimated text widths, so wrapping and complex layouts can
   shift the anchor. A selected URL anchors at the start of the edit area.
   `document.open()` clears window listeners but preserves pending evaluations

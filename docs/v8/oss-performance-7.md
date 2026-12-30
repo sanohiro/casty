@@ -376,3 +376,22 @@ candidate windows. Model edits stayed at 2 ms median and 3 ms p95.
 Keep 32 ms. The small sample suggests faster row tracking at the cost
 of 86% more evaluations and expression bytes. Terminal presentation
 and IME behavior during composition remain unmeasured.
+
+### Focus changes without a window event
+
+On abcbb72, a focused input becoming read-only and an open shadow
+root containing two inputs both timed out in the new headless tests.
+Watch the focused control's readonly and type attributes and register
+listeners along its open shadow path. Run `node --test test/headless.test.js`
+with CASTY_TEST_HEADLESS_SHELL set. Verify restoration after unlocking
+and switching from button to text, a focus change inside the component,
+a 10 px nested scroll and a selection change.
+
+Linux x64, Node 24.18.0, Chrome Headless Shell 159.0.8154.59. Repeat
+the caret comparison above against abcbb72. Visible input script time
+was 40.8 → 41.7 µs per event. Below-viewport input rose from 31.1 to
+34.7 µs. The nextCaret function sent per watch grew from 4577 to
+5501 UTF-8 bytes. Retain for correctness. In four fresh Monaco processes
+(ABBA after the full suite), all 80 model updates arrived per run with
+2 ms median and 3 ms p95 in both versions. These checks exercise anchor
+coordinates and committed text, not OS candidate windows or closed roots.

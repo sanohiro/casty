@@ -174,6 +174,63 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     } finally { await navigate(); }
   });
 
+  await t.test('the IME follows a focused input across read-only transitions', async () => {
+    try {
+      const points = await within(evaluate(`(async () => {
+        document.body.innerHTML = '<input style="position:fixed;left:60px;top:90px;height:20px;padding:0;border:0">';
+        const field = document.querySelector('input');
+        field.focus();
+        await new Promise(r => setTimeout(r, 50));
+        const read = (${nextCaret});
+        const start = read(null);
+        const hidden = read(start);
+        field.readOnly = true;
+        const locked = await hidden;
+        const restored = read(locked);
+        field.readOnly = false;
+        const unlocked = await restored;
+        const nonText = read(unlocked);
+        field.type = 'button';
+        const button = await nonText;
+        const text = read(button);
+        field.type = 'text';
+        return [start, locked, unlocked, button, await text];
+      })()`), 1500);
+      assert.deepEqual(points, [[60, 100], null, [60, 100], null, [60, 100]]);
+    } finally { await navigate(); }
+  });
+
+  await t.test('the IME follows focus and scrolling inside an open shadow root', async () => {
+    try {
+      const points = await within(evaluate(`(async () => {
+        const root = document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'open' });
+        root.innerHTML = '<style>section{position:fixed;left:60px;top:90px;height:100px;overflow:auto}input{display:block;height:20px;padding:0;border:0}</style>' +
+          '<section><input><input><div style="height:400px"></div></section>';
+        const [first, second] = root.querySelectorAll('input');
+        first.focus();
+        await new Promise(r => setTimeout(r, 50));
+        const read = (${nextCaret});
+        const start = read(null);
+        const moved = read(start);
+        second.focus();
+        const focused = await moved;
+        const scrolled = read(focused);
+        await new Promise(r => setTimeout(r, 50));
+        second.parentNode.scrollTop = 10;
+        const afterScroll = await scrolled;
+        second.value = 'abc';
+        second.setSelectionRange(0, 0);
+        await new Promise(r => setTimeout(r, 50));
+        const selected = read(afterScroll);
+        second.setSelectionRange(3, 3);
+        return [start, focused, afterScroll, await selected];
+      })()`), 1500);
+      assert.deepEqual(points.slice(0, 3), [[60, 100], [60, 120], [60, 110]]);
+      assert.ok(points[3][0] > 60);
+      assert.equal(points[3][1], 110);
+    } finally { await navigate(); }
+  });
+
   await t.test('scrolling a focused input back into view restores the IME anchor', async () => {
     try {
       const points = await within(evaluate(`(async () => {
