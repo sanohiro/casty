@@ -944,6 +944,23 @@ test('wheel merging respects modifiers and the age of queued reports', () => ter
     [[200, 0], [100, 2], [100, 0]]);
 }));
 
+test('horizontal wheels merge only adjacent ticks in the same cell and phase', () => terminal(async () => {
+  const { events, bar } = tab();
+  let now = 10000;
+  Date.now = () => now;
+  const right = '\x1b[<67;5;6M';
+  input(right + '\x1b[<67;05;06M\x1b[<67;5;6m' + right + '\x1b[<71;5;6M\x1b[<66;5;6M\x1b[<66;6;6M');
+  await turn();
+  bar.ready(false);
+  input(right);
+  now += 200;
+  input(right);
+  bar.ready();
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => [e.x, e.deltaX, e.modifiers ?? 0]),
+    [[45, 200, 0], [45, 100, 0], [45, 100, 8], [45, -100, 0], [55, -100, 0], [45, 100, 0]]);
+}));
+
 test('click count uses arrival intervals even when dispatch stalls', () => terminal(async () => {
   let now = 10000, unblock;
   Date.now = () => now;
