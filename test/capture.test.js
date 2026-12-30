@@ -852,6 +852,40 @@ test('PNG playback starts at native resolution regardless of adaptive resolution
   }
 });
 
+test('late playback frames get one more pause check after input', async t => {
+  enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
+  for (const continues of [false, true]) {
+    const { client, captures } = delayedClient();
+    const stream = await startScreencast(client, { width: 800, height: 600, motion: true, onFrame() {} });
+    const tick = ms => t.mock.timers.tick(ms);
+    const play = n => {
+      for (let i = 0; i < n; i++) {
+        tick(40);
+        client.emit('Page.screencastFrame', { data: String(Date.now()), sessionId: 1 });
+      }
+    };
+    try {
+      play(6);
+      stream.noteMotion();
+      play(6);
+      tick(10);
+      assert.equal(stream.motion, true);
+      if (continues) play(6);
+      tick(continues ? 10 : 250);
+      await nextTurn();
+      assert.equal(stream.motion, continues);
+      assert.equal(captures.length, continues ? 0 : 1);
+      if (continues) {
+        tick(500);
+        assert.equal(stream.motion, true);
+      } else {
+        captures[0]({ data: 'settled' });
+        await nextTurn();
+      }
+    } finally { await stream.cleanup(); }
+  }
+});
+
 test('input that stops playback checks the final paint without interrupting active frames', async t => {
   enableTimers(t.mock, { apis: ['Date', 'setTimeout'], now: 1000 });
   const { client, captures } = delayedClient();

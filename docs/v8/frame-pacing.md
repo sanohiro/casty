@@ -249,3 +249,69 @@ gave 301, 308 ms busy and 195, 192 ms video. The corresponding
 setImmediate trials were 260, 290 and 192, 182. Default was 1486, 363
 and 184, 188. The smaller video gains were not repeatable. Next test
 retaining only a single ACK against the outstanding key reply.
+
+## Releasing on an individual dispatch reply
+
+At 011ca91 remember the latest Input.dispatchKeyEvent request ID and
+look up its still-pending promise when a motion ACK would be sent.
+Defer at most one or two ACKs per stream. Release on either fulfillment
+or rejection unless stopped. No changes to the image shown locally.
+
+Run shared 3, candidate twice, shared 3. Busy scheduled p95 in ms
+was 199, 182, 185, 2453 with one slot held. Video gave 107, 119, 94,
+74. With two held the busy series was 1193, 184, 157, 2286 and video
+83, 82, 99, 81. All final images matched on Shell 159.
+
+Repeat in kitty. Busy visible median in ms, two runs each:
+
+| Transport | Default | One held | Default in second series | Two held |
+|---|---|---|---|---|
+| shm | 931, 332 | 479, 330 | 2206, 2230 | 332, 348 |
+| Inline | 491, 985 | 943, 455 | 2443, 532 | 569, 355 |
+
+One held did not reliably improve visible latency. Inline pen p95 was
+126, 123, 131, 99. Two held reduced severe backlog but showed only
+16–24 intermediate or final states versus 35–40 on shm. A key opening
+a modal dialog can also keep the stream constrained until timeout.
+Keep the default. The depth probe's hold path remains useful for
+reproducing saturation without coupling the CDP client to playback.
+
+## Last paint after an input burst
+
+Set CASTY_TEST_HEADLESS_SHELL and run
+`node scripts/v8/encoder-depth.mjs busy 3 shared settle`. Repeat with
+video. Inspect the marker at 200, 500, 850, 1400 and 2500 ms after the
+final keyUp reply, stopping at or after 500 ms if complete. Allow
+normal idle captures. The wait affects CPU and byte totals, so avoid
+comparing them with the timed trials above. Compare the last PNG to
+a new screenshot after stopping the stream.
+
+At 011ca91 use default, one held, two held then reverse per scene
+on Shell 140.0.7339.207, 150.0.7871.24 and 156.0.8078.4. All 36
+eventually matched. Six busy runs (three on 140 and three on 150,
+including one default on each) still showed 37 or 39 at 1400 ms.
+All six showed 40 by 2500 ms after the return to detection. Key
+dispatch to visible PNG took up to 2187–2361 ms in those runs.
+
+The existing 250 ms check can see a frame that arrived more than
+100 ms after input. At that point the 150 ms quiet period has not
+elapsed. Previously this consumed the only check. Retry once at the
+same interval if frames are still changing and the page is visible.
+Do not poll during ongoing playback. No changes to the idle cutoff
+or the conditions for scheduling the first check. Verify with
+`node --test --test-name-pattern 'late playback|input that stops' test/capture.test.js`.
+The late-frame case failed before the change. Continuous playback
+remains active after both checks, with no screenshot.
+
+Repeat busy on 140 in ABBA order twice. All four controls happened to
+reach 40 by 200 ms. Two of the four retry runs showed 39 at 200 ms.
+One reached 40 by 500 ms and one still showed 39 at 500 ms with a
+capture in progress, reaching 40 by 850 ms. Its maximum dispatch
+latency was 585 ms. All eight PNGs matched. This guards against a
+specific missed check. It cannot guarantee a bounded delay or improve
+the average typing rate. A pause can trigger an earlier capture even
+if the last stream frame was already correct.
+
+One final settle run each on 159 for pen, video and busy matched.
+Busy still slipped 2334 ms behind the input schedule before the final
+key. Checking the last paint cannot remedy encoder saturation.

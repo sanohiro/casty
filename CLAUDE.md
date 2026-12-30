@@ -180,6 +180,7 @@ capture restores the exact frame (its first frame is not skipped: it may
 show a change painted after that capture). Input during a burst also
 schedules a check 250 ms later. If the visible stream has had no input
 or changed frames for 150 ms, return to detection and capture early.
+If frames were still changing at the check, try once more after 250 ms.
 Chrome can otherwise miss the final paint when a key pauses a video.
 A screencast started at the same moment as a
 navigation never delivers frames, so casty-initiated navigation awaits

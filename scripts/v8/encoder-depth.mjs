@@ -12,7 +12,8 @@ import { CDPClient } from '../../lib/cdp.js';
 import { dispatchKey } from '../../lib/input.js';
 import { stats } from '../e2e/metrics.mjs';
 
-const [, , scene = 'pen', depth = '3', path = 'shared'] = process.argv;
+const [, , scene = 'pen', depth = '3', path = 'shared', mode] = process.argv;
+assert.ok(mode === undefined || mode === 'settle');
 assert.ok(['pen', 'thin', 'video', 'busy', 'static'].includes(scene));
 assert.ok(['1', '2', '3'].includes(depth));
 assert.ok(['shared', 'split', 'tap', 'hold', 'debt'].includes(path));
@@ -125,7 +126,15 @@ try {
   behind = false;
   release();
   const end = now();
-  await wait(200);
+  const marks = [];
+  for (const interval of mode === 'settle' ? [200, 500, 850, 1400, 2500] : [200]) {
+    await wait(Math.max(0, end + interval - now()));
+    if (mode === 'settle') {
+      const count = marker(last.slice(0, 1024));
+      marks.push({ elapsed: now() - end, count, captures, motion: stream.motion });
+      if (count === 40 && interval >= 500) break;
+    }
+  }
   active = false;
   const rx = read() - bytes, usage = process.cpuUsage(node), chromeMs = await cpu() - chrome;
   await stopScreencast(client, stream.cleanup);
@@ -136,11 +145,11 @@ try {
   const progress = sent.map((at, i) => first(i) - at);
   const scheduled = stats(sent.map((_, i) => first(i) - (start + i * 40)));
   const ms = stats(progress);
-  console.log(JSON.stringify({ scene, depth, path, chromeMs, nodeMs: (usage.user + usage.system) / 1000,
+  console.log(JSON.stringify({ scene, depth, path, marks, chromeMs, nodeMs: (usage.user + usage.system) / 1000,
     rx, captures, frames: observed.length, distinct: new Set(observed.map(f => f[1])).size,
     fps: frames.filter(([at]) => at <= end).length * 1000 / (end - start),
     ackMs: stats(ack), ms, scheduled, scheduleSlip: sent.at(-1) - start - 1560, exact: last === data }));
-  assert.equal(captures, 0);
+  if (mode !== 'settle') assert.equal(captures, 0);
   assert.equal(ms.missed, 0);
   assert.equal(marker(data.slice(0, 1024)), 40);
   assert.ok(last === data, 'last stream image differs from settled PNG');
