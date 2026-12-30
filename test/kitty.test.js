@@ -570,6 +570,36 @@ test('large local comparisons reuse full-frame storage only when it fits', async
   });
 });
 
+for (const mode of ['inline', 'file', 'shm']) {
+  test(`a full-frame miss sends only the newest queued PNG over ${mode}`, {
+    skip: mode === 'shm' && (process.platform !== 'linux' || !existsSync('/dev/shm')),
+  }, async t => {
+    let now = 1000;
+    t.mock.method(Date, 'now', () => now);
+    await withKitty({ CASTY_TRANSPORT: mode }, async kitty => {
+      kitty.setDisplaySize(40, 10);
+      const [base, miss, latest] = [31, 32, 33].map(seed => noisePng(seed, 400, 200));
+      try {
+        await frameOutput(kitty, base, false, () => { now += 40; });
+        // Queue the next image before the half-reply deadline.
+        assert.equal(captureStdout(() => kitty.sendFrame(miss)), '');
+        now += 1;
+        const sent = await frameOutput(kitty, latest, false, () => { now += 40; });
+        if (mode === 'inline') assert.ok(sent.includes(latest.slice(0, 128)));
+        else {
+          const path = mode === 'file' ? filePath(sent)
+            : '/dev/shm' + Buffer.from(sent.match(/t=s,[^;]+;([^\x1b]+)/)[1], 'base64').toString();
+          assert.ok(readFileSync(path, 'base64') === latest);
+        }
+        // The worker promoted the skipped miss. Re-seed from the actual display.
+        now += 300;
+        const edit = noisePng(33, 400, 200, pixels => { pixels[1] ^= 1; });
+        assert.match(await frameOutput(kitty, edit), /c=1,r=1,/);
+      } finally { kitty.cleanup(); }
+    });
+  });
+}
+
 test('a late comparison yields to the latest frame and reuses its worker with a new base', async t => {
   const post = t.mock.method(Worker.prototype, 'postMessage');
   let now = 1000;

@@ -42,3 +42,5 @@ measurements of input, rendering and CDP traffic.
 [Editing and drawing in web apps](oss-performance-7.md)
 
 [Chrome damage experiments](chrome-damage.md)
+
+[Frame pacing and pending PNGs](frame-pacing.md)
