@@ -808,6 +808,32 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     assert.equal((await evaluate('keys')).join(''), ascii);
   });
 
+  await t.test('text keyDown respects cancellation and follows focus through keypress', async () => {
+    await navigate();
+    await evaluate(`document.body.innerHTML = '<input id="first"><input id="second">';
+      window.phases = [];
+      for (const type of ['keydown', 'keypress', 'beforeinput', 'input', 'keyup']) {
+        document.addEventListener(type, e => {
+          phases.push(type + ':' + e.target.id);
+          if (type === window.cancelPhase) e.preventDefault();
+          if (type === 'keydown' && !window.cancelPhase) second.focus();
+        });
+      }
+      first.focus();`);
+    const key = printableKey('a');
+    const order = ['keydown:first', 'keypress:first', 'beforeinput:first', 'input:first'];
+    for (const [i, phase] of ['keydown', 'keypress', 'beforeinput'].entries()) {
+      await evaluate(`phases.length = 0; window.cancelPhase = '${phase}'`);
+      await dispatchKey(client, key);
+      assert.deepEqual(await evaluate('[first.value, second.value, phases]'),
+        ['', '', [...order.slice(0, i + 1), 'keyup:first']]);
+    }
+    await evaluate('phases.length = 0; window.cancelPhase = null');
+    await dispatchKey(client, key);
+    assert.deepEqual(await evaluate('[first.value, second.value, phases]'),
+      ['', 'a', ['keydown:first', 'keypress:second', 'beforeinput:second', 'input:second', 'keyup:second']]);
+  });
+
   await t.test('fast local navigation delivers a new frame without waiting for an abandoned capture', async () => {
     for (let i = 0; i < 5; i++) {
       let loaded = false, frameReady;

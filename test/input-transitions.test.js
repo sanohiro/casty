@@ -13,6 +13,7 @@ function terminal(run) {
     process.stdin.setRawMode = () => {};
     let output = '';
     process.stdout.write = chunk => { output += chunk; return true; };
+    const isKeyDown = e => e.type === 'rawKeyDown' || e.type === 'keyDown';
     const input = str => process.stdin.emit('data', str);
     const bindings = { 'alt+l':'url_bar', 'alt+c':'copy', 'alt+f':'hints', 'ctrl+v':'paste', 'ctrl+q':'quit' };
     function tab(options = {}, handle = () => ({})) {
@@ -24,7 +25,7 @@ function terminal(run) {
       };
       const bar = startInputHandling(client, 10, 20, 1, bindings, () => {}, () => {}, () => {}, { macOption:true, ...options });
       bar.setFrame({ id:'main', url:'https://home.test/' });
-      const text = () => events.filter(e => e.method === 'Input.insertText' || e.type === 'char').map(e => e.text).join('');
+      const text = () => events.filter(e => e.method === 'Input.insertText' || e.method === 'Input.dispatchKeyEvent').map(e => e.text).join('');
       return { client, events, bar, text };
     }
     await (${run.toString()})();
@@ -56,7 +57,7 @@ test('a tab switch consumes old partial keys and clicks, and releases the origin
     next.bar.setActive(false); first.bar.setActive(true);
   }
   assert.equal(next.text(), '');
-  assert.ok(!next.events.some(e => e.type === 'rawKeyDown' || e.type === 'mousePressed'));
+  assert.ok(!next.events.some(e => isKeyDown(e) || e.type === 'mousePressed'));
   input('\x1b[<0;10;20M'); await turn();
   input('\x1b[<0;10;'); first.bar.setActive(false); next.bar.setActive(true);
   input('20m\x1b[A'); await turn();
@@ -615,7 +616,7 @@ test('a cell size reply split across reads during a size query is never typed', 
     input(tail); await turn();
   }
   assert.equal(text(), '');
-  assert.ok(!events.some(e => e.type === 'rawKeyDown'));
+  assert.ok(!events.some(isKeyDown));
   // After its query timed out, a reply split after its head is never typed
   querying = false;
   for (const [head, tail] of [['\x1b]1337;Report', 'CellSize=17.00;8.00;2.0\x1b\\'], ['\x1b', ']1337;ReportCellSize=17.00;8.00;2.0\x07']]) {
@@ -694,7 +695,7 @@ test('Kitty and tmux extended keys preserve modifiers without typing shortcuts',
   input('2u\x1b[13;5u\x1b[27;2;13~\x1b[27;5;13~');
   input('\x1b[104;5u\x1b[105;5u\x1b[106;5u\x1b[109;5u\x1b[114;6u\x1b[27u');
   await turn();
-  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.modifiers]), [
+  assert.deepEqual(events.filter(isKeyDown).map(e => [e.key, e.modifiers]), [
     ['Enter', 0], ['Enter', 8], ['Enter', 2], ['Enter', 8], ['Enter', 2],
     ['h', 2], ['i', 2], ['j', 2], ['m', 2], ['R', 10], ['Escape', 0],
   ]);
@@ -730,7 +731,7 @@ test('Kitty keypad, function keys and split sequences keep their destinations', 
   const { events, text } = tab();
   input('2u\x1b[1;2R\x1b[57414u\x1b[57417u\x1b[P\x1b[Q\x1b[13~\x1b[S');
   await turn();
-  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => e.key),
+  assert.deepEqual(events.filter(isKeyDown).map(e => e.key),
     ['Enter', 'ArrowLeft', 'F1', 'F2', 'F3', 'F4']);
   assert.equal(text(), '\r');
   assert.equal(first.text(), '');
@@ -741,7 +742,7 @@ test('extended shortcuts retain shifted punctuation and Unicode keys', () => ter
   input('\x1b[61;6u\x1b[49;6u\x1b[47;4u\x1b[233;5u\x1b[27;6;43~');
   input('\x1b[97;2u\x1b[57399;2u\x1b[57358u\x1b[55296u');
   await turn();
-  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.code, e.modifiers]), [
+  assert.deepEqual(events.filter(isKeyDown).map(e => [e.key, e.code, e.modifiers]), [
     ['+', 'Equal', 10], ['!', 'Digit1', 10], ['?', 'Slash', 9], ['é', '', 2],
     ['+', 'Equal', 10], ['A', 'KeyA', 8], ['0', 'Digit0', 8],
   ]);
@@ -837,9 +838,9 @@ test('Kitty events preserve simultaneous presses, auto-repeat and independent re
   input('2;119u\x1b[1;1:3A\x1b[119;1:3u');
   await turn();
   assert.equal(text(), 'ww');
-  assert.deepEqual(events.filter(e => e.type && e.type !== 'char').map(e => [e.type, e.key, !!e.autoRepeat]), [
-    ['rawKeyDown', 'w', false], ['rawKeyDown', 'ArrowUp', false],
-    ['rawKeyDown', 'w', true], ['keyUp', 'ArrowUp', false], ['keyUp', 'w', false],
+  assert.deepEqual(events.filter(e => e.type).map(e => [e.type, e.key, !!e.autoRepeat]), [
+    ['keyDown', 'w', false], ['rawKeyDown', 'ArrowUp', false],
+    ['keyDown', 'w', true], ['keyUp', 'ArrowUp', false], ['keyUp', 'w', false],
   ]);
 }));
 
@@ -848,7 +849,7 @@ test('Kitty associated text, alternate layouts and releases respect editor bound
   input('\x1b[57441;2u\x1b[49:43;2;43u\x1b[49;2:3u\x1b[57441;1:3u\x1b[0;;12354:12356u');
   await turn();
   assert.equal(text(), '+あい');
-  assert.deepEqual(events.filter(e => e.type === 'rawKeyDown').map(e => [e.key, e.code]), [['Shift', 'ShiftLeft'], ['+', 'Digit1']]);
+  assert.deepEqual(events.filter(isKeyDown).map(e => [e.key, e.code]), [['Shift', 'ShiftLeft'], ['+', 'Digit1']]);
   input('\x1b[1083::108;3u\x1b[1083::108;3:3u\x1b[97:65;2;65u\x1b[97;2:3u\x1b[0;;12354u');
   await turn();
   assert.equal(bar.text, 'Aあ');
@@ -999,7 +1000,7 @@ test('a queued key skips the horizontal edge probe but preserves scroll order', 
   input(right.repeat(4) + 'a');
   await turn();
   assert.equal(probes().length, 0);
-  assert.deepEqual(events.filter(e => e.deltaX || e.type === 'rawKeyDown').map(e => e.deltaX || e.key), [300, 'a']);
+  assert.deepEqual(events.filter(e => e.deltaX || e.type === 'keyDown').map(e => e.deltaX || e.key), [300, 'a']);
   input(right + '\x1b[<35;6;6M');
   await turn();
   assert.equal(probes().length, 1);
@@ -1099,7 +1100,7 @@ test('a held key can be released while a horizontal edge check is waiting', () =
   const before = historyRequests();
   input('\x1b[119;1:3u');
   await turn();
-  assert.deepEqual(events.filter(e => e.type).map(e => e.type), ['rawKeyDown', 'char', 'mouseWheel', 'keyUp']);
+  assert.deepEqual(events.filter(e => e.type).map(e => e.type), ['keyDown', 'mouseWheel', 'keyUp']);
   finish({ result: { value: true } });
   await turn();
   assert.equal(historyRequests(), before);
@@ -1307,10 +1308,10 @@ test('a letter release can pass matching wheel ticks under pressure, but presses
   input(wheel + '\x1b[119;1:3u' + wheel + '\x1b[100u' + wheel + '\x1b[100;1:3u\x1b[<65;6;6M');
   unblock();
   await turn();
-  assert.deepEqual(events.filter(e => e.type && e.type !== 'char').map(e =>
+  assert.deepEqual(events.filter(e => e.type).map(e =>
     e.type === 'mouseWheel' ? [e.x, e.deltaY] : [e.type, e.key]), [
-    ['rawKeyDown', 'w'], [45, 100], ['keyUp', 'w'], [45, 200],
-    ['rawKeyDown', 'd'], [45, 100], ['keyUp', 'd'], [55, 100],
+    ['keyDown', 'w'], [45, 100], ['keyUp', 'w'], [45, 200],
+    ['keyDown', 'd'], [45, 100], ['keyUp', 'd'], [55, 100],
   ]);
 }));
 

@@ -998,3 +998,47 @@ errors were 123.79–128.93 and 129.34–147.36 px. At eight reports
 neither produced any predictions and history RMS stayed at 5.15.
 Terminal arrival timestamps cannot recover device time inside a burst.
 Keep Chrome's default clock and avoid adding speculative coordinates.
+
+### Keyboard command count
+
+Baseline 1d039be. [InputHandler](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/input_handler.cc#L1219-L1245)
+accepts both keyDown and rawKeyDown. [KeyboardEventManager](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/core/input/keyboard_event_manager.cc#L331-L410)
+dispatches keydown, checks cancellation and frame focus, refetches
+the target and handles the character within keyDown. Preserve separate
+char delivery for U+F700–F7FF because macOS Blink stops before keypress.
+Keep multi-unit commits and shortcut handling unchanged.
+
+Use a fresh 800×600 headless page with a focused textarea and an
+onkeydown counter. Node 24.18.0 Linux x64, Chrome 159.0.8154.59.
+Await dispatchKey with key and text a, code KeyA and keyCode 65.
+For legacy send event 0. For reported presses await 1 then 3.
+Run 50 warmups then time 500 taps. Assert 550 keydowns and a value
+length of 550. Wrap client.send to count JSON.stringify({method,params})
+bytes excluding framing, IDs and responses. Use process.cpuUsage for
+Node CPU and performance.now for wall time. No screencast here.
+
+The first prototype used 105–111 vs 134–135 CPU ms for legacy and
+123–127 vs 153–156 for reported presses. With the reserved range
+exception and concurrent tests, reported presses used 158–164 vs
+170–181 CPU ms. Wall ranges overlapped. Repeat in separate processes
+after the tests, ABBA. Both input modes cut calls from 1500 to 1000
+and method plus parameter bytes from 209000 to 158500.
+
+| Mode | CPU ms | Wall ms | Median tap ACK ms | p95 ms |
+|---|---:|---:|---:|---:|
+| Legacy | 142–143 → 109–120 | 486–502 → 483–491 | 0.918–0.950 → 0.911–0.923 | 1.224–1.287 → 1.221–1.293 |
+| Reported | 155 → 127 | 802–806 → 782–791 | 1.567–1.570 → 1.505–1.535 | 1.937–1.967 → 1.904–1.925 |
+
+Compare DOM event sequences and values for lower and upper case,
+space, period, Enter, Shift+Enter, Tab, Backspace, keypad 0 and あ.
+Repeat with cancellation at keydown, keypress or beforeinput and with
+focus moved during keydown. Set the same starting selection in both
+fields before each trial. No differences in these 50 checks. Cover
+cancellation, same-document focus, repeats, ASCII and shortcuts in the
+headless tests. The reserved-range check is a protocol unit test only.
+
+Repeat scripts/e2e/editor.mjs with Monaco 0.52.2 ABBA. All four runs
+delivered all 80 edits with median 2 and p95 4 ms. Completion filter
+took 12–15 → 12–14 ms and acceptance 22–23 → 21–28 ms. Adopt for CPU
+and message savings. No clear editor speedup. Actual IME composition
+and macOS were not tested.

@@ -90,7 +90,7 @@ try {
     }
     const result = await raw(method, params, ...args);
     if (params?.type === 'mouseReleased') up = performance.now() - end;
-    if (params?.type === 'rawKeyDown') key = performance.now() - end;
+    if (params?.type === 'rawKeyDown' || params?.type === 'keyDown') key = performance.now() - end;
     return result;
   };
   const y = i => 300 + Math.round(116 * Math.sin(i * Math.PI / 15));

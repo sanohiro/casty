@@ -608,7 +608,10 @@ when a narrower PTY leaves extra space.
   Caps Lock using US punctuation when the layout is unknown.
 - With flag 2, track physical presses across tabs. Normalize duplicate presses
   before resolving shortcuts and keep repeats with the original input owner.
-  Send multi-character associated text via Input.insertText between key events.
+  With one UTF-16 unit send keyDown with text. Blink dispatches keypress
+  after an uncanceled keydown. Keep rawKeyDown plus char for U+F700–F7FF,
+  reserved by macOS Blink, and rawKeyDown alone for non-text presses.
+  Send longer associated text via Input.insertText between key events.
   Release held keys on terminal blur, deactivation and
   switches to casty UI. Navigation drops the previous document's keys.
   Unencoded text and legacy keys keep their immediate key-up.
