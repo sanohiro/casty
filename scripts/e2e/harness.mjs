@@ -232,11 +232,18 @@ export async function launch({ terminal = 'ghostty', url, env = {}, cols = 110, 
   const m = await waitFor(() => log().match(/cell=(\d+)x(\d+) .*zoom=([\d.]+) mouse=(\w+) .*transport=(\w+) format=(\w+)/), 20000, 'casty startup log');
   const info = { cellW: +m[1], cellH: +m[2], mouse: m[4], transport: m[5], format: m[6], macOption: / macOption=true/.test(log()) };
   await waitFor(() => frames() > 0, 20000, 'first frame');
+  const reportsReleases = !!(Number(log().match(/keyboardFlags=(\d+)/)?.[1]) & 2);
   const firstFrameMs = Math.round(performance.now() - launchedAt);
 
   let shots = 0;
   return {
     terminal, info, firstFrameMs, outDir, cols, rows, log, trace, frames, send,
+    // A CSI key without a release stays held across shortcuts and focus changes.
+    tap(seq) {
+      if (!reportsReleases) return seq;
+      return seq.replace(/\x1b\[(\d*)(?:;(\d+))?([A-DFH~])/g,
+        (press, key, mods, end) => press + '\x1b[' + (key || 1) + ';' + (mods || 1) + ':3' + end);
+    },
     input: (str) => send({ input: str }),
     // Shrink/grow the child pty by (dcols, drows) from the real size; no args restores it
     resize: (dc, dr) => send({ resize: dc === undefined ? null : [dc, dr] }),
