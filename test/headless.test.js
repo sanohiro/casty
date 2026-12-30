@@ -127,6 +127,27 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
     await watching;
   });
 
+  await t.test('a pending IME watch measures the current font after scrolling', async () => {
+    try {
+      const [start, moved, fresh] = await within(evaluate(`(async () => {
+        document.body.innerHTML = '<input value="hello" style="width:400px;height:60px;font:12px monospace">';
+        const field = document.querySelector('input');
+        field.focus();
+        field.setSelectionRange(5, 5);
+        const read = (${nextCaret});
+        const initial = read(null);
+        const pending = read(initial);
+        window.dispatchEvent(new Event('scroll'));
+        await new Promise(r => setTimeout(r, 20));
+        field.style.font = '24px monospace';
+        window.dispatchEvent(new Event('scroll'));
+        return [initial, await pending, read(null)];
+      })()`), 1500);
+      assert.ok(moved[0] > start[0]);
+      assert.deepEqual(moved, fresh);
+    } finally { await navigate(); }
+  });
+
   await t.test('the IME follows a one-pixel editor textarea after a delayed layout', async () => {
     try {
       const points = await within(evaluate(`(async () => {

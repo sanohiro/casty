@@ -316,3 +316,41 @@ delayed or missing. Test dropped frames, navigation and changes of scale
 against full-resolution references. Require exact output and a repeatable
 benefit before adoption. Compare input latency (median and p95), frame
 rate, Chrome and Node CPU, CDP bytes and terminal bytes separately.
+
+## IME anchors during layout and scrolling
+
+Monaco 0.52.2 updates the textarea position with inline styles in
+`esm/vs/editor/browser/controller/textAreaHandler.js` (708–728).
+A synthetic one-pixel textarea moving from x=134 to -100 and back to
+160 without scrolling timed out after 1500 ms on 73ed174. Keep the
+style watch when the box leaves the viewport. With ff2f71b the anchor
+went through [-1, -1] and returned to [160, 24]. This fixture isolates
+the movement and does not establish that Monaco itself triggers the bug.
+
+For native fields, compare Monaco's per-window font measurement cache in
+`esm/vs/editor/browser/config/fontMeasurements.js` (34–45, 71–74).
+Reuse a detached 2D context only within one pending caret watch. Reset
+the font to the canvas default before applying the current font in case
+the assignment is ignored. Measure text each time. The headless test
+changes the font from 12 to 24 px and compares against a fresh read.
+
+Linux x64, Node 24.18.0, Headless Shell 159.0.8154.59. Set
+`CASTY_TEST_HEADLESS_SHELL` and run
+`node scripts/v8/caret.mjs /path/to/ff2f71b . 4`. Four alternating pairs
+of 60 synthetic scroll events, median page ScriptDuration in µs per
+event. All boundary coordinates and final positions matched.
+
+| Field | Fresh context | Reused during watch |
+|---|---:|---:|
+| Visible input | 111.2 | 40.0 |
+| Input above viewport | 19.0 | 19.8 |
+| Multiline textarea above viewport | 26.1 | 24.7 |
+| Input below viewport | 28.9 | 28.5 |
+
+Separately profile scrollBatch with 300 events on a visible absolute
+input at top 100 px containing hello, selection at the end. CDP Profiler
+at 100 µs sampled getContext 52 times before reuse and measureText
+41 times. After reuse measureText had two samples and getContext was
+outside the top ten. This targets repeated checks while the anchor stays
+put. One-pixel editor fields skip canvas measurement. No terminal latency,
+physical IME or ARM64 performance claim.
