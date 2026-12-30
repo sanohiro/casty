@@ -920,6 +920,17 @@ test('headless browser regressions', { skip: !headlessShellPath, timeout: 60000 
       for (let i = 0; i < 100 && await evaluate('keys.length') < 8; i++) await delay(10);
       assert.deepEqual(await evaluate('keys.slice(6)'), [['keydown', 'a', false], ['keyup', 'a', false]]);
       assert.equal(await evaluate('document.querySelector("textarea").value'), 'wdddabcde');
+
+      // No waits between repeats, overlapping presses and the next chord.
+      const expected = [];
+      for (let i = 0; i < 32; i++) {
+        for (const key of ['97u', '98u', '97;1:2u', '98;1:3u', '97;1:3u']) bar.receive('\x1b[' + key);
+        expected.push(['keydown', 'a', false], ['keydown', 'b', false], ['keydown', 'a', true],
+          ['keyup', 'b', false], ['keyup', 'a', false]);
+      }
+      for (let i = 0; i < 200 && await evaluate('keys.length') < 8 + expected.length; i++) await delay(10);
+      assert.deepEqual(await evaluate('keys.slice(8)'), expected);
+      assert.equal(await evaluate('document.querySelector("textarea").value'), 'wdddabcde' + 'aba'.repeat(32));
     } finally {
       bar.setActive(false);
       process.stdin.pause();

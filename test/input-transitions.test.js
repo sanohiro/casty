@@ -1563,3 +1563,18 @@ test('a late image layer reply after an expired introducer stays out of page tex
   }
   assert.equal(text(), 'typedtyped');
 }));
+
+test('vertical wheel releases do not add line ticks or erase a short reversal', () => terminal(async () => {
+  const { events, bar } = tab({ lineScroll: true });
+  const up = '\x1b[<64;5;6M', down = '\x1b[<65;5;6M';
+  const release = '\x1b[<65;5;6m';
+  input(down + release);
+  await turn();
+  bar.ready(false);
+  input(up + release);
+  bar.ready();
+  await turn();
+  input(release);
+  await turn();
+  assert.deepEqual(events.filter(e => e.type === 'mouseWheel').map(e => e.deltaY), [20, -20]);
+}));
