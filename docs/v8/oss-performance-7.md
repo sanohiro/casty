@@ -395,3 +395,119 @@ was 40.8 → 41.7 µs per event. Below-viewport input rose from 31.1 to
 (ABBA after the full suite), all 80 model updates arrived per run with
 2 ms median and 3 ms p95 in both versions. These checks exercise anchor
 coordinates and committed text, not OS candidate windows or closed roots.
+
+## Caret traffic, input bursts and editor frame replay
+
+Linux x64, Headless Shell 159.0.8154.59, Node 24.18.0, Monaco 0.52.2.
+Start at 2cc6811. Changes c167f0d and 7d5b098. The timing trials below
+use separate processes unless replaying one fixed sequence. No terminal
+emulator, OS IME, physical trackpad, SSH or ARM64 timing in this round.
+
+### Reusing a function handle
+
+[Puppeteer uses object IDs with Runtime.callFunctionOn](https://github.com/puppeteer/puppeteer/blob/main/packages/puppeteer-core/src/cdp/ExecutionContext.ts#L450-L470).
+Evaluate the caret function once per watch, call it with the previous
+coordinates, release the handle on exit and fall back to evaluating the
+full expression if reuse fails. No page property or Runtime.enable.
+The first watch costs an extra round trip and returns a function description.
+
+Repeat the [editor check](../../test/README.md#monaco-editor) with the
+baseline ime.js (A), reuse (B) and reuse with a 16 ms wait when a field
+has a position and 32 ms otherwise (C). Run ABCCBA then CBBC. The first
+six runs precede the textarea optimization. Count UTF-8 JSON bytes for
+method and params during the 80-edit burst, excluding initial registration,
+CDP envelopes and replies. Pool ten newline callbacks per run.
+
+| Watch | Calls per run | Request bytes | Row median / p95 ms |
+|---|---:|---:|---:|
+| A | 41 | 235265–235266 | 20 / 22 |
+| B | 41–42 | 8781–8997 | 20 / 32 |
+| C | 78–80 | 16637–16984 | 14.5 / 23 |
+
+All rows arrived. Keep reuse at 32 ms. The smaller request does not
+prove faster callbacks. C almost doubled calls and position updates
+relative to B. Recheck the tail and actual candidate placement on a
+terminal before changing the wait.
+
+Run `node scripts/v8/caret.mjs /path/to/2cc6811 . 4` with the updated
+script. In the visible 16,384-line textarea with the caret below the
+box, median ScriptDuration per event fell from 445.6 to 211.8 µs.
+When scrolled to the end it went from 449.2 to 441.2 µs. Ordinary
+visible input went from 42.6 to 44.6 µs. Stop counting lines once
+the coordinate is clamped and locate the final newline for x. Caching
+the previous text instead also helped in a 36-event pilot (453 to
+223 µs) but would retain a potentially large field value. All tested
+coordinates matched.
+
+### Queued input
+
+[Sunshine tracks held key identity](https://github.com/LizardByte/Sunshine/blob/master/src/input.cpp#L166-L198)
+and [batches scroll packets](https://github.com/LizardByte/Sunshine/blob/master/src/input.cpp#L1947-L1984).
+Check the actual quantity represented by each terminal packet. A vertical
+SGR release has no displacement. In line mode, a down press and release,
+a queued up press followed by a down release, then a standalone release
+gave +40, +20, +20 px. Ignore releases before queue merging to get
++20, −20. Run test/input-transitions.test.js and test/headless.test.js.
+The real Chrome textarea also received 32 overlapping a/b chords with
+one a repeat each, all 160 key phases in order and exactly 96 characters.
+Keep keyboard ordering unchanged.
+
+Repeat the [drawing check](../../test/README.md#canvas-and-svg) ABBA for
+each batch size. In B allow the first queued left drag point as via even
+at the same timestamp. All endpoints, releases and following keys passed.
+With four reports per read, A sent 30–32 moves (5.15 px RMS error) and
+B sent 60 (4.69–5.10 px). With eight, A sent 15–16 (19.28–19.70 px)
+and B sent 30 (19.08–19.42 px). Single-report runs delivered 61 moves
+in both paths. Keep the distinct-time rule.
+
+### Congested full frames
+
+[Moonlight drops old queued frames before presentation](https://github.com/moonlight-stream/moonlight-qt/blob/292c58a594c5f34047c8dc3238b79607f07cde96/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp#L409-L463).
+Replay through sendFrame at the recorded arrival times. Compare two
+inline frames in flight to one, retaining the latest pending frame in both.
+
+In the editor check clear the model after accepting the completion.
+Overlay a 1000×280 canvas at y=300. Use opaque RGB noise (seed 1,
+multiply by 16807 modulo 2^32 and take the high byte per channel).
+On each animation frame translate left by floor(time / 4) modulo 200 px.
+Set a 16 px square at the origin to RGB(model length, 0, 0) on each
+model change. After 400 ms send 40 x keys 40 ms apart and collect
+220 ms more. Decode pixel (5,5) after recording. First observed length
+at least the target measures progress, including skipped intermediate
+states. The marker is not proof of glyph presentation.
+
+One trace gave 110 PNGs, 100668020 Base64 bytes, key to CDP marker
+31.1 / 38.9 ms median / p95. Use a 100×30 grid, CASTY_PARTIAL=0 and
+a synthetic serial receiver taking 25 ms per write. Schedule DA1 after
+service plus the extra delay. Check the second Base64 chunk against the
+latest pending frame and the final length against 40.
+
+| Extra delay | In flight | Writes | Wire bytes | Simulated completion median / p95 ms |
+|---:|---:|---:|---:|---:|
+| 0 ms | 2 | 75 | 68790678 | 94.7 / 107.5 |
+| 0 ms | 1 | 74 | 67874755 | 71.0 / 82.5 |
+| 50 ms | 2 | 50 | 45860623 | 77.0 / 103.1 |
+| 50 ms | 1 | 26 | 23847752 | 96.1 / 126.9 |
+
+Keep two. The local simulation gain reversed on a longer link.
+
+### Base refresh and suggestion crops
+
+Repeat without the marker or canvas. Wait 180 ms before the warm dot,
+160 ms after opening the popup and after filtering, 180 ms after
+acceptance and 400 ms after clearing. Seed the PNG worker with the last
+image before each phase. Replay in order at 100×30 cells, inline, with
+no sender backoff. Reconstruct each update against its full base and
+compare every RGB pixel. All eight suggestion frames and 40 typing
+frames matched. Count Base64 payload only.
+
+The typing run used 92700 bytes. Forcing a full image after every 8,
+16 or 32 patches cost 110144, 95132 or 94964 bytes. Keep the existing
+base policy. Popup crops reached 59×3 cells and totaled 41304 bytes.
+After reviewing [FreeRDP's band unions](https://github.com/FreeRDP/FreeRDP/blob/master/libfreerdp/codec/region.c#L404-L460),
+check the placement count first. Each popup update already had one
+crop. Try zlib levels 1, 3, 6, 6, 3, 1 in fresh workers with two warmups
+and ten timed passes. Level 3 took 40396 bytes and 4.84–5.10 ms wall
+per popup sequence versus 4.88–4.93 ms at level 1. Level 6 took 37248
+bytes and 6.25–6.29 ms, process CPU 9.26–9.46 vs 6.74–8.09 ms.
+Keep level 1 pending broader transport and CPU measurements.

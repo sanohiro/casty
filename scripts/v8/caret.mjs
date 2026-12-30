@@ -88,8 +88,10 @@ try {
     return metrics.find(m => m.name === 'ScriptDuration').value;
   }
   const n = 60;
-  for (const [tag, top, value] of [
+  for (const [tag, top, value, atEnd = false] of [
     ['input', 100, "'Hello world'"], ['input', -500, "'Hello world'"],
+    ['textarea', 100, "'ab日\\n'.repeat(16384) + 'last'"],
+    ['textarea', 100, "'ab日\\n'.repeat(16384) + 'last'", true],
     ['textarea', -500, "'abc\\n'.repeat(16384) + 'last'"], ['input', 2000, "'日'.repeat(16384)"],
   ]) {
     const samples = [[], []];
@@ -102,6 +104,11 @@ try {
           field.style.cssText = 'position:absolute;left:60px;width:500px;top:${top}px';
           field.focus({ preventScroll: true });
           field.value = ${value};
+          if (field.tagName === 'TEXTAREA' && ${top} === 100) {
+            field.wrap = 'off';
+            field.setSelectionRange(field.value.length, field.value.length);
+            field.scrollTop = ${atEnd} ? field.scrollHeight : 0;
+          }
         })()`);
         const before = await scriptTime();
         const pair = await evaluate(`(${scrollBatch})(${sources[side]}, ${n})`);
@@ -112,7 +119,7 @@ try {
         assert(pair[1][0] >= 0);
       }
     }
-    console.log(JSON.stringify({ tag, top, n, scriptUs: samples.map(list => stats(list).median), samples }));
+    console.log(JSON.stringify({ tag, top, atEnd, n, scriptUs: samples.map(list => stats(list).median), samples }));
   }
 } finally {
   if (browser) {

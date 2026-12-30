@@ -70,9 +70,13 @@ without pausing. Only the final Japanese newline trial disables quick
 and word-based suggestions. Use default casty key bindings. Append
 `--direct-dot` to bypass the input queue for both dots via dispatchKey.
 Timings cover decoded input to the suggestion DOM (polled every 5 ms)
-or Monaco model change. The test also checks the final IME coordinates and a running
-screencast. OS composition, terminal drawing and remote language servers
-are outside this test.
+or Monaco model change. The test also checks the final IME coordinates and
+a running screencast. During the Japanese burst, `watch.requestBytes`
+counts the JSON method and params of caret requests, excluding setup,
+replies and transport headers. `watch.rowMs` measures from Enter to
+the first reported position on that row. OS composition, terminal drawing
+and remote language servers are outside this test.
+See [caret and frame replay results](../docs/v8/oss-performance-7.md#caret-traffic-input-bursts-and-editor-frame-replay).
 
 ### Canvas and SVG
 

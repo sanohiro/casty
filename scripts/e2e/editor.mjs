@@ -73,7 +73,19 @@ try {
     bar = startInputHandling(client, 10, 20, 1, loadKeyBindings(), () => {}, capture.forceCapture, capture.noteMotion,
       { keyboardFlags: 31, initiallyActive: false, streamingMotion: () => capture.motion });
   } finally { process.stdout.write = write; }
-  void watchCaret(client, () => active, point => { caret = point; });
+  const anchors = [];
+  let calls = 0, requestBytes = 0;
+  const watcher = {
+    send(method, params, timeout) {
+      calls++;
+      requestBytes += Buffer.byteLength(JSON.stringify({ method, params }));
+      return client.send(method, params, timeout);
+    },
+  };
+  void watchCaret(watcher, () => active, point => {
+    caret = point;
+    anchors.push([Date.now(), point]);
+  });
   const focused = "document.querySelector('.suggest-widget.visible .focused')?.innerText";
   async function dotToSuggestion(condition) {
     const start = performance.now();
@@ -109,11 +121,15 @@ try {
   for (const key of ['\t', ';', ' ', '/', '/', '日本語']) bar.receive(key);
   const acceptMs = await until("ed.getValue().endsWith('settings.width; //日本語')", acceptStart);
   await evaluate("ed.updateOptions({quickSuggestions:false, wordBasedSuggestions:'off'}); ed.setValue(''); ed.focus(); window.edits = []; ed.onDidChangeModelContent(() => edits.push([ed.getModel().getValueLength(), Date.now()])); true");
-  const sent = [];
+  // Exclude the previous completion and the one-time function registration.
+  await wait(150);
+  calls = requestBytes = anchors.length = 0;
+  const sent = [], newlineTimes = [];
   let expected = '';
   for (let i = 0; i < 10; i++) {
     for (const text of ['日本語', 'の', '入力', 'を', '確認', 'する', '。', '\r']) {
       sent.push([expected.length + text.length, Date.now()]);
+      if (text === '\r') newlineTimes.push(sent.at(-1)[1]);
       bar.receive(text);
       expected += text === '\r' ? '\n' : text;
       await wait(17);
@@ -123,13 +139,19 @@ try {
   await wait(150);
   const { left, top, height } = await evaluate('ed.getScrolledVisiblePosition(ed.getPosition())');
   assert.ok(caret && Math.abs(caret[0] - left) <= 1 && caret[1] >= top && caret[1] < top + height, JSON.stringify({ caret, left, top, height }));
+  // A later key may move the column before the next row is reported.
+  const rowMs = stats(newlineTimes.map((time, i) => {
+    const next = anchors.find(([at, point]) => at >= time && point && point[1] === (i + 1) * height);
+    return next?.[0] - time;
+  }));
+  const watch = { calls, requestBytes, positions: anchors.length, rowMs };
   const edits = await evaluate('edits');
   // A single IME commit can produce several model changes.
   const times = new Map(edits);
   const editMs = stats(sent.map(([length, t]) => times.get(length) - t));
   assert.equal(editMs.missed, 0);
   assert.ok(frames);
-  console.log(JSON.stringify({ directDot, automaticMs, manualMs, warmDotMs, filterMs, acceptMs, editMs, frames, caret, commits: 70, newlines: 10 }));
+  console.log(JSON.stringify({ directDot, automaticMs, manualMs, warmDotMs, filterMs, acceptMs, editMs, frames, caret, watch, commits: 70, newlines: 10 }));
 } finally {
   active = false;
   if (capture) await stopScreencast(client, capture.cleanup).catch(() => {});

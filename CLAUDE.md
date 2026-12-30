@@ -515,7 +515,9 @@ when a narrower PTY leaves extra space.
   `lib/ime.js` watches focus, selection and scrolling in the top document
   and along the focused path through open shadow roots. Watch readonly
   and type changes on the focused control and style changes on one-pixel
-  editor textareas, even off screen. Only coordinates cross CDP. Native
+  editor textareas, even off screen. Reuse a CDP function handle for the
+  watch, release it on exit and fall back to direct evaluation on failure.
+  Only coordinates and focus state return from the field. Native
   controls use estimated text widths, so wrapping and complex layouts can
   shift the anchor. A selected URL anchors at the start of the edit area.
   `document.open()` clears window listeners but preserves pending evaluations
@@ -561,6 +563,7 @@ when a narrower PTY leaves extra space.
 - After 100 ms without a hover dispatch, allow one follow-up at 8 ms.
   Sustained hover stays at 16 ms with one command in flight. A press
   still flushes the final pending position before the button event.
+- Ignore vertical wheel releases before merging queued deltas.
 - Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 300 px); stale wheel reports are discarded
 - A wheel report scrolls 100 CSS px (a notch), or one terminal row (config `scrollStep`,
   `auto` = row when macOption):
