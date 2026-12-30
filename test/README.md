@@ -90,6 +90,13 @@ endpoint, monotonic trusted drag positions, SVG coordinates, release
 and the next key. RMS compares the interpolated stroke with the original
 sine wave at all 120 x positions. See the [results](../docs/v8/oss-performance-7.md#canvas-strokes-and-svg-drags).
 
+Add `--samples` to draw with the real positions returned by
+`getCoalescedEvents()` on a temporary local file page. Compare
+`sampleRms` with `rms` computed from the outer pointermove events.
+`predicted` counts predictions separately. Add `--raw` to also count
+pointerrawupdate callbacks. Test that listener separately since it can
+change dispatch timing. See [Blink input measurements](../docs/v8/oss-performance-7.md#blink-pointer-history).
+
 For release testing, run the suite on Node.js 22, 24 and 26 with the browser and Kitty checks enabled as described below.
 
 The hover integration tests automatically use an installed casty-managed headless

@@ -584,6 +584,11 @@ when a narrower PTY leaves extra space.
 - After 100 ms without a hover dispatch, allow one follow-up at 8 ms.
   Sustained hover stays at 16 ms with one command in flight. A press
   still flushes the final pending position before the button event.
+- Preserve one intermediate position for consecutive unmodified left drag
+  reports. Keep the earlier timestamp across reads. Within a millisecond,
+  retain report 2, 4, 8 and so on when a later endpoint arrives. Submit at
+  most two distinct moves on the same viewport. Blink may deliver one
+  pointermove with both samples available through getCoalescedEvents().
 - Ignore vertical wheel releases before merging queued deltas.
 - Pending motion and wheel reports are coalesced (same-direction wheel deltas add up, max 300 px); stale wheel reports are discarded
 - A wheel report scrolls 100 CSS px (a notch), or one terminal row (config `scrollStep`,

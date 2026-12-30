@@ -933,3 +933,68 @@ at 5 MB/s and 3722376 at 20 MB/s. The large apparent savings were
 sensitive to worker startup and queue displacement. No repeatable tail
 win justified another trigger. Terminal presentation, actual network
 delays, ARM64 and OS composition remain unmeasured.
+
+### Blink pointer history
+
+Baseline c1df4a6. [Mouse coalescing](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/common/input/web_mouse_event.cc#L43-L64)
+tests modifiers, ID and pointer type. [Blink](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/core/input/pointer_event_manager.cc#L979-L989)
+passes both the merged input history and a separate prediction list.
+[tldraw 3.15.3](https://github.com/tldraw/tldraw/blob/v3.15.3/packages/tldraw/src/lib/shapes/draw/DrawShapeTool.ts#L6-L11)
+opts drawing into [history delivery](https://github.com/tldraw/tldraw/blob/v3.15.3/packages/editor/src/lib/hooks/useCanvasEvents.ts#L55-L64).
+This explains why counting only outer pointermove callbacks in the
+[earlier experiment](#drag-sampling-under-bursty-reads) missed a benefit.
+
+For an unmodified left drag keep the earlier timestamp if available.
+In a single millisecond burst keep report 2 once 3 arrives, replace it
+with 4 once 5 arrives and continue at powers of two. Store one position
+without linking old samples. The endpoint is always the newest report.
+Send both in parallel through the existing viewport queue. Retain the
+age and duplicate checks. No listener is installed in user pages.
+
+Use the updated [drawing script](../../test/README.md#canvas-and-svg)
+against both trees on Node 24.18.0 x64 and Chrome 159.0.8154.59.
+Run BAAB ABBA with --samples at each batch size. Medians of four
+separate processes each. Draw the real history on Canvas. Move the SVG
+using only outer events. Verify every history point against the input,
+the painted endpoint, release and following key. Count move parameter
+bytes only. CPU includes the Node harness, excluding Chrome. Key and
+release times measure ACKs from the final input write in milliseconds.
+
+| Reports/read | History points | History RMS px | Outer RMS px | CPU ms | Bytes | Frames | Release ms | Key ms |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 87 → 87 | 1.53 → 1.44 | 3.30 → 3.07 | 49.03 → 49.69 | 6957 → 6957 | 32 → 32 | 17.85 → 9.06 | 19.26 → 10.30 |
+| 4 | 30 → 60 | 5.15 → 1.27 | 5.15 → 4.63 | 27.92 → 31.47 | 2400 → 4799 | 30 → 30 | 2.48 → 1.87 | 3.85 → 4.31 |
+| 8 | 15.5 → 30 | 19.46 → 5.15 | 19.70 → 18.41 | 25.42 → 31.18 | 1239.5 → 2400 | 15 → 15 | 2.02 → 2.18 | 3.59 → 3.84 |
+
+ABBA with ordinary listeners gave RMS 5.15 → 4.63 and 19.70 → 18.55
+at 4 and 8. Repeat with --raw. At 8 the candidate delivered 28.5 raw
+callbacks, 15 outer callbacks and 30 history points. Raw callbacks
+also combine. At one report per read ACKs remain sensitive to frame
+phase. Keep the extra CPU and bytes for fidelity on history-aware pages.
+These measurements do not establish a general latency or FPS win.
+
+Stress with 1 ms in place of 4 ms per report, BAAB with --samples.
+Replacing an older timestamp with a new burst sample gave a regression
+at 4 reports (18.09 → 24.91 px). Preserve the earlier timestamp. In the
+final runs history RMS at 1/4/8 was 31.06/23.19/18.99 → 28.41/17.80/5.15.
+At 4 the following key took 6.91 → 11.37 ms. These small stress samples
+include queue stalls. A real tablet, network and tldraw UI were not used.
+
+### Input clock and prediction
+
+[CDP](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/input_handler.cc#L132-L142)
+maps Unix time to TimeTicks or uses now. [Blink's queue](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/platform/widget/input/main_thread_event_queue.cc#L385-L386)
+gates resampling separately from [updating the predictor](https://github.com/chromium/chromium/blob/159.0.8154.59/third_party/blink/renderer/platform/widget/input/input_event_prediction.cc#L57-L75).
+Repeat --samples ABBA on the new code with B setting timestamp to
+the individual queued reports' Date.now() / 1000 for mouseMoved.
+Record predicted client coordinates separately. For x in [80,680],
+compare y to the original rounded sine at fractional index (x-80)/5.
+This measures departure from the curve, independent of prediction time.
+
+At four reports B used 6411–6413 versus 4799 move bytes. Real position
+RMS was 1.26–1.27 either way. Predictions missed by 34.66–76.69 px
+in A and 44.64–48.01 in B. At one report the respective prediction
+errors were 123.79–128.93 and 129.34–147.36 px. At eight reports
+neither produced any predictions and history RMS stayed at 5.15.
+Terminal arrival timestamps cannot recover device time inside a burst.
+Keep Chrome's default clock and avoid adding speculative coordinates.

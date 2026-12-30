@@ -1178,14 +1178,34 @@ test('a busy left drag retains one earlier sample before the endpoint and releas
   now += 4;
   input('\x1b[<32;8;8M');
   now += 4;
-  input('\x1b[<32;9;9M\x1b[<0;9;9m');
+  // A burst at the end must not displace the earlier timestamp.
+  input('\x1b[<32;10;9M\x1b[<32;11;9M\x1b[<32;9;9M\x1b[<0;9;9m');
   bar.ready();
   await turn();
   assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.x, e.y]),
     [['mousePressed', 45, 90], ['mouseMoved', 55, 110], ['mouseMoved', 85, 150], ['mouseReleased', 85, 150]]);
 }));
 
-test('same-tick, duplicate and stale drag samples need only one command', () => terminal(async () => {
+test('a batch of left drag reports keeps a real interior point and the endpoint', () => terminal(async () => {
+  Date.now = () => 10000;
+  const { client, events, bar } = tab();
+  client.sendMousePair = (a, b) => Promise.all([a, b].map(p => client.send('Input.dispatchMouseEvent', p)));
+  for (const length of [4, 8, 16]) {
+    input('\x1b[<0;5;6M');
+    await turn();
+    events.length = 0;
+    bar.ready(false);
+    for (let i = 1; i <= length; i++) input('\x1b[<32;' + (5 + i) + ';' + (i === length / 2 ? 12 : 7) + 'M');
+    input('\x1b[<0;' + (5 + length) + ';7m');
+    bar.ready();
+    await turn();
+    assert.deepEqual(events.filter(e => e.method === 'Input.dispatchMouseEvent').map(e => [e.type, e.x, e.y]),
+      [['mouseMoved', 45 + length * 5, 210], ['mouseMoved', 45 + length * 10, 110],
+        ['mouseReleased', 45 + length * 10, 110]]);
+  }
+}));
+
+test('same-tick pairs, duplicates and stale drag samples need only one command', () => terminal(async () => {
   let now = 10000;
   Date.now = () => now;
   const { client, events, bar } = tab();
