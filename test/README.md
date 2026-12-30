@@ -1244,6 +1244,30 @@ second run. Compare each final frame against the control. The script
 reports changed pixels outside current and previously observed bounds.
 See [results and limitations](../docs/v8/oss-performance-7.md#page-hints-and-the-first-nonblank-frame).
 
+### Viz damage over CDP
+
+Run `node scripts/e2e/viz-damage.mjs` with the same shell selection.
+The isolated fixture records the `viz` trace category while receiving PNG
+frames. Compare the two sequences separately. A display draw and a captured
+frame have no guaranteed one-to-one correspondence.
+
+Linux x64, Node 24.18.0, Headless Shell 159.0.8154.59, three runs at DPR 1.
+Rectangles use pixel coordinates and dimensions.
+
+| Operation | Changed PNG bounds | Viz root damage |
+|---|---|---|
+| First canvas fill | 37,41 53x27 | 0,0 480x320 |
+| Second canvas fill | 110,41 53x27 | 109,40 55x29 |
+| Translate by 13 px | 31,147 63x30 | 31,147 63x30 |
+
+Four PNGs including the initial frame arrived before any trace events.
+All three rectangles arrived after `Tracing.end`, when the
+[handler selects the trace endpoint](https://github.com/chromium/chromium/blob/159.0.8154.59/content/browser/devtools/protocol/tracing_handler.cc#L970-L997).
+Use this for offline diagnostics only. The
+[display rectangle](https://github.com/chromium/chromium/blob/159.0.8154.59/components/viz/service/display/direct_renderer.cc#L333-L335)
+can differ from the [capture update rectangle](https://github.com/chromium/chromium/blob/159.0.8154.59/components/viz/service/frame_sinks/video_capture/frame_sink_video_capturer_impl.cc#L1031-L1049),
+which accounts for changes accumulated between captures and output scaling.
+
 ### LayerTree coverage
 
 After page load send `LayerTree.enable` and start a PNG screencast.
