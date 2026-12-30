@@ -1042,3 +1042,72 @@ delivered all 80 edits with median 2 and p95 4 ms. Completion filter
 took 12–15 → 12–14 ms and acceptance 22–23 → 21–28 ms. Adopt for CPU
 and message savings. No clear editor speedup. Actual IME composition
 and macOS were not tested.
+
+### Drawing in three editors through kitty
+
+At 7943edc on Linux x64 in WSL, run two 1280×880×24 Xvfb displays.
+Use software GL and isolated empty profiles. Run the real casty CLI on
+Node 24.18.0 in kitty 0.41.1 with -c NONE, linux_display_server=x11,
+initial_window_width=1260, initial_window_height=850, remember_window_size=no
+and font_size=11. The terminal selected shm, 9×18 cells, a 1120×736
+CSS viewport and DPR 1.125 on Chrome Headless Shell 159.0.8154.59.
+Compare Chrome for Testing 156.0.8078.4 in app mode on the other display
+at the same scale and window origin, window size 1120,754, actual CSS
+viewport 1120×700. Different Chrome builds, chrome around the page,
+pointer resolution and software rendering limit attribution.
+
+Mount Tldraw from tldraw 3.15.3 and Excalidraw from
+@excalidraw/excalidraw 0.18.0 on separate loopback pages. Use React
+18.3.1, the package CSS, a zero-margin body with a 100vh root and
+esbuild 0.25.10 with production conditions. Retain the editor instance
+in onMount or excalidrawAPI to read the shape model. Also open the
+Photopea website and create a 1280×720 white document at default fit.
+Run the built-in draw, free draw and brush tools. The first two are
+the official components, without the hosted products' collaboration UI.
+
+Use XTest for every edit. Move to (x0,520), wait 320 ms, press left,
+then send 121 absolute positions indexed 0 through 120 and release.
+Use (x0,dx) = (210,6), (300,6), (120,4) respectively. Advance x by dx
+per position, y = 520 + round(60 sin(i π / 15)). Space updates by
+4, 8, 8 and 4 ms on successive strokes. Undo between strokes.
+Record the actual send time. After each move flush X and use XGetImage
+on the root window at y=434 over 180 rows. Continue polling about every
+4 ms for 155 reads after release. Measure when the rightmost dark ink
+first reaches each x within one step after the corresponding input.
+Use blue below 155 for the first two and at least three pixels below
+75 per column for Photopea. This approximates visible horizontal progress
+including stroke width and sampling error. It does not measure individual
+event delivery, physical monitor latency or exact curve fidelity.
+
+Trace off. Pool four runs (480 positions per editor per path, correlated
+samples). Each timing pair is median / p95 in ms. Count changes in the
+rightmost ink position separately from screen refreshes.
+
+| Editor | Chrome | casty in kitty | Distinct ink positions at 4 ms, Chrome → casty |
+|---|---:|---:|---:|
+| tldraw | 17.2 / 25.7 | 101.2 / 132.1 | 30 → 20–21 |
+| Excalidraw | 41.4 / 49.8 | 158.4 / 185.7 | 30 → 20–21 |
+| Photopea | 17.7 / 33.4 | 117.4 / 150.9 | 31 → 19–21 |
+
+Separately enable CASTY_TRACE_MOUSE=1 and record Date.now() and clientX
+on page pointermove with button 1. Convert to display x with DPR.
+Across four runs the same distance criterion at the DOM gave per-run
+medians of 10–17, 12–17 and 17–21 ms. Pooled visible medians were
+103, 156 and 137 ms. These observations point to a substantial delay
+after input reaches the page. They do not isolate a single stage.
+At 4 ms tldraw stored 121–122 points in Chrome and 43–45 via casty
+in the untraced tests. All strokes reached the end. Tight bends still
+showed corners. Extra stored points can include app-generated samples.
+
+Both component editors accepted rectangle creation, moving, resizing,
+rotation, Japanese clipboard paste, one wheel step of pan and Ctrl+wheel
+zoom from 100% to 110%. In Excalidraw move the second point of a
+four-point line from (144,-32) to (176,-64) relative to its origin.
+Three Ctrl+Z taps and three redo button clicks restored all four points.
+In tldraw Ctrl+Shift+Z delivered only modifier events with this kitty
+configuration. The toolbar redo restored the stroke. In Photopea apply
+the eraser across the stroke. Compare a 596×160 region at (80,438)
+away from the cursor. 627 pixels differed. Undo and history reapplication
+each matched the corresponding reference exactly. No physical trackpad,
+IME composition, pressure input, WAN transport or prolonged work session
+was tested. No drawing thresholds or app-specific behavior changed.
