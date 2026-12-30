@@ -993,6 +993,50 @@ test('a held key can be released while a horizontal edge check is waiting', () =
   assert.equal(historyRequests(), before);
 }));
 
+test('a swipe cannot carry edge ticks or a pending history lookup across tab changes', () => terminal(async () => {
+  let finish;
+  const { bar, events, client } = tab({ tabs: { row: () => 0 } }, (_, p) => {
+    if (p.expression?.includes('wheelAtBoundary')) return new Promise(resolve => { finish = resolve; });
+    return {};
+  });
+  const right = '\x1b[<67;5;6M';
+  const switchBack = () => { bar.setActive(false); bar.setActive(true); };
+  const history = () => events.filter(e => e.method === 'Page.getNavigationHistory').length;
+  const edge = async count => {
+    input(right.repeat(count));
+    await turn();
+    finish({ result: { value: true } });
+    await turn();
+  };
+  await edge(3);
+  switchBack();
+  await edge(1);
+  assert.equal(history(), 0);
+  for (const reset of [switchBack, () => client.emit('Page.documentOpened', { frame: { id: 'main' } })]) {
+    input(right.repeat(4));
+    await turn();
+    reset();
+    finish({ result: { value: true } });
+    await turn();
+    assert.equal(history(), 0);
+  }
+
+  const send = client.send;
+  let reply;
+  client.send = (method, params) => method === 'Page.getNavigationHistory'
+    ? new Promise(resolve => { reply = resolve; }) : send(method, params);
+  const entries = [{ id: 1 }, { id: 2 }];
+  await edge(4);
+  switchBack();
+  reply({ currentIndex: 0, entries });
+  await turn();
+  assert.ok(!events.some(e => e.method === 'Page.navigateToHistoryEntry'));
+  await edge(4);
+  reply({ currentIndex: 0, entries });
+  await turn();
+  assert.ok(events.some(e => e.method === 'Page.navigateToHistoryEntry' && e.entryId === 2));
+}));
+
 test('click count uses arrival intervals even when dispatch stalls', () => terminal(async () => {
   let now = 10000, unblock;
   Date.now = () => now;

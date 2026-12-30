@@ -29,6 +29,7 @@ OSS 一覧の左列は casty の入口、中央は上流のソース。右列は
 | キー解放とスクロール [`queueInput`](../lib/input.js) | [Chromium](https://github.com/chromium/chromium/blob/159.0.8154.59/components/input/input_router_impl.cc#L154-L169) はキー送信前に慣性移動を停止する。casty では押下済みのキーの解放で横スクロールの境界判定待ちを中断する。 | [実測](v8/oss-performance-6.md#releasing-a-held-key-during-horizontal-scrolling)ではページが伝播を止めた場合の解放応答が約 187 → 1.24 ms。通常時は約 1.2 ms。 |
 | 斜めのスクロール [`WheelAxis`](../lib/swipe.js) | [libinput](https://gitlab.freedesktop.org/libinput/libinput/-/blob/1.28.1/src/evdev-mt-touchpad-gestures.c#L399-473) は軸ごとの継続時間、移動距離、傾きから意図的な斜め移動を判定。[Ghostty](https://github.com/ghostty-org/ghostty/blob/v1.2.3/src/Surface.zig#L2836-L2904) はセル未満の量を送信前に蓄積する。 | 方向判定の参考。端末から届く回数だけで元の物理速度や角度を推定できない。 |
 | 方向反転と対象変更 [`queueInput`](../lib/input.js) | [Moonlight](https://github.com/moonlight-stream/moonlight-common-c/blob/44e770af3c04c440bca21856785bde3e936bf163/src/InputStream.c#L1137-L1154) は一部のホストで反転時に未送信の端数を破棄。[Firefox APZ](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_140_0_RELEASE/gfx/layers/apz/src/InputQueue.cpp#L343-L364) は継続条件と期限でホイール入力のまとまりを区切る。 | 反転前の未送信量と、別のスクロール領域に送る量を区別する。casty の横方向は履歴操作もあるので反転を残す。 |
+| 慣性スクロールの宛先 [`invalidateSwipe`](../lib/input.js) | [kitty](https://github.com/kovidgoyal/kitty/blob/v0.42.2/kitty/mouse.c#L994-L1011) は慣性移動中にウィンドウと画面の種類を照合。[端末への入力報告](https://github.com/kovidgoyal/kitty/blob/v0.42.2/kitty/mouse.c#L1017-L1050)では縦と横の量を別々に整数回送る。 | [タブ再選択の試験](v8/oss-performance-6.md#keeping-a-swipe-with-its-original-tab)では、切り替え前のスワイプによる不要な履歴移動が 1 回から 0 回に。 |
 
 ## UTF と表示幅
 

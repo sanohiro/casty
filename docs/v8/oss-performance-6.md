@@ -291,3 +291,42 @@ All runs sent 27,804 serialized method and params bytes. The gain is
 avoiding the remainder of the 200 ms observer deadline. No evidence of
 a general CPU or throughput gain. The test uses synthetic terminal
 input with real Chrome and no frame output.
+
+## Keeping a swipe with its original tab
+
+[kitty](https://github.com/kovidgoyal/kitty/blob/v0.42.2/kitty/mouse.c#L994-L1011)
+checks the destination window and screen during momentum scrolling.
+[Firefox APZ](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_140_0_RELEASE/gfx/layers/apz/src/InputQueue.cpp#L343-L364)
+checks whether a wheel transaction can still accept events.
+SGR has no momentum phase. Casty can still invalidate accumulated edge
+ticks and asynchronous decisions on a tab change, document replacement,
+dialog or crash. Keep the latch for a gesture that already navigated.
+Check again after the history lookup and after starting motion capture.
+Explicit back and forward commands bypass these checks. A navigation
+already sent to Chrome cannot be recalled.
+
+Reproduce with Node 24 and Chrome as above, comparing `299ede0` with
+both input changes. Set location.hash to first then second, waiting
+50 ms after each. Inject four left wheel reports (SGR 66 at cell 5,6)
+in one read. Hold the result of Page.getNavigationHistory for 30 ms
+after Chrome replies. During the hold, call setActive(false) and then
+setActive(true) on the tab input. Check location.hash after 150 ms.
+
+| Trial | Original | Updated |
+|---|---|---|
+| Switch away and back | #first, one navigation | #second, no navigation |
+| Remain active | #first, one navigation | #first, one navigation |
+
+The test simulates tab activation while using actual browser history.
+The input transition tests also cover three prior ticks, a pending
+edge reply and document.open(). No change to axis or gesture timing.
+
+### Combined checks
+
+On Linux x64 with the same shell, repeat the stopped propagation case
+once per variant (12 releases) with both changes. Median release ACK
+latency was 186.95 → 1.14 ms on Node 22 and 188.22 → 1.24 ms on Node 26.
+Run `node --test --test-concurrency=4` with the local shell and kitty on
+Node 24 (472 passed, three macOS skips). Limit the same command to
+`test/input*.test.js test/headless.test.js` on Node 22 and 26 (143 passed
+each). No physical trackpad, remote display or native ARM64 measurements.
